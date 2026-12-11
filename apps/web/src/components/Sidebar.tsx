@@ -282,7 +282,12 @@ import { SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 import { SidebarProjectScopeMenu } from "./sidebar/SidebarProjectScopeMenu";
 // custom: Spaces + automation filter (tkstang/spaces-poc)
 import { SidebarSpaceBar } from "./sidebar/spaces/SidebarSpaceBar";
-import { useSidebarInboxThreads } from "./sidebar/spaces/useSidebarInboxThreads";
+import { hideSidebarInboxRows } from "./sidebar/spaces/automationThreads.logic";
+import {
+  useSidebarInboxThreads,
+  type SidebarInboxHiding,
+} from "./sidebar/spaces/useSidebarInboxThreads";
+import { useSpaceRouteReveal } from "./sidebar/spaces/useSpaceRouteReveal";
 import {
   composerDraftHasUserContent,
   DraftId,
@@ -544,6 +549,8 @@ function useSidebarThreads(input: {
   readonly connectedEnvironmentIds: readonly EnvironmentId[];
   readonly optimisticDrop: SidebarOptimisticDrop | null;
   readonly threads: readonly EnvironmentThreadShell[];
+  // custom: rows the Spaces automation filter leaves out of the sections (tkstang/spaces-poc)
+  readonly inboxHiding: SidebarInboxHiding | null;
   readonly delegatedUnderParent: ReadonlySet<string>;
   readonly routeRowThreadKey: string | null;
   readonly departingThreadKey: string | null;
@@ -606,17 +613,22 @@ function useSidebarThreads(input: {
       ? settledTail.count
       : THREAD_LIST_SETTLED_INITIAL_COUNT;
 
-  const partition = partitionSidebarThreads({
-    threads,
-    scopedProjectKeys,
-    delegatedUnderParent,
-    serverConfigs,
-    connectedEnvironmentIds,
-    optimisticDrop,
-    workingShelfEnabled,
-    sortActiveBySend: folderGroups !== null,
-    clockKey: `${snoozeWakeClock}:${inboxReturnsVersion}`,
-  });
+  // custom: hidden rows leave after partitioning, so observation and counts see them (tkstang/spaces-poc)
+  const partition = hideSidebarInboxRows(
+    partitionSidebarThreads({
+      threads,
+      scopedProjectKeys,
+      delegatedUnderParent,
+      serverConfigs,
+      connectedEnvironmentIds,
+      optimisticDrop,
+      workingShelfEnabled,
+      sortActiveBySend: folderGroups !== null,
+      clockKey: `${snoozeWakeClock}:${inboxReturnsVersion}`,
+    }),
+    input.inboxHiding,
+    threadShellKey,
+  );
 
   const { pinnedThreads, activeThreads, workingThreads, snoozedThreads, settledThreads } =
     partition;
@@ -1283,7 +1295,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // scrolled away; a remount starts at the top, so each mount scrolls to the open
   // thread once. Render decides the widening, so the first frame of the new route
   // already lists the row; the active row's ref callback scrolls to it.
-  const { widensScope: revealWidensScope } = resolveSidebarRouteReveal({
+  const { widensScope: upstreamRevealWidensScope } = resolveSidebarRouteReveal({
     reveal: routeReveal,
     routeKey: routeRevealKey,
     routeKeyInPlace,
@@ -1296,6 +1308,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ? threads.find((candidate) => threadShellKey(candidate) === key)
         : undefined,
   });
+  // custom: a selected Space lists the open thread in place instead of widening (tkstang/spaces-poc)
+  const spaceReveal = useSpaceRouteReveal({
+    widensScope: upstreamRevealWidensScope,
+    scopedProjectKeys: chosenScopeProjectKeys,
+    routeThread:
+      routeRowThreadKey === null
+        ? undefined
+        : threads.find((candidate) => threadShellKey(candidate) === routeRowThreadKey),
+  });
+  const revealWidensScope = spaceReveal.widensScope;
   const projectScopeKeys = revealWidensScope ? [] : chosenProjectScopeKeys;
   const projectScopeKey = JSON.stringify([projectScopeKeys, excludedIds]);
   const changeEnvironmentFilter = useStableCallback((next: ReadonlySet<EnvironmentId>) => {
@@ -1350,7 +1372,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const rowLayout = resolveSidebarRowLayout(storedRowLayout);
   const scopedProjectGroups = revealWidensScope ? [] : chosenProjectGroups;
   const scopedProjectRefs = scopedProjectGroups.flatMap((project) => project.memberProjectRefs);
-  const scopedProjectKeys = revealWidensScope ? null : chosenScopeProjectKeys;
+  const scopedProjectKeys = revealWidensScope ? null : spaceReveal.scopedProjectKeys;
   const searchEnvironmentLabels =
     environmentLabelById.size > 1
       ? Object.fromEntries(
@@ -1466,10 +1488,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   );
 
   // custom: Spaces + automation filter (tkstang/spaces-poc)
-  const { inboxThreads, hiddenAutomationCount } = useSidebarInboxThreads({
+  const inboxHiding = useSidebarInboxThreads({
     threads: listedThreads,
     isSearching: isSearchingThreads,
     routeThreadKey: routeRowThreadKey,
+    spaceReveal,
   });
   const {
     pinnedThreads,
@@ -1508,13 +1531,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     sectionByThreadKey,
     pinnedKeys,
     activeKeys,
+    hiddenInboxCount: hiddenAutomationCount,
   } = useSidebarThreads({
     projectScopeKey,
     scopedProjectKeys,
     serverConfigs,
     connectedEnvironmentIds,
     optimisticDrop,
-    threads: inboxThreads,
+    threads: listedThreads,
+    inboxHiding,
     delegatedUnderParent,
     routeRowThreadKey,
     departingThreadKey,
