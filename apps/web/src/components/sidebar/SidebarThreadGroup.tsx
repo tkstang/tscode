@@ -384,7 +384,11 @@ export function SidebarThreadGroup(props: {
         type="button"
         data-sidebar-row={id}
         data-sidebar-parent={
-          section === "active" || section === "pinned" ? undefined : `shelf:${section}`
+          section === "active" || section === "pinned"
+            ? undefined
+            : section === "needsInput"
+              ? "shelf:needs-input"
+              : `shelf:${section}`
         }
         aria-expanded={!collapsed}
         onClick={props.onToggle}
@@ -527,8 +531,8 @@ export function SidebarThreadGroup(props: {
             </MenuItem>
           )}
           <MenuSeparator />
-          {/* A heading in Working lists only the members away working; pin those one by one. */}
-          {threadGroupPinnable(section) && section !== "working" ? (
+          {/* Headings in Working and Needs Input list only some members; pin those one by one. */}
+          {threadGroupPinnable(section) && section !== "working" && section !== "needsInput" ? (
             <MenuItem disabled={!props.canPin} onClick={() => props.onPin(id)}>
               {section === "pinned" ? <PinOffIcon /> : <PinIcon />}
               {section === "pinned" ? <T>Unpin group</T> : <T>Pin group</T>}
