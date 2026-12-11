@@ -671,6 +671,26 @@ export function installFakeEnvironment(
   };
 }
 
+/**
+ * Fork: split panes. Deletes a served thread mid-test: the shell drops it and its live detail
+ * subscription hears that it was deleted.
+ */
+export function deleteFakeThread(threadId: string): void {
+  threads = threads.map((thread) =>
+    thread.id === threadId ? { ...thread, deleted: true } : thread,
+  );
+  publishSnapshots();
+  const thread = threads.find((candidate) => candidate.id === threadId);
+  const queue = threadSubscribers.get(threadId);
+  if (thread === undefined || queue === undefined) return;
+  Effect.runSync(
+    Queue.offerAll(queue, [
+      { kind: "snapshot", snapshotSequence: sequence, projection: projectionOf(thread) },
+      { kind: "synchronized" },
+    ]),
+  );
+}
+
 /** Answers the oldest unanswered command with the server's rejection. */
 /** Delivers a live event to the open thread's subscription, as the server streams one. */
 export function pushThreadEvent(event: OrchestrationV2DomainEvent): void {
