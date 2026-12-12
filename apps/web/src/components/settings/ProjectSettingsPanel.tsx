@@ -1,3 +1,4 @@
+import { ProjectSpaceMenu } from "../sidebar/spaces/SpaceMembershipMenu";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useComposerMenuState } from "../chat/useComposerMenuState";
 
@@ -666,6 +667,15 @@ function ProjectDetail({
               </div>
             }
           />
+          {!group.archived && (
+            <SettingsRow
+              title={gt`Spaces`}
+              description={gt`Include all threads from this project on this device.`}
+              control={
+                <ProjectSpaceMenu projectKey={group.projectKey} displayName={group.displayName} />
+              }
+            />
+          )}
           {canOrganize ? (
             <>
               <SettingsRow
