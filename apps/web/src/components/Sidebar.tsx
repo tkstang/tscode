@@ -2170,6 +2170,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       }
       moveThreadContextDragGhost(point, {
         title: folderMove.thread.title.trim() || gt`Thread`,
+        folderMove: true,
         refs: [scopeThreadRef(folderMove.thread.environmentId, folderMove.thread.id)],
         count: 1,
       });
