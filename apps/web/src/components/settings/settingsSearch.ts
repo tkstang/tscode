@@ -25,6 +25,7 @@ export type SettingsPath =
   | "/settings/diagnostics"
   | "/settings/voice"
   | "/settings/spaces"
+  | "/settings/sidebar"
   | "/settings/appearance"
   | "/settings/chat"
   | "/settings/diffs"
@@ -111,6 +112,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/projects": msg("Projects"),
   "/settings/general": msg("General"),
   "/settings/spaces": msg("Spaces"),
+  "/settings/sidebar": msg("Sidebar"),
   "/settings/appearance": msg("Appearance"),
   "/settings/chat": msg("Chat"),
   "/settings/diffs": msg("Diffs & pull requests"),
@@ -166,7 +168,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
   },
   {
     heading: CUSTOM_T3_LABEL,
-    paths: ["/settings/spaces"],
+    paths: ["/settings/spaces", "/settings/sidebar"],
   },
   {
     heading: msg("Agents"),
@@ -392,7 +394,7 @@ const SETTINGS_SEARCH_ITEMS = [
   {
     id: "hidden-threads",
     title: msg("Hidden threads"),
-    to: "/settings/spaces",
+    to: "/settings/sidebar",
     searchTerms: [
       msg("hide hidden rules regex pattern projects threads unhide filters automation"),
       CUSTOM_T3_LABEL,
@@ -405,9 +407,15 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("automation scheduled tasks pill sidebar spaces"), CUSTOM_T3_LABEL],
   },
   {
+    id: "space-switching",
+    title: msg("Switching Spaces"),
+    to: "/settings/spaces",
+    searchTerms: [msg("swipe trackpad gesture switch spaces keyboard"), CUSTOM_T3_LABEL],
+  },
+  {
     id: "sidebar-environment-names",
     title: msg("Sidebar environment names"),
-    to: "/settings/spaces",
+    to: "/settings/sidebar",
     searchTerms: [msg("nickname rename machine host environment label sidebar"), CUSTOM_T3_LABEL],
   },
   {
@@ -1837,6 +1845,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/voice": null,
   "/settings/appearance": null,
   "/settings/spaces": null,
+  "/settings/sidebar": null,
   "/settings/chat": null,
   "/settings/diffs": null,
   "/settings/snap-shot": null,
