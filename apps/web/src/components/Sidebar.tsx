@@ -40,6 +40,7 @@ import {
 import {
   createMemoizedSettledThreadSorter,
   deriveThreadListShelves,
+  filterVisibleThreadListThreads,
   isThreadAwaitingUser,
   partitionThreadList,
   PROJECT_FOLDER_PREVIEW_COUNT,
@@ -1510,10 +1511,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     includes: spaceReveal.includes,
     revealOpenThread: spaceReveal.revealOpenThread,
     isSearching: isSearchingThreads,
-    routeThread:
-      routeRowThreadKey === null
-        ? undefined
-        : listedThreads.find((candidate) => threadShellKey(candidate) === routeRowThreadKey),
+    // Only a thread the list could show: not archived, and not one listed under its parent.
+    routeThread: filterVisibleThreadListThreads(
+      listedThreads.filter((candidate) => threadShellKey(candidate) === routeRowThreadKey),
+      { delegatedUnderParent },
+    )[0],
   });
   const spaceVisitorKey = spaceVisitorThread ? threadShellKey(spaceVisitorThread) : null;
   const revealWidensScope = spaceReveal.widensScope;
