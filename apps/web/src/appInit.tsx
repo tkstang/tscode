@@ -59,6 +59,7 @@ import {
 } from "./lib/windowControlsOverlay";
 import { startProviderAuthDelivery } from "./providerAuthDelivery";
 import { getRouter, type AppRouter } from "./router";
+import { useSpaceWindowStore } from "./spaceWindowStore";
 import { useThreadPopoutStore } from "./threadPopoutStore";
 import { captureHomeStartupLocation } from "./components/home/homePreferences";
 import { appAtomRegistry } from "./rpc/atomRegistry";
@@ -272,6 +273,10 @@ function startThreadOverlayRetention(router: AppRouter): void {
       if (!next.popouts.includes(popout)) dismissChatOverlays(popout.key);
     }
     retain();
+  });
+  // custom: a Space window closing or switching threads drops overlays left on nothing (tkstang/space-window)
+  useSpaceWindowStore.subscribe((next, previous) => {
+    if (next.windows !== previous.windows || next.openTargets !== previous.openTargets) retain();
   });
 }
 
