@@ -52,6 +52,13 @@ export const useOverviewThread = create<{ readonly thread: OverviewThread | null
   thread: readOverviewThread(),
 }));
 
+// Another window or tab changed the pick.
+if (typeof window !== "undefined")
+  window.addEventListener("storage", (event) => {
+    if (event.key === OVERVIEW_THREAD_KEY)
+      useOverviewThread.setState({ thread: readOverviewThread() });
+  });
+
 export function setOverviewThread(thread: OverviewThread | null): void {
   try {
     if (thread) localStorage.setItem(OVERVIEW_THREAD_KEY, JSON.stringify(thread));

@@ -509,7 +509,8 @@ export function latestReply(
   projection: Pick<OrchestrationV2ThreadProjection, "runs" | "messages">,
 ) {
   const runs = projection.runs.toSorted((a, b) => b.ordinal - a.ordinal);
-  const working = runs.some((run) => run.completedAt === null && !run.queueHeld);
+  const newest = runs[0];
+  const working = newest !== undefined && newest.completedAt === null && !newest.queueHeld;
   for (const run of runs) {
     if (run.status !== "completed" || !run.completedAt) continue;
     const text = projection.messages

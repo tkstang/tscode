@@ -533,6 +533,12 @@ it("shows the final reply of the latest completed run, never a mid-run or failed
     reply: { at: NOW, runId: "r1", text: "Report 1" },
   });
   expect(latestReply({ runs: [], messages: [] })).toEqual({ working: false, reply: null });
+  // A stale unfinished run behind a newer finished one is not "working".
+  const settled = {
+    ...projection,
+    runs: [...projection.runs.slice(0, 3), { ...projection.runs[3]!, ordinal: 0 }],
+  };
+  expect(latestReply(settled).working).toBe(false);
 });
 
 // Custom (tkstang/home-hidden): Home applies the sidebar's Filters before every panel.

@@ -92,8 +92,11 @@ function OverviewReply({
   const report = query.data ? latestReply(query.data) : null;
   const saved = useAtomValue(recentReply(replyKey(environmentId, threadId)));
   const reply = report?.reply ?? saved;
+  const waiting = shell?.latestRun?.status === "waiting";
   const updating =
-    (shell?.latestRun != null && shell.latestRun.completedAt === null) || report?.working;
+    !waiting &&
+    ((shell?.latestRun != null && shell.latestRun.completedAt === null) ||
+      (!query.error && report?.working));
   const label = home.environmentLabel(environmentId);
   const title = shell?.title ?? "the picked thread";
   return (
@@ -106,11 +109,11 @@ function OverviewReply({
             <>
               {" · "}
               <time dateTime={reply.at}>
-                {localTime(reply.at)} ({agoLabel(reply.at, home.nowMs)})
+                {localTime(reply.at, home.nowMs)} ({agoLabel(reply.at, home.nowMs)})
               </time>
             </>
           ) : null}
-          {updating ? " · Updating…" : ""}
+          {waiting ? " · Waiting for you" : updating ? " · Updating…" : ""}
         </p>
         <Button
           variant="outline"
@@ -188,9 +191,9 @@ function agoLabel(iso: string, nowMs: number) {
   return ago === "now" ? "just now" : `${ago} ago`;
 }
 
-function localTime(iso: string) {
+function localTime(iso: string, nowMs: number) {
   const date = new Date(iso);
-  const today = new Date().toDateString() === date.toDateString();
+  const today = new Date(nowMs).toDateString() === date.toDateString();
   return date.toLocaleString(
     undefined,
     today
