@@ -15,9 +15,10 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type {
-  ThreadPendingApproval,
-  ThreadPendingUserInput,
+import {
+  seedUserInputDraftAnswers,
+  type ThreadPendingApproval,
+  type ThreadPendingUserInput,
 } from "@t3tools/client-runtime/state/thread-requests";
 import {
   AuthOrchestrationOperateScope,
@@ -60,10 +61,12 @@ const draftKey = (environmentId: string, threadId: string, requestId: string) =>
   `${environmentId}:${threadId}:${requestId}`;
 
 function forgetDraft(key: string) {
-  useInboxDrafts.setState(({ drafts }) => {
+  useInboxDrafts.setState(({ drafts, questionIndex }) => {
     const next = { ...drafts };
     delete next[key];
-    return { drafts: next };
+    const nextIndex = { ...questionIndex };
+    delete nextIndex[key];
+    return { drafts: next, questionIndex: nextIndex };
   });
 }
 
@@ -150,7 +153,7 @@ export function HomeInboxPreview(props: {
       ) : projection === null ? (
         <p className="text-xs text-muted-foreground">Loading…</p>
       ) : null}
-      {userInput ? (
+      {userInput && userInput.questions.length > 0 ? (
         <QuestionCard
           key={userInput.requestId}
           environmentId={row.environmentId}
@@ -159,7 +162,7 @@ export function HomeInboxPreview(props: {
           keysRef={props.keysRef}
         />
       ) : null}
-      {approval && !userInput ? (
+      {approval && !(userInput && userInput.questions.length > 0) ? (
         <ApprovalCard
           key={approval.requestId}
           environmentId={row.environmentId}
@@ -179,7 +182,12 @@ function QuestionCard(props: {
 }) {
   const { request } = props;
   const key = draftKey(props.environmentId, props.threadId, request.requestId);
-  const drafts = useInboxDrafts((store) => store.drafts[key]) ?? {};
+  const stored = useInboxDrafts((store) => store.drafts[key]);
+  // Prefilled answers count as drafts, as in the composer.
+  const drafts: Record<string, PendingUserInputDraftAnswer> = seedUserInputDraftAnswers(
+    request.questions,
+    stored ?? {},
+  );
   const index = Math.min(
     useInboxDrafts((store) => store.questionIndex[key]) ?? 0,
     request.questions.length - 1,
@@ -202,22 +210,28 @@ function QuestionCard(props: {
     }));
   const answers = buildPendingUserInputAnswers(request.questions, drafts);
   const answered = buildPendingUserInputAnswers([question], drafts) !== null;
+  // An untouched multi-select or optional question already "answers" none; Enter waits for a touch.
+  const touched = stored?.[question.id] !== undefined || question.initialAnswer !== undefined;
   const last = index >= request.questions.length - 1;
 
   const send = async () => {
     if (!canRespond || sending || answers === null) return;
     setSending(true);
     setError(null);
+    // Taken out first, so a request that closes before the reply never shows it as dropped.
+    const before = useInboxDrafts.getState().drafts[key];
+    forgetDraft(key);
     const result = await respond({
       environmentId: props.environmentId,
       input: { threadId: props.threadId, requestId: request.requestId, answers },
     });
-    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      const failure = squashAtomCommandFailure(result);
-      setError(failure instanceof Error ? failure.message : "Couldn’t send the answer.");
-    } else if (result._tag === "Success") {
-      // Sent: the draft must not come back as a dropped one when the request closes.
-      forgetDraft(key);
+    if (result._tag === "Failure") {
+      if (before !== undefined)
+        useInboxDrafts.setState(({ drafts: all }) => ({ drafts: { ...all, [key]: before } }));
+      if (!isAtomCommandInterrupted(result)) {
+        const failure = squashAtomCommandFailure(result);
+        setError(failure instanceof Error ? failure.message : "Couldn’t send the answer.");
+      }
     }
     setSending(false);
   };
@@ -234,20 +248,21 @@ function QuestionCard(props: {
       );
   };
   // A digit picks an option and Enter sends: one stray key never sends an answer (Thomas, S1).
-  useImperativeHandle(props.keysRef, () => ({ key: handleKey }));
-  function handleKey(event: KeyboardEvent): boolean {
-    if (event.metaKey || event.ctrlKey || event.altKey) return false;
+  const handleKey = (event: KeyboardEvent): boolean => {
+    if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return false;
+    if (!canRespond || sending) return false;
     if (/^[1-9]$/.test(event.key)) {
       if (Number(event.key) > question.options.length) return false;
       pick(Number(event.key) - 1);
       return true;
     }
-    if (event.key === "Enter" && answered) {
+    if (event.key === "Enter" && answered && touched) {
       advance();
       return true;
     }
     return false;
-  }
+  };
+  useImperativeHandle(props.keysRef, () => ({ key: handleKey }));
 
   return (
     <section
@@ -285,7 +300,9 @@ function QuestionCard(props: {
               </span>
               <span className="min-w-0">
                 <span className="block">{option.label}</span>
-                <span className="block text-xs text-muted-foreground">{option.description}</span>
+                {option.description && option.description !== option.label ? (
+                  <span className="block text-xs text-muted-foreground">{option.description}</span>
+                ) : null}
               </span>
             </button>
           );
@@ -302,7 +319,7 @@ function QuestionCard(props: {
             setDraft(setPendingUserInputCustomAnswer(question, draft, event.target.value))
           }
           onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey) {
+            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault();
               advance();
             }
