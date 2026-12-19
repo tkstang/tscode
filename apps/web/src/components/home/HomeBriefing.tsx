@@ -14,7 +14,7 @@ import {
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { RefreshCwIcon } from "lucide-react";
+import { ChevronRightIcon, RefreshCwIcon } from "lucide-react";
 import { useState } from "react";
 
 import { connectionAtomRuntime } from "../../connection/runtime";
@@ -86,6 +86,8 @@ export function HomeBriefing(props: {
   coverage: FeedCoverage;
   environmentLabel: (id: EnvironmentId) => string | null;
   openThread: (id: EnvironmentId, threadId: ThreadId) => void;
+  /** One line that expands, for the Inbox (Thomas, H2). */
+  compact?: boolean;
 }) {
   const sources = props.feeds.flatMap(({ environmentId, tasks }) =>
     tasks.flatMap((task) =>
@@ -97,8 +99,16 @@ export function HomeBriefing(props: {
     (s) => s.environmentId !== source?.environmentId || s.threadId !== source.threadId,
   );
   if (!source || ambiguous) {
+    // A compact strip says nothing when there simply is no briefing to show.
+    if (props.compact && !ambiguous && props.coverage.kind === "complete") return null;
     return (
-      <section className="rounded-lg border bg-card px-3 py-2 lg:col-span-2">
+      <section
+        className={
+          props.compact
+            ? "border-b px-4 py-1.5"
+            : "rounded-lg border bg-card px-3 py-2 lg:col-span-2"
+        }
+      >
         <h2 className="text-sm font-medium">Your briefing</h2>
         <p className="text-xs text-muted-foreground" role="status">
           {ambiguous
@@ -120,6 +130,7 @@ export function HomeBriefing(props: {
       threadId={source.threadId}
       label={props.environmentLabel(source.environmentId)}
       tasks={sources.map((s) => s.task)}
+      compact={props.compact ?? false}
       onOpen={() => props.openThread(source.environmentId, source.threadId)}
     />
   );
@@ -130,14 +141,17 @@ function BriefingPanel({
   threadId,
   label,
   tasks,
+  compact,
   onOpen,
 }: {
   environmentId: EnvironmentId;
   threadId: ThreadId;
   label: string | null;
   tasks: readonly ScheduledTask[];
+  compact: boolean;
   onOpen: () => void;
 }) {
+  const [expanded, setExpanded] = useState(false);
   const canRun = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const runNow = useAtomCommand(serverEnvironment.runScheduledTaskNow);
   const shell = useQuietThreadShell(scopeThreadRef(environmentId, threadId));
@@ -215,11 +229,48 @@ function BriefingPanel({
       : "No briefing in recent history. Refresh to generate one.";
   }
   const notice = statusMessage();
+  const showLines = !compact || expanded;
+  // The collapsed strip leads with the Next line, the one to act on.
+  const headline =
+    answer?.lines.find((line) => /^Next\b/i.test(line))?.replace(/^Next\b[:\s–—-]*/i, "") ??
+    answer?.lines[0];
   return (
-    <section className="min-w-0 rounded-lg border bg-card lg:col-span-2">
-      <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-3 py-2">
-        <h2 className="text-sm font-medium">Your briefing</h2>
-        <span className="mr-auto text-xs text-muted-foreground">
+    <section
+      className={compact ? "min-w-0 border-b" : "min-w-0 rounded-lg border bg-card lg:col-span-2"}
+      data-custom={compact ? "home-briefing-strip" : undefined}
+    >
+      <header
+        className={
+          compact
+            ? "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1.5"
+            : "flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-3 py-2"
+        }
+      >
+        {compact ? (
+          <button
+            type="button"
+            aria-expanded={expanded}
+            className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left text-xs"
+            onClick={() => setExpanded((open) => !open)}
+          >
+            <ChevronRightIcon
+              className={`size-3.5 shrink-0 text-muted-foreground ${expanded ? "rotate-90" : ""}`}
+            />
+            <span className="shrink-0 font-medium">Briefing</span>
+            <span className="min-w-0 truncate text-muted-foreground">
+              {notice ?? (expanded ? "" : headline)}
+            </span>
+          </button>
+        ) : (
+          <h2 className="text-sm font-medium">Your briefing</h2>
+        )}
+        <span
+          className={
+            compact
+              ? `shrink-0 text-xs text-muted-foreground ${expanded ? "" : "max-md:hidden"}`
+              : "mr-auto text-xs text-muted-foreground"
+          }
+        >
           {answer && <time dateTime={answer.at}>Updated {localTime(answer.at)}</time>}
           {next && (
             <span>
@@ -233,20 +284,28 @@ function BriefingPanel({
             </span>
           )}
         </span>
-        <Button variant="ghost" size="compact" onClick={onOpen}>
-          {label ? `Open thread · ${label}` : "Open thread"}
-        </Button>
-        <Button
-          variant="outline"
-          size="compact"
-          disabled={!canRun || !target || busy || waiting || held || query.isPending}
-          onClick={() => void refresh()}
-        >
-          <RefreshCwIcon className={busy && !waiting && !held ? "motion-safe:animate-spin" : ""} />
-          Refresh briefing
-        </Button>
+        {/* Collapsed, the strip is one line; Refresh lives in the expanded view (dec_bg6stipzkji4). */}
+        {showLines ? (
+          <>
+            <Button variant="ghost" size="compact" className="shrink-0" onClick={onOpen}>
+              {label ? `Open thread · ${label}` : "Open thread"}
+            </Button>
+            <Button
+              variant="outline"
+              size="compact"
+              className="shrink-0"
+              disabled={!canRun || !target || busy || waiting || held || query.isPending}
+              onClick={() => void refresh()}
+            >
+              <RefreshCwIcon
+                className={busy && !waiting && !held ? "motion-safe:animate-spin" : ""}
+              />
+              Refresh briefing
+            </Button>
+          </>
+        ) : null}
       </header>
-      {notice && (
+      {notice && (!compact || query.error) && (
         <div role="status" className="px-3 py-2 text-xs text-muted-foreground">
           {notice}{" "}
           {query.error && (
@@ -256,8 +315,8 @@ function BriefingPanel({
           )}
         </div>
       )}
-      {answer && (
-        <div className="space-y-2 px-3 py-3 text-sm">
+      {answer && showLines && (
+        <div className={`space-y-2 text-sm ${compact ? "px-4 pt-1 pb-3" : "px-3 py-3"}`}>
           {answer.lines.map((line) => {
             const parts = /^(Next|Waiting|Progress|Coverage)\b[:\s–—-]*(.*)/i.exec(line);
             return (
