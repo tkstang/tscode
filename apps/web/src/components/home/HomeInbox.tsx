@@ -22,7 +22,7 @@ import {
   SquareArrowOutUpRightIcon,
   Undo2Icon,
 } from "lucide-react";
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { create } from "zustand";
 
 import { useClientSettings } from "../../hooks/useSettings";
@@ -79,13 +79,11 @@ const useInboxView = create<{
   readonly index: number;
   readonly folded: ReadonlyArray<InboxSectionId>;
   readonly query: string;
-  readonly snoozeMenuOpen: boolean;
 }>(() => ({
   selected: null,
   index: 0,
   folded: ["working", "snoozed"],
   query: "",
-  snoozeMenuOpen: false,
 }));
 
 function selectRow(rows: ReadonlyArray<InboxRow>, key: string | null) {
@@ -126,6 +124,12 @@ export function HomeInboxPage() {
             thread.environmentId === selected.environmentId && thread.id === selected.threadId,
         );
   const actions = useRowActions(selected, shell, home.now);
+  // Per row, so a selection that moves never carries the open menu to another thread.
+  const [snoozeMenuFor, setSnoozeMenuFor] = useState<string | null>(null);
+  // Acting on a fallback selection keeps it, so the row it replaced can't take it back.
+  const holdSelection = () => {
+    if (selectedKey !== view.selected) selectRow(rows, selectedKey);
+  };
   const notes = coverageNotes(home.threadCoverage, THREAD_COVERAGE_NOTES);
   const messages = useMessages();
 
@@ -143,18 +147,20 @@ export function HomeInboxPage() {
     if (!event.repeat) actions.togglePin();
   });
   const onKey = useEffectEvent((event: KeyboardEvent) => {
-    if (event.metaKey || event.ctrlKey || event.altKey) return false;
+    if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return false;
     if (isEditableFocused(event.target)) return false;
+    // A focused control other than a row keeps Enter and Space for itself.
+    const onControl =
+      event.target instanceof Element &&
+      event.target.closest("button, a, [role='button']") !== null &&
+      event.target.closest("[data-inbox-row]") === null;
+    if (onControl && (event.key === "Enter" || event.key === " ")) return false;
+    holdSelection();
     // The preview's question takes its digits and Enter first (Thomas, S1).
     if (previewKeys.current?.key(event)) {
       event.preventDefault();
       return true;
     }
-    // A focused control outside the list keeps Enter for itself.
-    const onControl =
-      event.target instanceof Element &&
-      event.target.closest("button, a, [role='button']") !== null &&
-      event.target.closest("[data-inbox-list]") === null;
     switch (event.key) {
       case "ArrowDown":
       case "j":
@@ -165,13 +171,12 @@ export function HomeInboxPage() {
         move(-1);
         break;
       case "Enter":
-        if (onControl) return false;
         open(selected);
         break;
       case "z":
         if (actions === null || !actions.canSnoozeNow) return false;
         if (actions.snoozed) actions.unsnooze();
-        else useInboxView.setState({ snoozeMenuOpen: true });
+        else setSnoozeMenuFor(selected?.key ?? null);
         break;
       case "/":
         filterRef.current?.focus();
@@ -239,7 +244,7 @@ export function HomeInboxPage() {
               ))}
             </div>
           ) : null}
-          <div className="min-h-0 flex-1 md:overflow-y-auto" data-inbox-list>
+          <div className="min-h-0 flex-1 md:overflow-y-auto">
             {sections.map((section) => {
               if (section.id !== "needs" && section.rows.length === 0) return null;
               const isFolded = !filtering && folded.has(section.id);
@@ -305,7 +310,11 @@ export function HomeInboxPage() {
             })}
           </div>
         </div>
-        <div className="flex min-h-0 flex-col max-md:border-t md:overflow-y-auto">
+        <div
+          className="flex min-h-0 flex-col max-md:border-t md:overflow-y-auto"
+          onPointerDownCapture={holdSelection}
+          onFocusCapture={holdSelection}
+        >
           {selected ? (
             <HomeInboxPreview
               key={selected.key}
@@ -319,7 +328,8 @@ export function HomeInboxPage() {
                   actions={actions}
                   environmentId={selected.environmentId}
                   now={home.now}
-                  snoozeMenuOpen={view.snoozeMenuOpen}
+                  snoozeMenuOpen={snoozeMenuFor === selected.key}
+                  onSnoozeMenuOpenChange={(open) => setSnoozeMenuFor(open ? selected.key : null)}
                   onOpen={() => open(selected)}
                 />
               }
@@ -372,6 +382,7 @@ function InboxRowItem(props: {
       <button
         ref={ref}
         type="button"
+        data-inbox-row
         aria-current={props.selected ? "true" : undefined}
         className={cn(
           "flex w-full min-w-0 cursor-pointer items-start gap-2 border-l-2 border-transparent px-3 py-1.5 text-left hover:bg-accent/50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
@@ -466,6 +477,7 @@ function InboxActions(props: {
   readonly environmentId: InboxRow["environmentId"];
   readonly now: string;
   readonly snoozeMenuOpen: boolean;
+  readonly onSnoozeMenuOpenChange: (open: boolean) => void;
   readonly onOpen: () => void;
 }) {
   const messages = useMessages();
@@ -495,10 +507,7 @@ function InboxActions(props: {
               <MenuShortcut>Z</MenuShortcut>
             </Button>
           ) : (
-            <Menu
-              open={props.snoozeMenuOpen}
-              onOpenChange={(open) => useInboxView.setState({ snoozeMenuOpen: open })}
-            >
+            <Menu open={props.snoozeMenuOpen} onOpenChange={props.onSnoozeMenuOpenChange}>
               <MenuTrigger
                 disabled={!actions.canSnoozeNow}
                 render={<Button variant="outline" size="compact" />}
