@@ -46,7 +46,6 @@ import {
   MenuTrigger,
 } from "../ui/menu";
 import { stackedThreadToast, toastManager } from "../ui/toast";
-import { HomeBriefing } from "./HomeBriefing";
 import {
   deriveInboxSections,
   type InboxRow,
@@ -204,13 +203,6 @@ export function HomeInboxPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-custom="home-inbox">
-      <HomeBriefing
-        compact
-        feeds={home.tasksByEnvironment}
-        coverage={home.taskCoverage}
-        environmentLabel={home.environmentLabel}
-        openThread={home.openThread}
-      />
       <div className="grid min-h-0 flex-1 max-md:overflow-y-auto md:grid-cols-[minmax(18rem,26rem)_1fr]">
         <div className="flex min-h-0 flex-col md:border-r">
           <div className="border-b px-3 py-2">

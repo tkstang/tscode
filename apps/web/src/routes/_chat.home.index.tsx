@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { HomeInboxPage } from "../components/home/HomeInbox";
+import { HomeOverviewPage } from "../components/home/HomeOverview";
 
 export const Route = createFileRoute("/_chat/home/")({
-  component: HomeInboxPage,
+  component: HomeOverviewPage,
 });
