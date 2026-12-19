@@ -1,6 +1,10 @@
 // Client-only preferences for the custom Home page. Kept in localStorage, not server settings,
 // so the official server never sees an unknown setting key.
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { create } from "zustand";
+
 const OPEN_HOME_ON_START_KEY = "tkstang:home:open-on-start";
+const OVERVIEW_THREAD_KEY = "tkstang:home:overview-thread";
 
 export const HOME_SHORTCUT_LABEL = "⌘⇧0";
 
@@ -17,6 +21,43 @@ export function writeOpenHomeOnStart(value: boolean): void {
     if (value) localStorage.setItem(OPEN_HOME_ON_START_KEY, "true");
     else localStorage.removeItem(OPEN_HOME_ON_START_KEY);
   } catch {}
+}
+
+export interface OverviewThread {
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+}
+
+function readOverviewThread(): OverviewThread | null {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(OVERVIEW_THREAD_KEY) ?? "null");
+    if (
+      typeof value === "object" &&
+      value !== null &&
+      "environmentId" in value &&
+      "threadId" in value &&
+      typeof value.environmentId === "string" &&
+      typeof value.threadId === "string"
+    )
+      return {
+        environmentId: value.environmentId as EnvironmentId,
+        threadId: value.threadId as ThreadId,
+      };
+  } catch {}
+  return null;
+}
+
+/** The thread whose latest reply Overview shows, chosen per device (Thomas, C2). */
+export const useOverviewThread = create<{ readonly thread: OverviewThread | null }>(() => ({
+  thread: readOverviewThread(),
+}));
+
+export function setOverviewThread(thread: OverviewThread | null): void {
+  try {
+    if (thread) localStorage.setItem(OVERVIEW_THREAD_KEY, JSON.stringify(thread));
+    else localStorage.removeItem(OVERVIEW_THREAD_KEY);
+  } catch {}
+  useOverviewThread.setState({ thread });
 }
 
 // The path this document loaded at, captured once by `startAppServices` right after the router

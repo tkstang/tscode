@@ -503,61 +503,20 @@ export function formatAgo(iso: string | null | undefined, nowMs: number): string
   return `${Math.floor(hours / 24)}d`;
 }
 
-// A scheduled task's "succeeded" means dispatch. Only a completed answer from that task's
-// own run may replace the last report. Ignore commentary and unrelated turns in the thread.
-export function latestBriefing(
+// Overview shows the last answer of a finished run. A reply written mid-run, or a run that
+// failed or was interrupted, never replaces the last report.
+export function latestReply(
   projection: Pick<OrchestrationV2ThreadProjection, "runs" | "messages">,
-  tasks: ReadonlyArray<Pick<ScheduledTask, "id">>,
 ) {
-  const ids = new Set(tasks.map((task) => task.id));
-  const prompts = new Set(
-    projection.messages
-      .filter((m) => m.role === "user" && m.scheduledTaskId && ids.has(m.scheduledTaskId))
-      .map((m) => m.id),
-  );
-  // A continuation has its own synthetic prompt. Follow only chains rooted in this schedule.
-  const owned = new Set<OrchestrationV2ThreadProjection["runs"][number]["id"]>();
-  const runs = projection.runs
-    .toSorted((a, b) => a.ordinal - b.ordinal)
-    .filter((run) => {
-      const parent =
-        run.restartContinuationOfRunId ??
-        run.manualContinuationOfRunId ??
-        run.usageLimitContinuationOfRunId;
-      if (!prompts.has(run.userMessageId) && !(parent && owned.has(parent))) return false;
-      owned.add(run.id);
-      return true;
-    })
-    .reverse();
-  const held = runs.some((run) => run.queueHeld && run.status === "queued");
+  const runs = projection.runs.toSorted((a, b) => b.ordinal - a.ordinal);
   const working = runs.some((run) => run.completedAt === null && !run.queueHeld);
-  const last = runs.find((run) => run.completedAt !== null);
   for (const run of runs) {
     if (run.status !== "completed" || !run.completedAt) continue;
-    const message = projection.messages.findLast(
-      (m) => m.role === "assistant" && m.runId === run.id && !m.streaming,
-    );
-    const body = message?.text
-      .trim()
-      .match(/^HOME BRIEFING[ \t]*\r?\n([\s\S]+)/)?.[1]
-      ?.trim();
-    if (!body) continue;
-    return {
-      working,
-      held,
-      failed: run !== last,
-      answer: {
-        at: DateTime.formatIso(run.completedAt),
-        lines: [
-          ...new Set(
-            body
-              .split(/\r?\n/)
-              .map((line) => line.trim())
-              .filter(Boolean),
-          ),
-        ],
-      },
-    };
+    const text = projection.messages
+      .findLast((m) => m.role === "assistant" && m.runId === run.id && !m.streaming)
+      ?.text.trim();
+    if (!text) continue;
+    return { working, reply: { at: DateTime.formatIso(run.completedAt), runId: run.id, text } };
   }
-  return { working, held, failed: !!last, answer: null };
+  return { working, reply: null };
 }

@@ -58,6 +58,7 @@ import { Route as ChatSettingsAppearanceRouteImport } from './routes/_chat.setti
 import { Route as ChatSettingsAccessRouteImport } from './routes/_chat.settings.access'
 import { Route as ChatSettingsAboutRouteImport } from './routes/_chat.settings.about'
 import { Route as ChatHomePullRequestsRouteImport } from './routes/_chat.home.pull-requests'
+import { Route as ChatHomeInboxRouteImport } from './routes/_chat.home.inbox'
 import { Route as ChatHomeAutomationsRouteImport } from './routes/_chat.home.automations'
 import { Route as ChatDraftDraftIdRouteImport } from './routes/_chat.draft.$draftId'
 import { Route as ChatEnvironmentIdThreadIdRouteImport } from './routes/_chat.$environmentId.$threadId'
@@ -312,6 +313,11 @@ const ChatHomePullRequestsRoute = ChatHomePullRequestsRouteImport.update({
   path: '/pull-requests',
   getParentRoute: () => ChatHomeRoute,
 } as any)
+const ChatHomeInboxRoute = ChatHomeInboxRouteImport.update({
+  id: '/inbox',
+  path: '/inbox',
+  getParentRoute: () => ChatHomeRoute,
+} as any)
 const ChatHomeAutomationsRoute = ChatHomeAutomationsRouteImport.update({
   id: '/automations',
   path: '/automations',
@@ -356,6 +362,7 @@ export interface FileRoutesByFullPath {
   '/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/draft/$draftId': typeof ChatDraftDraftIdRoute
   '/home/automations': typeof ChatHomeAutomationsRoute
+  '/home/inbox': typeof ChatHomeInboxRoute
   '/home/pull-requests': typeof ChatHomePullRequestsRoute
   '/settings/about': typeof ChatSettingsAboutRoute
   '/settings/access': typeof ChatSettingsAccessRoute
@@ -409,6 +416,7 @@ export interface FileRoutesByTo {
   '/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/draft/$draftId': typeof ChatDraftDraftIdRoute
   '/home/automations': typeof ChatHomeAutomationsRoute
+  '/home/inbox': typeof ChatHomeInboxRoute
   '/home/pull-requests': typeof ChatHomePullRequestsRoute
   '/settings/about': typeof ChatSettingsAboutRoute
   '/settings/access': typeof ChatSettingsAccessRoute
@@ -465,6 +473,7 @@ export interface FileRoutesById {
   '/_chat/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/_chat/draft/$draftId': typeof ChatDraftDraftIdRoute
   '/_chat/home/automations': typeof ChatHomeAutomationsRoute
+  '/_chat/home/inbox': typeof ChatHomeInboxRoute
   '/_chat/home/pull-requests': typeof ChatHomePullRequestsRoute
   '/_chat/settings/about': typeof ChatSettingsAboutRoute
   '/_chat/settings/access': typeof ChatSettingsAccessRoute
@@ -521,6 +530,7 @@ export interface FileRouteTypes {
     | '/$environmentId/$threadId'
     | '/draft/$draftId'
     | '/home/automations'
+    | '/home/inbox'
     | '/home/pull-requests'
     | '/settings/about'
     | '/settings/access'
@@ -574,6 +584,7 @@ export interface FileRouteTypes {
     | '/$environmentId/$threadId'
     | '/draft/$draftId'
     | '/home/automations'
+    | '/home/inbox'
     | '/home/pull-requests'
     | '/settings/about'
     | '/settings/access'
@@ -629,6 +640,7 @@ export interface FileRouteTypes {
     | '/_chat/$environmentId/$threadId'
     | '/_chat/draft/$draftId'
     | '/_chat/home/automations'
+    | '/_chat/home/inbox'
     | '/_chat/home/pull-requests'
     | '/_chat/settings/about'
     | '/_chat/settings/access'
@@ -1022,6 +1034,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatHomePullRequestsRouteImport
       parentRoute: typeof ChatHomeRoute
     }
+    '/_chat/home/inbox': {
+      id: '/_chat/home/inbox'
+      path: '/inbox'
+      fullPath: '/home/inbox'
+      preLoaderRoute: typeof ChatHomeInboxRouteImport
+      parentRoute: typeof ChatHomeRoute
+    }
     '/_chat/home/automations': {
       id: '/_chat/home/automations'
       path: '/automations'
@@ -1055,12 +1074,14 @@ declare module '@tanstack/react-router' {
 
 interface ChatHomeRouteChildren {
   ChatHomeAutomationsRoute: typeof ChatHomeAutomationsRoute
+  ChatHomeInboxRoute: typeof ChatHomeInboxRoute
   ChatHomePullRequestsRoute: typeof ChatHomePullRequestsRoute
   ChatHomeIndexRoute: typeof ChatHomeIndexRoute
 }
 
 const ChatHomeRouteChildren: ChatHomeRouteChildren = {
   ChatHomeAutomationsRoute: ChatHomeAutomationsRoute,
+  ChatHomeInboxRoute: ChatHomeInboxRoute,
   ChatHomePullRequestsRoute: ChatHomePullRequestsRoute,
   ChatHomeIndexRoute: ChatHomeIndexRoute,
 }
