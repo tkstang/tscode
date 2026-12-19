@@ -26,6 +26,7 @@ import { formatEnvironmentQueryError } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { environmentShell } from "../../state/shell";
 import { useSidebarFilteredThreadKeys } from "../sidebar/spaces/useSidebarInboxThreads";
+import { isEditableFocused } from "../../lib/editableFocus";
 import { registerCommands } from "../../shortcuts/dispatcher";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -316,6 +317,7 @@ export function HomePage() {
           onKeyDown: (event) => {
             if (event.metaKey || event.ctrlKey || event.altKey) return false;
             if (event.key !== "[" && event.key !== "]") return false;
+            if (isEditableFocused(event.target)) return false;
             event.preventDefault();
             const index = homePageIndex(router.state.location.pathname);
             const next =
