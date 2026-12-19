@@ -33,6 +33,7 @@ import { Button } from "../ui/button";
 import {
   Menu,
   MenuCheckboxItem,
+  MenuGroup,
   MenuGroupLabel,
   MenuPopup,
   MenuSeparator,
@@ -62,6 +63,7 @@ import {
   type WaitingReason,
 } from "./homePage.logic";
 import { homeKeysAllowed } from "./homeKeys";
+import { OverviewThreadMenu } from "./HomeOverviewMenu";
 import { HOME_SHORTCUT_LABEL, readOpenHomeOnStart, writeOpenHomeOnStart } from "./homePreferences";
 
 const scheduledTasksByEnvironmentAtom = environmentAtomList(
@@ -287,7 +289,7 @@ const ATTENTION_PULL_REQUESTS: ReadonlySet<PullRequestAttention> = new Set([
 ]);
 
 /** Home's pages, in tab order; [ and ] step through them. */
-const HOME_PAGES = ["/home", "/home/pull-requests", "/home/automations"] as const;
+const HOME_PAGES = ["/home", "/home/inbox", "/home/pull-requests", "/home/automations"] as const;
 
 function homePageIndex(pathname: string): number {
   const index = HOME_PAGES.findIndex((path) => pathname.replace(/\/$/, "") === path);
@@ -343,7 +345,8 @@ export function HomePage() {
           className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
           data-custom="home-tabs"
         >
-          <HomeTab to="/home" exact count={needsCount} label={gt`Inbox`} />
+          <HomeTab to="/home" exact label={gt`Overview`} />
+          <HomeTab to="/home/inbox" count={needsCount} label={gt`Inbox`} />
           <HomeTab to="/home/pull-requests" count={pullRequestCount} label={gt`Pull requests`} />
           <HomeTab to="/home/automations" count={automationCount} label={gt`Automations`} />
         </nav>
@@ -365,13 +368,16 @@ export function HomePage() {
             >
               <T>Open on start</T>
             </MenuCheckboxItem>
+            <OverviewThreadMenu threads={home.threads} />
             <MenuSeparator />
-            <MenuGroupLabel>
-              <T>Open Home</T> <MenuShortcut>{HOME_SHORTCUT_LABEL}</MenuShortcut>
-            </MenuGroupLabel>
-            <MenuGroupLabel>
-              <T>Switch pages</T> <MenuShortcut>[ ]</MenuShortcut>
-            </MenuGroupLabel>
+            <MenuGroup>
+              <MenuGroupLabel>
+                <T>Open Home</T> <MenuShortcut>{HOME_SHORTCUT_LABEL}</MenuShortcut>
+              </MenuGroupLabel>
+              <MenuGroupLabel>
+                <T>Switch pages</T> <MenuShortcut>[ ]</MenuShortcut>
+              </MenuGroupLabel>
+            </MenuGroup>
           </MenuPopup>
         </Menu>
       </WorkspacePageHeader>
@@ -385,7 +391,7 @@ export function HomePage() {
 function HomeTab(props: {
   readonly to: (typeof HOME_PAGES)[number];
   readonly exact?: boolean;
-  readonly count: number;
+  readonly count?: number;
   readonly label: string;
 }) {
   return (
@@ -395,7 +401,7 @@ function HomeTab(props: {
       className="flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent/50 hover:text-foreground data-[status=active]:bg-accent data-[status=active]:text-foreground"
     >
       {props.label}
-      {props.count > 0 ? (
+      {props.count ? (
         <span className="rounded-full bg-warning/20 px-1.5 text-2xs font-semibold text-warning-foreground tabular-nums">
           {props.count}
         </span>
