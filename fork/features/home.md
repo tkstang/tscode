@@ -42,13 +42,16 @@ Upgrade checks in the combined app:
 - With Open on start ticked, a launch or reload at `/` lands on Home; reaching `/`
   later from another page opens the normal draft. With no projects, the setup screen
   still shows.
-- With a briefing configured, Refresh briefing keeps the previous report on screen
+- On this branch alone, with a briefing configured, Refresh briefing keeps the previous report on screen
   while the run works, and Open thread goes to the briefing's source thread.
 - Keep the three existing briefing schedules; do not create new ones.
 - A disconnected machine shows a coverage note on each panel instead of "nothing
   here".
 
 ## Page and panels
+
+On `tkstang/home-inbox` the panels became pages behind tabs and Waiting for you became the
+Inbox; see [home-inbox.md](home-inbox.md). The rules below still hold for what each lists.
 
 | Behavior                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Why                                                                                                                                  | Decision                                    |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------- |
@@ -68,6 +71,9 @@ Upgrade checks in the combined app:
 | Waiting rows show the project. Waiting and automation rows show the machine name only when more than one machine exists. Pull request rows show the repository and number instead.                                                                                                                                                                                                                                                                                                                                                                                                         | not recorded                                                                                                                         | not recorded                                |
 
 ## Briefing
+
+On `tkstang/home-inbox` Overview replaced the briefing and `HomeBriefing.tsx` is gone
+(dec_kya3uj5brwbg); see [home-inbox.md](home-inbox.md). The rules below hold for this branch alone.
 
 | Behavior                                                                                                                                                                                                                                                                                                                                                                                                                           | Why                                                                                                                                           | Decision                                        |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
