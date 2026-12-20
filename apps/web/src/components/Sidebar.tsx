@@ -282,14 +282,15 @@ import { projectHideActions, threadHideActions } from "./sidebar/spaces/hideMenu
 import { SidebarSpaceBar } from "./sidebar/spaces/SidebarSpaceBar";
 import { SidebarStatusStrip } from "./sidebar/SidebarStatusStrip";
 import { hideSidebarInboxRows } from "./sidebar/spaces/automationThreads.logic";
-import { resolveHeldSelection } from "./sidebar/spaces/sidebarSpaces.logic";
-import { useSidebarSpacesStore } from "./sidebar/spaces/sidebarSpacesStore";
 import {
   useSidebarInboxThreads,
   type SidebarInboxHiding,
 } from "./sidebar/spaces/useSidebarInboxThreads";
 import { useSpaceRouteReveal } from "./sidebar/spaces/useSpaceRouteReveal";
-import { resolveEnvironmentNickname } from "./sidebar/spaces/sidebarSpaces.logic";
+import {
+  resolveEnvironmentNickname,
+  resolveHeldSelection,
+} from "./sidebar/spaces/sidebarSpaces.logic";
 import { useSidebarSpacesStore } from "./sidebar/spaces/sidebarSpacesStore";
 import {
   composerDraftHasUserContent,
