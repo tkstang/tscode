@@ -282,8 +282,6 @@ import { projectHideActions, threadHideActions } from "./sidebar/spaces/hideMenu
 import { SidebarSpaceBar } from "./sidebar/spaces/SidebarSpaceBar";
 import { SidebarStatusStrip } from "./sidebar/SidebarStatusStrip";
 import { hideSidebarInboxRows } from "./sidebar/spaces/automationThreads.logic";
-import { resolveHeldSelection } from "./sidebar/spaces/sidebarSpaces.logic";
-import { useSidebarSpacesStore } from "./sidebar/spaces/sidebarSpacesStore";
 import {
   useSidebarInboxThreads,
   type SidebarInboxHiding,
@@ -299,6 +297,7 @@ import {
 import {
   appendEverySpaceRows,
   resolveEnvironmentNickname,
+  resolveHeldSelection,
   resolveSpaceMemberships,
   resolveSpaceVisitor,
   type SpaceRow,
