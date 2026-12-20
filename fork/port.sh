@@ -8,7 +8,8 @@
 # pick <feature>: makes tkstang/<feature>-<new> and cherry-picks the feature's own commits onto
 #   its start point: the new tag; the new branch of the earlier feature it was built on
 #   (needs-input on working-shelf-slots); or, when its old branch was made from the combined
-#   branch (its history has a merge), tkstang/custom-<new>.
+#   branch (its history has a merge), tkstang/custom-<new>, leaving out any earlier feature's
+#   commits it was built on (home-inbox on every-space on space-window).
 # merge <feature>: merges tkstang/<feature>-<new> --no-ff into tkstang/custom-<new>.
 # all [<from-feature>]: pick and merge each feature from <from-feature> (default: the first) on.
 # plan: prints each feature's start point and commit count, changing nothing.
@@ -35,6 +36,16 @@ locate() {
   start=$tag base=$oldtag
   if [[ -n $(git rev-list --first-parent --merges $oldtag..$ob) ]]; then
     base=$(git rev-list --first-parent --merges -1 $ob) start=$combined
+    local e
+    for e in $features; do
+      [[ $e == $f ]] && break
+      # Cut from the combined branch on top of an earlier feature's commits: those reach the new
+      # combined branch through that feature, so only the commits after its tip are picked.
+      if git merge-base --is-ancestor tkstang/$e-$old $ob &&
+        ! git merge-base --is-ancestor tkstang/$e-$old $base; then
+        base=tkstang/$e-$old
+      fi
+    done
   else
     local e
     for e in $features; do
