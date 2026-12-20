@@ -301,7 +301,11 @@ async function answerProposal(
     masked(question.text) ||
     masked(header) ||
     spokenQuestion === "" ||
-    /\b(?:option|the text)\b/u.test(`${spokenHeader} ${spokenQuestion}`)
+    /\b(?:option|the text)\b/u.test(`${spokenHeader} ${spokenQuestion}`) ||
+    // "headed '<header>', asking '<question>'": the first "asking" ends the header, and a
+    // question without one can't start like a header.
+    /\basking\b/u.test(spokenHeader) ||
+    /^headed\b/u.test(spokenQuestion)
   ) {
     return { ok: false, code: "question-not-voice-safe" };
   }
@@ -344,12 +348,9 @@ async function answerProposal(
     .join(", then ");
   // The question is read too: a replacement with the same choices must not take this yes.
   const readBack = closed(
-    `${thread.head}, the question ${quoted(
-      header === ""
-        ? field("question", question.text)
-        : `${header}: ${field("question", question.text)}`,
-      false,
-    )}: ${chosen}.`,
+    `${thread.head}, the question ${
+      spokenHeader === "" ? "" : `headed ${quoted(header, false)}, asking `
+    }${quoted(field("question", question.text), false)}: ${chosen}.`,
   );
   if (thread.heardAsAnother(readBack)) return { ok: false, code: "target-ambiguous" };
   const { requestId } = pending;

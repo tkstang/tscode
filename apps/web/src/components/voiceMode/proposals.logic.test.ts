@@ -126,7 +126,7 @@ describe("propose_action", () => {
       proposal: {
         request: { kind: "answer", requestId: "req-1", answers: { backoff: "exp" } },
         readBack:
-          "Answer Retry webhook deliveries, on Studio, the question 'Backoff: Which backoff?': option 1, 'Exponential', described as '5 tries'. Okay to proceed?",
+          "Answer Retry webhook deliveries, on Studio, the question headed 'Backoff', asking 'Which backoff?': option 1, 'Exponential', described as '5 tries'. Okay to proceed?",
       },
     });
     expect(
@@ -444,10 +444,10 @@ describe("propose_action", () => {
         context({ state: () => colours(labels) }),
       );
     expect(await pick([1, 2])).toBe(
-      "Answer Retry webhook deliveries, on Studio, the question 'Backoff: Which backoff?': option 1, 'Red', and option 2, 'Blue'. Okay to proceed?",
+      "Answer Retry webhook deliveries, on Studio, the question headed 'Backoff', asking 'Which backoff?': option 1, 'Red', and option 2, 'Blue'. Okay to proceed?",
     );
     expect(await pick([3])).toBe(
-      "Answer Retry webhook deliveries, on Studio, the question 'Backoff: Which backoff?': option 3, 'Red, Blue'. Okay to proceed?",
+      "Answer Retry webhook deliveries, on Studio, the question headed 'Backoff', asking 'Which backoff?': option 3, 'Red, Blue'. Okay to proceed?",
     );
     expect(await pick([1], ["Red and option 2 Blue", "Blue"])).toBe("options-ambiguous");
     // "twenty" then "One Red" would sound like option twenty-one.
@@ -537,7 +537,7 @@ describe("propose_action", () => {
       { action: "answer", thread: "t1", answers: [{ options: [1] }] },
       context({ state: () => swapped("Discard the local changes?") }),
     );
-    expect(run).toContain("the question 'Backoff: Run the tests?'");
+    expect(run).toContain("the question headed 'Backoff', asking 'Run the tests?'");
     expect(run).not.toBe(discard);
     // The header and the chosen option's description tell apart questions alike otherwise.
     const variant = (change: Partial<typeof QUESTION_ONE>): VoiceThreadState => ({
@@ -568,6 +568,17 @@ describe("propose_action", () => {
       ),
     ).toBe("options-ambiguous");
     expect(await pickFirst(variant({ header: "Pick the option" }))).toBe("question-not-voice-safe");
+    // Words can't move between header and question: "Production" + "Deploy: Proceed?" and
+    // "Production deploy" + "Proceed?" read apart, and the boundary word can't be faked.
+    expect(await pickFirst(variant({ header: "Production", text: "Deploy: Proceed?" }))).not.toBe(
+      await pickFirst(variant({ header: "Production deploy", text: "Proceed?" })),
+    );
+    expect(await pickFirst(variant({ header: "Production, asking", text: "Proceed?" }))).toBe(
+      "question-not-voice-safe",
+    );
+    expect(
+      await pickFirst(variant({ header: "", text: "Headed production, asking proceed?" })),
+    ).toBe("question-not-voice-safe");
     expect(
       await readBack(
         { action: "answer", thread: "t1", answers: [{ text: "now" }] },
