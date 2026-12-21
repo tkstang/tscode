@@ -28,7 +28,6 @@ const REPLY: Proposal = {
   readBack: "Reply to Retry webhooks, on Mini: 'Ship it'. Okay to proceed?",
   card: { title: "Reply to Retry webhooks", where: "on Mini", body: "Ship it" },
 };
-const SAID = "Here's the reply to Retry webhooks. Send it when you're ready.";
 
 function setup(submit: GateProposal<OperationRequest>["request"][] = []) {
   let now = 1_000;
@@ -48,15 +47,10 @@ function setup(submit: GateProposal<OperationRequest>["request"][] = []) {
     await vi.advanceTimersByTimeAsync(ms);
   };
   /** One input turn starting `after` ms from now, transcribed as `text`. */
-  const turn = async (
-    id: string,
-    after: number,
-    text: string,
-    over: { readonly overAssistant?: boolean; readonly said?: string } = {},
-  ) => {
+  const turn = async (id: string, after: number, text: string, overAssistant = false) => {
     await advance(after);
-    gate.speechStarted(id, now, undefined, over.overAssistant ?? false);
-    gate.transcription(id, text, over.said ?? "");
+    gate.speechStarted(id, now, undefined, overAssistant);
+    gate.transcription(id, text);
     await gate.settled();
   };
   return { gate, submitted: submit, notes, advance, turn, now: () => now };
@@ -80,13 +74,51 @@ describe("ConfirmGate", () => {
     expect(notes.at(-1)).toContain("Thomas confirmed it");
   });
 
-  it("sends on the card's Send button at once, and only once", async () => {
-    const { gate, submitted } = setup();
+  it("sends on the card's Send button, only for the card shown, and only once", async () => {
+    const { gate, submitted, advance } = setup();
+    gate.propose(PROPOSAL);
+    await advance(1_000);
+    // Replaced just before the click: the click names the card Thomas saw.
     gate.propose(REPLY);
-    expect(gate.confirm()).toBe(true);
-    expect(gate.confirm()).toBe(false);
+    expect(gate.confirm("p1")).toBe(false);
+    // A card shown for less than the guard can't be clicked by a hand already moving.
+    expect(gate.confirm("p2")).toBe(false);
+    await advance(CONFIRM_GUARD_MS);
+    expect(gate.presentation()?.id).toBe("p2");
+    expect(gate.confirm("p2")).toBe(true);
+    expect(gate.confirm("p2")).toBe(false);
     await gate.settled();
     expect(submitted).toEqual([REPLY.request]);
+  });
+
+  it("refuses a click or a bound yes past the deadline even if the timer hasn't run", async () => {
+    let now = 0;
+    const submitted: OperationRequest[] = [];
+    const gate = new ConfirmGate<OperationRequest>(
+      { submitConfirmed: async (request) => (submitted.push(request), { ok: true, kind: "x" }) },
+      { now: () => now },
+    );
+    gate.propose(REPLY);
+    now = CONFIRM_TIMEOUT_MS + 1;
+    expect(gate.confirm("p1")).toBe(false);
+    gate.propose(REPLY);
+    now += 1_000;
+    gate.speechStarted("u1", now, now, false);
+    now += CONFIRM_TIMEOUT_MS;
+    gate.transcription("u1", "send it");
+    await gate.settled();
+    expect(submitted).toEqual([]);
+    expect(gate.open()).toBe(false);
+  });
+
+  it("spends the latest turn on a click, so a “cancel it” said just before can't undo the send", async () => {
+    const { gate, advance, now } = setup();
+    gate.propose(REPLY);
+    await advance(1_000);
+    gate.speechStarted("cancel-it", now(), undefined, false);
+    expect(gate.confirm("p1")).toBe(true);
+    await gate.settled();
+    expect(gate.undoRefusal()).toBe("proposal-turn");
   });
 
   it("never sends with a turn that began before the card, or inside the guard after it", async () => {
@@ -100,21 +132,14 @@ describe("ConfirmGate", () => {
     expect(gate.open()).toBe(true);
   });
 
-  it("ignores its own words heard back: a send phrase over the assistant, in its words, leaves the card up", async () => {
+  it("never sends with a turn begun over the assistant's audio, which may be the assistant heard back", async () => {
     const { gate, submitted, turn } = setup();
     gate.propose(REPLY);
-    await turn("echo", 1_000, "Send it.", { overAssistant: true, said: SAID });
+    await turn("echo", 1_000, "Yeah, send it.", true);
     expect(submitted).toEqual([]);
     expect(gate.open()).toBe(true);
     // Said again once the assistant is quiet, it sends.
-    await turn("u2", 1_000, "Send it.", { overAssistant: false, said: SAID });
-    expect(submitted).toEqual([REPLY.request]);
-  });
-
-  it("sends when Thomas talks over the assistant with words it didn't say", async () => {
-    const { submitted, gate, turn } = setup();
-    gate.propose(REPLY);
-    await turn("u1", 1_000, "Yeah, send it.", { overAssistant: true, said: SAID });
+    await turn("u2", 1_000, "Yeah, send it.");
     expect(submitted).toEqual([REPLY.request]);
   });
 
@@ -123,9 +148,16 @@ describe("ConfirmGate", () => {
     gate.propose(REPLY);
     await advance(1_000);
     gate.speechStarted("u1", now());
-    gate.transcription("u1", "send it", SAID);
+    gate.transcription("u1", "send it");
     await gate.settled();
     expect(submitted).toEqual([]);
+  });
+
+  it("lets a turn over the assistant decline the card", async () => {
+    const { gate, turn } = setup();
+    gate.propose(REPLY);
+    await turn("u1", 1_000, "No, don't send it.", true);
+    expect(gate.open()).toBe(false);
   });
 
   it("keeps the card up through conversation, and closes it on a no", async () => {
@@ -217,7 +249,8 @@ describe("ConfirmGate", () => {
     });
     gate.attach({ note: (text) => notes.push(text), changed: () => {} });
     gate.propose(REPLY);
-    gate.confirm();
+    await vi.advanceTimersByTimeAsync(CONFIRM_GUARD_MS);
+    gate.confirm("p1");
     await gate.settled();
     expect(calls).toBe(1);
     expect(notes.at(-1)).toContain("unknown whether T3 received it");
@@ -225,9 +258,10 @@ describe("ConfirmGate", () => {
   });
 
   it("sends nothing when an answer's question changed before confirmation", async () => {
-    const { gate, submitted, notes } = setup();
+    const { gate, submitted, notes, advance } = setup();
     gate.propose({ ...REPLY, stillValid: () => Promise.resolve(false) });
-    gate.confirm();
+    await advance(CONFIRM_GUARD_MS);
+    gate.confirm("p1");
     await gate.settled();
     expect(submitted).toEqual([]);
     expect(notes.at(-1)).toContain("question changed");

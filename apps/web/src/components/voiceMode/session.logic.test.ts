@@ -945,7 +945,7 @@ describe("the voice session (voice design §1, §3)", () => {
     );
   });
 
-  it("never sends the assistant's own words heard back, but sends Thomas's once it's quiet", async () => {
+  it("never sends with speech begun over the assistant's audio, but does once it's quiet", async () => {
     let now = 1_000;
     const h = confirmationHarness({ playback: "page", now: () => now });
     await h.live();
@@ -984,9 +984,11 @@ describe("the voice session (voice design §1, §3)", () => {
     // Esc closes the card and tells the model; the session goes on.
     expect(h.session.stop("escape").state).not.toBe("idle");
     expect(h.gate.open()).toBe(false);
-    expect(h.session.confirm()).toBe(false);
+    expect(h.session.confirm("p1")).toBe(false);
     h.propose();
-    expect(h.session.confirm()).toBe(true);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(h.session.view().readBack?.id).toBe("p2");
+    expect(h.session.confirm("p2")).toBe(true);
     await h.gate.settled();
     expect(h.submitted).toHaveLength(1);
     h.session.stop("button");

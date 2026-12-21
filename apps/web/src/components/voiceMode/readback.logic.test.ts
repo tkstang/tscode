@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { isCancel, isEcho, isSend, normalizeSpoken, numberWords } from "./readback.logic";
+import { isCancel, isSend, normalizeSpoken, numberWords } from "./readback.logic";
 
-// Spoken words: normalization, the send and cancel phrases, and the echo rule.
+// Spoken words: normalization, and the send and cancel phrases.
 
 describe("normalizeSpoken", () => {
   it("folds case, punctuation, spacing and numbers into words", () => {
@@ -72,15 +72,6 @@ describe("card words", () => {
     for (const utterance of ["no problem, send it", "wait", "not now, maybe later", "yes"]) {
       expect(isCancel(utterance)).toBe(false);
     }
-  });
-
-  it("treats words that all appear in order in what the assistant said as echo", () => {
-    const said = "Here's the reply to Deploys. Send it when you're ready.";
-    expect(isEcho("send it", said)).toBe(true);
-    expect(isEcho("Send it.", said)).toBe(true);
-    expect(isEcho("it send", said)).toBe(false);
-    expect(isEcho("yeah send it", said)).toBe(false);
-    expect(isEcho("send it", "")).toBe(false);
   });
 
   it("says a leading zero digit by digit, so 001 and 1 differ", () => {

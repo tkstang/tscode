@@ -109,7 +109,7 @@ export function VoiceModeShortcut() {
           !event.metaKey &&
           !event.ctrlKey &&
           voiceModeRunning() &&
-          voiceMode.cardOpen() &&
+          voiceMode.shownCard() !== undefined &&
           !isEditableFocused(event.target) &&
           !isInsideKeybindingCapture(event.target) &&
           !overlayOwnsKeys(event, view) &&
@@ -118,7 +118,8 @@ export function VoiceModeShortcut() {
         onKeyDown: (event) => {
           event.preventDefault();
           event.stopPropagation();
-          voiceMode.confirm();
+          const card = voiceMode.shownCard();
+          if (card !== undefined) voiceMode.confirm(card);
         },
       },
     );
