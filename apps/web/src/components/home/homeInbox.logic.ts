@@ -119,11 +119,11 @@ export function matchesInboxFilter(
  * The rows the list shows, in order: a folded section shows none, but a filter opens every
  * section, as Switchboard does.
  */
-export function visibleInboxRows(
-  sections: ReadonlyArray<InboxSection>,
-  folded: ReadonlySet<InboxSectionId>,
+export function visibleInboxRows<Row>(
+  sections: ReadonlyArray<{ readonly id: string; readonly rows: ReadonlyArray<Row> }>,
+  folded: ReadonlySet<string>,
   filtering: boolean,
-): ReadonlyArray<InboxRow> {
+): ReadonlyArray<Row> {
   return sections.flatMap((section) => (!filtering && folded.has(section.id) ? [] : section.rows));
 }
 

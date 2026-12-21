@@ -55,6 +55,15 @@ import {
   visibleInboxRows,
 } from "./homeInbox.logic";
 import { HomeInboxPreview, type InboxPreviewKeys } from "./HomeInboxPreview";
+import { useHomeReader, useHomeReaderSettings } from "./homeReader";
+import {
+  APP_LABEL,
+  deriveReaderRows,
+  kindLabel,
+  type ReaderRow,
+  readerNotes,
+} from "./homeReader.logic";
+import { HomeReaderPreview } from "./HomeReaderPreview";
 import { homeKeysAllowed } from "./homeKeys";
 import { formatAgo } from "./homePage.logic";
 import {
@@ -65,12 +74,21 @@ import {
   WAITING_VARIANT,
 } from "./HomePage";
 
-const SECTION_LABEL: Record<InboxSectionId, string> = {
+type ListSectionId = InboxSectionId | "apps";
+// Custom (tkstang/home-reader): Orca and super.engineering rows list beside T3's own.
+type ListRow = InboxRow | ReaderRow;
+const isReaderRow = (row: ListRow): row is ReaderRow => "session" in row;
+
+const SECTION_LABEL: Record<ListSectionId, string> = {
   needs: "Needs you",
   ready: "Ready for you",
+  apps: "Other apps",
   working: "Working",
   snoozed: "Snoozed",
 };
+
+const formatClock = (ms: number) =>
+  new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
 /** The Inbox's view state outlives the page, so switching to another Home page keeps it. */
 const useInboxView = create<{
@@ -85,7 +103,7 @@ const useInboxView = create<{
   query: "",
 }));
 
-function selectRow(rows: ReadonlyArray<InboxRow>, key: string | null) {
+function selectRow(rows: ReadonlyArray<ListRow>, key: string | null) {
   const index =
     key === null
       ? 0
@@ -104,17 +122,33 @@ export function HomeInboxPage() {
 
   const project = (row: InboxRow) => home.projectTitle(row.environmentId, row.projectId);
   const filtering = view.query.trim() !== "";
-  const sections = deriveInboxSections(home.threads, home.waiting, { now: home.now }).map(
-    (section) => ({
-      ...section,
-      rows: section.rows.filter((row) => matchesInboxFilter(row, project(row), view.query)),
-    }),
+  const reader = useHomeReader();
+  const { placement } = useHomeReaderSettings();
+  const readerRows = deriveReaderRows(reader.answer, {
+    placement,
+    hidden: reader.hidden,
+    unreachable: reader.failure !== null,
+  }).filter((row) => matchesInboxFilter(row.session, row.session.project ?? null, view.query));
+  const sections = deriveInboxSections(home.threads, home.waiting, { now: home.now }).flatMap(
+    (section): Array<{ readonly id: ListSectionId; readonly rows: ReadonlyArray<ListRow> }> => {
+      const own = section.rows.filter((row) => matchesInboxFilter(row, project(row), view.query));
+      const joined = {
+        ...section,
+        rows: [...own, ...readerRows.filter((row) => row.section === section.id)],
+      };
+      const apps = readerRows.filter((row) => row.section === "apps");
+      return section.id === "ready" && apps.length > 0
+        ? [joined, { id: "apps", rows: apps }]
+        : [joined];
+    },
   );
-  const folded = new Set(view.folded);
+  const folded = new Set<string>(view.folded);
   const rows = visibleInboxRows(sections, folded, filtering);
   // Derived, not synced: a selection that left the list falls to the row now in its place.
   const selectedKey = moveInboxSelection(rows, view.selected, 0, view.index);
-  const selected = rows.find((row) => row.key === selectedKey) ?? null;
+  const selectedRow = rows.find((row) => row.key === selectedKey) ?? null;
+  const selectedReader = selectedRow !== null && isReaderRow(selectedRow) ? selectedRow : null;
+  const selected = selectedRow !== null && !isReaderRow(selectedRow) ? selectedRow : null;
   const shell =
     selected === null
       ? undefined
@@ -130,6 +164,15 @@ export function HomeInboxPage() {
     if (selectedKey !== view.selected) selectRow(rows, selectedKey);
   };
   const notes = coverageNotes(home.threadCoverage, THREAD_COVERAGE_NOTES);
+  const switchboardNotes =
+    placement === "hidden"
+      ? []
+      : readerNotes({
+          answer: reader.answer,
+          failure: reader.failure,
+          answeredAt: reader.answeredAt,
+          formatTime: formatClock,
+        });
   const messages = useMessages();
 
   const open = (row: InboxRow | null) => {
@@ -229,10 +272,13 @@ export function HomeInboxPage() {
               className="w-full rounded-md border bg-background px-2 py-1 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             />
           </div>
-          {notes.length > 0 ? (
+          {notes.length > 0 || switchboardNotes.length > 0 ? (
             <div role="status" className="border-b px-3 py-1.5 text-xs text-warning-foreground">
               {notes.map((note) => (
                 <p key={note.kind}>{messages(note.text)}</p>
+              ))}
+              {switchboardNotes.map((note) => (
+                <p key={note}>{note}</p>
               ))}
             </div>
           ) : null}
@@ -240,10 +286,11 @@ export function HomeInboxPage() {
             {sections.map((section) => {
               if (section.id !== "needs" && section.rows.length === 0) return null;
               const isFolded = !filtering && folded.has(section.id);
+              const foldable = section.id === "needs" || section.id === "apps" ? null : section.id;
               return (
                 <section key={section.id} aria-label={SECTION_LABEL[section.id]}>
                   <h3 className="sticky top-0 z-10 bg-background">
-                    {section.id === "needs" ? (
+                    {foldable === null ? (
                       <span className="flex items-center gap-2 px-3 pt-3 pb-1 text-2xs font-semibold tracking-wide text-muted-foreground uppercase">
                         {SECTION_LABEL[section.id]}
                         <span className="tabular-nums">{section.rows.length}</span>
@@ -255,9 +302,9 @@ export function HomeInboxPage() {
                         className="flex w-full cursor-pointer items-center gap-1 px-3 pt-3 pb-1 text-2xs font-semibold tracking-wide text-muted-foreground uppercase hover:text-foreground"
                         onClick={() =>
                           useInboxView.setState(({ folded: current }) => ({
-                            folded: current.includes(section.id)
-                              ? current.filter((id) => id !== section.id)
-                              : [...current, section.id],
+                            folded: current.includes(foldable)
+                              ? current.filter((id) => id !== foldable)
+                              : [...current, foldable],
                           }))
                         }
                       >
@@ -282,19 +329,29 @@ export function HomeInboxPage() {
                     </p>
                   ) : isFolded ? null : (
                     <ul>
-                      {section.rows.map((row) => (
-                        <InboxRowItem
-                          key={row.key}
-                          row={row}
-                          selected={row.key === selectedKey}
-                          project={project(row)}
-                          environment={home.environmentLabel(row.environmentId)}
-                          now={home.now}
-                          nowMs={home.nowMs}
-                          onSelect={() => selectRow(rows, row.key)}
-                          onOpen={() => open(row)}
-                        />
-                      ))}
+                      {section.rows.map((row) =>
+                        isReaderRow(row) ? (
+                          <ReaderRowItem
+                            key={row.key}
+                            row={row}
+                            selected={row.key === selectedKey}
+                            nowMs={home.nowMs}
+                            onSelect={() => selectRow(rows, row.key)}
+                          />
+                        ) : (
+                          <InboxRowItem
+                            key={row.key}
+                            row={row}
+                            selected={row.key === selectedKey}
+                            project={project(row)}
+                            environment={home.environmentLabel(row.environmentId)}
+                            now={home.now}
+                            nowMs={home.nowMs}
+                            onSelect={() => selectRow(rows, row.key)}
+                            onOpen={() => open(row)}
+                          />
+                        ),
+                      )}
                     </ul>
                   )}
                 </section>
@@ -307,7 +364,9 @@ export function HomeInboxPage() {
           onPointerDownCapture={holdSelection}
           onFocusCapture={holdSelection}
         >
-          {selected ? (
+          {selectedReader ? (
+            <HomeReaderPreview key={selectedReader.key} row={selectedReader} nowMs={home.nowMs} />
+          ) : selected ? (
             <HomeInboxPreview
               key={selected.key}
               row={selected}
@@ -402,6 +461,67 @@ function InboxRowItem(props: {
           {meta ? (
             <span className="block truncate text-xs text-muted-foreground">{meta}</span>
           ) : null}
+        </span>
+      </button>
+    </li>
+  );
+}
+
+/** An Orca or super.engineering row: Home can't open it, so Enter and double-click do nothing. */
+function ReaderRowItem(props: {
+  readonly row: ReaderRow;
+  readonly selected: boolean;
+  readonly nowMs: number;
+  readonly onSelect: () => void;
+}) {
+  const { session } = props.row;
+  const ago = formatAgo(session.since, props.nowMs);
+  const meta = [
+    APP_LABEL[session.app],
+    session.project,
+    session.machine,
+    ago === "" ? null : ago === "now" ? "now" : `${ago} ago`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const badge = props.row.needsYou ? kindLabel(session.kind) : null;
+  const ref = useRef<HTMLButtonElement>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the keyboard selection in view as it moves
+  useEffect(() => {
+    if (props.selected) ref.current?.scrollIntoView({ block: "nearest" });
+  }, [props.selected]);
+  return (
+    <li>
+      <button
+        ref={ref}
+        type="button"
+        data-inbox-row
+        data-reader-row
+        aria-current={props.selected ? "true" : undefined}
+        className={cn(
+          "flex w-full min-w-0 cursor-pointer items-start gap-2 border-l-2 border-transparent px-3 py-1.5 text-left hover:bg-accent/50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+          props.selected && "border-primary bg-accent",
+          props.row.dimmed && "opacity-60",
+        )}
+        onClick={props.onSelect}
+      >
+        <span
+          aria-hidden
+          className={cn(
+            "mt-1.5 size-2 shrink-0 rounded-full",
+            props.row.needsYou ? DOT.needs : DOT.ready,
+          )}
+        />
+        <span className="min-w-0 flex-1">
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="min-w-0 flex-1 truncate text-sm font-medium">{session.title}</span>
+            {badge ? (
+              <Badge variant="warning" size="sm">
+                {badge}
+              </Badge>
+            ) : null}
+          </span>
+          <span className="block truncate text-xs text-muted-foreground">{meta}</span>
         </span>
       </button>
     </li>
