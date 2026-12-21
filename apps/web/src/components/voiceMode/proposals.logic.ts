@@ -1,12 +1,11 @@
-/* oxlint-disable t3code/no-untranslated-copy -- personal English-only customization */
-// Custom (tkstang/voice): `propose_action`, ported from Switchboard src/core/voice/proposals.ts at
+// Custom (tkstang/voice): `take_action`'s proposals, ported from Switchboard src/core/voice/proposals.ts at
 // 782442c. The page builds the exact request and writes the read-back from resolved fields;
 // nothing here sends anything. See fork/features/voice.md.
 import type { ModelSelection, RuntimeMode } from "@t3tools/contracts";
 
 import { field, FIELDS } from "./fields.logic";
 import { maskSecrets } from "./redact.logic";
-import type { GateCard, GateProposal } from "./gate.logic";
+import type { GateProposal } from "./gate.logic";
 import type { HandleTable } from "./handles.logic";
 import {
   answerValues,
@@ -163,11 +162,6 @@ async function threadProposal(
   // could trade words ("'Red' on Blue on Deploy"), so it is refused.
   const others = context.reads.items().filter((other) => other.key !== item.key);
   const head = (verb: string) => `${verb} ${title}, on ${machine}`;
-  const card = (verb: string, body?: string): GateCard => ({
-    title: `${verb} ${title}`,
-    where: `on ${machine}`,
-    ...(body === undefined ? {} : { body }),
-  });
   const heardAsAnother = (verb: string, readBack: string) => {
     const said = normalizeSpoken(readBack);
     return others.some((other) =>
@@ -178,24 +172,10 @@ async function threadProposal(
       }),
     );
   };
-  const proposal = (
-    verb: string,
-    request: VoiceActRequest,
-    readBack: string,
-    body?: string,
-  ): ProposalResult =>
+  const proposal = (verb: string, request: VoiceActRequest, readBack: string): ProposalResult =>
     heardAsAnother(verb, closed(readBack))
       ? { ok: false, code: "target-ambiguous" }
-      : {
-          ok: true,
-          proposal: {
-            action,
-            request,
-            readBack: closed(readBack),
-            card: card(verb, body),
-            selectedKey,
-          },
-        };
+      : { ok: true, proposal: { action, request, readBack: closed(readBack), selectedKey } };
   switch (action) {
     case "answer":
       return answerProposal(
@@ -203,7 +183,6 @@ async function threadProposal(
         {
           target,
           head: head("Answer"),
-          card: (body) => card("Answer", body),
           selectedKey,
           heardAsAnother: (r) => heardAsAnother("Answer", r),
         },
@@ -219,7 +198,6 @@ async function threadProposal(
         verb,
         { kind: action, target, text: args.text },
         `${head(verb)}: ${quoted(args.text)}`,
-        args.text,
       );
     }
     case "snooze": {
@@ -231,7 +209,6 @@ async function threadProposal(
         "Snooze",
         { kind: "snooze", target, preset: preset as SnoozePreset },
         `${head("Snooze")}, ${SNOOZE_WORDS[preset as SnoozePreset]}.`,
-        `${SNOOZE_WORDS[preset as SnoozePreset].replace(/^./u, (first) => first.toUpperCase())}.`,
       );
     }
     case "unsnooze":
@@ -273,7 +250,6 @@ async function answerProposal(
     readonly target: { readonly environmentId: string; readonly threadId: string };
     /** "Answer <title>, on <machine>". */
     readonly head: string;
-    readonly card: (body: string) => GateCard;
     readonly selectedKey: string;
     readonly heardAsAnother: (readBack: string) => boolean;
   },
@@ -333,8 +309,7 @@ async function answerProposal(
   ) {
     return { ok: false, code: "question-not-voice-safe" };
   }
-  // Free text may say anything, "option" included: the card shows it as written, and it is only
-  // ever sent from the card.
+  // Free text may say anything, "option" included: it is sent as written.
   const built = answerValues(pending.questions, answers);
   if (!built.ok) return built;
   // A chosen option's description is read whole after its label, up to the next "option".
@@ -376,22 +351,6 @@ async function answerProposal(
     }${quoted(field("question", question.text), false)}: ${chosen}.`,
   );
   if (thread.heardAsAnother(readBack)) return { ok: false, code: "target-ambiguous" };
-  // The card shows the question and exactly what is chosen or written.
-  const answered = built.value.words
-    .map((words) =>
-      "text" in words
-        ? words.text
-        : words.options
-            .map(
-              (option) =>
-                `${option.number}. ${field("optionLabel", option.label)}${
-                  saysMore(option) ? ` (${option.description.trim()})` : ""
-                }`,
-            )
-            .join("\n"),
-    )
-    .join("\n");
-  const asked = `${header === "" ? "" : `${header}: `}${field("question", question.text)}`;
   const { requestId } = pending;
   const signature = questionSignature(state);
   if (signature === undefined) return { ok: false, code: "question-not-resumable" };
@@ -407,7 +366,6 @@ async function answerProposal(
         answers: built.value.values,
       },
       readBack,
-      card: thread.card(`${asked}\n\n→ ${answered}`),
       selectedKey: thread.selectedKey,
       // The same request, with the same questions and choices, must still be pending.
       stillValid: async () => {
@@ -528,15 +486,6 @@ async function launchProposal(
         ...(skillName === undefined ? {} : { skill: skillName }),
       },
       readBack,
-      card: {
-        title: skillName === undefined ? "Start a new thread" : `Run ${skillName}`,
-        where: `on ${field("machine", target.machine)} in ${field("project", target.project)}`,
-        ...(action === "launch"
-          ? { body: prompt }
-          : prompt.includes(" ")
-            ? { body: prompt.slice(prompt.indexOf(" ") + 1) }
-            : {}),
-      },
       launch: {
         provider: field("title", target.provider),
         model,

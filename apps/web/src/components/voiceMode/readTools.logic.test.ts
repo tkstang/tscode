@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import { getActivity, holdsWindow } from "./activity.logic";
-import { ConfirmGate } from "./gate.logic";
+import { ActGate } from "./gate.logic";
 import type { VoiceActRequest } from "./intents.logic";
 import { HandleTable } from "./handles.logic";
 import { findThreads, getAttention, getThreadStatus } from "./readTools.logic";
@@ -324,22 +324,31 @@ describe("the tool host", () => {
     });
   });
 
-  it("proposes through the gate when acting, and undoes only when Thomas's own words ask", async () => {
-    let turn: { id: string; text: string; mayBeEcho?: boolean } | undefined = {
+  it("acts at once when Thomas's own latest turn asked, and undoes only when his words ask", async () => {
+    let turn:
+      | {
+          id: string;
+          text: string;
+          mayBeEcho?: boolean;
+          overAssistant?: boolean;
+          notedSince?: boolean;
+        }
+      | undefined = {
       id: "u1",
       text: "settle the webhook one",
+      overAssistant: false,
+      notedSince: false,
     };
     const submitted: VoiceActRequest[] = [];
-    const gate = new ConfirmGate<VoiceActRequest>({
+    const gate = new ActGate<VoiceActRequest>({
       submitConfirmed: async (request) => {
         submitted.push(request);
-        return { ok: true, kind: request.kind };
+        return { ok: true, kind: `${request.kind}, done` };
       },
     });
-    const handles = new HandleTable();
     const host = createToolHost({
       reads: fakeReads([item("a", { title: "Retry webhooks", kind: "input" })]),
-      handles,
+      handles: new HandleTable(),
       timeZone: () => LA,
       acting: {
         gate,
@@ -349,16 +358,17 @@ describe("the tool host", () => {
         skills: () => [],
       },
     });
-    expect(host.definitions().map((tool) => tool.name)).toContain("propose_action");
-    expect(host.instructions()).toContain("puts a card on Thomas's screen");
+    expect(host.definitions().map((tool) => tool.name)).toContain("take_action");
+    expect(host.instructions()).toContain("There is no card or button to confirm");
+    expect(host.instructions()).toContain("Send that to TS Code?");
     await host.call("find_threads", JSON.stringify({ description: "webhooks" }));
     expect(
-      await host.call("propose_action", JSON.stringify({ action: "settle", thread: "t1" })),
-    ).toEqual({ proposal: "p1", onScreen: "Settle Retry webhooks, on Studio. Okay to proceed?" });
-    expect(await host.call("cancel_last_action", "")).toEqual({ error: "card-open" });
-    expect(submitted).toEqual([]);
-    gate.cancel();
-    expect(await host.call("cancel_last_action", "")).toEqual({ error: "undo-not-asked" });
+      await host.call("take_action", JSON.stringify({ action: "settle", thread: "t1" })),
+    ).toEqual({ done: "Settle Retry webhooks, on Studio.", status: "settle, done" });
+    expect(submitted).toHaveLength(1);
+    // The turn that asked for the act can't also undo it, even if it said "cancel".
+    turn = { ...turn, text: "cancel that" };
+    expect(await host.call("cancel_last_action", "")).toEqual({ error: "proposal-turn" });
     turn = { id: "u2", text: "Don't undo that." };
     expect(await host.call("cancel_last_action", "")).toEqual({ error: "undo-not-asked" });
     turn = { id: "u4", text: "Undo that.", mayBeEcho: true };
@@ -369,70 +379,62 @@ describe("the tool host", () => {
     expect(await host.call("cancel_last_action", "")).toEqual({ error: "undo-not-asked" });
   });
 
-  it("refuses an undo when a card opened while it waited for Thomas's words", async () => {
-    const gate = new ConfirmGate<VoiceActRequest>({
-      submitConfirmed: async (request) => ({ ok: true, kind: request.kind }),
-    });
-    let undone = 0;
-    let release!: () => void;
-    const words = new Promise<void>((resolve) => (release = resolve));
+  it("won't act on the model's call alone: no turn, one over the assistant, or one before a note", async () => {
+    let turn:
+      | { id: string; text: string; overAssistant?: boolean; notedSince?: boolean }
+      | undefined;
+    const submitted: VoiceActRequest[] = [];
     const host = createToolHost({
       reads: fakeReads([item("a", { title: "Retry webhooks", kind: "input" })]),
       handles: new HandleTable(),
       timeZone: () => LA,
       acting: {
-        gate,
-        undo: async () => {
-          undone += 1;
-          return { undone: "settle", sent: true };
-        },
-        lastUserTurn: async (waitMs) => {
-          if (waitMs !== 0) await words;
-          return { id: "u1", text: "cancel that" };
-        },
+        gate: new ActGate<VoiceActRequest>({
+          submitConfirmed: async (request) => (submitted.push(request), { ok: true, kind: "x" }),
+        }),
+        undo: async () => ({ error: "nothing-to-undo" }),
+        lastUserTurn: async () => turn,
         launchTarget: async () => ({ code: "machine-not-found" }),
         skills: () => [],
       },
     });
     await host.call("find_threads", JSON.stringify({ description: "webhooks" }));
-    const undo = host.call("cancel_last_action", "");
-    await host.call("propose_action", JSON.stringify({ action: "settle", thread: "t1" }));
-    release();
-    expect(await undo).toEqual({ error: "card-open" });
-    expect(undone).toBe(0);
+    const settle = JSON.stringify({ action: "settle", thread: "t1" });
+    expect(await host.call("take_action", settle)).toEqual({ error: "not-asked" });
+    turn = { id: "u1", text: "yes", overAssistant: true, notedSince: false };
+    expect(await host.call("take_action", settle)).toEqual({ error: "not-asked" });
+    turn = { id: "u2", text: "yes", overAssistant: false, notedSince: true };
+    expect(await host.call("take_action", settle)).toEqual({ error: "not-asked" });
+    // Footing the session didn't report counts against acting.
+    turn = { id: "u3", text: "yes" };
+    expect(await host.call("take_action", settle)).toEqual({ error: "not-asked" });
+    expect(submitted).toEqual([]);
   });
 
-  it("refuses an undo when a card opened and was cancelled while it waited", async () => {
-    const gate = new ConfirmGate<VoiceActRequest>({
-      submitConfirmed: async (request) => ({ ok: true, kind: request.kind }),
-    });
-    let undone = 0;
-    let release!: () => void;
-    const words = new Promise<void>((resolve) => (release = resolve));
+  it("won't act on a turn Thomas followed with another while it waited", async () => {
+    let calls = 0;
     const host = createToolHost({
       reads: fakeReads([item("a", { title: "Retry webhooks", kind: "input" })]),
       handles: new HandleTable(),
       timeZone: () => LA,
       acting: {
-        gate,
-        undo: async () => {
-          undone += 1;
-          return { undone: "settle", sent: true };
-        },
-        lastUserTurn: async (waitMs) => {
-          if (waitMs !== 0) await words;
-          return { id: "u1", text: "cancel that" };
+        gate: new ActGate<VoiceActRequest>({
+          submitConfirmed: async () => ({ ok: true, kind: "x" }),
+        }),
+        undo: async () => ({ error: "nothing-to-undo" }),
+        lastUserTurn: async () => {
+          calls += 1;
+          return calls === 1
+            ? { id: "u1", text: "settle it", overAssistant: false, notedSince: false }
+            : { id: "u2", text: "wait, no", overAssistant: false, notedSince: false };
         },
         launchTarget: async () => ({ code: "machine-not-found" }),
         skills: () => [],
       },
     });
     await host.call("find_threads", JSON.stringify({ description: "webhooks" }));
-    const undo = host.call("cancel_last_action", "");
-    await host.call("propose_action", JSON.stringify({ action: "settle", thread: "t1" }));
-    gate.cancel();
-    release();
-    expect(await undo).toEqual({ error: "card-open" });
-    expect(undone).toBe(0);
+    expect(
+      await host.call("take_action", JSON.stringify({ action: "settle", thread: "t1" })),
+    ).toEqual({ error: "not-asked" });
   });
 });

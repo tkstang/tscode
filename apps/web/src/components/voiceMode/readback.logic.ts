@@ -1,23 +1,8 @@
 // Custom (tkstang/voice): ported from Switchboard src/core/voice/readback.ts at 782442c.
-/**
- * Spoken words: how the page normalizes what was said, and decides that Thomas's own turn sends or
- * declines an open card. Pure: no clock, no session.
- */
+/** Spoken words: how the page normalizes what was said. Pure: no clock, no session. */
 
 /** Every proposal's one-line summary ends with this closing. */
 export const READ_BACK_CLOSING = "Okay to proceed?";
-
-// Whole utterances that send an open card (Thomas, 2026-12-21: "send it" while the card is up),
-// matched against the whole normalized utterance, never a substring. "Yes" and its kin may stand
-// alone; softer leads ("okay", "sure") need a send word after them.
-const YES = "(?:yes|yeah|yep|yup)";
-const LEAD =
-  "(?:yes|yeah|yep|yup|ok|okay|sure|alright|all right|great|perfect|sounds good|looks good)";
-const SEND_WORDS =
-  "(?:send(?: it| that| this)?(?: now| off)?|go ahead|do it|confirm|go for it|start it|run it)";
-const SEND = new RegExp(`^(?:please )?(?:${YES}|(?:${LEAD} )*${SEND_WORDS})(?: please)?$`, "u");
-const CANCEL =
-  /^(?:(?:no|nope|actually|oh) )*(?:no|nope|cancel(?: it| that)?|stop|don t(?: send)?(?: it| that)?|never mind|nevermind|scrap (?:it|that)|forget (?:it|that))(?: please)?$/u;
 
 const ONES = [
   "zero",
@@ -98,14 +83,4 @@ export function normalizeSpoken(text: string): string {
     .replace(/\d+/gu, (digits) => ` ${numberWords(digits)} `)
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
-}
-
-/** Whether a whole utterance sends the open card ("yeah, send it"). */
-export function isSend(utterance: string): boolean {
-  return SEND.test(normalizeSpoken(utterance));
-}
-
-/** Whether a whole utterance declines the open card ("no, don't send it"). */
-export function isCancel(utterance: string): boolean {
-  return CANCEL.test(normalizeSpoken(utterance));
 }

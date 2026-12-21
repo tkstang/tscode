@@ -100,21 +100,6 @@ describe("propose_action", () => {
     expect(await readBack({ action: "reply", thread: "t1", text: "Use exponential backoff" })).toBe(
       "Reply to Retry webhook deliveries, on Studio: 'Use exponential backoff'. Okay to proceed?",
     );
-    // The card Thomas sends from shows the target and exactly the text that is sent.
-    expect(
-      await buildProposal(
-        { action: "reply", thread: "t1", text: "Use exponential backoff\nthen retry" },
-        context(),
-      ),
-    ).toMatchObject({
-      proposal: {
-        card: {
-          title: "Reply to Retry webhook deliveries",
-          where: "on Studio",
-          body: "Use exponential backoff\nthen retry",
-        },
-      },
-    });
     expect(await readBack({ action: "snooze", thread: "t1", preset: "tomorrow-morning" })).toBe(
       "Snooze Retry webhook deliveries, on Studio, until tomorrow morning. Okay to proceed?",
     );
@@ -142,10 +127,6 @@ describe("propose_action", () => {
         request: { kind: "answer", requestId: "req-1", answers: { backoff: "exp" } },
         readBack:
           "Answer Retry webhook deliveries, on Studio, the question headed 'Backoff', asking 'Which backoff?': option 1, 'Exponential', described as '5 tries'. Okay to proceed?",
-        card: {
-          title: "Answer Retry webhook deliveries",
-          body: "Backoff: Which backoff?\n\n→ 1. Exponential (5 tries)",
-        },
       },
     });
     expect(
@@ -225,11 +206,6 @@ describe("propose_action", () => {
         readBack:
           "Start a new thread on Dev in Stoa, with claude-opus-5-5 on Claude Proxy in full-access, running the skill debrief, with: 'the three Stoa threads active since 9 AM'. Okay to proceed?",
         launch: { provider: "Claude Proxy", model: "claude-opus-5-5", runtimeMode: "full-access" },
-        card: {
-          title: "Run debrief",
-          where: "on Dev in Stoa",
-          body: "the three Stoa threads active since 9 AM",
-        },
       },
     });
     expect(
@@ -480,16 +456,13 @@ describe("propose_action", () => {
     many[20] = "Red";
     expect(await pick([21], many)).toBe("options-ambiguous");
     expect(await pick([1], ["Red", "red"])).toBe("options-ambiguous");
-    // Free text is shown on the card as written, so it may mention an option.
+    // Free text is sent as written, so it may mention an option.
     expect(
       await buildProposal(
         { action: "answer", thread: "t1", answers: [{ text: "Notes: option 1 felt slow" }] },
         context(),
       ),
-    ).toMatchObject({
-      ok: true,
-      proposal: { card: { body: expect.stringContaining("→ Notes: option 1 felt slow") } },
-    });
+    ).toMatchObject({ ok: true, proposal: { request: { kind: "answer" } } });
   });
 
   it("refuses a read-back whose words could start with another thread's lead", async () => {
