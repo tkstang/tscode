@@ -90,6 +90,7 @@ interface PendingCall {
   readonly name: string;
   readonly args: string;
   readonly resolve: (value: unknown) => void;
+  readonly turn: string | undefined;
 }
 
 function harness(options: Partial<VoiceSessionOptions> = {}) {
@@ -110,7 +111,8 @@ function harness(options: Partial<VoiceSessionOptions> = {}) {
       return {
         instructions: () => "Test instructions.",
         definitions: () => [TOOL],
-        call: (name, args) => new Promise((resolve) => calls.push({ name, args, resolve })),
+        call: (name, args, context) =>
+          new Promise((resolve) => calls.push({ name, args, turn: context?.turn, resolve })),
         running: () => running,
         cancel: () => {
           cancels += 1;
@@ -494,6 +496,26 @@ describe("the voice session (voice design §1, §3)", () => {
       ]);
       expect(h.session.view()).toMatchObject({ state: "thinking" });
       expect(h.session.view()).not.toHaveProperty("tool");
+    });
+
+    it("tells each call which turn of Thomas's began its response, even if he speaks again", async () => {
+      const h = harness();
+      await h.live();
+      h.transport.emit({ type: "input_audio_buffer.speech_started", item_id: "u1" });
+      const call = (id: string) =>
+        h.transport.emit({
+          type: "response.function_call_arguments.done",
+          response_id: "resp_1",
+          item_id: `item_${id}`,
+          call_id: id,
+          name: "get_attention",
+          arguments: "{}",
+        });
+      call("call_1");
+      h.transport.emit({ type: "input_audio_buffer.speech_started", item_id: "u2" });
+      call("call_2");
+      expect(h.calls.map((pending) => pending.turn)).toEqual(["u1", "u1"]);
+      expect(h.session.currentTurn()).toEqual({ id: "u2", notedSince: false });
     });
 
     it("projects recap coverage to the panel and clears it for a later full result (m04 M1)", async () => {

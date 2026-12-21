@@ -305,7 +305,11 @@ export function VoiceModePanel() {
                     : ACT_STATES[act.state]}
                 </span>
                 {act.undoable ? (
-                  <Button size="compact" variant="outline" onClick={() => void voiceMode.undo()}>
+                  <Button
+                    size="compact"
+                    variant="outline"
+                    onClick={() => void voiceMode.undo(act.id)}
+                  >
                     Undo
                   </Button>
                 ) : null}

@@ -117,7 +117,8 @@ export class VoiceActs implements GateSubmitter<VoiceActRequest> {
       ...bodyOf(act.request),
       state: act.state,
       ...(act.sendsAt === undefined || act.state !== "waiting" ? {} : { sendsAt: act.sendsAt }),
-      undoable: act === last && undoable(act),
+      // Every act still in its delay can be cancelled on its own; a sent one only if it's the last.
+      undoable: act.state === "waiting" || (act === last && undoable(act)),
     }));
   }
 
@@ -153,19 +154,38 @@ export class VoiceActs implements GateSubmitter<VoiceActRequest> {
   }
 
   /**
-   * The last act: cancelled in its undo window, or reversed by the opposite command. With an
-   * owner (voice undo), only that session's last act; the panel's Undo passes none.
+   * Voice undo (with an owner): every act of that session still in its delay is cancelled, since
+   * nothing of them has gone out; with none waiting, its last act is reversed. The panel's Undo
+   * names one act: cancelled if waiting, reversed if it is the last.
    */
-  async undo(owner?: object): Promise<UndoResult> {
-    const act = this.#acts.at(-1);
-    if (act === undefined || (owner !== undefined && act.owner !== owner))
-      return { error: "nothing-to-undo" };
-    if (act.state === "waiting") {
-      clearTimeout(act.timer);
-      act.state = "cancelled";
-      this.#options.changed();
-      return { undone: act.request.kind, sent: false };
+  async undo(owner?: object, id?: number): Promise<UndoResult> {
+    if (id === undefined) {
+      const waiting = this.#acts.filter(
+        (entry) => entry.state === "waiting" && (owner === undefined || entry.owner === owner),
+      );
+      if (waiting.length > 0) {
+        for (const entry of waiting) {
+          clearTimeout(entry.timer);
+          entry.state = "cancelled";
+        }
+        this.#options.changed();
+        return { undone: waiting.map((entry) => entry.request.kind).join(" and "), sent: false };
+      }
     }
+    const named = id === undefined ? undefined : this.#acts.find((entry) => entry.id === id);
+    if (named?.state === "waiting") {
+      clearTimeout(named.timer);
+      named.state = "cancelled";
+      this.#options.changed();
+      return { undone: named.request.kind, sent: false };
+    }
+    const act = this.#acts.at(-1);
+    if (
+      act === undefined ||
+      (owner !== undefined && act.owner !== owner) ||
+      (id !== undefined && act.id !== id)
+    )
+      return { error: "nothing-to-undo" };
     if (act.state === "sending") return { error: "already-sending" };
     if (act.state !== "sent") return { error: "nothing-to-undo" };
     if (HELD.has(act.request.kind)) return { error: "already-sent" };

@@ -60,6 +60,22 @@ describe("voice acts (decision V3)", () => {
     expect(acts.views()).toMatchObject([{ state: "cancelled" }]);
   });
 
+  it("keeps every waiting act cancellable after a later act: voice undo cancels them all, the panel one", async () => {
+    const { acts, sent } = setup();
+    const owner = {};
+    await acts.submitConfirmed(REPLY, owner);
+    await acts.submitConfirmed({ ...REPLY, text: "And another." }, owner);
+    await acts.submitConfirmed(SETTLE, owner);
+    expect(acts.views().map((view) => view.undoable)).toEqual([true, true, true]);
+    // The panel's Undo on the first reply cancels only it.
+    const [first] = acts.views();
+    expect(await acts.undo(undefined, first?.id)).toEqual({ undone: "reply", sent: false });
+    // "Undo" by voice cancels what hasn't gone out yet, ahead of reversing the settle.
+    expect(await acts.undo(owner)).toEqual({ undone: "reply", sent: false });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(sent).toEqual([SETTLE]);
+  });
+
   it("sends a state act at once and undoes it with the opposite command", async () => {
     const { acts, sent } = setup();
     expect(await acts.submitConfirmed(SETTLE)).toEqual({ ok: true, kind: "settle, done" });
