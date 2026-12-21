@@ -361,7 +361,7 @@ describe("the tool host", () => {
     });
     expect(host.definitions().map((tool) => tool.name)).toContain("take_action");
     expect(host.instructions()).toContain("There is no card or button to confirm");
-    expect(host.instructions()).toContain("Send that to TS Code?");
+    expect(host.instructions()).toContain("Voice in T3, right?");
     await host.call("find_threads", JSON.stringify({ description: "webhooks" }));
     expect(
       await host.call("take_action", JSON.stringify({ action: "settle", thread: "t1" }), {
@@ -418,6 +418,43 @@ describe("the tool host", () => {
     expect(await host.call("take_action", settle, { turn: "u3" })).toEqual({ error: "not-asked" });
     expect(await host.call("take_action", settle, { turn: "u4" })).toHaveProperty("done");
     expect(submitted).toHaveLength(1);
+  });
+
+  it("says to reply when a thread has no open question, and sends that reply on the same request", async () => {
+    const submitted: VoiceActRequest[] = [];
+    const host = createToolHost({
+      reads: fakeReads([item("a", { title: "Voice in T3", kind: "working" })]),
+      handles: new HandleTable(),
+      timeZone: () => LA,
+      acting: {
+        gate: new ActGate<VoiceActRequest>({
+          submitConfirmed: async (request) => (submitted.push(request), { ok: true, kind: "x" }),
+        }),
+        undo: async () => ({ error: "nothing-to-undo" }),
+        lastUserTurn: async () => ({
+          id: "u1",
+          text: "let that thread know",
+          overAssistant: false,
+          notedSince: false,
+        }),
+        currentTurn: () => ({ id: "u1", notedSince: false }),
+        launchTarget: async () => ({ code: "machine-not-found" }),
+        skills: () => [],
+      },
+    });
+    await host.call("find_threads", JSON.stringify({ description: "voice" }));
+    const act = (args: object) =>
+      host.call("take_action", JSON.stringify({ thread: "t1", ...args }), { turn: "u1" });
+    expect(await act({ action: "answer", answers: [{ text: "Testing" }] })).toMatchObject({
+      error: "no-pending-request",
+      hint: expect.stringContaining("reply"),
+    });
+    expect(await act({ action: "answer", answers: "Testing" })).toMatchObject({
+      error: "input-invalid",
+      hint: expect.stringContaining("one entry per question"),
+    });
+    expect(await act({ action: "reply", text: "Testing across threads" })).toHaveProperty("done");
+    expect(submitted).toMatchObject([{ kind: "reply", text: "Testing across threads" }]);
   });
 
   it("won't act when Thomas speaks again, or the session ends, while the act is being built", async () => {

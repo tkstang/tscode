@@ -277,6 +277,14 @@ describe("propose_action", () => {
     ).toBe("answer-every-required-question");
   });
 
+  it("takes one option named without a list", async () => {
+    for (const options of ["Linear", 2]) {
+      expect(
+        await buildProposal({ action: "answer", thread: "t1", answers: [{ options }] }, context()),
+      ).toMatchObject({ ok: true, proposal: { request: { answers: { backoff: "Linear" } } } });
+    }
+  });
+
   it("needs a required minimum of options checked, which text can't stand in for", async () => {
     const pick: VoiceThreadState = {
       ...QUESTION,
