@@ -276,6 +276,17 @@ import { onNavigationBlocked } from "../lib/navigationBlockers";
 import { restoreFocusOnThreadReenter } from "../lib/terminalFocus";
 import { SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 import { SidebarProjectScopeMenu } from "./sidebar/SidebarProjectScopeMenu";
+// custom: Spaces + automation filter (tkstang/spaces-poc)
+import { projectSpaceActions } from "./sidebar/spaces/SpaceMembershipMenu";
+import { SidebarSpaceBar } from "./sidebar/spaces/SidebarSpaceBar";
+import { hideSidebarInboxRows } from "./sidebar/spaces/automationThreads.logic";
+import { resolveHeldSelection } from "./sidebar/spaces/sidebarSpaces.logic";
+import { useSidebarSpacesStore } from "./sidebar/spaces/sidebarSpacesStore";
+import {
+  useSidebarInboxThreads,
+  type SidebarInboxHiding,
+} from "./sidebar/spaces/useSidebarInboxThreads";
+import { useSpaceRouteReveal } from "./sidebar/spaces/useSpaceRouteReveal";
 import {
   composerDraftHasUserContent,
   DraftId,
@@ -575,6 +586,10 @@ function useSidebarThreads(input: {
   readonly connectedEnvironmentIds: readonly EnvironmentId[];
   readonly optimisticDrop: SidebarOptimisticDrop | null;
   readonly threads: readonly EnvironmentThreadShell[];
+  // custom: rows the Spaces automation filter leaves out of the sections (tkstang/spaces-poc)
+  readonly inboxHiding: SidebarInboxHiding | null;
+  readonly filtersGroups: boolean;
+  readonly acrossProjects: boolean;
   readonly delegatedUnderParent: ReadonlySet<string>;
   readonly routeRowThreadKey: string | null;
   readonly departingThreadKey: string | null;
@@ -643,18 +658,23 @@ function useSidebarThreads(input: {
       ? settledTail.count
       : THREAD_LIST_SETTLED_INITIAL_COUNT;
 
-  const partition = partitionSidebarThreads({
-    threads,
-    scopedProjectKeys,
-    delegatedUnderParent,
-    serverConfigs,
-    connectedEnvironmentIds,
-    optimisticDrop,
-    workingShelfEnabled,
-    needsInputEnabled,
-    sortActiveBySend: folderGroups !== null,
-    clockKey: `${snoozeWakeClock}:${inboxReturnsVersion}`,
-  });
+  // custom: hidden rows leave after partitioning, so observation and counts see them (tkstang/spaces-poc)
+  const partition = hideSidebarInboxRows(
+    partitionSidebarThreads({
+      threads,
+      scopedProjectKeys,
+      delegatedUnderParent,
+      serverConfigs,
+      connectedEnvironmentIds,
+      optimisticDrop,
+      workingShelfEnabled,
+      needsInputEnabled,
+      sortActiveBySend: folderGroups !== null,
+      clockKey: `${snoozeWakeClock}:${inboxReturnsVersion}`,
+    }),
+    input.inboxHiding,
+    threadShellKey,
+  );
 
   const {
     needsInputThreads,
@@ -671,10 +691,11 @@ function useSidebarThreads(input: {
   const olderSettledShelf = useOlderSettledShelf({
     scopes: resolveOlderSettledScopes({
       environmentIds: [...serverConfigs.keys()],
-      scopedProjectKeys,
+      // A group may have older members in projects absent from this snapshot.
+      scopedProjectKeys: input.acrossProjects ? null : scopedProjectKeys,
     }),
     expanded: settledShelfExpanded,
-    visibleCount: settledVisibleCount,
+    visibleCount: input.filtersGroups ? 0 : settledVisibleCount,
   });
   const shelves = deriveThreadListShelves({
     workingThreads,
@@ -687,7 +708,9 @@ function useSidebarThreads(input: {
     parkedRouteThreadKey: shelfRouteThreadKey,
     settledLimit: settledVisibleCount,
     isListedSettled: olderSettledShelf.isListed,
-    unloadedSettledCount: olderSettledShelf.unloadedCount(partition.visibleThreads),
+    unloadedSettledCount: input.filtersGroups
+      ? 0
+      : olderSettledShelf.unloadedCount(partition.visibleThreads),
   });
   const olderSettledFailed = useOlderSettledShelfGrowth(
     olderSettledShelf,
@@ -1367,7 +1390,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // scrolled away; a remount starts at the top, so each mount scrolls to the open
   // thread once. Render decides the widening, so the first frame of the new route
   // already lists the row; the active row's ref callback scrolls to it.
-  const { widensScope: revealWidensScope } = resolveSidebarRouteReveal({
+  const { widensScope: upstreamRevealWidensScope } = resolveSidebarRouteReveal({
     reveal: routeReveal,
     routeKey: routeRevealKey,
     routeKeyInPlace,
@@ -1380,16 +1403,34 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ? threads.find((candidate) => threadShellKey(candidate) === key)
         : undefined,
   });
+  // custom: a selected Space lists the open thread in place instead of widening (tkstang/spaces-poc)
+  const spaceReveal = useSpaceRouteReveal({
+    threads,
+    widensScope: upstreamRevealWidensScope,
+    scopedProjectKeys: chosenScopeProjectKeys,
+    spaceProjectGroups: chosenProjectGroups,
+    allProjectGroups: projectGroups,
+    routeThread:
+      routeRowThreadKey === null
+        ? undefined
+        : threads.find((candidate) => threadShellKey(candidate) === routeRowThreadKey),
+  });
+  const revealWidensScope = spaceReveal.widensScope;
   const projectScopeKeys = revealWidensScope ? [] : chosenProjectScopeKeys;
   const projectScopeKey = JSON.stringify([projectScopeKeys, excludedIds]);
   const changeEnvironmentFilter = useStableCallback((next: ReadonlySet<EnvironmentId>) => {
-    const keys = filterSidebarProjectScopeKeysByEnvironment({
-      groups: projectGroups,
-      environmentIds: environments.map((environment) => environment.environmentId),
-      keys: persistedProjectScopeKeys,
-      settings: projectGroupingSettings,
-      excludedEnvironmentIds: next,
-    });
+    // custom: a held Space keeps its keys, or the Space would drop; hidden environments
+    // leave its listing through the thread filter alone (tkstang/spaces-poc)
+    const keys =
+      resolveHeldSelection(useSidebarSpacesStore.getState(), persistedProjectScopeKeys) !== null
+        ? persistedProjectScopeKeys
+        : filterSidebarProjectScopeKeysByEnvironment({
+            groups: projectGroups,
+            environmentIds: environments.map((environment) => environment.environmentId),
+            keys: persistedProjectScopeKeys,
+            settings: projectGroupingSettings,
+            excludedEnvironmentIds: next,
+          });
     clearSelection();
     setSearchHighlightKey(null);
     scrollSidebarToTop(sidebarContentRef.current);
@@ -1433,8 +1474,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const showProjectEnvironments = projectGroupsSpanEnvironments(projectGroups);
   const rowLayout = resolveSidebarRowLayout(storedRowLayout);
   const scopedProjectGroups = revealWidensScope ? [] : chosenProjectGroups;
-  const scopedProjectRefs = scopedProjectGroups.flatMap((project) => project.memberProjectRefs);
-  const scopedProjectKeys = revealWidensScope ? null : chosenScopeProjectKeys;
+  const scopedProjectRefs = (spaceReveal.folderGroups ?? scopedProjectGroups).flatMap(
+    (project) => project.memberProjectRefs,
+  );
+  const scopedProjectKeys = revealWidensScope ? null : spaceReveal.scopedProjectKeys;
   const searchEnvironmentLabels =
     environmentLabelById.size > 1
       ? Object.fromEntries(
@@ -1445,7 +1488,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         )
       : undefined;
   const threadSearch = useThreadSearch(connectedEnvironmentIds, threadSearchQuery, {
-    ...(scopedProjectGroups.length === 0
+    ...(spaceReveal.acrossProjects || scopedProjectRefs.length === 0
       ? {}
       : { projectIdsByEnvironment: groupProjectIdsByEnvironment(scopedProjectRefs) }),
     ...(searchEnvironmentLabels === undefined
@@ -1510,6 +1553,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     ) => {
       const api = readLocalApi();
       if (!api) return;
+      const spaceActions = projectSpaceActions(group);
       void (async () => {
         const clicked = await settlePromise(() =>
           api.contextMenu.show(
@@ -1523,6 +1567,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       : { id: "pin", label: gt`Pin project`, icon: "pin" },
                   ]
                 : []),
+              ...(!group.archived ? [spaceActions.item] : []),
               { id: "project-settings", label: gt`Project settings`, icon: "settings" },
             ],
             position,
@@ -1530,6 +1575,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ),
         );
         if (clicked._tag === "Failure") return;
+        if (spaceActions.handle(clicked.value)) return;
         switch (clicked.value) {
           case "new-thread":
             startThreadInProjectFolder(group);
@@ -1549,6 +1595,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     },
   );
 
+  // custom: Spaces + automation filter (tkstang/spaces-poc)
+  const inboxHiding = useSidebarInboxThreads({
+    threads: listedThreads,
+    isSearching: isSearchingThreads,
+    routeThreadKey: routeRowThreadKey,
+    spaceReveal,
+  });
   const {
     needsInputThreads,
     visibleNeedsInputThreads,
@@ -1593,6 +1646,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     activeKeys,
     pinnedPlaces,
     activePlaces,
+    hiddenInboxCount: hiddenAutomationCount,
   } = useSidebarThreads({
     projectScopeKey,
     scopedProjectKeys,
@@ -1600,17 +1654,23 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     connectedEnvironmentIds,
     optimisticDrop,
     threads: listedThreads,
+    inboxHiding,
+    filtersGroups: spaceReveal.filtersGroups,
+    acrossProjects: spaceReveal.acrossProjects,
     delegatedUnderParent,
     routeRowThreadKey,
     departingThreadKey,
+    // custom: a held Space supplies its own folders, with a revealed thread's (tkstang/spaces-poc)
     folderGroups: boringSidebarEnabled
-      ? scopedProjectGroups.length === 0
-        ? // An archived project keeps a folder for its active threads, below the rest.
-          [...scopeGroups, ...projectGroups.filter((project) => project.archived)]
-        : scopedProjectGroups
+      ? (spaceReveal.folderGroups ??
+        (scopedProjectGroups.length === 0
+          ? // An archived project keeps a folder for its active threads, below the rest.
+            [...scopeGroups, ...projectGroups.filter((project) => project.archived)]
+          : scopedProjectGroups))
       : null,
     keepEmptyFolders: (group) =>
-      scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
+      group.projectKey !== spaceReveal.revealFolderKey &&
+      (scopedProjectGroups.length > 0 || (group.pinned && !group.archived)),
   });
 
   const setThreadGroups = useSetThreadGroups();
@@ -1748,6 +1808,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     routeDraftIdForRows,
     draftTerminalLabels,
     excludedEnvironmentIds,
+    spaceReveal.includes,
   );
   // Draft rows sit above the threads, so jumps and traversal reach them first.
   // Search hides them, so they drop out while it is open.
@@ -2559,6 +2620,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         event.activatorEvent instanceof PointerEvent ? event.activatorEvent.clientY : null,
     });
   };
+  const checkOlder = spaceReveal.filtersGroups && olderSettledShelf.hasOlder;
+  // A group filter pages older threads on demand with no visible count, which upstream's
+  // failed check needs, so it reads the shelf's own failure (custom, tkstang/spaces-poc).
+  const olderPageFailed = checkOlder ? olderSettledShelf.failed : olderSettledFailed;
+  const pageOlder =
+    checkOlder && (hiddenSettledCount === 0 || renderedSettledThreads.length < settledVisibleCount);
   const hasProjectFolders = projectFolders !== null && projectFolders.length > 0;
   // Subscribe to draft content only when an otherwise empty sidebar could toggle its empty state.
   const canShowEmptyState =
@@ -2579,8 +2646,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ([draftKey, session]) =>
           session.promotedTo == null &&
           !excludedEnvironmentIds.has(session.environmentId) &&
-          (scopedProjectKeys === null ||
-            scopedProjectKeys.has(`${session.environmentId}:${session.projectId}`)) &&
+          (spaceReveal.includes?.(session) ??
+            (scopedProjectKeys === null ||
+              scopedProjectKeys.has(`${session.environmentId}:${session.projectId}`))) &&
           (draftTerminalLabel(session, draftTerminalLabels) !== null ||
             composerDraftHasUserContent(store.draftsByThreadKey[draftKey])),
       ),
@@ -2620,6 +2688,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     // Boring mode keeps a pinned open project or one the user filtered to, so it can start a thread.
     if (
       !hasProjectFolders &&
+      !checkOlder &&
       needsInputThreads.length +
         pinnedThreads.length +
         activeThreads.length +
@@ -3939,6 +4008,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   keybindings={keybindings}
                   onSetProjectScopeKeys={setProjectScopeKeys}
                   onToggleProjectScopeKey={toggleProjectScopeKey}
+                  onProjectMenu={handleProjectFolderContextMenu}
                   onOpenProjectSettings={openProjectSettings}
                   onOpenAddProject={openAddProjectCommandPalette}
                 />
@@ -3957,6 +4027,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               searchResultCount={searchResultKeys.length}
               activeSearchResultIndex={activeSearchResultIndex}
               onClearSearch={clearThreadSearch}
+            />
+            {/* custom: Spaces + automation filter (tkstang/spaces-poc) */}
+            <SidebarSpaceBar
+              scopeGroups={scopeGroups}
+              projectScopeKeys={projectScopeKeys}
+              onSetProjectScopeKeys={setProjectScopeKeys}
+              gestureContainerRef={sidebarContentRef}
+              hiddenAutomationCount={hiddenAutomationCount}
             />
           </SidebarGroup>
         }
@@ -4619,7 +4697,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               className={cn(
                                 workingThreads.length + snoozedThreads.length === 0 && "mt-auto",
                               )}
-                              label={gt({ context: "sidebar section" })`Settled`}
+                              label={
+                                checkOlder
+                                  ? gt`Settled (loaded)`
+                                  : gt({ context: "sidebar section" })`Settled`
+                              }
                               count={settledCount}
                               dragging={from !== null}
                               isDropTarget={dragTargetSection === "settled"}
@@ -4652,7 +4734,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     }
                     return items;
                   })()}
-                  {settledShelfExpanded && hiddenSettledCount > 0 ? (
+                  {settledShelfExpanded && (hiddenSettledCount > 0 || checkOlder) ? (
                     <li className="list-none">
                       <button
                         type="button"
@@ -4663,7 +4745,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           if (olderSettledShelf.loading) return;
                           olderSettledShelf.retry();
                           // A failed page was already counted when it was first asked for.
-                          if (!olderSettledFailed) showMoreSettled();
+                          if (!olderPageFailed) {
+                            if (pageOlder) olderSettledShelf.loadNext();
+                            else showMoreSettled();
+                          }
                         }}
                         className={REVEAL_ROW_CLASS_NAME}
                       >
@@ -4671,20 +4756,22 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         <ChevronDownIcon aria-hidden className="size-4 shrink-0" />
                         {olderSettledShelf.loading
                           ? gt`Loading`
-                          : olderSettledFailed
+                          : olderPageFailed
                             ? gt`Could not load older threads. Retry`
-                            : gt`${plural(
-                                {
-                                  count: Math.min(
-                                    hiddenSettledCount,
-                                    THREAD_LIST_SETTLED_PAGE_COUNT,
-                                  ),
-                                },
-                                {
-                                  one: part`Show ${{ count: Math.min(hiddenSettledCount, THREAD_LIST_SETTLED_PAGE_COUNT) }} more`,
-                                  other: part`Show ${{ count: Math.min(hiddenSettledCount, THREAD_LIST_SETTLED_PAGE_COUNT) }} more`,
-                                },
-                              )}`}
+                            : pageOlder
+                              ? gt`Check older threads`
+                              : gt`${plural(
+                                  {
+                                    count: Math.min(
+                                      hiddenSettledCount,
+                                      THREAD_LIST_SETTLED_PAGE_COUNT,
+                                    ),
+                                  },
+                                  {
+                                    one: part`Show ${{ count: Math.min(hiddenSettledCount, THREAD_LIST_SETTLED_PAGE_COUNT) }} more`,
+                                    other: part`Show ${{ count: Math.min(hiddenSettledCount, THREAD_LIST_SETTLED_PAGE_COUNT) }} more`,
+                                  },
+                                )}`}
                       </button>
                     </li>
                   ) : null}
