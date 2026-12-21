@@ -301,6 +301,10 @@ import {
   resolveSpaceVisitor,
 } from "./sidebar/spaces/sidebarSpaces.logic";
 import { useSidebarSpacesStore } from "./sidebar/spaces/sidebarSpacesStore";
+// custom: a second sidebar for one Space in its own window (tkstang/space-window)
+import { type SidebarHost, useSidebarHost, useSidebarSpaceScope } from "./sidebar/sidebarHost";
+import { useOwnerWindow } from "../lib/ownerWindow";
+import { SpaceWindowTitle } from "./sidebar/SpaceWindowTitle";
 import {
   composerDraftHasUserContent,
   DraftId,
@@ -1203,6 +1207,8 @@ const SIDEBAR_DRAG_DISTANCE = 6;
 const SIDEBAR_AUTO_SCROLL: AutoScrollOptions = { threshold: { x: 0, y: 0.05 }, acceleration: 3 };
 
 const SIDEBAR_DRAG_LABEL_HEIGHT = 24;
+// custom: a Space window's sidebar does not drag (tkstang/space-window)
+const NO_DND_SENSORS: ReturnType<typeof useSensors> = [];
 
 const scrollRecentSearchIntoView = (node: HTMLElement | null) => {
   node?.scrollIntoView({ block: "nearest" });
@@ -1211,7 +1217,12 @@ const scrollRecentSearchIntoView = (node: HTMLElement | null) => {
 const threadSearchResultId = (index: number) => `sidebar-thread-search-result-${index}`;
 
 // Continuations that outlive a render read the open thread from the router.
-function readRouteThreadKey(router: AnyRouter): string | null {
+// custom: a Space window's sidebar reads its own open thread (tkstang/space-window)
+function readRouteThreadKey(router: AnyRouter, host: SidebarHost | null): string | null {
+  if (host !== null) {
+    const ref = host.readOpenThreadRef();
+    return ref === null ? null : scopedThreadKey(ref);
+  }
   const target = resolveThreadRouteTarget(router.state.matches.at(-1)?.params ?? {});
   const draft =
     target?.kind === "draft"
@@ -1327,11 +1338,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const rangeSelectTo = useThreadSelectionStore((s) => s.rangeSelectTo);
   const acknowledgeWoke = useMarkThreadVisited();
   // A Settings or Usage modal keeps the thread behind it current.
-  const routeTarget = useShownThreadRouteTarget().shownTarget;
+  const shownRouteTarget = useShownThreadRouteTarget().shownTarget;
+  // custom: a Space window's sidebar follows its own open thread, not the route (tkstang/space-window)
+  const sidebarHost = useSidebarHost();
+  const ownerWindow = useOwnerWindow();
+  const routeTarget = sidebarHost ? sidebarHost.openTarget : shownRouteTarget;
   // Read matches, not location, so this agrees with the params routeTarget reads.
   const routeUtilityPathname = useMatches({
     select: (matches) =>
-      matches.find((match) => isSidebarUtilityPage(match.pathname))?.pathname ?? null,
+      sidebarHost
+        ? null
+        : (matches.find((match) => isSidebarUtilityPage(match.pathname))?.pathname ?? null),
   });
   const routeDraftThread = useComposerDraftStore((store) =>
     routeTarget?.kind === "draft" ? store.getDraftSession(routeTarget.draftId) : null,
@@ -1341,7 +1358,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   );
   const environmentMachineById = useEnvironmentMachines();
   const projectGroupsRef = useRef(projectGroups);
-  const persistedProjectScopeKeys = useUiStateStore((store) => store.sidebarProjectScopeKeys);
+  // custom: a Space window's sidebar lists its fixed Space (tkstang/space-window)
+  const { persistedScopeKeys: persistedProjectScopeKeys } = useSidebarSpaceScope();
   const setPersistedProjectScopeKeys = useUiStateStore((store) => store.setSidebarProjectScopeKeys);
   const allProjectSnapshotsReady = useAllEnvironmentProjectSnapshotsReady();
   const allProjectConfigsReady = useAtomValue(environmentProjects.projectConfigsReadyAtom);
@@ -1423,6 +1441,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // A selection made under one scope can hold threads the next scope hides.
   // The viewport outlives the scope and does not anchor, so a new list starts at the top.
   const setProjectScopeKeys = useStableCallback((keys: readonly string[]) => {
+    // custom: a Space window's Space is fixed; the stored filter is the main window's (tkstang/space-window)
+    if (sidebarHost?.fixedSpace) return;
     clearSelection();
     setPersistedProjectScopeKeys(keys);
     scrollSidebarToTop(sidebarContentRef.current);
@@ -1952,6 +1972,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (isMobile) {
       setOpenMobile(false);
     }
+    // custom: a Space window opens the thread in itself (tkstang/space-window)
+    if (sidebarHost) {
+      sidebarHost.open({ kind: "server", threadRef });
+      return Promise.resolve();
+    }
     return router.navigate({
       to: "/$environmentId/$threadId",
       params: buildThreadRouteParams(threadRef),
@@ -1972,6 +1997,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
 
   const handleFileDrop = async (target: ScopedThreadRef | DraftId, files: File[]) => {
+    // custom: no file drops in a Space window; they wait on the main window's history (tkstang/space-window)
+    if (sidebarHost) return;
     const location =
       typeof target === "string"
         ? ({ to: "/draft/$draftId", params: { draftId: target } } as const)
@@ -2160,7 +2187,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     coParkingKeys?: ReadonlySet<string>,
     wrap = true,
   ): (() => void) | null => {
-    if (readRouteThreadKey(router) !== threadKey) return null;
+    if (readRouteThreadKey(router, sidebarHost) !== threadKey) return null;
     const shell = threadByKeyRef.current.get(threadKey);
     const orderedKeys = orderedThreadKeysRef.current;
     const settledKeys = settledThreadKeysRef.current;
@@ -2194,6 +2221,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         );
       });
       if (nextRef) navigateToThread(nextRef);
+      // custom: a Space window shows its empty state, leaving the main window be (tkstang/space-window)
+      else if (sidebarHost) sidebarHost.open(null);
       else if (shell) void handleNewThread(scopeProjectRef(shell.environmentId, shell.projectId));
       else void router.navigate({ to: "/" });
     };
@@ -2228,7 +2257,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       if (
         shouldNavigateAfterThreadPark({
           threadKey,
-          currentThreadKey: readRouteThreadKey(router),
+          currentThreadKey: readRouteThreadKey(router, sidebarHost),
           action: "settle",
           now: new Date().toISOString(),
           thread: readThreadShell(threadRef),
@@ -2492,7 +2521,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     onDrop: dropThreadContextDrag,
     commitReleasePosition: true,
   };
-  const dndSensors = useSensors(useSensor(SidebarPointerSensor, pointerSensorOptions));
+  const pointerSensors = useSensors(useSensor(SidebarPointerSensor, pointerSensorOptions));
+  // custom: no drag in a Space window, whose drop targets read the main document (tkstang/space-window)
+  const dndSensors = sidebarHost ? NO_DND_SENSORS : pointerSensors;
   const sectionByThreadKeyRef = useRef(sectionByThreadKey);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes committed list data to refs read by stable drag and sweep callbacks
   useLayoutEffect(() => {
@@ -3171,7 +3202,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             settled &&
             shouldNavigateAfterThreadPark({
               threadKey: activeKey,
-              currentThreadKey: readRouteThreadKey(router),
+              currentThreadKey: readRouteThreadKey(router, sidebarHost),
               action: "settle",
               now: new Date().toISOString(),
               thread: readThreadShell(threadRef),
@@ -3264,7 +3295,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (
       shouldNavigateAfterThreadPark({
         threadKey,
-        currentThreadKey: readRouteThreadKey(router),
+        currentThreadKey: readRouteThreadKey(router, sidebarHost),
         action: "snooze",
         now: new Date().toISOString(),
         thread: readThreadShell(threadRef),
@@ -4026,11 +4057,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     };
     const onCaptureKeyDown = (event: KeyboardEvent) => onWindowKeyDown(event, true);
     const onBubbleKeyDown = (event: KeyboardEvent) => onWindowKeyDown(event, false);
-    window.addEventListener("keydown", onCaptureKeyDown, true);
-    window.addEventListener("keydown", onBubbleKeyDown);
+    // custom: the keys of this sidebar's own window, which a Space window's is not (tkstang/space-window)
+    ownerWindow.addEventListener("keydown", onCaptureKeyDown, true);
+    ownerWindow.addEventListener("keydown", onBubbleKeyDown);
     return () => {
-      window.removeEventListener("keydown", onCaptureKeyDown, true);
-      window.removeEventListener("keydown", onBubbleKeyDown);
+      ownerWindow.removeEventListener("keydown", onCaptureKeyDown, true);
+      ownerWindow.removeEventListener("keydown", onBubbleKeyDown);
     };
   }, [
     draftIdByRowKey,
@@ -4038,6 +4070,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     navigateToDraft,
     navigateToThread,
     orderedRowKeys,
+    ownerWindow,
     routeRowKey,
     routeThreadRef,
     threadByKey,
@@ -4061,6 +4094,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     projectGroups.length,
   );
   const handleNewThreadClick = (event?: ReactMouseEvent) => {
+    // custom: a Space window starts the thread itself, as its New thread keys do (tkstang/space-window)
+    if (sidebarHost) {
+      sidebarHost.newThread();
+      return;
+    }
     const scopedProjectRef = resolveScopedNewThreadProjectRef({
       shiftKey: event?.shiftKey ?? false,
       scopedProjectGroups:
@@ -4099,7 +4137,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
   return (
     <SidebarFolderDrop>
-      <SidebarChromeHeader isElectron={isElectron} />
+      {/* custom: a Space window names its Space instead (tkstang/space-window) */}
+      {sidebarHost?.fixedSpace ? (
+        <SpaceWindowTitle name={sidebarHost.fixedSpace.name} />
+      ) : (
+        <SidebarChromeHeader isElectron={isElectron} />
+      )}
       <SidebarContent
         ref={sidebarContentRef}
         className={cn(
@@ -4130,25 +4173,28 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             <SidebarThreadHeader
               hasProjects={projects.length > 0 || excludedIds.length > 0}
               projectScope={
-                // custom: split inside a held Space, upstream's menu elsewhere (tkstang/space-dropdown)
-                <SpaceProjectScopeMenu
-                  groupChoices={spaceGroupChoices}
-                  environments={environments}
-                  excludedEnvironmentIds={excludedEnvironmentIds}
-                  onChangeEnvironmentFilter={changeEnvironmentFilter}
-                  scopeGroups={scopeGroups}
-                  scopedProjectGroups={scopedProjectGroups}
-                  projectScopeKeys={projectScopeKeys}
-                  showProjectEnvironments={showProjectEnvironments}
-                  primaryEnvironmentId={primaryEnvironmentId}
-                  environmentMachineById={environmentMachineById}
-                  keybindings={keybindings}
-                  onSetProjectScopeKeys={setProjectScopeKeys}
-                  onToggleProjectScopeKey={toggleProjectScopeKey}
-                  onProjectMenu={handleProjectFolderContextMenu}
-                  onOpenProjectSettings={openProjectSettings}
-                  onOpenAddProject={openAddProjectCommandPalette}
-                />
+                // custom: a Space window's Space is fixed (tkstang/space-window)
+                sidebarHost?.fixedSpace ? null : (
+                  // custom: split inside a held Space, upstream's menu elsewhere (tkstang/space-dropdown)
+                  <SpaceProjectScopeMenu
+                    groupChoices={spaceGroupChoices}
+                    environments={environments}
+                    excludedEnvironmentIds={excludedEnvironmentIds}
+                    onChangeEnvironmentFilter={changeEnvironmentFilter}
+                    scopeGroups={scopeGroups}
+                    scopedProjectGroups={scopedProjectGroups}
+                    projectScopeKeys={projectScopeKeys}
+                    showProjectEnvironments={showProjectEnvironments}
+                    primaryEnvironmentId={primaryEnvironmentId}
+                    environmentMachineById={environmentMachineById}
+                    keybindings={keybindings}
+                    onSetProjectScopeKeys={setProjectScopeKeys}
+                    onToggleProjectScopeKey={toggleProjectScopeKey}
+                    onProjectMenu={handleProjectFolderContextMenu}
+                    onOpenProjectSettings={openProjectSettings}
+                    onOpenAddProject={openAddProjectCommandPalette}
+                  />
+                )
               }
               onNewThread={handleNewThreadClick}
               newThreadDisabled={projects.length === 0}
@@ -4166,27 +4212,30 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               onClearSearch={clearThreadSearch}
             />
             {/* custom: Spaces + automation filter (tkstang/spaces-poc) */}
-            <SidebarSpaceBar
-              scopeGroups={scopeGroups}
-              projectScopeKeys={projectScopeKeys}
-              onSetProjectScopeKeys={setProjectScopeKeys}
-              gestureContainerRef={sidebarContentRef}
-              needsInputThreads={everySpace.needsInputThreads}
-              filteredKeys={sidebarFilters.filteredKeys}
-              automationKeys={sidebarFilters.automationKeys}
-              hiddenThreadCount={sidebarFilters.hiddenThreadCount}
-              automationCount={sidebarFilters.automationCount}
-              hiddenProjectCount={
-                scopeGroups.filter((group) =>
-                  sidebarFilters.projectHidden({
-                    keys: group.memberProjectRefs.map(
-                      (ref) => `${ref.environmentId}:${ref.projectId}`,
-                    ),
-                    name: group.displayName,
-                  }),
-                ).length
-              }
-            />
+            {/* custom: not in a Space window, which shows one Space (tkstang/space-window) */}
+            {sidebarHost?.fixedSpace ? null : (
+              <SidebarSpaceBar
+                scopeGroups={scopeGroups}
+                projectScopeKeys={projectScopeKeys}
+                onSetProjectScopeKeys={setProjectScopeKeys}
+                gestureContainerRef={sidebarContentRef}
+                needsInputThreads={everySpace.needsInputThreads}
+                filteredKeys={sidebarFilters.filteredKeys}
+                automationKeys={sidebarFilters.automationKeys}
+                hiddenThreadCount={sidebarFilters.hiddenThreadCount}
+                automationCount={sidebarFilters.automationCount}
+                hiddenProjectCount={
+                  scopeGroups.filter((group) =>
+                    sidebarFilters.projectHidden({
+                      keys: group.memberProjectRefs.map(
+                        (ref) => `${ref.environmentId}:${ref.projectId}`,
+                      ),
+                      name: group.displayName,
+                    }),
+                  ).length
+                }
+              />
+            )}
             {/* custom: global attention counts (tkstang/sidebar-attention) */}
             <SidebarStatusStrip
               workingCount={
