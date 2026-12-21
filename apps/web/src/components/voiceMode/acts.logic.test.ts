@@ -76,6 +76,17 @@ describe("voice acts (decision V3)", () => {
     expect(sent).toEqual([SETTLE]);
   });
 
+  it("never drops a waiting act from the list, however many acts follow it", async () => {
+    const { acts, sent } = setup();
+    await acts.submitConfirmed(REPLY);
+    for (let at = 0; at < 4; at += 1) await acts.submitConfirmed(SETTLE);
+    const [first] = acts.views();
+    expect(first).toMatchObject({ state: "waiting", undoable: true });
+    expect(await acts.undo(undefined, first?.id)).toEqual({ undone: "reply", sent: false });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(sent).not.toContain(REPLY);
+  });
+
   it("sends a state act at once and undoes it with the opposite command", async () => {
     const { acts, sent } = setup();
     expect(await acts.submitConfirmed(SETTLE)).toEqual({ ok: true, kind: "settle, done" });

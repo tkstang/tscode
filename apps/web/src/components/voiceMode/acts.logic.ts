@@ -214,7 +214,12 @@ export class VoiceActs implements GateSubmitter<VoiceActRequest> {
       label: this.#label(request),
       state: "sending",
     };
-    this.#acts = [...this.#acts.slice(-(KEPT - 1)), act];
+    // History is capped, but an act still waiting is never dropped: its undo must stay reachable.
+    const recent = this.#acts.slice(-(KEPT - 1));
+    const waiting = this.#acts.filter(
+      (entry) => entry.state === "waiting" && !recent.includes(entry),
+    );
+    this.#acts = [...waiting, ...recent, act];
     return act;
   }
 

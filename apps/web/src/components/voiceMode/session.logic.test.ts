@@ -502,6 +502,11 @@ describe("the voice session (voice design §1, §3)", () => {
       const h = harness();
       await h.live();
       h.transport.emit({ type: "input_audio_buffer.speech_started", item_id: "u1" });
+      h.transport.emit({
+        type: "input_audio_buffer.speech_stopped",
+        item_id: "u1",
+        audio_end_ms: 0,
+      });
       const call = (id: string) =>
         h.transport.emit({
           type: "response.function_call_arguments.done",
@@ -516,6 +521,49 @@ describe("the voice session (voice design §1, §3)", () => {
       call("call_2");
       expect(h.calls.map((pending) => pending.turn)).toEqual(["u1", "u1"]);
       expect(h.session.currentTurn()).toEqual({ id: "u2", notedSince: false });
+    });
+
+    it("binds a response the core asked for to the turn it was asked under, not one begun since", async () => {
+      const h = harness();
+      await h.live();
+      h.transport.emit({ type: "input_audio_buffer.speech_started", item_id: "u1" });
+      h.transport.emit({
+        type: "input_audio_buffer.speech_stopped",
+        item_id: "u1",
+        audio_end_ms: 0,
+      });
+      // u1's response calls a tool; once it answers, the core asks for a continuation.
+      h.transport.emit({
+        type: "response.function_call_arguments.done",
+        response_id: "resp_1",
+        item_id: "item_1",
+        call_id: "call_1",
+        name: "get_attention",
+        arguments: "{}",
+      });
+      h.transport.emit({ type: "response.done", response: { id: "resp_1", status: "completed" } });
+      h.calls[0]?.resolve({});
+      await vi.waitFor(() => expect(h.transport.of("response.create")).toHaveLength(1));
+      // Thomas starts again before the continuation begins.
+      h.transport.emit({ type: "input_audio_buffer.speech_started", item_id: "u2" });
+      h.transport.emit({
+        type: "response.function_call_arguments.done",
+        response_id: "resp_2",
+        item_id: "item_2",
+        call_id: "call_2",
+        name: "get_attention",
+        arguments: "{}",
+      });
+      // A response first seen while he is still speaking answers no turn.
+      h.transport.emit({
+        type: "response.function_call_arguments.done",
+        response_id: "resp_3",
+        item_id: "item_3",
+        call_id: "call_3",
+        name: "get_attention",
+        arguments: "{}",
+      });
+      expect(h.calls.map((pending) => pending.turn)).toEqual(["u1", "u1", undefined]);
     });
 
     it("projects recap coverage to the panel and clears it for a later full result (m04 M1)", async () => {
