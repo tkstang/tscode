@@ -77,7 +77,10 @@ export function writeHomeReaderSettings(patch: Partial<HomeReaderSettings>): voi
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   const onStorage = (event: StorageEvent) => {
-    if (event.key === SETTINGS_KEY || event.key === null) listener();
+    if (event.key !== SETTINGS_KEY && event.key !== null) return;
+    // Another tab changed the endpoint or token: drop rows read with the old ones now.
+    syncCredentials(readSettings());
+    listener();
   };
   window.addEventListener("storage", onStorage);
   return () => {
