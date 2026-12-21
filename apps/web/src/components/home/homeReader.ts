@@ -70,6 +70,7 @@ export function writeHomeReaderSettings(patch: Partial<HomeReaderSettings>): voi
   } catch {
     return;
   }
+  syncCredentials(readSettings());
   for (const listener of listeners) listener();
 }
 
@@ -141,10 +142,28 @@ export function hideSessionUntilChanged(session: ReaderSession): void {
 
 let inFlight: AbortController | null = null;
 let lastBody = "";
-let lastEndpoint = "";
+let credentials: string | null = null;
+// Bumped whenever the endpoint or token changes, so a response to the old ones is dropped.
+let generation = 0;
+
+function forget(): void {
+  generation += 1;
+  inFlight?.abort();
+  inFlight = null;
+  lastBody = "";
+  useHomeReader.setState({ answer: null, failure: null, answeredAt: null });
+}
+
+/** Rows read with another endpoint or token never show under the current ones. */
+function syncCredentials(settings: HomeReaderSettings): void {
+  const next = `${settings.endpoint}\n${settings.token.trim()}`;
+  if (credentials !== null && next !== credentials) forget();
+  credentials = next;
+}
 
 async function readOnce(): Promise<void> {
   const settings = readSettings();
+  syncCredentials(settings);
   const url = readerUrl(settings.endpoint);
   if (url === undefined || inFlight !== null) return;
   if (settings.token.trim() === "") {
@@ -152,6 +171,8 @@ async function readOnce(): Promise<void> {
     return;
   }
   const controller = new AbortController();
+  const started = generation;
+  const current = () => generation === started;
   inFlight = controller;
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
@@ -160,12 +181,16 @@ async function readOnce(): Promise<void> {
       credentials: "omit",
       cache: "no-store",
       referrerPolicy: "no-referrer",
+      // A redirect would carry the token past the endpoint Thomas saved.
+      redirect: "error",
       signal: controller.signal,
     });
+    if (!current()) return;
     if (response.status === 401) return void useHomeReader.setState({ failure: "token-refused" });
     if (response.status === 503) return void useHomeReader.setState({ failure: "not-ready" });
     if (!response.ok) return void useHomeReader.setState({ failure: "unreachable" });
     const body = await response.text();
+    if (!current()) return;
     let json: unknown;
     try {
       json = JSON.parse(body);
@@ -182,19 +207,11 @@ async function readOnce(): Promise<void> {
     lastBody = body;
     useHomeReader.setState({ answer, failure: null, answeredAt: Date.now() });
   } catch {
-    if (!controller.signal.aborted || inFlight === controller)
-      useHomeReader.setState({ failure: "unreachable" });
+    if (current()) useHomeReader.setState({ failure: "unreachable" });
   } finally {
     clearTimeout(timeout);
     if (inFlight === controller) inFlight = null;
   }
-}
-
-function forget(): void {
-  inFlight?.abort();
-  inFlight = null;
-  lastBody = "";
-  useHomeReader.setState({ answer: null, failure: null, answeredAt: null });
 }
 
 /**
@@ -205,9 +222,7 @@ export function useHomeReaderPolling(): void {
   const { endpoint } = useHomeReaderSettings();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- polls Switchboard while Home is mounted and the window is visible
   useEffect(() => {
-    // Rows from another endpoint never show under this one.
-    if (endpoint !== lastEndpoint) forget();
-    lastEndpoint = endpoint;
+    syncCredentials(readSettings());
     if (readerUrl(endpoint) === undefined) return;
     const visible = () => document.visibilityState === "visible";
     const tick = () => {
