@@ -3,8 +3,7 @@
 // nothing here sends anything. See fork/features/voice.md.
 import type { ModelSelection, RuntimeMode } from "@t3tools/contracts";
 
-import { field, FIELDS } from "./fields.logic";
-import { maskSecrets } from "./redact.logic";
+import { field } from "./fields.logic";
 import type { GateProposal } from "./gate.logic";
 import type { HandleTable } from "./handles.logic";
 import {
@@ -184,7 +183,6 @@ async function threadProposal(
           target,
           head: head("Answer"),
           selectedKey,
-          heardAsAnother: (r) => heardAsAnother("Answer", r),
         },
         context,
       );
@@ -251,7 +249,6 @@ async function answerProposal(
     /** "Answer <title>, on <machine>". */
     readonly head: string;
     readonly selectedKey: string;
-    readonly heardAsAnother: (readBack: string) => boolean;
   },
   context: ProposalContext,
 ): Promise<ProposalResult> {
@@ -264,93 +261,43 @@ async function answerProposal(
   if (pending === undefined) return { ok: false, code: "no-pending-request" };
   if (pending.kind !== "question") return { ok: false, code: "not-answerable-by-voice" };
   if (!pending.answerable) return { ok: false, code: "question-not-resumable" };
-  // A read-back must decode to one answer. Voice answers one question at a time, and only when
-  // "option N, 'label'" can't be heard another way: labels that sound alike, contain "option" or
-  // start with a number word could shift a boundary ("twenty" + "one red"), so those are refused,
-  // as is free text containing "option", which could pass for a choice.
-  const question = pending.questions[0];
-  if (question === undefined || pending.questions.length > 1) {
-    return { ok: false, code: "several-questions-answer-in-t3" };
-  }
-  const spoken = question.options.map((option) =>
-    normalizeSpoken(field("optionLabel", option.label)),
-  );
-  // Masking would read different labels or questions alike ("token=a", "token=b").
-  const masked = (text: string) => maskSecrets(text) !== text;
-  if (
-    new Set(spoken).size !== spoken.length ||
-    question.options.some((option) => masked(option.label)) ||
-    // A label longer than its read-back bound would be clipped, hiding how it differs.
-    question.options.some((option) => option.label.length > FIELDS.optionLabel.limit) ||
-    spoken.some(
-      (label) =>
-        label === "" || /\b(?:option|described as)\b/u.test(label) || NUMBER_START.test(label),
-    )
-  ) {
-    return { ok: false, code: "options-ambiguous" };
-  }
-  // The question runs until "option" (a choice) or "the text" (free text), so it may contain
-  // neither, and must be read whole.
-  // The header is read too, so a question differing only in it is told apart.
-  const header = question.header.trim();
-  const spokenQuestion = normalizeSpoken(field("question", question.text));
-  const spokenHeader = normalizeSpoken(header);
-  if (
-    question.text.length > QUESTION_READ_MAX ||
-    header.length > HEADER_READ_MAX ||
-    masked(question.text) ||
-    masked(header) ||
-    spokenQuestion === "" ||
-    /\b(?:option|the text)\b/u.test(`${spokenHeader} ${spokenQuestion}`) ||
-    // "headed '<header>', asking '<question>'": the first "asking" ends the header, and a
-    // question without one can't start like a header.
-    /\basking\b/u.test(spokenHeader) ||
-    /^headed\b/u.test(spokenQuestion)
-  ) {
-    return { ok: false, code: "question-not-voice-safe" };
-  }
-  // Free text may say anything, "option" included: it is sent as written.
+  // Every question of the request is answered at once, as T3's own form does: by option number or
+  // label, or free text, sent as written. (The spoken read-back's word rules went with it.)
   const built = answerValues(pending.questions, answers);
   if (!built.ok) return built;
-  // A chosen option's description is read whole after its label, up to the next "option".
-  const described = built.value.words.flatMap((words) =>
-    "options" in words ? words.options.map((option) => option.description.trim()) : [],
-  );
-  if (
-    described.some(
-      (description) =>
-        description.length > DESCRIPTION_READ_MAX ||
-        masked(description) ||
-        (description !== "" && normalizeSpoken(description) === "") ||
-        /\boption\b/u.test(normalizeSpoken(description)),
-    )
-  ) {
-    return { ok: false, code: "options-ambiguous" };
+  // T3 takes the request only when every required question has an answer, and a required
+  // minimum of checked options is met by options, not text.
+  for (const question of pending.questions) {
+    const value = built.value.values[question.id];
+    if (value === undefined) {
+      if (question.required) return { ok: false, code: "answer-every-required-question" };
+      continue;
+    }
+    if (
+      question.multiSelect &&
+      question.required &&
+      question.minSelections !== undefined &&
+      (typeof value === "string" || value.length < question.minSelections)
+    ) {
+      return { ok: false, code: "too-few-options-chosen" };
+    }
   }
-  // Free text was checked unchanged by masking (`textRefusal`), so it is read as it is sent.
-  const chosen = built.value.words
-    .map((words) =>
-      "text" in words
-        ? `the text ${quoted(words.text, false)}`
-        : words.options
-            .map(
-              (option) =>
-                `option ${option.number}, ${quoted(field("optionLabel", option.label), false)}${
-                  saysMore(option)
-                    ? `, described as ${quoted(option.description.trim(), false)}`
-                    : ""
-                }`,
-            )
-            .join(", and "),
-    )
-    .join(", then ");
-  // The question is read too: a replacement with the same choices must not take this yes.
-  const readBack = closed(
-    `${thread.head}, the question ${
-      spokenHeader === "" ? "" : `headed ${quoted(header, false)}, asking `
-    }${quoted(field("question", question.text), false)}: ${chosen}.`,
-  );
-  if (thread.heardAsAnother(readBack)) return { ok: false, code: "target-ambiguous" };
+  const answered = built.value.words
+    .map((words) => {
+      const asked = quoted(field("question", words.question.text), false);
+      const given =
+        "text" in words
+          ? quoted(words.text, false)
+          : words.options
+              .map(
+                (option) =>
+                  `${option.number}, ${quoted(field("optionLabel", option.label), false)}`,
+              )
+              .join(" and ");
+      return `${asked}: ${given}`;
+    })
+    .join("; ");
+  const readBack = closed(`${thread.head}: ${answered}.`);
   const { requestId } = pending;
   const signature = questionSignature(state);
   if (signature === undefined) return { ok: false, code: "question-not-resumable" };
@@ -495,16 +442,6 @@ async function launchProposal(
   };
 }
 
-/** A question read back whole, at most this long; a longer one is answered in T3. */
-const QUESTION_READ_MAX = 300;
-/** A question's header and a chosen option's description, read back whole; longer is answered in T3. */
-const HEADER_READ_MAX = 100;
-const DESCRIPTION_READ_MAX = 200;
-
-/** A spoken label starting like a number could run on from the option number before it. */
-const NUMBER_START =
-  /^(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|billion|point)\b/u;
-
 /** Drivers whose agents run a leading `/name` as that skill. */
 const SLASH_SKILL_DRIVERS: ReadonlySet<string> = new Set(["claudeAgent", "cursor"]);
 
@@ -545,12 +482,6 @@ function skillPrompt(
     name: skill,
     arguments: trimmed,
   };
-}
-
-/** Whether a description adds to its label: one that repeats it is not read. */
-function saysMore(option: { readonly label: string; readonly description: string }): boolean {
-  const spoken = normalizeSpoken(option.description);
-  return spoken !== "" && spoken !== normalizeSpoken(field("optionLabel", option.label));
 }
 
 /** Text in quotes, ending in a full stop unless it already ends a sentence. */

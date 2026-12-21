@@ -298,7 +298,12 @@ export async function getThreadStatus(
       : {
           pending:
             pending.kind === "question"
-              ? { kind: "question" as const, questions: pending.questions.map(questionView) }
+              ? {
+                  kind: "question" as const,
+                  questions: pending.questions.map((question, at) =>
+                    questionView(question, at + 1),
+                  ),
+                }
               : pending,
         }),
     excerpts: excerpts("statusExcerpt", state.messages, excerptBudget("statusExcerpt")),
