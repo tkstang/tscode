@@ -328,7 +328,9 @@ function voiceAnswers(input: unknown): VoiceAnswer[] | undefined {
   const answers: VoiceAnswer[] = [];
   for (const value of input) {
     const answer = objectArgs(value, ["question", "options", "text"]);
-    const options = answer?.options;
+    // The model may name one option without wrapping it in a list.
+    const named = answer?.options;
+    const options = typeof named === "string" || typeof named === "number" ? [named] : named;
     if (
       answer === undefined ||
       (answer.question !== undefined &&
