@@ -268,6 +268,11 @@ class Live {
    */
   provenanceLost = false;
   lostOpen = false;
+  /**
+   * Thomas began a turn while page creates were pending: the next responses (those creates and his
+   * turn's own) can't be told apart by arrival order, so this many answer no turn.
+   */
+  mixedRemaining = 0;
   /** A continuation waits for the active response to end (§3). */
   deferred = false;
   /** Thomas is speaking: server VAD's response to his turn will answer the call outputs already sent. */
@@ -645,13 +650,15 @@ export class VoiceSession {
           settle: settled.resolve,
         };
         // A fresh start: nothing in flight can be confused with what answers this turn.
-        if (
-          live.provenanceLost &&
-          !live.lostOpen &&
+        const quiet =
           live.createsPending.length === 0 &&
-          ![...live.responses.values()].some((track) => !track.done)
-        ) {
-          live.provenanceLost = false;
+          ![...live.responses.values()].some((track) => !track.done);
+        if (quiet) {
+          if (!live.lostOpen) live.provenanceLost = false;
+          live.mixedRemaining = 0;
+        } else if (live.createsPending.length > 0) {
+          // His turn's response and the pending creates' may arrive in any order.
+          live.mixedRemaining = live.createsPending.length + 1;
         }
         live.awaitingTurn = false;
         live.userSpeaking = true;
@@ -676,9 +683,11 @@ export class VoiceSession {
           // Ours continues the turn it was asked under; server VAD's answers his latest turn,
           // unless he is speaking again already. With provenance lost, none answers a turn.
           const outstanding = live.createsPending.shift();
+          const mixed = live.mixedRemaining > 0;
+          if (mixed) live.mixedRemaining -= 1;
           live.responseTurns.set(
             id,
-            live.provenanceLost
+            live.provenanceLost || mixed
               ? undefined
               : outstanding !== undefined
                 ? outstanding.turn
@@ -988,8 +997,9 @@ export class VoiceSession {
       id === undefined || id === null
         ? [...live.responses.values()].filter((track) => !track.done)
         : [this.#response(live, id)];
+    // A response that ends without ever being seen created (with an ID) may be the ID-less one.
+    if (id === undefined || id === null || !live.responseTurns.has(id)) live.lostOpen = false;
     if (id === undefined || id === null) {
-      live.lostOpen = false;
       // It may be the one a turn or a request was waiting for.
       live.awaitingTurn = false;
       live.awaitingCreate = false;

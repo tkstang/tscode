@@ -102,7 +102,9 @@ Upgrade checks:
   the turn its response answers, fixed when the server reports the response created: one the page
   asked for (each create carries an event ID, so a refusal is matched to it) keeps the turn it was
   asked under; a server-VAD response takes Thomas's latest turn unless he is speaking again; one
-  never seen created, created without an ID, or among several pending creates answers none; the act needs that turn to still be the latest, checked again
+  never seen created, created without an ID, among several pending creates, or among the responses
+  that follow a turn Thomas began while a create was pending (their order can't be trusted)
+  answers none; the act needs that turn to still be the latest, checked again
   just before it is queued. The session dates
   speech by the audio clock less the microphone's latency, so errors make the echo guard stricter.
 - `proposals.logic.ts` builds the request (`intents.logic.ts`) and a one-line summary;

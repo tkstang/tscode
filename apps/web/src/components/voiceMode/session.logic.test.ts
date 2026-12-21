@@ -548,7 +548,8 @@ describe("the voice session (voice design §1, §3)", () => {
       h.transport.emit({ type: "response.done", response: { id: "resp_1", status: "completed" } });
       h.calls[0]?.resolve({});
       await vi.waitFor(() => expect(h.transport.of("response.create")).toHaveLength(1));
-      // An unrelated error doesn't unbind it; Thomas starts again before it begins.
+      // An unrelated error doesn't unbind it. Thomas starts again before it begins, so it and his
+      // turn's response could arrive in either order: it answers no turn.
       h.transport.emit({ type: "error", error: { code: "unrelated" } });
       h.transport.emit({ type: "input_audio_buffer.speech_started", item_id: "u2" });
       h.transport.emit({ type: "response.created", response: { id: "resp_2" } });
@@ -557,7 +558,66 @@ describe("the voice session (voice design §1, §3)", () => {
       h.transport.emit({ type: "response.created", response: { id: "resp_3" } });
       call("resp_3", "call_3");
       call("resp_unseen", "call_4");
-      expect(h.calls.map((pending) => pending.turn)).toEqual(["u1", "u1", undefined, undefined]);
+      expect(h.calls.map((pending) => pending.turn)).toEqual([
+        "u1",
+        undefined,
+        undefined,
+        undefined,
+      ]);
+    });
+
+    it("answers no turn when Thomas's response and a pending continuation could arrive in either order", async () => {
+      const h = harness();
+      await h.live();
+      const call = (response: string, id: string) =>
+        h.transport.emit({
+          type: "response.function_call_arguments.done",
+          response_id: response,
+          item_id: `item_${id}`,
+          call_id: id,
+          name: "get_attention",
+          arguments: "{}",
+        });
+      h.transport.emit({ type: "input_audio_buffer.speech_started", item_id: "u1" });
+      h.transport.emit({
+        type: "input_audio_buffer.speech_stopped",
+        item_id: "u1",
+        audio_end_ms: 0,
+      });
+      h.transport.emit({ type: "response.created", response: { id: "resp_1" } });
+      call("resp_1", "call_1");
+      h.transport.emit({ type: "response.done", response: { id: "resp_1", status: "completed" } });
+      h.calls[0]?.resolve({});
+      await vi.waitFor(() => expect(h.transport.of("response.create")).toHaveLength(1));
+      // u2 begins and ends with the continuation still pending; then both responses arrive.
+      h.transport.emit({ type: "input_audio_buffer.speech_started", item_id: "u2" });
+      h.transport.emit({
+        type: "input_audio_buffer.speech_stopped",
+        item_id: "u2",
+        audio_end_ms: 0,
+      });
+      h.transport.emit({ type: "response.created", response: { id: "resp_vad" } });
+      h.transport.emit({ type: "response.created", response: { id: "resp_continued" } });
+      call("resp_vad", "call_2");
+      call("resp_continued", "call_3");
+      // Past the overlap, a fresh turn is attributed normally.
+      h.transport.emit({
+        type: "response.done",
+        response: { id: "resp_vad", status: "completed" },
+      });
+      h.transport.emit({
+        type: "response.done",
+        response: { id: "resp_continued", status: "completed" },
+      });
+      h.transport.emit({ type: "input_audio_buffer.speech_started", item_id: "u3" });
+      h.transport.emit({
+        type: "input_audio_buffer.speech_stopped",
+        item_id: "u3",
+        audio_end_ms: 0,
+      });
+      h.transport.emit({ type: "response.created", response: { id: "resp_4" } });
+      call("resp_4", "call_4");
+      expect(h.calls.map((pending) => pending.turn)).toEqual(["u1", undefined, undefined, "u3"]);
     });
 
     it("answers no turn after a response created without an ID, until Thomas speaks with nothing pending", async () => {
@@ -580,8 +640,11 @@ describe("the voice session (voice design §1, §3)", () => {
         arguments: "{}",
       });
       h.transport.emit({ type: "response.done", response: { id: "resp_1", status: "cancelled" } });
-      // The ID-less response ends; Thomas's next turn starts clean.
-      h.transport.emit({ type: "response.done", response: { status: "completed" } });
+      // The ID-less response ends (its done names an ID never seen created); the next turn is clean.
+      h.transport.emit({
+        type: "response.done",
+        response: { id: "resp_lost", status: "completed" },
+      });
       h.transport.emit({ type: "input_audio_buffer.speech_started", item_id: "u2" });
       h.transport.emit({
         type: "input_audio_buffer.speech_stopped",
