@@ -1,14 +1,14 @@
 // Custom (tkstang/voice): a safety boundary; changes here need a cross-model review. Started as a
 // port of Switchboard src/core/voice/gate.ts at 782442c; since 2026-12-21 (Thomas) it confirms an
 // on-screen card instead of a spoken read-back. See fork/features/voice.md.
-import { isCancel, isEcho, isSend } from "./readback.logic";
+import { isCancel, isSend } from "./readback.logic";
 import { SERVER_VAD } from "./realtime.logic";
 
 /**
  * The confirmation gate: a proposal opens a card on screen showing exactly what would be sent, and
- * it is queued only when Thomas presses Send (or Enter), or a turn of his that began while the card
- * was showing is, as a whole, a send phrase ("yeah, send it") and isn't the model's own words heard
- * back. The model has no confirm tool; fork/features/voice.md has the rules.
+ * it is queued only when Thomas presses that card's Send (or Enter), or a turn of his that began
+ * while the card was showing, with the assistant quiet, is as a whole a send phrase ("yeah, send
+ * it"). The model has no confirm tool; fork/features/voice.md has the rules.
  */
 
 /** A turn must begin this long after the card appeared to answer it. */
@@ -71,7 +71,7 @@ interface Open<R> {
   readonly openedAt: number;
   /** The turn that may answer the card: begun while it showed, not yet transcribed. */
   turn?: string | undefined;
-  /** That turn began while the assistant was audible, so its words may be the assistant's. */
+  /** That turn began while the assistant was audible (or just after): it may be its echo. */
   turnOverAssistant?: boolean | undefined;
   timer?: ReturnType<typeof setTimeout>;
 }
@@ -138,6 +138,8 @@ export class ConfirmGate<R> {
   /** Display only: the card and its expiry. */
   presentation():
     | {
+        /** The proposal's ID: screen confirmation names it, so a replaced card can't be sent. */
+        readonly id: string;
         readonly text: string;
         readonly card: GateCard;
         readonly action: string;
@@ -154,6 +156,7 @@ export class ConfirmGate<R> {
     return open === undefined
       ? undefined
       : {
+          id: open.id,
           text: open.proposal.readBack,
           card: open.proposal.card,
           action: open.proposal.action,
@@ -196,7 +199,8 @@ export class ConfirmGate<R> {
   /**
    * Thomas started speaking (server VAD). `startedAt` can only read early (the guard uses it);
    * `latestStartedAt` can only read late (the deadline uses it, when the page has one).
-   * `overAssistant`: the assistant was audible when it began, or had only just stopped.
+   * `overAssistant`: the assistant was audible when it began, or had only just stopped, so it may
+   * be the assistant heard back: such a turn can decline the card but never send it.
    */
   speechStarted(
     itemId: string,
@@ -226,19 +230,17 @@ export class ConfirmGate<R> {
     open.turnOverAssistant = overAssistant;
   }
 
-  /**
-   * An input turn's completed transcription. `assistantWords`: what the assistant said recently,
-   * so its words heard back through the speakers never send.
-   */
-  transcription(itemId: string, text: string, assistantWords = ""): void {
+  /** An input turn's completed transcription. */
+  transcription(itemId: string, text: string): void {
     const open = this.#open;
     if (open === undefined || open.turn !== itemId) return;
     const overAssistant = open.turnOverAssistant !== false;
     open.turn = undefined;
     open.turnOverAssistant = undefined;
     if (isSend(text)) {
-      // Begun over the assistant and in its words: possibly its echo. The card stays up.
-      if (overAssistant && isEcho(text, assistantWords)) return;
+      // Possibly the assistant heard back: the card stays up for Thomas to say it again.
+      if (overAssistant) return;
+      if (this.#expired(open)) return;
       this.#accept(open, itemId);
       return;
     }
@@ -256,11 +258,23 @@ export class ConfirmGate<R> {
     }
   }
 
-  /** The card's Send button, or Enter: Thomas confirms on screen. */
-  confirm(): boolean {
+  /**
+   * The card's Send button, or Enter, naming the card shown: Thomas confirms on screen. A card
+   * replaced since, or shown for less than the guard, isn't sent.
+   */
+  confirm(id: string): boolean {
     const open = this.#open;
-    if (open === undefined) return false;
+    if (open === undefined || open.id !== id) return false;
+    if (this.#now() < open.openedAt + this.#guardMs) return false;
+    if (this.#expired(open)) return false;
     this.#accept(open, undefined);
+    return true;
+  }
+
+  /** Past the deadline even if the timer hasn't run (a busy page delays it): refused. */
+  #expired(open: Open<R>): boolean {
+    if (this.#now() <= open.openedAt + this.#timeoutMs) return false;
+    this.#refuse("expired");
     return true;
   }
 
@@ -282,7 +296,8 @@ export class ConfirmGate<R> {
 
   #accept(open: Open<R>, itemId: string | undefined): void {
     this.#close();
-    if (itemId !== undefined) this.#handledTurn = itemId;
+    // The latest turn is spent either way: a "cancel it" said just before a click can't undo it.
+    this.#handledTurn = itemId ?? this.#inputTurn ?? this.#handledTurn;
     // Install the guard before stillValid, submitter or listener code runs.
     this.#submitting = Promise.resolve()
       .then(() => this.#confirm(open))

@@ -287,13 +287,13 @@ export const voiceMode = {
   stop(reason: VoiceEndReason = "button"): void {
     session.stop(reason);
   },
-  /** The card's Send button, or Enter: false when no card is up. */
-  confirm(): boolean {
-    return session.confirm();
+  /** The card's Send button, or Enter, naming the card shown: false unless it is still up. */
+  confirm(id: string): boolean {
+    return session.confirm(id);
   },
-  /** A card is up. */
-  cardOpen(): boolean {
-    return view.state.readBack !== undefined;
+  /** The card shown, if any. */
+  shownCard(): string | undefined {
+    return view.state.readBack?.id;
   },
   toggle(): void {
     if (voiceModeRunning()) voiceMode.stop("button");

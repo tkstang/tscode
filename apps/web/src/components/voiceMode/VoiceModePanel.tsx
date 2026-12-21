@@ -319,18 +319,20 @@ export function VoiceModePanel() {
             </div>
           ))}
           {readBack === undefined ? null : (
+            // Keyed by proposal: a replaced card is new DOM, so a click begun on the old one can't
+            // land on the new one's Send.
             <div
+              key={readBack.id}
               className="flex shrink-0 flex-col gap-1.5 rounded-lg border border-warning/40 bg-warning-surface p-2"
               aria-label="Waiting for you to send"
             >
-              <div className="flex min-w-0 items-baseline gap-2">
-                <span className="min-w-0 truncate font-medium text-xs">{readBack.card.title}</span>
+              {/* Never clipped: titles alike up to their ends must stay told apart. */}
+              <p className="break-words text-xs">
+                <span className="font-medium">{readBack.card.title}</span>
                 {readBack.card.where === undefined ? null : (
-                  <span className="ml-auto max-w-[45%] shrink-0 truncate text-muted-foreground text-xs">
-                    {readBack.card.where}
-                  </span>
+                  <span className="text-muted-foreground"> {readBack.card.where}</span>
                 )}
-              </div>
+              </p>
               {readBack.card.body === undefined ? null : (
                 <div className="max-h-28 overflow-y-auto whitespace-pre-wrap break-words border-border border-l-2 pl-2">
                   {readBack.card.body}
@@ -343,7 +345,7 @@ export function VoiceModePanel() {
                 </p>
               )}
               <div className="flex min-w-0 items-center gap-1.5">
-                <Button size="compact" onClick={() => voiceMode.confirm()}>
+                <Button size="compact" onClick={() => voiceMode.confirm(readBack.id)}>
                   {readBack.action === "launch" || readBack.action === "run-skill"
                     ? "Start"
                     : "Send"}

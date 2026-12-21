@@ -78,6 +78,7 @@ export interface VoiceStateView {
   readonly coverage?: { readonly title: string; readonly sentence: string };
   /** The open card. */
   readonly readBack?: {
+    readonly id: string;
     readonly text: string;
     readonly card: {
       readonly title: string;
@@ -137,7 +138,7 @@ export interface VoiceSink {
 /** The confirmation gate's surface the session drives; `gate.logic.ts` implements it. */
 export interface VoiceGate {
   attach(listener: { note(text: string): void; changed(): void }): void;
-  confirm(): boolean;
+  confirm(id: string): boolean;
   cancel(): boolean;
   end(): void;
   confirming(): boolean;
@@ -148,7 +149,7 @@ export interface VoiceGate {
     latestStartedAt?: number,
     overAssistant?: boolean,
   ): void;
-  transcription(itemId: string, text: string, assistantWords?: string): void;
+  transcription(itemId: string, text: string): void;
   transcriptionFailed(itemId: string): void;
 }
 
@@ -439,9 +440,9 @@ export class VoiceSession {
     return { ok: true, state: this.#view };
   }
 
-  /** The card's Send button, or Enter: false when no card is up. */
-  confirm(): boolean {
-    return this.#live?.tools.gate?.confirm() === true;
+  /** The card's Send button, or Enter, naming the card shown: false unless it is still up. */
+  confirm(id: string): boolean {
+    return this.#live?.tools.gate?.confirm(id) === true;
   }
 
   /**
@@ -698,7 +699,7 @@ export class VoiceSession {
         live.spend.addTranscription(event.usage ?? undefined);
         this.#caption(live, event.item_id, "user", event.transcript, true);
         this.#turnHeard(live, event.item_id, event.transcript);
-        live.tools.gate?.transcription(event.item_id, event.transcript, recentAssistantWords(live));
+        live.tools.gate?.transcription(event.item_id, event.transcript);
         break;
       case "conversation.item.input_audio_transcription.failed":
         if (typeof event.item_id === "string") {
@@ -1198,14 +1199,6 @@ export class VoiceSession {
     });
     live.settle?.();
   }
-}
-
-/** The assistant's words still held as captions: what its echo could repeat. */
-function recentAssistantWords(live: Live): string {
-  return [...live.captions]
-    .filter(([key]) => key.startsWith("assistant:"))
-    .map(([, caption]) => caption.text)
-    .join(" ");
 }
 
 function bytesToBase64(bytes: Uint8Array): string {

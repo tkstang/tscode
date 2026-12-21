@@ -109,25 +109,3 @@ export function isSend(utterance: string): boolean {
 export function isCancel(utterance: string): boolean {
   return CANCEL.test(normalizeSpoken(utterance));
 }
-
-/**
- * Echo: every word of the utterance appears, in order, in what the assistant said, so it may be
- * the assistant heard back through the speakers. Echo never sends.
- */
-export function isEcho(utterance: string, assistantWords: string): boolean {
-  const said = normalizeSpoken(utterance).split(" ");
-  const heard = normalizeSpoken(assistantWords).split(" ");
-  if (said.length === 0 || said[0] === "") {
-    return false;
-  }
-  let at = 0;
-  for (const word of heard) {
-    if (word === said[at]) {
-      at += 1;
-      if (at === said.length) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
