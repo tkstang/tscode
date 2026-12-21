@@ -3,25 +3,21 @@
 import type { HandleTable } from "./handles.logic";
 import { redact } from "./redact.logic";
 
-/** Display fields only. Never forwards a tool's raw arguments or result. */
-export interface VoiceToolLine {
-  readonly id: number;
-  readonly text: string;
-  readonly running: boolean;
+/** What each tool is doing while it runs, in plain words; never its raw arguments or result. */
+const STEPS: Readonly<Record<string, string>> = {
+  get_attention: "Checking what's waiting…",
+  find_threads: "Looking for the thread…",
+  get_thread_status: "Reading the thread…",
+  get_activity: "Gathering recent activity…",
+  focus_thread: "Opening the thread…",
+  propose_action: "Preparing it for you to check…",
+  cancel_last_action: "Undoing…",
+};
+
+export function toolStep(name: string): string {
+  return STEPS[name] ?? "Working…";
 }
 
-const NAMES = new Set([
-  "get_attention",
-  "find_threads",
-  "get_thread_status",
-  "get_activity",
-  "focus_thread",
-  "propose_action",
-  "cancel_last_action",
-]);
-export function toolLabel(name: string): string {
-  return NAMES.has(name) ? name : "Voice tool";
-}
 function record(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
 }
@@ -32,38 +28,20 @@ export function toolPresentation(
   value: unknown,
   handles: HandleTable,
 ): {
-  readonly text: string;
   readonly selectedKey?: string;
   readonly coverage?: { readonly title: string; readonly sentence: string };
 } {
   const result = record(value);
-  const label = toolLabel(name);
-  if ("error" in result) return { text: `${label} · not completed` };
-  let detail = "done";
+  if ("error" in result) return {};
   let selectedKey: string | undefined;
-  if (name === "get_attention") {
-    const counts = record(result.counts);
-    if (typeof counts.needsYou === "number" && typeof counts.working === "number")
-      detail = `${counts.needsYou} need you, ${counts.working} working`;
-  } else if (name === "find_threads" && Array.isArray(result.candidates)) {
-    detail = `${result.candidates.length} matches${result.ambiguous === true ? ", asking which" : ""}`;
+  if (name === "find_threads" && Array.isArray(result.candidates)) {
     if (result.candidates.length === 1 && result.ambiguous !== true) {
       const thread = record(result.candidates[0]);
       if (typeof thread.handle === "string") selectedKey = handles.itemKey(thread.handle);
     }
-  } else if (name === "get_thread_status") {
-    const thread = record(result.thread);
-    if (typeof thread.title === "string") detail = redact(thread.title, 200);
+  } else if (name === "get_thread_status" || name === "focus_thread") {
+    const thread = record(name === "focus_thread" ? result.focused : result.thread);
     if (typeof thread.handle === "string") selectedKey = handles.itemKey(thread.handle);
-  } else if (name === "get_activity" && Array.isArray(result.threads)) {
-    const window = record(result.window);
-    detail = `${typeof window.words === "string" ? `${redact(window.words, 200)} · ` : ""}${result.threads.length} threads`;
-  } else if (name === "focus_thread") {
-    const thread = record(result.focused);
-    if (typeof thread.title === "string") detail = `about ${redact(thread.title, 200)}`;
-    if (typeof thread.handle === "string") selectedKey = handles.itemKey(thread.handle);
-  } else if (name === "propose_action") {
-    detail = "read-back prepared · nothing queued";
   }
   const coverage =
     (name === "get_activity" || name === "get_attention") &&
@@ -75,7 +53,6 @@ export function toolPresentation(
         }
       : undefined;
   return {
-    text: `${label} · ${detail}`,
     ...(selectedKey === undefined ? {} : { selectedKey }),
     ...(coverage === undefined ? {} : { coverage }),
   };

@@ -1,13 +1,7 @@
-// Custom (tkstang/voice): ported from Switchboard src/core/voice/gate.test.ts at 782442c.
+// Custom (tkstang/voice): the confirmation gate, which sends an on-screen card (Thomas, 2026-12-21).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import {
-  CONFIRM_GUARD_MS,
-  CONFIRM_TIMEOUT_MS,
-  READ_BACK_FAILED,
-  ReadBackGate,
-  type GateProposal,
-} from "./gate.logic";
+import { CONFIRM_GUARD_MS, CONFIRM_TIMEOUT_MS, ConfirmGate, type GateProposal } from "./gate.logic";
 
 interface OperationRequest {
   readonly kind: string;
@@ -16,8 +10,7 @@ interface OperationRequest {
 }
 type Proposal = GateProposal<OperationRequest>;
 
-// The confirmation gate (voice design §8) on its own: a stub submitter, a
-// manual clock and fake timers. Nothing reaches an owner or T3.
+// The gate on its own: a stub submitter, a manual clock and fake timers. Nothing reaches T3.
 
 const SETTLE: OperationRequest = {
   kind: "settle",
@@ -26,17 +19,24 @@ const SETTLE: OperationRequest = {
 const PROPOSAL: Proposal = {
   action: "settle",
   request: SETTLE,
-  readBack: "Settle Retry webhooks. Okay to proceed?",
+  readBack: "Settle Retry webhooks, on Mini. Okay to proceed?",
+  card: { title: "Settle Retry webhooks", where: "on Mini" },
 };
+const REPLY: Proposal = {
+  action: "reply",
+  request: { ...SETTLE, kind: "reply", text: "Ship it" },
+  readBack: "Reply to Retry webhooks, on Mini: 'Ship it'. Okay to proceed?",
+  card: { title: "Reply to Retry webhooks", where: "on Mini", body: "Ship it" },
+};
+const SAID = "Here's the reply to Retry webhooks. Send it when you're ready.";
 
-function setup(proposal: Proposal = PROPOSAL) {
+function setup(submit: GateProposal<OperationRequest>["request"][] = []) {
   let now = 1_000;
-  const submitted: OperationRequest[] = [];
   const notes: string[] = [];
-  const gate = new ReadBackGate<OperationRequest>(
+  const gate = new ConfirmGate<OperationRequest>(
     {
       submitConfirmed: (request) => {
-        submitted.push(request);
+        submit.push(request);
         return Promise.resolve({ ok: true, kind: request.kind });
       },
     },
@@ -47,21 +47,19 @@ function setup(proposal: Proposal = PROPOSAL) {
     now += ms;
     await vi.advanceTimersByTimeAsync(ms);
   };
-  /** Proposes, then the model speaks `said` in response r1, which plays out. */
-  const readBack = (said = proposal.readBack) => {
-    gate.propose(proposal);
-    gate.responseStarted("r1");
-    gate.transcript("r1", said);
-    gate.readBackDone("r1", true, true);
-  };
   /** One input turn starting `after` ms from now, transcribed as `text`. */
-  const turn = async (id: string, after: number, text: string) => {
+  const turn = async (
+    id: string,
+    after: number,
+    text: string,
+    over: { readonly overAssistant?: boolean; readonly said?: string } = {},
+  ) => {
     await advance(after);
-    gate.speechStarted(id, now);
-    gate.transcription(id, text);
+    gate.speechStarted(id, now, undefined, over.overAssistant ?? false);
+    gate.transcription(id, text, over.said ?? "");
     await gate.settled();
   };
-  return { gate, submitted, notes, advance, readBack, turn };
+  return { gate, submitted: submit, notes, advance, turn, now: () => now };
 }
 
 beforeEach(() => {
@@ -71,355 +69,200 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("ReadBackGate", () => {
-  it("queues exactly the proposed request after a matching, played read-back and a spoken yes", async () => {
-    const { gate, submitted, notes, readBack, turn } = setup();
-    expect(gate.propose(PROPOSAL)).toEqual({
-      proposal: "p1",
-      readBack: PROPOSAL.readBack,
-    });
+describe("ConfirmGate", () => {
+  it("sends exactly the proposed request when Thomas says to while the card is up", async () => {
+    const { gate, submitted, notes, turn } = setup();
+    expect(gate.propose(REPLY)).toEqual({ proposal: "p1", onScreen: REPLY.readBack });
+    expect(gate.confirming()).toBe(true);
+    await turn("u1", 2_000, "Yeah, send it.");
+    expect(submitted).toEqual([REPLY.request]);
+    expect(gate.open()).toBe(false);
+    expect(notes.at(-1)).toContain("Thomas confirmed it");
+  });
+
+  it("sends on the card's Send button at once, and only once", async () => {
+    const { gate, submitted } = setup();
+    gate.propose(REPLY);
+    expect(gate.confirm()).toBe(true);
+    expect(gate.confirm()).toBe(false);
+    await gate.settled();
+    expect(submitted).toEqual([REPLY.request]);
+  });
+
+  it("never sends with a turn that began before the card, or inside the guard after it", async () => {
+    const { gate, submitted, turn, now } = setup();
+    // Begun before the proposal: a yes to something else.
+    gate.speechStarted("before", now());
+    gate.propose(REPLY);
+    gate.transcription("before", "yes");
+    await turn("soon", CONFIRM_GUARD_MS - 1, "send it");
+    expect(submitted).toEqual([]);
     expect(gate.open()).toBe(true);
-    expect(gate.confirming()).toBe(false);
-    readBack("settle retry webhooks okay to proceed");
-    expect(gate.confirming()).toBe(true);
-    await turn("u1", CONFIRM_GUARD_MS, "Yes.");
-    expect(submitted).toEqual([SETTLE]);
-    expect(gate.open()).toBe(false);
-    expect(notes.at(-1)).toContain("Confirmed by Thomas: settle");
   });
 
-  it("queues nothing for an unconfirmed read-back that expires", async () => {
-    const { gate, submitted, notes, readBack, advance } = setup();
-    readBack();
-    await advance(CONFIRM_TIMEOUT_MS - 1);
-    expect(gate.confirming()).toBe(true);
-    await advance(1);
-    expect(gate.open()).toBe(false);
+  it("ignores its own words heard back: a send phrase over the assistant, in its words, leaves the card up", async () => {
+    const { gate, submitted, turn } = setup();
+    gate.propose(REPLY);
+    await turn("echo", 1_000, "Send it.", { overAssistant: true, said: SAID });
     expect(submitted).toEqual([]);
-    expect(notes).toEqual(["Not confirmed (expired); nothing was queued."]);
+    expect(gate.open()).toBe(true);
+    // Said again once the assistant is quiet, it sends.
+    await turn("u2", 1_000, "Send it.", { overAssistant: false, said: SAID });
+    expect(submitted).toEqual([REPLY.request]);
   });
 
-  it('refuses on any other first turn: a no, a question, "did you say yes"', async () => {
-    for (const said of [
-      "no",
-      "what thread was that",
-      "did you say yes",
-      "I didn't say yes",
-      "yes, but wait",
-    ]) {
-      const { gate, submitted, notes, readBack, turn } = setup();
-      readBack();
-      await turn("u1", 500, said);
-      expect(gate.open()).toBe(false);
-      expect(submitted).toEqual([]);
-      expect(notes).toEqual(["Not confirmed (not-confirmed); nothing was queued."]);
-      // A yes after the refusal doesn't revive it.
-      await turn("u2", 500, "yes");
-      expect(submitted).toEqual([]);
-    }
+  it("sends when Thomas talks over the assistant with words it didn't say", async () => {
+    const { submitted, gate, turn } = setup();
+    gate.propose(REPLY);
+    await turn("u1", 1_000, "Yeah, send it.", { overAssistant: true, said: SAID });
+    expect(submitted).toEqual([REPLY.request]);
   });
 
-  it("never confirms with echo: a phrase whose words all appear in order in the read-back", async () => {
-    const echoed: Proposal = {
-      ...PROPOSAL,
-      request: { kind: "reply", target: SETTLE.target, text: "Yes, ship it." },
-      readBack: "Reply to Retry webhooks: 'Yes, ship it.' Okay to proceed?",
-    };
-    const { submitted, notes, readBack, turn } = setup(echoed);
-    readBack();
-    await turn("u1", 500, "yes");
-    expect(submitted).toEqual([]);
-    expect(notes).toEqual(["Not confirmed (echo); nothing was queued."]);
-
-    const again = setup(echoed);
-    again.readBack();
-    await again.turn("u1", 500, "Yep.");
-    expect(again.submitted).toEqual([echoed.request]);
-  });
-
-  it("never confirms with speech inside the guard: even an early yes refuses (fork rule)", async () => {
-    const { gate, submitted, notes, readBack, turn } = setup();
-    readBack();
-    await turn("u1", CONFIRM_GUARD_MS - 1, "yes");
-    expect(submitted).toEqual([]);
-    expect(notes.at(-1)).toContain("spoke-too-soon");
-    expect(gate.open()).toBe(false);
-    await turn("u2", 2_000, "yes");
-    expect(submitted).toEqual([]);
-  });
-
-  it("refuses when the early turn's transcript arrives after a later turn bound", async () => {
-    const { gate, submitted, notes, readBack, advance } = setup();
-    readBack();
-    await advance(100);
-    gate.speechStarted("early", 1_100);
-    await advance(900);
-    gate.speechStarted("late", 2_000);
-    gate.transcription("early", "no wait");
-    gate.transcription("late", "yes");
+  it("treats a turn of unknown footing as over the assistant", async () => {
+    const { gate, submitted, advance, now } = setup();
+    gate.propose(REPLY);
+    await advance(1_000);
+    gate.speechStarted("u1", now());
+    gate.transcription("u1", "send it", SAID);
     await gate.settled();
     expect(submitted).toEqual([]);
-    expect(notes.at(-1)).toContain("spoke-too-soon");
   });
 
-  it("refuses a yes spoken past the deadline even when the expiry timer hasn't run", () => {
-    const { gate, submitted, notes, readBack } = setup();
-    readBack();
-    // The page was busy: no time passed on the timers, but the onset is 31 s after the drain.
-    gate.speechStarted("late", 1_000 + CONFIRM_TIMEOUT_MS + 1_000);
-    gate.transcription("late", "yes");
-    expect(submitted).toEqual([]);
-    expect(notes.at(-1)).toContain("expired");
-  });
-
-  it("judges the deadline by the late onset when the page has one", () => {
-    const { gate, submitted, notes, readBack } = setup();
-    readBack();
-    // Captured early (inside the window) but arrived late: the late reading decides the deadline.
-    gate.speechStarted("late", 1_000 + CONFIRM_TIMEOUT_MS - 1_000, 1_000 + CONFIRM_TIMEOUT_MS + 50);
-    gate.transcription("late", "yes");
-    expect(submitted).toEqual([]);
-    expect(notes.at(-1)).toContain("expired");
-  });
-
-  it("counts VAD's prefix padding against the deadline", () => {
-    const { gate, submitted, notes, readBack } = setup();
-    readBack();
-    // Reported 200 ms before the deadline, so spoken up to 100 ms after it.
-    gate.speechStarted("late", 1_000 + CONFIRM_TIMEOUT_MS - 200);
-    gate.transcription("late", "yes");
-    expect(submitted).toEqual([]);
-    expect(notes.at(-1)).toContain("expired");
-  });
-
-  it("spends the second turn that refused a bound yes, so it can't authorize an undo", async () => {
-    const { gate, readBack, advance } = setup();
-    readBack();
-    await advance(500);
-    gate.speechStarted("yes", 1_500);
-    gate.speechStarted("cancel", 1_900);
-    expect(gate.undoRefusal()).toBe("proposal-turn");
-  });
-
-  it("refuses when a second turn starts before the bound turn is transcribed", async () => {
-    const { gate, submitted, notes, readBack, advance } = setup();
-    readBack();
-    await advance(500);
-    gate.speechStarted("yes", 1_500);
-    gate.speechStarted("no", 1_900);
-    gate.transcription("yes", "yes");
-    await gate.settled();
-    expect(submitted).toEqual([]);
-    expect(notes.at(-1)).toContain("second-turn");
-  });
-
-  it("applies a late early-turn transcript only to the proposal it was heard during", async () => {
-    const { gate, submitted, readBack, advance, turn } = setup();
-    readBack();
-    await advance(100);
-    gate.speechStarted("early", 1_100);
-    gate.cancel();
-    readBack();
-    gate.transcription("early", "no wait");
+  it("keeps the card up through conversation, and closes it on a no", async () => {
+    const { gate, submitted, notes, turn } = setup();
+    gate.propose(REPLY);
+    await turn("u1", 1_000, "What does it say again?");
     expect(gate.open()).toBe(true);
-    await turn("u2", 500, "yes");
-    expect(submitted).toEqual([SETTLE]);
+    await turn("u2", 1_000, "No, don't send it.");
+    expect(gate.open()).toBe(false);
+    expect(submitted).toEqual([]);
+    expect(notes.at(-1)).toContain("nothing was sent");
   });
 
-  it("voids an interrupted, truncated or mismatched read-back, then ends the attempt on a second failure", async () => {
-    const { gate, submitted, notes } = setup();
-    // Speech over the read-back.
-    gate.propose(PROPOSAL);
-    gate.responseStarted("r1");
-    gate.speechStarted("u1", 2_000);
+  it("expires when its time runs out, and by the onset even if the timer hasn't run", async () => {
+    const { gate, submitted, notes, advance } = setup();
+    gate.propose(REPLY);
+    await advance(CONFIRM_TIMEOUT_MS);
     expect(gate.open()).toBe(false);
-    expect(notes.at(-1)).toContain("read-back-interrupted");
-    expect(notes.at(-1)).toContain("Call propose_action again");
-    // Then a mismatch: the second failure in a row ends the attempt.
-    gate.propose(PROPOSAL);
-    gate.responseStarted("r2");
-    gate.transcript("r2", "Settle Retry webhooks now. Okay to proceed?");
-    expect(notes.at(-1)).toBe(
-      `Read-back failed again (read-back-mismatch). Say exactly: "${READ_BACK_FAILED}"`,
+    expect(notes.at(-1)).toContain("timed out");
+
+    let now = 0;
+    const late = new ConfirmGate<OperationRequest>(
+      { submitConfirmed: async (request) => (submitted.push(request), { ok: true, kind: "x" }) },
+      { now: () => now },
     );
-    // A cancelled or truncated response, and a response with no transcript.
+    late.propose(REPLY);
+    now = CONFIRM_TIMEOUT_MS + 1;
+    late.speechStarted("u1", now, now, false);
+    late.transcription("u1", "send it");
+    await late.settled();
+    expect(submitted).toEqual([]);
+    expect(late.open()).toBe(false);
+  });
+
+  it("takes the send away from a turn when another begins before it's transcribed", async () => {
+    const { gate, submitted, advance, now } = setup();
+    gate.propose(REPLY);
+    await advance(1_000);
+    gate.speechStarted("u1", now(), undefined, false);
+    await advance(500);
+    gate.speechStarted("u2", now(), undefined, false);
+    gate.transcription("u1", "send it");
+    gate.transcription("u2", "hold on");
+    await gate.settled();
+    expect(submitted).toEqual([]);
+    expect(gate.open()).toBe(true);
+  });
+
+  it("never sends a new card with a turn bound to the card it replaced", async () => {
+    const { gate, submitted, advance, now } = setup();
     gate.propose(PROPOSAL);
-    gate.responseStarted("r3");
-    gate.transcript("r3", PROPOSAL.readBack);
-    gate.readBackDone("r3", false, true);
-    expect(notes.at(-1)).toContain("read-back-interrupted");
-    gate.propose(PROPOSAL);
-    gate.responseStarted("r4");
-    gate.readBackDone("r4", true, true);
-    expect(notes.at(-1)).toContain(READ_BACK_FAILED);
-    // Two transcripts in one read-back response aren't the read-back as written.
-    gate.propose(PROPOSAL);
-    gate.responseStarted("r5");
-    gate.transcript("r5", PROPOSAL.readBack);
-    gate.transcript("r5", "Okay to proceed?");
-    expect(gate.open()).toBe(false);
+    await advance(1_000);
+    gate.speechStarted("u1", now(), undefined, false);
+    expect(gate.propose(REPLY)).toEqual({ proposal: "p2", onScreen: REPLY.readBack });
+    gate.transcription("u1", "send it");
+    await gate.settled();
+    expect(submitted).toEqual([]);
+    expect(gate.presentation()?.card).toEqual(REPLY.card);
+  });
+
+  it("can't send with a turn whose transcription failed", async () => {
+    const { gate, submitted, advance, now } = setup();
+    gate.propose(REPLY);
+    await advance(1_000);
+    gate.speechStarted("u1", now(), undefined, false);
+    gate.transcriptionFailed("u1");
+    gate.transcription("u1", "send it");
+    await gate.settled();
     expect(submitted).toEqual([]);
   });
 
-  it("voids an armed proposal when the assistant speaks again, so its echoed yes never confirms", async () => {
-    const { gate, submitted, notes, readBack, turn } = setup();
-    readBack();
-    // A later response saying yes is the model's, not Thomas's.
-    gate.responseStarted("r2");
-    gate.transcript("r2", "Yes.");
-    expect(gate.open()).toBe(false);
-    expect(notes.at(-1)).toContain("assistant-audio");
-    await turn("echo", 500, "yes");
-    expect(submitted).toEqual([]);
-  });
-
-  it("Esc refuses the open proposal", () => {
-    const { gate, submitted, notes, readBack } = setup();
-    readBack();
+  it("Esc cancels the card", () => {
+    const { gate, submitted, notes } = setup();
+    gate.propose(REPLY);
     expect(gate.cancel()).toBe(true);
     expect(gate.cancel()).toBe(false);
     expect(submitted).toEqual([]);
-    expect(notes).toEqual(["Not confirmed (cancelled); nothing was queued."]);
-  });
-
-  it("refuses a turn whose transcription failed", async () => {
-    const { gate, submitted, notes, readBack, advance } = setup();
-    readBack();
-    await advance(1_000);
-    gate.speechStarted("u1", 2_000);
-    gate.transcriptionFailed("u1");
-    expect(gate.open()).toBe(false);
-    expect(submitted).toEqual([]);
-    expect(notes).toEqual(["Not confirmed (transcription-failed); nothing was queued."]);
-  });
-
-  it("refuses a non-echo turn inside the guard, so a later yes can't confirm", async () => {
-    const { gate, submitted, notes, readBack, advance } = setup();
-    readBack();
-    await advance(100);
-    gate.speechStarted("early", 1_100);
-    gate.transcription("early", "no wait");
-    expect(notes.at(-1)).toContain("spoke-too-soon");
-    expect(gate.open()).toBe(false);
-    await advance(1_000);
-    gate.speechStarted("late", 2_100);
-    gate.transcription("late", "yes");
-    await gate.settled();
-    expect(submitted).toEqual([]);
+    expect(notes.at(-1)).toContain("cancelled");
   });
 
   it("says an act whose delivery is unknown wasn't refused, and never resubmits it", async () => {
-    let now = 1_000;
     let calls = 0;
     const notes: string[] = [];
-    const gate = new ReadBackGate<OperationRequest>(
-      {
-        submitConfirmed: async (request) => {
-          calls += 1;
-          return { ok: "unknown", kind: request.kind };
-        },
+    const gate = new ConfirmGate<OperationRequest>({
+      submitConfirmed: async (request) => {
+        calls += 1;
+        return { ok: "unknown", kind: request.kind };
       },
-      { now: () => now },
-    );
+    });
     gate.attach({ note: (text) => notes.push(text), changed: () => {} });
-    gate.propose(PROPOSAL);
-    gate.responseStarted("r1");
-    gate.transcript("r1", PROPOSAL.readBack);
-    gate.readBackDone("r1", true, true);
-    now += 500;
-    gate.speechStarted("u1", now);
-    gate.transcription("u1", "yes");
+    gate.propose(REPLY);
+    gate.confirm();
     await gate.settled();
     expect(calls).toBe(1);
     expect(notes.at(-1)).toContain("unknown whether T3 received it");
     expect(notes.at(-1)).not.toContain("nothing was sent");
   });
 
-  it("voids an answer whose question changed before confirmation", async () => {
-    const changed: Proposal = {
-      ...PROPOSAL,
-      stillValid: () => Promise.resolve(false),
-    };
-    const { submitted, notes, readBack, turn } = setup(changed);
-    readBack();
-    await turn("u1", 500, "yes");
+  it("sends nothing when an answer's question changed before confirmation", async () => {
+    const { gate, submitted, notes } = setup();
+    gate.propose({ ...REPLY, stillValid: () => Promise.resolve(false) });
+    gate.confirm();
+    await gate.settled();
     expect(submitted).toEqual([]);
-    expect(notes.at(-1)).toContain("question-changed");
+    expect(notes.at(-1)).toContain("question changed");
   });
 
-  it("refuses replacement proposals and keeps the original read-back bound", async () => {
-    const { gate, submitted, turn } = setup();
-    gate.propose(PROPOSAL);
-    gate.responseStarted("original");
-    const replacement = {
-      ...PROPOSAL,
-      request: { ...SETTLE, kind: "unsettle" as const },
-    };
-    expect(gate.propose(replacement)).toEqual({ error: "proposal-open" });
-    expect(gate.readBackResponse()).toBe("original");
-    gate.transcript("original", PROPOSAL.readBack);
-    gate.readBackDone("original", true, true);
-    await turn("u1", 500, "go ahead");
-    expect(submitted).toEqual([SETTLE]);
-  });
-
-  it("refuses new proposals throughout confirmation revalidation and submission, then permits a later proposal and undo turn", async () => {
+  it("opens no card while a confirmation submits, and the confirming turn can't authorize an undo", async () => {
     const validity = Promise.withResolvers<boolean>();
-    const validating = Promise.withResolvers<void>();
     const submission = Promise.withResolvers<void>();
-    const submitting = Promise.withResolvers<void>();
     const submitted: OperationRequest[] = [];
-    const gate = new ReadBackGate<OperationRequest>(
+    let now = 1_000;
+    const gate = new ConfirmGate<OperationRequest>(
       {
         submitConfirmed: async (request) => {
           submitted.push(request);
-          submitting.resolve();
           await submission.promise;
           return { ok: true, kind: request.kind };
         },
       },
-      { now: () => 1_000 },
+      { now: () => now },
     );
-    gate.propose({
-      ...PROPOSAL,
-      stillValid: () => {
-        validating.resolve();
-        return validity.promise;
-      },
-    });
-    gate.responseStarted("readback");
-    gate.transcript("readback", PROPOSAL.readBack);
-    gate.readBackDone("readback", true, true);
-    gate.speechStarted("confirm", 1_300);
-    gate.transcription("confirm", "yes");
-
-    // Refuse even before the confirmation's first asynchronous callback runs.
-    expect(gate.propose(PROPOSAL)).toEqual({
-      error: "confirmation-pending",
-    });
-    await validating.promise;
-    expect(gate.propose(PROPOSAL)).toEqual({
-      error: "confirmation-pending",
-    });
-    expect(submitted).toEqual([]);
-    validity.resolve(true);
-    await submitting.promise;
-    gate.speechStarted("undo-while-pending", 1_600);
+    gate.propose({ ...REPLY, stillValid: () => validity.promise });
+    now += 1_000;
+    gate.speechStarted("confirm", now, undefined, false);
+    gate.transcription("confirm", "send it");
+    // Refused even before the confirmation's first asynchronous callback runs.
+    expect(gate.propose(PROPOSAL)).toEqual({ error: "confirmation-pending" });
     expect(gate.undoRefusal()).toBe("confirmation-pending");
-    expect(gate.propose(PROPOSAL)).toEqual({
-      error: "confirmation-pending",
-    });
-    expect(gate.open()).toBe(false);
-
+    validity.resolve(true);
     submission.resolve();
     await gate.settled();
-    expect(submitted).toEqual([SETTLE]);
-    gate.speechStarted("later-explicit-undo", 1_800);
+    expect(submitted).toEqual([REPLY.request]);
+    expect(gate.undoRefusal()).toBe("proposal-turn");
+    gate.speechStarted("later-explicit-undo", now + 2_000);
     expect(gate.undoRefusal()).toBeUndefined();
-    expect(gate.propose(PROPOSAL)).toEqual({
-      proposal: "p2",
-      readBack: PROPOSAL.readBack,
-    });
+    expect(gate.propose(PROPOSAL)).toEqual({ proposal: "p2", onScreen: PROPOSAL.readBack });
     gate.end();
   });
 });
