@@ -68,7 +68,8 @@ pick() {
 
 merge() {
   git switch -q $combined || return 1
-  git merge -q --no-ff --no-edit -m "Merge branch 'tkstang/$1-$new' into $combined" tkstang/$1-$new
+  git merge -q --no-ff --no-edit -m "Merge branch 'tkstang/$1-$new' into $combined" tkstang/$1-$new ||
+    return 1
   echo "merged $1 -> $(git rev-parse --short HEAD)"
 }
 
