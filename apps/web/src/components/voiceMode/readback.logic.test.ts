@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { isCancel, isSend, normalizeSpoken, numberWords } from "./readback.logic";
+import { normalizeSpoken, numberWords } from "./readback.logic";
 
-// Spoken words: normalization, and the send and cancel phrases.
+// Spoken words: normalization.
 
 describe("normalizeSpoken", () => {
   it("folds case, punctuation, spacing and numbers into words", () => {
@@ -28,52 +28,7 @@ describe("normalizeSpoken", () => {
   });
 });
 
-describe("card words", () => {
-  it("sends on a whole send phrase, however it's punctuated", () => {
-    for (const utterance of [
-      "Send it.",
-      "send",
-      "Yeah, send it.",
-      "yes",
-      "Yep!",
-      "Okay, send it now.",
-      "sure, go ahead",
-      "Yes, please.",
-      "please send it",
-      "do it",
-      "Sounds good, send it.",
-    ]) {
-      expect(isSend(utterance)).toBe(true);
-    }
-  });
-
-  it("never sends on a question, a hedge, a soft lead alone or a send inside a sentence", () => {
-    for (const utterance of [
-      "did you say yes",
-      "should I send it",
-      "yes, but wait",
-      "don't send it",
-      "send it to someone else",
-      "okay",
-      "sure",
-      "sounds good",
-      "yes yes",
-      "no",
-      "",
-    ]) {
-      expect(isSend(utterance)).toBe(false);
-    }
-  });
-
-  it("declines on a whole no, and on nothing else", () => {
-    for (const utterance of ["No.", "No, don't send it.", "cancel that", "never mind", "stop"]) {
-      expect(isCancel(utterance)).toBe(true);
-    }
-    for (const utterance of ["no problem, send it", "wait", "not now, maybe later", "yes"]) {
-      expect(isCancel(utterance)).toBe(false);
-    }
-  });
-
+describe("numbers", () => {
   it("says a leading zero digit by digit, so 001 and 1 differ", () => {
     expect(normalizeSpoken("Build 001")).toBe("build zero zero one");
     expect(normalizeSpoken("Build 1")).toBe("build one");

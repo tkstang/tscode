@@ -44,6 +44,8 @@ export interface ActView {
   readonly id: number;
   /** "Answer to Retry webhook deliveries": the act and its thread, for the panel. */
   readonly label: string;
+  /** What it sends, as written: a message, a free-text answer or a prompt. */
+  readonly body?: string;
   readonly state: ActState;
   /** While waiting: when it sends (epoch ms). */
   readonly sendsAt?: number;
@@ -112,6 +114,7 @@ export class VoiceActs implements GateSubmitter<VoiceActRequest> {
     return this.#acts.map((act) => ({
       id: act.id,
       label: act.label,
+      ...bodyOf(act.request),
       state: act.state,
       ...(act.sendsAt === undefined || act.state !== "waiting" ? {} : { sendsAt: act.sendsAt }),
       undoable: act === last && undoable(act),
@@ -237,6 +240,12 @@ export class VoiceActs implements GateSubmitter<VoiceActRequest> {
   #now(): number {
     return (this.#options.now ?? Date.now)();
   }
+}
+
+function bodyOf(request: VoiceActRequest): { readonly body?: string } {
+  if ("text" in request && typeof request.text === "string") return { body: request.text };
+  if (request.kind === "launch") return { body: request.prompt };
+  return {};
 }
 
 function undoable(act: Act): boolean {

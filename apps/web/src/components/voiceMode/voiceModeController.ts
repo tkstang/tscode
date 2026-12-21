@@ -14,7 +14,7 @@ import {
   type VoiceTools,
 } from "./session.logic";
 import { VoiceActs, type ActView } from "./acts.logic";
-import { ConfirmGate } from "./gate.logic";
+import { ActGate } from "./gate.logic";
 import type { VoiceActRequest } from "./intents.logic";
 import { createToolHost } from "./toolHost.logic";
 import { voiceClock } from "./voiceClock";
@@ -160,7 +160,7 @@ function tools(handles: HandleTable): VoiceTools {
   clearSkillWatches();
   return createToolHost({
     acting: {
-      gate: new ConfirmGate(acts.forSession(owner), { now: voiceClock }),
+      gate: new ActGate(acts.forSession(owner)),
       undo: () => acts.undo(owner),
       lastUserTurn: (waitMs) => session.latestUserTurn(waitMs),
       launchTarget: (machine, project) =>
@@ -286,14 +286,6 @@ export const voiceMode = {
   },
   stop(reason: VoiceEndReason = "button"): void {
     session.stop(reason);
-  },
-  /** The card's Send button, or Enter, naming the card shown: false unless it is still up. */
-  confirm(id: string): boolean {
-    return session.confirm(id);
-  },
-  /** The card shown, if any. */
-  shownCard(): string | undefined {
-    return view.state.readBack?.id;
   },
   toggle(): void {
     if (voiceModeRunning()) voiceMode.stop("button");

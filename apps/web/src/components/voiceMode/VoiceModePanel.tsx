@@ -8,7 +8,6 @@ import { useEffect, useState } from "react";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
-import { Kbd } from "../ui/kbd";
 import type { ActView } from "./acts.logic";
 import type { VoiceStateView, VoiceUnavailableCode } from "./session.logic";
 import { useVoiceMode, voiceActive, voiceMode } from "./voiceModeController";
@@ -20,7 +19,6 @@ const LABELS: Record<VoiceStateView["state"], string> = {
   listening: "Listening",
   thinking: "Thinking",
   speaking: "Speaking",
-  confirming: "Waiting",
   unavailable: "Voice unavailable",
 };
 
@@ -111,11 +109,6 @@ export function VoiceModePanel() {
     state.startedAt === undefined
       ? endedAfterSeconds
       : Math.max(0, Math.floor((now - Date.parse(state.startedAt)) / 1000));
-  const readBack = state.readBack;
-  const seconds =
-    readBack === undefined
-      ? undefined
-      : Math.max(0, Math.ceil((Date.parse(readBack.expiresAt) - now) / 1000));
   const notice = audioFailed
     ? {
         title: "Couldn't open voice audio",
@@ -125,13 +118,11 @@ export function VoiceModePanel() {
       ? { title: "Couldn't start voice", body: "Voice didn't start." }
       : UNAVAILABLE[state.code];
   const dot =
-    state.state === "confirming"
-      ? "bg-warning"
-      : state.state === "thinking" || state.state === "connecting"
-        ? "bg-info"
-        : active && !state.muted
-          ? "bg-success"
-          : "bg-muted-foreground/40";
+    state.state === "thinking" || state.state === "connecting"
+      ? "bg-info"
+      : active && !state.muted
+        ? "bg-success"
+        : "bg-muted-foreground/40";
   const meta = [elapsed === undefined ? undefined : clock(elapsed), cost(state.spentUsd)]
     .filter(Boolean)
     .join(" · ");
@@ -300,66 +291,33 @@ export function VoiceModePanel() {
           {active && state.tool !== undefined ? (
             <p className="shrink-0 truncate text-muted-foreground text-xs italic">{state.tool}</p>
           ) : null}
-          {acts.map((act) => (
+          {acts.map((act, index) => (
             <div
               key={act.id}
-              className="flex shrink-0 items-center gap-2 rounded-lg bg-muted/50 px-2 py-1 text-xs"
+              className="flex shrink-0 flex-col gap-1 rounded-lg bg-muted/50 px-2 py-1 text-xs"
             >
-              <span className="min-w-0 flex-1 truncate">
-                {act.label} ·{" "}
-                {act.state === "waiting" && act.sendsAt !== undefined
-                  ? `sending in ${Math.max(0, Math.ceil((act.sendsAt - now) / 1000))} s`
-                  : ACT_STATES[act.state]}
-              </span>
-              {act.undoable ? (
-                <Button size="compact" variant="outline" onClick={() => void voiceMode.undo()}>
-                  Undo
-                </Button>
-              ) : null}
-            </div>
-          ))}
-          {readBack === undefined ? null : (
-            // Keyed by proposal: a replaced card is new DOM, so a click begun on the old one can't
-            // land on the new one's Send.
-            <div
-              key={readBack.id}
-              className="flex shrink-0 flex-col gap-1.5 rounded-lg border border-warning/40 bg-warning-surface p-2"
-              aria-label="Waiting for you to send"
-            >
-              {/* Never clipped: titles alike up to their ends must stay told apart. */}
-              <p className="break-words text-xs">
-                <span className="font-medium">{readBack.card.title}</span>
-                {readBack.card.where === undefined ? null : (
-                  <span className="text-muted-foreground"> {readBack.card.where}</span>
-                )}
-              </p>
-              {readBack.card.body === undefined ? null : (
-                <div className="max-h-28 overflow-y-auto whitespace-pre-wrap break-words border-border border-l-2 pl-2">
-                  {readBack.card.body}
-                </div>
-              )}
-              {readBack.launch === undefined ? null : (
-                <p className="truncate text-muted-foreground text-xs">
-                  {readBack.launch.provider} · {readBack.launch.model} ·{" "}
-                  {readBack.launch.runtimeMode}
+              <div className="flex min-w-0 items-center gap-2">
+                {/* Never clipped: titles alike up to their ends must stay told apart. */}
+                <span className="min-w-0 flex-1 break-words">
+                  {act.label} ·{" "}
+                  {act.state === "waiting" && act.sendsAt !== undefined
+                    ? `sending in ${Math.max(0, Math.ceil((act.sendsAt - now) / 1000))} s`
+                    : ACT_STATES[act.state]}
+                </span>
+                {act.undoable ? (
+                  <Button size="compact" variant="outline" onClick={() => void voiceMode.undo()}>
+                    Undo
+                  </Button>
+                ) : null}
+              </div>
+              {/* The latest act shows what it sends, as written. */}
+              {act.body === undefined || index !== acts.length - 1 ? null : (
+                <p className="line-clamp-4 whitespace-pre-wrap break-words border-border border-l-2 pl-2 text-muted-foreground">
+                  {act.body}
                 </p>
               )}
-              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                <Button size="compact" onClick={() => voiceMode.confirm(readBack.id)}>
-                  {readBack.action === "launch" || readBack.action === "run-skill"
-                    ? "Start"
-                    : "Send"}
-                  <Kbd>⏎</Kbd>
-                </Button>
-                <Button size="compact" variant="outline" onClick={() => voiceMode.stop("escape")}>
-                  Cancel <Kbd>Esc</Kbd>
-                </Button>
-                <span className="ml-auto whitespace-nowrap text-muted-foreground text-xs">
-                  or say “send” · {seconds} s
-                </span>
-              </div>
             </div>
-          )}
+          ))}
           {ended && captions.length === 0 ? (
             <p className="text-muted-foreground text-xs">Nothing was said in this session.</p>
           ) : null}

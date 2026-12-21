@@ -1,5 +1,5 @@
-// Custom (tkstang/voice): Mod+Shift+Space starts or ends voice, Esc ends it or cancels a card, and
-// Enter sends a card. Follows HomeShortcut. See fork/features/voice.md.
+// Custom (tkstang/voice): Mod+Shift+Space starts or ends voice, and Esc ends it. Follows
+// HomeShortcut. See fork/features/voice.md.
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
@@ -94,39 +94,9 @@ export function VoiceModeShortcut() {
         },
       },
     );
-    // With a card up, Enter sends it, unless a text field, dialog or list has the key.
-    const enter = registerCommands(
-      {},
-      {
-        view,
-        capture: true,
-        when: (event) =>
-          event.key === "Enter" &&
-          !event.repeat &&
-          !event.isComposing &&
-          !event.shiftKey &&
-          !event.altKey &&
-          !event.metaKey &&
-          !event.ctrlKey &&
-          voiceModeRunning() &&
-          voiceMode.shownCard() !== undefined &&
-          !isEditableFocused(event.target) &&
-          !isInsideKeybindingCapture(event.target) &&
-          !overlayOwnsKeys(event, view) &&
-          view.document.querySelector(OPEN_LIST_SELECTOR) === null &&
-          !(event.target instanceof Element && event.target.closest("button, a, [role='button']")),
-        onKeyDown: (event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          const card = voiceMode.shownCard();
-          if (card !== undefined) voiceMode.confirm(card);
-        },
-      },
-    );
     return () => {
       toggle();
       escape();
-      enter();
     };
   }, [view]);
   return null;

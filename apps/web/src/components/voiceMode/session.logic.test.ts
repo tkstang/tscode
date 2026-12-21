@@ -1,7 +1,6 @@
 // Custom (tkstang/voice): ported from Switchboard src/core/voice/session.test.ts at 782442c.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { ConfirmGate } from "./gate.logic";
 import type { HandleTable } from "./handles.logic";
 import type {
   ClientEvent,
@@ -165,57 +164,6 @@ function audioDelta(ms: number, response = "resp_1", item = "item_9") {
   };
 }
 
-const READ_BACK = "Settle Retry webhooks, on Mini. Okay to proceed?";
-
-/** The real session/gate boundary; only the operation submitter is stubbed. */
-function confirmationHarness(options: Partial<VoiceSessionOptions> = {}) {
-  const submitted: unknown[] = [];
-  const gate = new ConfirmGate<{ readonly kind: string; readonly target: unknown }>(
-    {
-      submitConfirmed: async (request) => {
-        submitted.push(request);
-        return { ok: true, kind: request.kind };
-      },
-    },
-    options.now === undefined ? {} : { now: options.now },
-  );
-  const h = harness({
-    ...options,
-    tools: () => ({
-      gate,
-      instructions: () => "Test instructions.",
-      definitions: () => [],
-      call: async () => ({}),
-      running: () => false,
-      cancel: () => false,
-    }),
-  });
-  const propose = () =>
-    gate.propose({
-      action: "settle",
-      request: {
-        kind: "settle",
-        target: { environmentId: "mini", threadId: "retry" },
-      },
-      readBack: READ_BACK,
-      card: { title: "Settle Retry webhooks", where: "on Mini" },
-    });
-  /** Thomas's turn `id`, starting at `startMs` on the input timeline, transcribed as `text`. */
-  const say = (id: string, startMs: number | undefined, text: string) => {
-    h.transport.emit({
-      type: "input_audio_buffer.speech_started",
-      item_id: id,
-      ...(startMs === undefined ? {} : { audio_start_ms: startMs }),
-    });
-    h.transport.emit({
-      type: "conversation.item.input_audio_transcription.completed",
-      item_id: id,
-      transcript: text,
-    });
-  };
-  return { ...h, gate, submitted, propose, say };
-}
-
 const states = (views: readonly VoiceStateView[]): VoiceStateName[] =>
   views.map((view) => view.state);
 
@@ -342,7 +290,13 @@ describe("the voice session (voice design §1, §3)", () => {
         transcript: "Undo that.",
       });
       // Its onset is unknown (no audio was appended), so it may be the assistant's echo.
-      expect(await pending).toEqual({ id: "u1", text: "Undo that.", mayBeEcho: true });
+      expect(await pending).toEqual({
+        id: "u1",
+        text: "Undo that.",
+        mayBeEcho: true,
+        overAssistant: true,
+        notedSince: false,
+      });
     });
 
     it("treats a turn soon after a barge-in, or after the assistant said an undo word, as possible echo", async () => {
@@ -386,36 +340,69 @@ describe("the voice session (voice design §1, §3)", () => {
       expect(await h.session.latestUserTurn()).toMatchObject({ id: "u2", mayBeEcho: true });
     });
 
-    it("dates a frame by its capture time, so a late delivery can't make speech look later", async () => {
+    it("dates a frame by its capture time, so speech just after the assistant can't look later", async () => {
       let now = 10_000;
-      const h = confirmationHarness({ playback: "page", now: () => now });
+      const h = harness({ playback: "page", now: () => now });
       await h.live();
-      h.propose();
-      // Spoken 100 ms after the card appeared, inside the guard, but delivered 400 ms late.
+      h.transport.emit(audioDelta(100));
+      h.transport.emit({
+        type: "response.output_audio.done",
+        response_id: "resp_1",
+        item_id: "item_9",
+      });
+      h.transport.emit({ type: "response.done", response: { id: "resp_1", status: "completed" } });
+      h.session.played({ id: "a1", ms: 100, drained: true });
+      // Spoken 100 ms after the assistant stopped, inside the echo guard, but delivered 400 ms late.
       now += 500;
       expect(h.session.audio(Buffer.alloc(40 * 48), now - 400).accepted).toBe(true);
-      h.say("early", 0, "send it");
-      await h.gate.settled();
-      expect(h.submitted).toEqual([]);
-      expect(h.gate.open()).toBe(true);
+      h.transport.emit({
+        type: "input_audio_buffer.speech_started",
+        item_id: "early",
+        audio_start_ms: 0,
+      });
+      h.transport.emit({
+        type: "conversation.item.input_audio_transcription.completed",
+        item_id: "early",
+        transcript: "Yeah, send it.",
+      });
+      expect(await h.session.latestUserTurn()).toMatchObject({ overAssistant: true });
+      // Later, with the speakers quiet, a turn is Thomas's own.
+      now += 2_000;
+      h.session.audio(Buffer.alloc(40 * 48), now);
+      h.transport.emit({
+        type: "input_audio_buffer.speech_started",
+        item_id: "later",
+        audio_start_ms: 40,
+      });
+      h.transport.emit({
+        type: "conversation.item.input_audio_transcription.completed",
+        item_id: "later",
+        transcript: "Yeah, send it.",
+      });
+      expect(await h.session.latestUserTurn()).toMatchObject({
+        id: "later",
+        overAssistant: false,
+        notedSince: false,
+      });
+      // A system note after it means the model may be acting on the note.
+      h.session.note("A skill finished.");
+      expect(await h.session.latestUserTurn()).toMatchObject({ id: "later", notedSince: true });
       h.session.stop("button");
     });
 
-    it("accepts frames in every live state unless muted, including thinking and confirming", () => {
+    it("accepts frames in every live state unless muted, including thinking", () => {
       const all: VoiceStateName[] = [
         "idle",
         "connecting",
         "listening",
         "thinking",
         "speaking",
-        "confirming",
         "unavailable",
       ];
       expect(all.filter((state) => acceptsAudio({ state, muted: false }))).toEqual([
         "listening",
         "thinking",
         "speaking",
-        "confirming",
       ]);
       expect(all.filter((state) => acceptsAudio({ state, muted: true }))).toEqual([]);
     });
@@ -868,130 +855,6 @@ describe("the voice session (voice design §1, §3)", () => {
       h.transport.emit({ type: "response.done", response: { id: "resp_1" } });
       expect(h.session.view().state).toBe("listening");
     });
-  });
-
-  describe("confirmation speech onset on the appended-input timeline", () => {
-    it("never sends with an onset inside the guard, even when VAD delivers it late", async () => {
-      let now = 1_000;
-      const h = confirmationHarness({ playback: "page", now: () => now });
-      await h.live();
-      h.propose();
-      // The first 40 ms of input arrived just as the card appeared.
-      now = 1_040;
-      expect(h.session.audio(Buffer.alloc(40 * 48)).accepted).toBe(true);
-      now = 1_420;
-      h.session.audio(Buffer.alloc(40 * 48));
-      // An onset in the first frame is early however late VAD reports it.
-      now = 2_000;
-      h.say("early", 20, "send it");
-      await h.gate.settled();
-      expect(h.submitted).toEqual([]);
-      expect(h.gate.open()).toBe(true);
-      h.session.stop("button");
-    });
-
-    it("binds a later onset across mute and dropped frames", async () => {
-      let now = 1_000;
-      const h = confirmationHarness({ playback: "page", now: () => now });
-      await h.live();
-      h.propose();
-      now = 1_040;
-      expect(h.session.audio(Buffer.alloc(40 * 48)).accepted).toBe(true);
-      now = 1_420;
-      h.session.audio(Buffer.alloc(40 * 48));
-      // Muted and invalid frames do not advance the written-audio offset.
-      h.session.mute(true);
-      expect(h.session.audio(Buffer.alloc(40 * 48)).accepted).toBe(false);
-      h.session.mute(false);
-      expect(h.session.audio(Buffer.alloc(3)).accepted).toBe(false);
-      // Ordinary VAD commits do not reset session-cumulative offsets.
-      h.transport.emit({ type: "input_audio_buffer.committed", item_id: "x" });
-      now = 4_000;
-      expect(h.session.audio(Buffer.alloc(40 * 48)).accepted).toBe(true);
-      now = 5_000;
-      h.transport.emit({
-        type: "input_audio_buffer.speech_started",
-        item_id: "later",
-        audio_start_ms: 80,
-      });
-      // Automatic VAD assistant audio must preserve the already bound input.
-      h.transport.emit(audioDelta(40, "resp_auto", "item_auto"));
-      h.transport.emit({
-        type: "conversation.item.input_audio_transcription.completed",
-        item_id: "later",
-        transcript: "send it",
-      });
-      await h.gate.settled();
-      expect(h.submitted).toHaveLength(1);
-      h.session.stop("button");
-    });
-
-    it.each(["missing", "outside", "cleared"])(
-      "never sends with %s onset mapping, and leaves the card up",
-      async (kind) => {
-        let now = 1_000;
-        const h = confirmationHarness({ playback: "page", now: () => now });
-        await h.live();
-        h.propose();
-        now = 2_000;
-        h.session.audio(Buffer.alloc(40 * 48));
-        if (kind === "cleared") h.transport.emit({ type: "input_audio_buffer.cleared" });
-        h.say("u1", kind === "missing" ? undefined : kind === "outside" ? 50 : 0, "send it");
-        await h.gate.settled();
-        expect(h.submitted).toEqual([]);
-        expect(h.gate.open()).toBe(true);
-        h.session.stop("button");
-      },
-    );
-  });
-
-  it("never sends with speech begun over the assistant's audio, but does once it's quiet", async () => {
-    let now = 1_000;
-    const h = confirmationHarness({ playback: "page", now: () => now });
-    await h.live();
-    h.propose();
-    // The assistant talks about the card; its audio is still playing when speech is detected.
-    h.transport.emit({
-      type: "response.output_audio_transcript.done",
-      response_id: "resp_1",
-      item_id: "item_9",
-      transcript: "Here's the card for Retry webhooks. Send it when you're ready.",
-    });
-    h.transport.emit(audioDelta(100));
-    now = 2_000;
-    h.session.audio(Buffer.alloc(40 * 48));
-    h.say("echo", 0, "Send it.");
-    await h.gate.settled();
-    expect(h.submitted).toEqual([]);
-    expect(h.gate.open()).toBe(true);
-    // Later, with the speakers quiet, the same words are Thomas's.
-    now = 5_000;
-    h.session.audio(Buffer.alloc(40 * 48));
-    h.say("u2", 40, "Send it.");
-    await h.gate.settled();
-    expect(h.submitted).toHaveLength(1);
-    h.session.stop("button");
-  });
-
-  it("sends on the Send button and cancels on Esc without ending the session", async () => {
-    const h = confirmationHarness({ playback: "none" });
-    await h.live();
-    h.propose();
-    expect(h.session.view()).toMatchObject({
-      state: "confirming",
-      readBack: { card: { title: "Settle Retry webhooks" } },
-    });
-    // Esc closes the card and tells the model; the session goes on.
-    expect(h.session.stop("escape").state).not.toBe("idle");
-    expect(h.gate.open()).toBe(false);
-    expect(h.session.confirm("p1")).toBe(false);
-    h.propose();
-    await vi.advanceTimersByTimeAsync(500);
-    expect(h.session.view().readBack?.id).toBe("p2");
-    expect(h.session.confirm("p2")).toBe(true);
-    await h.gate.settled();
-    expect(h.submitted).toHaveLength(1);
-    h.session.stop("button");
   });
 
   describe("text turns (§10, the live-check harness)", () => {
