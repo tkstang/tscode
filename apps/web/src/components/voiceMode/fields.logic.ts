@@ -69,6 +69,9 @@ export function threadView(item: VoiceThreadItem, handle: string): ThreadView {
 }
 
 export interface QuestionView {
+  /** 1-based: what `answers[].question` names. */
+  readonly number: number;
+  readonly header?: string;
   readonly text: string;
   readonly options: readonly {
     readonly label: string;
@@ -76,10 +79,14 @@ export interface QuestionView {
   }[];
   readonly multiSelect: boolean;
   readonly allowFreeText: boolean;
+  readonly required: boolean;
+  readonly minSelections?: number;
 }
 
-export function questionView(question: VoiceQuestion): QuestionView {
+export function questionView(question: VoiceQuestion, number: number): QuestionView {
   return {
+    number,
+    ...(question.header.trim() === "" ? {} : { header: field("optionLabel", question.header) }),
     text: field("question", question.text),
     options: question.options.map((option) => ({
       label: field("optionLabel", option.label),
@@ -89,6 +96,8 @@ export function questionView(question: VoiceQuestion): QuestionView {
     })),
     multiSelect: question.multiSelect,
     allowFreeText: question.allowFreeText,
+    required: question.required,
+    ...(question.minSelections === undefined ? {} : { minSelections: question.minSelections }),
   };
 }
 

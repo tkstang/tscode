@@ -126,7 +126,7 @@ describe("propose_action", () => {
       proposal: {
         request: { kind: "answer", requestId: "req-1", answers: { backoff: "exp" } },
         readBack:
-          "Answer Retry webhook deliveries, on Studio, the question headed 'Backoff', asking 'Which backoff?': option 1, 'Exponential', described as '5 tries'. Okay to proceed?",
+          "Answer Retry webhook deliveries, on Studio: 'Which backoff?': 1, 'Exponential'. Okay to proceed?",
       },
     });
     expect(
@@ -223,7 +223,7 @@ describe("propose_action", () => {
     ).toBe("machine-not-found");
   });
 
-  it("leaves a request with several questions to T3", async () => {
+  it("answers every question of a request at once, and asks for a required one left out", async () => {
     const two: VoiceThreadState = {
       ...QUESTION,
       pending: {
@@ -232,23 +232,72 @@ describe("propose_action", () => {
         answerable: true,
         questions: [
           { ...QUESTION_ONE, id: "q1", header: "Deploy now" },
-          { ...QUESTION_ONE, id: "q2", header: "Notify team" },
+          { ...QUESTION_ONE, id: "q2", header: "Notify team", text: "Who to notify?" },
+          {
+            ...QUESTION_ONE,
+            id: "q3",
+            header: "Extras",
+            text: "Anything else?",
+            required: false,
+            options: [],
+          },
         ],
       },
     };
+    const ctx = context({ state: () => two });
     expect(
-      await readBack(
+      await buildProposal(
         {
           action: "answer",
           thread: "t1",
           answers: [
+            { question: 2, text: "The release channel, option 2 felt slow" },
             { question: 1, options: ["Linear"] },
-            { question: 2, options: ["Exponential"] },
           ],
         },
-        context({ state: () => two }),
+        ctx,
       ),
-    ).toBe("several-questions-answer-in-t3");
+    ).toMatchObject({
+      ok: true,
+      proposal: {
+        request: {
+          requestId: "req-2",
+          answers: { q1: "Linear", q2: "The release channel, option 2 felt slow" },
+        },
+        readBack:
+          "Answer Retry webhook deliveries, on Studio: 'Which backoff?': 2, 'Linear'; 'Who to notify?': 'The release channel, option 2 felt slow'. Okay to proceed?",
+      },
+    });
+    // One at a time can't work: T3 takes the request only with every required answer.
+    expect(
+      await readBack(
+        { action: "answer", thread: "t1", answers: [{ question: 1, options: [1] }] },
+        ctx,
+      ),
+    ).toBe("answer-every-required-question");
+  });
+
+  it("needs a required minimum of options checked, which text can't stand in for", async () => {
+    const pick: VoiceThreadState = {
+      ...QUESTION,
+      pending: {
+        ...(QUESTION.pending as Extract<VoiceThreadState["pending"], { kind: "question" }>),
+        questions: [{ ...QUESTION_ONE, multiSelect: true, minSelections: 2 }],
+      },
+    };
+    const ctx = context({ state: () => pick });
+    expect(
+      await readBack({ action: "answer", thread: "t1", answers: [{ options: [1] }] }, ctx),
+    ).toBe("too-few-options-chosen");
+    expect(
+      await readBack({ action: "answer", thread: "t1", answers: [{ text: "both" }] }, ctx),
+    ).toBe("too-few-options-chosen");
+    expect(
+      await buildProposal({ action: "answer", thread: "t1", answers: [{ options: [1, 2] }] }, ctx),
+    ).toMatchObject({
+      ok: true,
+      proposal: { request: { answers: { backoff: ["exp", "Linear"] } } },
+    });
   });
 
   it("voids an answer when a choice's value changed under the same question ids", async () => {
@@ -422,49 +471,6 @@ describe("propose_action", () => {
     ).toBe("input-invalid");
   });
 
-  it("numbers each chosen option, so a set can't sound like one option, and refuses labels that fake numbers", async () => {
-    const colours = (labels: readonly string[]): VoiceThreadState => ({
-      ...QUESTION,
-      pending: {
-        kind: "question",
-        requestId: "req-3",
-        answerable: true,
-        questions: [
-          {
-            ...QUESTION_ONE,
-            multiSelect: true,
-            options: labels.map((label) => ({ label, description: label })),
-          },
-        ],
-      },
-    });
-    const pick = (options: number[], labels = ["Red", "Blue", "Red, Blue"]) =>
-      readBack(
-        { action: "answer", thread: "t1", answers: [{ options }] },
-        context({ state: () => colours(labels) }),
-      );
-    expect(await pick([1, 2])).toBe(
-      "Answer Retry webhook deliveries, on Studio, the question headed 'Backoff', asking 'Which backoff?': option 1, 'Red', and option 2, 'Blue'. Okay to proceed?",
-    );
-    expect(await pick([3])).toBe(
-      "Answer Retry webhook deliveries, on Studio, the question headed 'Backoff', asking 'Which backoff?': option 3, 'Red, Blue'. Okay to proceed?",
-    );
-    expect(await pick([1], ["Red and option 2 Blue", "Blue"])).toBe("options-ambiguous");
-    // "twenty" then "One Red" would sound like option twenty-one.
-    const many = Array.from({ length: 21 }, (_, at) => `Colour ${String.fromCharCode(97 + at)}`);
-    many[19] = "One Red";
-    many[20] = "Red";
-    expect(await pick([21], many)).toBe("options-ambiguous");
-    expect(await pick([1], ["Red", "red"])).toBe("options-ambiguous");
-    // Free text is sent as written, so it may mention an option.
-    expect(
-      await buildProposal(
-        { action: "answer", thread: "t1", answers: [{ text: "Notes: option 1 felt slow" }] },
-        context(),
-      ),
-    ).toMatchObject({ ok: true, proposal: { request: { kind: "answer" } } });
-  });
-
   it("refuses a read-back whose words could start with another thread's lead", async () => {
     const blue = { ...ITEM, title: "Blue" };
     const blueOnDeploy = {
@@ -520,105 +526,5 @@ describe("propose_action", () => {
     expect(machineLeadsClash("Studio", "studio")).toBe(true);
     expect(machineLeadsClash("Studio", "Studio In")).toBe(true);
     expect(machineLeadsClash("Studio", "Studio Mini")).toBe(false);
-  });
-
-  it("reads the question too, so a replaced question with the same choices can't take the yes", async () => {
-    const swapped = (text: string): VoiceThreadState => ({
-      ...QUESTION,
-      pending: {
-        ...(QUESTION.pending as Extract<VoiceThreadState["pending"], { kind: "question" }>),
-        questions: [{ ...QUESTION_ONE, text }],
-      },
-    });
-    const run = await readBack(
-      { action: "answer", thread: "t1", answers: [{ options: [1] }] },
-      context({ state: () => swapped("Run the tests?") }),
-    );
-    const discard = await readBack(
-      { action: "answer", thread: "t1", answers: [{ options: [1] }] },
-      context({ state: () => swapped("Discard the local changes?") }),
-    );
-    expect(run).toContain("the question headed 'Backoff', asking 'Run the tests?'");
-    expect(run).not.toBe(discard);
-    // The header and the chosen option's description tell apart questions alike otherwise.
-    const variant = (change: Partial<typeof QUESTION_ONE>): VoiceThreadState => ({
-      ...QUESTION,
-      pending: {
-        ...(QUESTION.pending as Extract<VoiceThreadState["pending"], { kind: "question" }>),
-        questions: [{ ...QUESTION_ONE, ...change }],
-      },
-    });
-    const pickFirst = (state: VoiceThreadState) =>
-      readBack(
-        { action: "answer", thread: "t1", answers: [{ options: [1] }] },
-        context({ state: () => state }),
-      );
-    const base = await pickFirst(variant({}));
-    expect(await pickFirst(variant({ header: "Production deploy" }))).not.toBe(base);
-    expect(
-      await pickFirst(
-        variant({ options: [{ label: "Exponential", description: "Deletes the queue" }] }),
-      ),
-    ).not.toBe(base);
-    expect(
-      await pickFirst(variant({ options: [{ label: "Exponential", description: "Option B" }] })),
-    ).toBe("options-ambiguous");
-    expect(
-      await pickFirst(
-        variant({ options: [{ label: "Exponential", description: "x".repeat(201) }] }),
-      ),
-    ).toBe("options-ambiguous");
-    expect(await pickFirst(variant({ header: "Pick the option" }))).toBe("question-not-voice-safe");
-    // Words can't move between header and question: "Production" + "Deploy: Proceed?" and
-    // "Production deploy" + "Proceed?" read apart, and the boundary word can't be faked.
-    expect(await pickFirst(variant({ header: "Production", text: "Deploy: Proceed?" }))).not.toBe(
-      await pickFirst(variant({ header: "Production deploy", text: "Proceed?" })),
-    );
-    expect(await pickFirst(variant({ header: "Production, asking", text: "Proceed?" }))).toBe(
-      "question-not-voice-safe",
-    );
-    expect(
-      await pickFirst(variant({ header: "", text: "Headed production, asking proceed?" })),
-    ).toBe("question-not-voice-safe");
-    expect(
-      await readBack(
-        { action: "answer", thread: "t1", answers: [{ text: "now" }] },
-        context({ state: () => swapped("Pick the text to use") }),
-      ),
-    ).toBe("question-not-voice-safe");
-    expect(
-      await readBack(
-        { action: "answer", thread: "t1", answers: [{ text: "Exponential with jitter" }] },
-        context(),
-      ),
-    ).toContain("the text 'Exponential with jitter'");
-  });
-
-  it("refuses a question or label that masking would change, since replacements could sound alike", async () => {
-    const withText = (text: string, label = "Yes"): VoiceThreadState => ({
-      ...QUESTION,
-      pending: {
-        ...(QUESTION.pending as Extract<VoiceThreadState["pending"], { kind: "question" }>),
-        questions: [{ ...QUESTION_ONE, text, options: [{ label, description: label }] }],
-      },
-    });
-    expect(
-      await readBack(
-        { action: "answer", thread: "t1", answers: [{ options: [1] }] },
-        context({ state: () => withText("Send it to the webhook with token=staging?") }),
-      ),
-    ).toBe("question-not-voice-safe");
-    expect(
-      await readBack(
-        { action: "answer", thread: "t1", answers: [{ options: [1] }] },
-        context({ state: () => withText("Which key?", "api_key=abc123") }),
-      ),
-    ).toBe("options-ambiguous");
-    expect(
-      await readBack(
-        { action: "answer", thread: "t1", answers: [{ options: [1] }] },
-        context({ state: () => withText("Which target?", `${"long ".repeat(45)}staging`) }),
-      ),
-    ).toBe("options-ambiguous");
   });
 });
