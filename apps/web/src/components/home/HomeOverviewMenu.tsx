@@ -1,11 +1,14 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
-// Custom (tkstang/home-inbox): Home's ⋯ menu picks the thread Overview shows.
+// Custom (tkstang/home-inbox): choosing the thread Overview shows. Any thread's right-click menu
+// sets it, and Overview's Change menu lists pinned threads on every Mac, whatever the sidebar's
+// Filters hide (Thomas, 2026-12-20, D3).
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { ContextMenuItem, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { ChevronDownIcon } from "lucide-react";
 
-import { useQuietThreadShell } from "../../state/entities";
-import { MenuRadioGroup, MenuRadioItem, MenuSub, MenuSubPopup, MenuSubTrigger } from "../ui/menu";
+import { useQuietThreadShell, useQuietThreadShells } from "../../state/entities";
+import { Button } from "../ui/button";
+import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "../ui/menu";
 import { type OverviewThread, setOverviewThread, useOverviewThread } from "./homePreferences";
 
 const threadKey = (environmentId: EnvironmentId, threadId: ThreadId) =>
@@ -14,12 +17,41 @@ const threadKey = (environmentId: EnvironmentId, threadId: ThreadId) =>
 const sameThread = (a: OverviewThread | null, environmentId: EnvironmentId, threadId: ThreadId) =>
   a?.environmentId === environmentId && a.threadId === threadId;
 
-/** The ⋯ menu's picker: pinned threads, plus the current choice if it is no longer pinned. */
-export function OverviewThreadMenu(props: {
-  readonly threads: ReadonlyArray<EnvironmentThreadShell>;
+type OverviewMenuId = "show-on-overview" | "remove-from-overview";
+
+/** The sidebar thread menu's item, and a handler that reports whether it took the clicked id. */
+export function threadOverviewActions(thread: {
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
 }) {
+  const shown = sameThread(
+    useOverviewThread.getState().thread,
+    thread.environmentId,
+    thread.threadId,
+  );
+  const item: ContextMenuItem<OverviewMenuId> = shown
+    ? { id: "remove-from-overview", label: "Remove from Home Overview" }
+    : { id: "show-on-overview", label: "Show on Home Overview" };
+  return {
+    item,
+    handle(id: string | null): id is OverviewMenuId {
+      if (id === "show-on-overview") {
+        setOverviewThread({ environmentId: thread.environmentId, threadId: thread.threadId });
+        return true;
+      }
+      if (id === "remove-from-overview") {
+        setOverviewThread(null);
+        return true;
+      }
+      return false;
+    },
+  };
+}
+
+/** Pinned threads on every connected Mac, plus the current choice when it is not pinned. */
+export function useOverviewChoices() {
   const current = useOverviewThread((state) => state.thread);
-  const pinned = props.threads.filter((thread) => thread.pinnedAt != null);
+  const pinned = useQuietThreadShells().filter((thread) => thread.pinnedAt != null);
   const currentShell = useQuietThreadShell(
     current ? scopeThreadRef(current.environmentId, current.threadId) : null,
   );
@@ -36,10 +68,24 @@ export function OverviewThreadMenu(props: {
       : []),
     ...pinned.map((t) => ({ environmentId: t.environmentId, threadId: t.id, title: t.title })),
   ];
+  return { current, choices };
+}
+
+export function OverviewChangeMenu(props: {
+  readonly environmentLabel: (environmentId: EnvironmentId) => string | null;
+}) {
+  const { current, choices } = useOverviewChoices();
   return (
-    <MenuSub>
-      <MenuSubTrigger>Show on Overview</MenuSubTrigger>
-      <MenuSubPopup>
+    <Menu>
+      <MenuTrigger
+        render={
+          <Button variant="outline" size="compact">
+            Change
+            <ChevronDownIcon />
+          </Button>
+        }
+      />
+      <MenuPopup align="end">
         <MenuRadioGroup
           value={current ? threadKey(current.environmentId, current.threadId) : "none"}
           onValueChange={(value) => {
@@ -49,20 +95,26 @@ export function OverviewThreadMenu(props: {
             );
           }}
         >
-          {choices.map((choice) => (
-            <MenuRadioItem
-              key={threadKey(choice.environmentId, choice.threadId)}
-              value={threadKey(choice.environmentId, choice.threadId)}
-              closeOnClick
-            >
-              <span className="max-w-64 truncate">{choice.title}</span>
-            </MenuRadioItem>
-          ))}
+          {choices.map((choice) => {
+            const label = props.environmentLabel(choice.environmentId);
+            return (
+              <MenuRadioItem
+                key={threadKey(choice.environmentId, choice.threadId)}
+                value={threadKey(choice.environmentId, choice.threadId)}
+                closeOnClick
+              >
+                <span className="max-w-72 truncate">
+                  {choice.title}
+                  {label ? <span className="text-muted-foreground"> · {label}</span> : null}
+                </span>
+              </MenuRadioItem>
+            );
+          })}
           <MenuRadioItem value="none" closeOnClick>
             None
           </MenuRadioItem>
         </MenuRadioGroup>
-      </MenuSubPopup>
-    </MenuSub>
+      </MenuPopup>
+    </Menu>
   );
 }
