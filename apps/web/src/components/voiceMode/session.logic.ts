@@ -123,7 +123,12 @@ export interface VoiceGate {
 /** The tools a session offers (`VoiceToolHost`). */
 export interface VoiceTools {
   definitions(): readonly RealtimeTool[];
-  call(name: string, argumentsJson: string): Promise<unknown>;
+  /** `turn`: Thomas's latest turn when the calling response began. */
+  call(
+    name: string,
+    argumentsJson: string,
+    context?: { readonly turn?: string | undefined },
+  ): Promise<unknown>;
   running(): boolean;
   cancel(): boolean;
   /** The session instructions, written by the page, never by the model. */
@@ -200,6 +205,8 @@ interface ResponseTrack {
   continued: boolean;
   /** `response.done`'s status; cancelled by a barge-in otherwise. */
   completed: boolean;
+  /** Thomas's latest turn when it began: the request its calls answer. */
+  readonly turn: string | undefined;
 }
 
 /**
@@ -499,6 +506,12 @@ export class VoiceSession {
    * What Thomas said in his latest speech turn, waiting up to `waitMs` for its transcription,
    * which can finish after the model has already answered the turn. Undefined when unknown.
    */
+  /** Thomas's latest turn now, in this live session, and whether a note has followed it. */
+  currentTurn(): { readonly id: string; readonly notedSince: boolean } | undefined {
+    const turn = this.#live?.lastTurn;
+    return turn === undefined ? undefined : { id: turn.id, notedSince: turn.notedSince };
+  }
+
   async latestUserTurn(waitMs = 2_000): Promise<
     | {
         readonly id: string;
@@ -737,6 +750,7 @@ export class VoiceSession {
         calls: 0,
         continued: false,
         completed: false,
+        turn: live.lastTurn?.id,
       };
       live.responses.set(id, track);
       live.awaitingTurn = false;
@@ -883,7 +897,7 @@ export class VoiceSession {
       step = undefined;
     }
     live.tool = step ?? toolStep(event.name);
-    void live.tools.call(event.name, event.arguments).then(
+    void live.tools.call(event.name, event.arguments, { turn: track.turn }).then(
       (result) => this.#callDone(live, track, event.call_id, result, event.name),
       () => this.#callDone(live, track, event.call_id, { error: "tool-failed" }, event.name),
     );

@@ -79,6 +79,17 @@ describe("ActGate", () => {
     expect(gate.undoRefusal("u2")).toBeUndefined();
   });
 
+  it("stops an act when End, a newer turn or a note comes during its last read", async () => {
+    const { gate, submitted } = setup();
+    let fresh = true;
+    const reading = Promise.withResolvers<boolean>();
+    const act = gate.act({ ...REPLY, stillValid: () => reading.promise }, ASKED, () => fresh);
+    fresh = false;
+    reading.resolve(true);
+    expect(await act).toEqual({ error: "not-asked" });
+    expect(submitted).toEqual([]);
+  });
+
   it("sends nothing when an answer's question changed, and says so", async () => {
     const { gate, submitted } = setup();
     expect(await gate.act({ ...REPLY, stillValid: async () => false }, ASKED)).toEqual({

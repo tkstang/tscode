@@ -260,6 +260,8 @@ export interface ToolHostActing {
       }
     | undefined
   >;
+  /** Thomas's latest turn now, without waiting: undefined once the session has ended. */
+  readonly currentTurn: () => { readonly id: string; readonly notedSince: boolean } | undefined;
   readonly launchTarget: ProposalContext["launchTarget"];
   readonly skills: () => readonly string[];
 }
@@ -292,7 +294,11 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
     threadMode
       ? [STATUS, ACTIVITY, ...actTools]
       : [ATTENTION, FIND, STATUS, ACTIVITY, FOCUS, ...actTools];
-  const dispatch = async (name: string, args: unknown): Promise<unknown> => {
+  const dispatch = async (
+    name: string,
+    args: unknown,
+    callTurn: string | undefined,
+  ): Promise<unknown> => {
     switch (name) {
       case "get_attention":
         return getAttention(args, reads, handles);
@@ -321,21 +327,23 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
           skills: acting.skills(),
         });
         if (!built.ok) return { error: built.code };
-        // Only a fresh turn of Thomas's own can prompt an act: the model's call alone never does.
+        // Only the turn that began the calling response can ask for an act, and only while it is
+        // still Thomas's latest: if he spoke again ("wait, no"), or the session restarted, it can't.
         const turn = await acting.lastUserTurn();
-        // Thomas spoke again while it waited ("wait, no"): that turn decides, not this one.
-        if (turn !== undefined && (await acting.lastUserTurn(0))?.id !== turn.id) {
-          return { error: "not-asked" };
-        }
+        if (callTurn === undefined || turn?.id !== callTurn) return { error: "not-asked" };
+        const fresh = () => {
+          const now = acting.currentTurn();
+          return now !== undefined && now.id === callTurn && !now.notedSince;
+        };
+        if (!fresh()) return { error: "not-asked" };
         return acting.gate.act(
           built.proposal,
-          turn === undefined
-            ? undefined
-            : {
-                id: turn.id,
-                overAssistant: turn.overAssistant ?? true,
-                notedSince: turn.notedSince ?? true,
-              },
+          {
+            id: turn.id,
+            overAssistant: turn.overAssistant ?? true,
+            notedSince: turn.notedSince ?? true,
+          },
+          fresh,
         );
       }
       case "cancel_last_action": {
@@ -394,7 +402,7 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
     cancel: () => false,
     focus: () => focus,
     // Never throws: a failure is a closed code, and the arguments are never echoed back.
-    call: async (name, argumentsJson) => {
+    call: async (name, argumentsJson, context) => {
       if (!definitions().some((tool) => tool.name === name)) return { error: "tool-not-found" };
       let args: unknown;
       try {
@@ -403,7 +411,7 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
         return { error: "input-invalid" };
       }
       try {
-        return await dispatch(name, args);
+        return await dispatch(name, args, context?.turn);
       } catch {
         return { error: "tool-failed" };
       }

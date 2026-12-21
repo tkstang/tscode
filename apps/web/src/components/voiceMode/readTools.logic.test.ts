@@ -354,6 +354,7 @@ describe("the tool host", () => {
         gate,
         undo: async () => ({ undone: "settle", sent: true }),
         lastUserTurn: async () => turn,
+        currentTurn: () => (turn === undefined ? undefined : { id: turn.id, notedSince: false }),
         launchTarget: async () => ({ code: "machine-not-found" }),
         skills: () => [],
       },
@@ -363,7 +364,9 @@ describe("the tool host", () => {
     expect(host.instructions()).toContain("Send that to TS Code?");
     await host.call("find_threads", JSON.stringify({ description: "webhooks" }));
     expect(
-      await host.call("take_action", JSON.stringify({ action: "settle", thread: "t1" })),
+      await host.call("take_action", JSON.stringify({ action: "settle", thread: "t1" }), {
+        turn: "u1",
+      }),
     ).toEqual({ done: "Settle Retry webhooks, on Studio.", status: "settle, done" });
     expect(submitted).toHaveLength(1);
     // The turn that asked for the act can't also undo it, even if it said "cancel".
@@ -394,25 +397,31 @@ describe("the tool host", () => {
         }),
         undo: async () => ({ error: "nothing-to-undo" }),
         lastUserTurn: async () => turn,
+        currentTurn: () => (turn === undefined ? undefined : { id: turn.id, notedSince: false }),
         launchTarget: async () => ({ code: "machine-not-found" }),
         skills: () => [],
       },
     });
     await host.call("find_threads", JSON.stringify({ description: "webhooks" }));
     const settle = JSON.stringify({ action: "settle", thread: "t1" });
-    expect(await host.call("take_action", settle)).toEqual({ error: "not-asked" });
+    expect(await host.call("take_action", settle, { turn: "u0" })).toEqual({ error: "not-asked" });
     turn = { id: "u1", text: "yes", overAssistant: true, notedSince: false };
-    expect(await host.call("take_action", settle)).toEqual({ error: "not-asked" });
+    expect(await host.call("take_action", settle, { turn: "u1" })).toEqual({ error: "not-asked" });
     turn = { id: "u2", text: "yes", overAssistant: false, notedSince: true };
-    expect(await host.call("take_action", settle)).toEqual({ error: "not-asked" });
+    expect(await host.call("take_action", settle, { turn: "u2" })).toEqual({ error: "not-asked" });
     // Footing the session didn't report counts against acting.
     turn = { id: "u3", text: "yes" };
+    expect(await host.call("take_action", settle, { turn: "u3" })).toEqual({ error: "not-asked" });
+    // A call from a response begun before Thomas's latest turn (or with none) can't act on it.
+    turn = { id: "u4", text: "yes", overAssistant: false, notedSince: false };
     expect(await host.call("take_action", settle)).toEqual({ error: "not-asked" });
-    expect(submitted).toEqual([]);
+    expect(await host.call("take_action", settle, { turn: "u3" })).toEqual({ error: "not-asked" });
+    expect(await host.call("take_action", settle, { turn: "u4" })).toHaveProperty("done");
+    expect(submitted).toHaveLength(1);
   });
 
-  it("won't act on a turn Thomas followed with another while it waited", async () => {
-    let calls = 0;
+  it("won't act when Thomas speaks again, or the session ends, while the act is being built", async () => {
+    let latest: { id: string; notedSince: boolean } | undefined = { id: "u1", notedSince: false };
     const host = createToolHost({
       reads: fakeReads([item("a", { title: "Retry webhooks", kind: "input" })]),
       handles: new HandleTable(),
@@ -422,19 +431,19 @@ describe("the tool host", () => {
           submitConfirmed: async () => ({ ok: true, kind: "x" }),
         }),
         undo: async () => ({ error: "nothing-to-undo" }),
-        lastUserTurn: async () => {
-          calls += 1;
-          return calls === 1
-            ? { id: "u1", text: "settle it", overAssistant: false, notedSince: false }
-            : { id: "u2", text: "wait, no", overAssistant: false, notedSince: false };
-        },
+        // By the time the act is built, "wait, no" (u2) is the latest turn.
+        lastUserTurn: async () =>
+          latest === undefined ? undefined : { ...latest, text: "wait, no", overAssistant: false },
+        currentTurn: () => latest,
         launchTarget: async () => ({ code: "machine-not-found" }),
         skills: () => [],
       },
     });
     await host.call("find_threads", JSON.stringify({ description: "webhooks" }));
-    expect(
-      await host.call("take_action", JSON.stringify({ action: "settle", thread: "t1" })),
-    ).toEqual({ error: "not-asked" });
+    const settle = JSON.stringify({ action: "settle", thread: "t1" });
+    latest = { id: "u2", notedSince: false };
+    expect(await host.call("take_action", settle, { turn: "u1" })).toEqual({ error: "not-asked" });
+    latest = undefined;
+    expect(await host.call("take_action", settle, { turn: "u2" })).toEqual({ error: "not-asked" });
   });
 });

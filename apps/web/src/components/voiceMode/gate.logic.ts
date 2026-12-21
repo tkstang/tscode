@@ -3,9 +3,9 @@
 // chat that acts when Thomas asks, with no card to confirm. See fork/features/voice.md.
 
 /**
- * `take_action` is done at once, but only after a fresh turn of Thomas's: begun with the assistant
- * quiet (not its echo), with no system note since (a note or thread text can't prompt an act). Whether
- * his words asked for it is the model's reading; when unsure it asks him aloud first.
+ * `take_action` is done at once, but only for the turn of Thomas's that began the calling response:
+ * begun with the assistant quiet (not its echo), still his latest, no system note since. Whether his
+ * words asked for it, and not text read from a thread, is the model's judgment.
  */
 
 /** Acts one turn of Thomas's can cause ("reply to A and settle B"); more need him again. */
@@ -82,8 +82,15 @@ export class ActGate<R> {
     await this.#submitting;
   }
 
-  /** Does the act now, if Thomas's latest turn can have asked for it. */
-  act(proposal: GateProposal<R>, turn: GateTurn | undefined): Promise<ActResult> {
+  /**
+   * Does the act now, if Thomas's latest turn can have asked for it. `fresh` is checked again just
+   * before submitting: End, a newer turn or a note during the last read stops it.
+   */
+  act(
+    proposal: GateProposal<R>,
+    turn: GateTurn | undefined,
+    fresh: () => boolean = () => true,
+  ): Promise<ActResult> {
     if (turn === undefined || turn.overAssistant || turn.notedSince) {
       return Promise.resolve({ error: "not-asked" });
     }
@@ -95,7 +102,7 @@ export class ActGate<R> {
     this.#actedCount = turn.id === this.#actedTurn ? this.#actedCount + 1 : 1;
     this.#actedTurn = turn.id;
     // Installed before any submitter code runs, so nothing can race it.
-    const running = Promise.resolve().then(() => this.#submit(proposal));
+    const running = Promise.resolve().then(() => this.#submit(proposal, fresh));
     this.#submitting = running;
     void running.finally(() => {
       if (this.#submitting === running) this.#submitting = undefined;
@@ -109,10 +116,11 @@ export class ActGate<R> {
     this.#actedCount = 0;
   }
 
-  async #submit(proposal: GateProposal<R>): Promise<ActResult> {
+  async #submit(proposal: GateProposal<R>, fresh: () => boolean): Promise<ActResult> {
     if (proposal.stillValid !== undefined && !(await proposal.stillValid())) {
       return { error: "question-changed" };
     }
+    if (!fresh()) return { error: "not-asked" };
     const result = await this.#submitter.submitConfirmed(proposal.request);
     const what = described(proposal.readBack);
     if (result.ok === true) return { done: what, status: result.kind };

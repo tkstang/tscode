@@ -163,6 +163,7 @@ function tools(handles: HandleTable): VoiceTools {
       gate: new ActGate(acts.forSession(owner)),
       undo: () => acts.undo(owner),
       lastUserTurn: (waitMs) => session.latestUserTurn(waitMs),
+      currentTurn: () => session.currentTurn(),
       launchTarget: (machine, project) =>
         resolveLaunchTarget(voiceModeReads.machines(), machine, project),
       skills: () => readVoiceModeSettings().skills,
@@ -303,8 +304,8 @@ export const voiceMode = {
     set({ ...CLOSED, acts: view.acts });
   },
   /** The panel's Undo: the last act, cancelled in its delay or reversed. */
-  async undo(): Promise<void> {
-    const result = await acts.undo();
+  async undo(id?: number): Promise<void> {
+    const result = await acts.undo(undefined, id);
     if ("undone" in result)
       session.note(
         `Thomas undid the ${result.undone} with the Undo button${result.sent ? "; it was reversed" : "; it was never sent"}. Acknowledge briefly.`,
