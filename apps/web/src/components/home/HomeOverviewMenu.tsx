@@ -40,7 +40,9 @@ export function threadOverviewActions(thread: {
         return true;
       }
       if (id === "remove-from-overview") {
-        setOverviewThread(null);
+        // Another window may have picked a different thread while the menu was open.
+        const current = useOverviewThread.getState().thread;
+        if (sameThread(current, thread.environmentId, thread.threadId)) setOverviewThread(null);
         return true;
       }
       return false;

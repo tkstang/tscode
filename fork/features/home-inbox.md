@@ -45,6 +45,7 @@ state (selection, folds, filter) is a module store, so switching pages keeps it.
 - `apps/web/src/components/home/HomePage.tsx`, `HomeOverview.tsx`, `HomeOverviewMenu.tsx`,
   `HomeInbox.tsx`, `HomeInboxPreview.tsx`, `homeInbox.logic.ts` (tests in
   `homeInbox.logic.test.ts`), `homeKeys.ts`; `latestReply` in `homePage.logic.ts`.
+- `apps/web/src/components/Sidebar.tsx`: the thread menu's Show on Home Overview item (`threadOverviewActions`).
 - Routes: `_chat.home.tsx` (layout), `_chat.home.index.tsx` (Overview), `_chat.home.inbox.tsx`,
   `_chat.home.pull-requests.tsx`, `_chat.home.automations.tsx`. Regenerate `routeTree.gen.ts` rather than hand-merge.
 
