@@ -1,7 +1,7 @@
 // Custom (tkstang/voice): ported from Switchboard src/core/voice/session.test.ts at 782442c.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { ReadBackGate } from "./gate.logic";
+import { ConfirmGate } from "./gate.logic";
 import type { HandleTable } from "./handles.logic";
 import type {
   ClientEvent,
@@ -170,7 +170,7 @@ const READ_BACK = "Settle Retry webhooks, on Mini. Okay to proceed?";
 /** The real session/gate boundary; only the operation submitter is stubbed. */
 function confirmationHarness(options: Partial<VoiceSessionOptions> = {}) {
   const submitted: unknown[] = [];
-  const gate = new ReadBackGate<{ readonly kind: string; readonly target: unknown }>(
+  const gate = new ConfirmGate<{ readonly kind: string; readonly target: unknown }>(
     {
       submitConfirmed: async (request) => {
         submitted.push(request);
@@ -198,26 +198,22 @@ function confirmationHarness(options: Partial<VoiceSessionOptions> = {}) {
         target: { environmentId: "mini", threadId: "retry" },
       },
       readBack: READ_BACK,
+      card: { title: "Settle Retry webhooks", where: "on Mini" },
     });
-  const transcript = () =>
+  /** Thomas's turn `id`, starting at `startMs` on the input timeline, transcribed as `text`. */
+  const say = (id: string, startMs: number | undefined, text: string) => {
     h.transport.emit({
-      type: "response.output_audio_transcript.done",
-      response_id: "resp_1",
-      item_id: "item_9",
-      transcript: READ_BACK,
-    });
-  const done = () => {
-    h.transport.emit({
-      type: "response.output_audio.done",
-      response_id: "resp_1",
-      item_id: "item_9",
+      type: "input_audio_buffer.speech_started",
+      item_id: id,
+      ...(startMs === undefined ? {} : { audio_start_ms: startMs }),
     });
     h.transport.emit({
-      type: "response.done",
-      response: { id: "resp_1", status: "completed" },
+      type: "conversation.item.input_audio_transcription.completed",
+      item_id: id,
+      transcript: text,
     });
   };
-  return { ...h, gate, submitted, propose, transcript, done };
+  return { ...h, gate, submitted, propose, say };
 }
 
 const states = (views: readonly VoiceStateView[]): VoiceStateName[] =>
@@ -395,26 +391,14 @@ describe("the voice session (voice design §1, §3)", () => {
       const h = confirmationHarness({ playback: "page", now: () => now });
       await h.live();
       h.propose();
-      h.transport.emit(audioDelta(100));
-      h.transcript();
-      h.done();
-      h.session.played({ id: "a1", ms: 100, drained: true });
-      expect(h.gate.confirming()).toBe(true);
-      // Spoken 100 ms after the drain, but the page delivered the frame 400 ms late.
+      // Spoken 100 ms after the card appeared, inside the guard, but delivered 400 ms late.
       now += 500;
       expect(h.session.audio(Buffer.alloc(40 * 48), now - 400).accepted).toBe(true);
-      h.transport.emit({
-        type: "input_audio_buffer.speech_started",
-        item_id: "early",
-        audio_start_ms: 0,
-      });
-      h.transport.emit({
-        type: "conversation.item.input_audio_transcription.completed",
-        item_id: "early",
-        transcript: "yes",
-      });
+      h.say("early", 0, "send it");
       await h.gate.settled();
       expect(h.submitted).toEqual([]);
+      expect(h.gate.open()).toBe(true);
+      h.session.stop("button");
     });
 
     it("accepts frames in every live state unless muted, including thinking and confirming", () => {
@@ -498,7 +482,7 @@ describe("the voice session (voice design §1, §3)", () => {
       });
       expect(h.session.view()).toMatchObject({
         state: "thinking",
-        tool: "get_attention",
+        tool: "Checking what's waiting…",
       });
       expect(h.calls.map(({ name, args }) => ({ name, args }))).toEqual([
         { name: "get_attention", args: '{"limit":3}' },
@@ -887,36 +871,22 @@ describe("the voice session (voice design §1, §3)", () => {
   });
 
   describe("confirmation speech onset on the appended-input timeline", () => {
-    it("refuses an early onset even when VAD delivers it late", async () => {
+    it("never sends with an onset inside the guard, even when VAD delivers it late", async () => {
       let now = 1_000;
       const h = confirmationHarness({ playback: "page", now: () => now });
       await h.live();
       h.propose();
-      h.transport.emit(audioDelta(100));
-      h.transcript();
-      // First 40 ms of input arrived while playback was still running.
+      // The first 40 ms of input arrived just as the card appeared.
       now = 1_040;
       expect(h.session.audio(Buffer.alloc(40 * 48)).accepted).toBe(true);
-      h.done();
-      now = 1_100;
-      h.session.played({ id: "a1", ms: 100, drained: true });
       now = 1_420;
       h.session.audio(Buffer.alloc(40 * 48));
-      // Onset in the first frame is early despite late VAD delivery: refused at once.
+      // An onset in the first frame is early however late VAD reports it.
       now = 2_000;
-      h.transport.emit({
-        type: "input_audio_buffer.speech_started",
-        item_id: "early",
-        audio_start_ms: 20,
-      });
-      h.transport.emit({
-        type: "conversation.item.input_audio_transcription.completed",
-        item_id: "early",
-        transcript: "yes",
-      });
+      h.say("early", 20, "send it");
       await h.gate.settled();
       expect(h.submitted).toEqual([]);
-      expect(h.gate.confirming()).toBe(false);
+      expect(h.gate.open()).toBe(true);
       h.session.stop("button");
     });
 
@@ -925,13 +895,8 @@ describe("the voice session (voice design §1, §3)", () => {
       const h = confirmationHarness({ playback: "page", now: () => now });
       await h.live();
       h.propose();
-      h.transport.emit(audioDelta(100));
-      h.transcript();
       now = 1_040;
       expect(h.session.audio(Buffer.alloc(40 * 48)).accepted).toBe(true);
-      h.done();
-      now = 1_100;
-      h.session.played({ id: "a1", ms: 100, drained: true });
       now = 1_420;
       h.session.audio(Buffer.alloc(40 * 48));
       // Muted and invalid frames do not advance the written-audio offset.
@@ -954,7 +919,7 @@ describe("the voice session (voice design §1, §3)", () => {
       h.transport.emit({
         type: "conversation.item.input_audio_transcription.completed",
         item_id: "later",
-        transcript: "yes",
+        transcript: "send it",
       });
       await h.gate.settled();
       expect(h.submitted).toHaveLength(1);
@@ -962,115 +927,71 @@ describe("the voice session (voice design §1, §3)", () => {
     });
 
     it.each(["missing", "outside", "cleared"])(
-      "refuses confirmation with %s onset mapping",
+      "never sends with %s onset mapping, and leaves the card up",
       async (kind) => {
         let now = 1_000;
         const h = confirmationHarness({ playback: "page", now: () => now });
         await h.live();
         h.propose();
-        h.transport.emit(audioDelta(100));
-        h.transcript();
-        h.done();
-        h.session.played({ id: "a1", ms: 100, drained: true });
         now = 2_000;
         h.session.audio(Buffer.alloc(40 * 48));
         if (kind === "cleared") h.transport.emit({ type: "input_audio_buffer.cleared" });
-        h.transport.emit({
-          type: "input_audio_buffer.speech_started",
-          item_id: "u1",
-          ...(kind === "missing" ? {} : { audio_start_ms: kind === "outside" ? 50 : 0 }),
-        });
-        h.transport.emit({
-          type: "conversation.item.input_audio_transcription.completed",
-          item_id: "u1",
-          transcript: "yes",
-        });
+        h.say("u1", kind === "missing" ? undefined : kind === "outside" ? 50 : 0, "send it");
         await h.gate.settled();
         expect(h.submitted).toEqual([]);
-        expect(h.gate.open()).toBe(false);
-        const notes = h.transport.of("conversation.item.create");
-        expect(JSON.stringify(notes)).toContain("speech-onset-unknown");
+        expect(h.gate.open()).toBe(true);
         h.session.stop("button");
       },
     );
   });
 
-  it("voids on new assistant audio before any transcript, then ignores its echoed yes", async () => {
+  it("never sends the assistant's own words heard back, but sends Thomas's once it's quiet", async () => {
     let now = 1_000;
     const h = confirmationHarness({ playback: "page", now: () => now });
     await h.live();
     h.propose();
+    // The assistant talks about the card; its audio is still playing when speech is detected.
+    h.transport.emit({
+      type: "response.output_audio_transcript.done",
+      response_id: "resp_1",
+      item_id: "item_9",
+      transcript: "Here's the card for Retry webhooks. Send it when you're ready.",
+    });
     h.transport.emit(audioDelta(100));
-    h.transcript();
-    h.done();
-    h.session.played({ id: "a1", ms: 100, drained: true });
-    expect(h.gate.confirming()).toBe(true);
-    // No transcript event: the positive audio delta itself must close it.
-    h.transport.emit(audioDelta(100, "resp_yes", "item_yes"));
-    expect(h.gate.open()).toBe(false);
-    expect(JSON.stringify(h.transport.of("conversation.item.create"))).toContain("assistant-audio");
     now = 2_000;
     h.session.audio(Buffer.alloc(40 * 48));
-    h.transport.emit({
-      type: "input_audio_buffer.speech_started",
-      item_id: "echo",
-      audio_start_ms: 0,
-    });
-    h.transport.emit({
-      type: "conversation.item.input_audio_transcription.completed",
-      item_id: "echo",
-      transcript: "yes",
-    });
+    h.say("echo", 0, "Send it.");
     await h.gate.settled();
     expect(h.submitted).toEqual([]);
+    expect(h.gate.open()).toBe(true);
+    // Later, with the speakers quiet, the same words are Thomas's.
+    now = 5_000;
+    h.session.audio(Buffer.alloc(40 * 48));
+    h.say("u2", 40, "Send it.");
+    await h.gate.settled();
+    expect(h.submitted).toHaveLength(1);
     h.session.stop("button");
   });
 
-  describe("read-back playback evidence", () => {
-    it.each(["transcript-only", "empty-delta"])(
-      "never arms a %s read-back on the page",
-      async (kind) => {
-        const h = confirmationHarness({ playback: "page" });
-        await h.live();
-        h.propose();
-        if (kind === "empty-delta") h.transport.emit(audioDelta(0));
-        h.transcript();
-        h.done();
-        h.session.played({ id: "a1", ms: 0, drained: true });
-        expect(h.gate.confirming()).toBe(false);
-        h.session.stop("button");
-      },
-    );
-
-    it("requires page drain for real audio, and arms only after it", async () => {
-      const h = confirmationHarness({ playback: "page" });
-      await h.live();
-      h.propose();
-      h.transport.emit(audioDelta(100));
-      h.transcript();
-      h.done();
-      h.session.played({ id: "a1", ms: 100, drained: false });
-      expect(h.gate.confirming()).toBe(false);
-      h.session.played({ id: "a1", ms: 100, drained: true });
-      expect(h.gate.confirming()).toBe(true);
-      h.session.stop("button");
+  it("sends on the Send button and cancels on Esc without ending the session", async () => {
+    const h = confirmationHarness({ playback: "none" });
+    await h.live();
+    h.propose();
+    expect(h.session.view()).toMatchObject({
+      state: "confirming",
+      readBack: { card: { title: "Settle Retry webhooks" } },
     });
-
-    it("requires a fresh drain when 40 ms arrives after a prior 100 ms drain", async () => {
-      const h = confirmationHarness({ playback: "page" });
-      await h.live();
-      h.propose();
-      h.transport.emit(audioDelta(100));
-      h.session.played({ id: "a1", ms: 100, drained: true });
-      h.transport.emit(audioDelta(40));
-      h.transcript();
-      h.done();
-      expect(h.gate.confirming()).toBe(false);
-      h.session.played({ id: "a1", ms: 140, drained: true });
-      expect(h.gate.confirming()).toBe(true);
-      h.session.stop("button");
-    });
+    // Esc closes the card and tells the model; the session goes on.
+    expect(h.session.stop("escape").state).not.toBe("idle");
+    expect(h.gate.open()).toBe(false);
+    expect(h.session.confirm()).toBe(false);
+    h.propose();
+    expect(h.session.confirm()).toBe(true);
+    await h.gate.settled();
+    expect(h.submitted).toHaveLength(1);
+    h.session.stop("button");
   });
+
   describe("text turns (§10, the live-check harness)", () => {
     it("sends a text turn as a user message and asks for a response, only while listening", async () => {
       const h = harness({ playback: "none" });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import { getActivity, holdsWindow } from "./activity.logic";
-import { ReadBackGate } from "./gate.logic";
+import { ConfirmGate } from "./gate.logic";
 import type { VoiceActRequest } from "./intents.logic";
 import { HandleTable } from "./handles.logic";
 import { findThreads, getAttention, getThreadStatus } from "./readTools.logic";
@@ -330,7 +330,7 @@ describe("the tool host", () => {
       text: "settle the webhook one",
     };
     const submitted: VoiceActRequest[] = [];
-    const gate = new ReadBackGate<VoiceActRequest>({
+    const gate = new ConfirmGate<VoiceActRequest>({
       submitConfirmed: async (request) => {
         submitted.push(request);
         return { ok: true, kind: request.kind };
@@ -350,12 +350,12 @@ describe("the tool host", () => {
       },
     });
     expect(host.definitions().map((tool) => tool.name)).toContain("propose_action");
-    expect(host.instructions()).toContain("say its readBack exactly");
+    expect(host.instructions()).toContain("puts a card on Thomas's screen");
     await host.call("find_threads", JSON.stringify({ description: "webhooks" }));
     expect(
       await host.call("propose_action", JSON.stringify({ action: "settle", thread: "t1" })),
-    ).toEqual({ proposal: "p1", readBack: "Settle Retry webhooks, on Studio. Okay to proceed?" });
-    expect(await host.call("cancel_last_action", "")).toEqual({ error: "read-back-open" });
+    ).toEqual({ proposal: "p1", onScreen: "Settle Retry webhooks, on Studio. Okay to proceed?" });
+    expect(await host.call("cancel_last_action", "")).toEqual({ error: "card-open" });
     expect(submitted).toEqual([]);
     gate.cancel();
     expect(await host.call("cancel_last_action", "")).toEqual({ error: "undo-not-asked" });
@@ -369,8 +369,8 @@ describe("the tool host", () => {
     expect(await host.call("cancel_last_action", "")).toEqual({ error: "undo-not-asked" });
   });
 
-  it("refuses an undo when a read-back opened while it waited for Thomas's words", async () => {
-    const gate = new ReadBackGate<VoiceActRequest>({
+  it("refuses an undo when a card opened while it waited for Thomas's words", async () => {
+    const gate = new ConfirmGate<VoiceActRequest>({
       submitConfirmed: async (request) => ({ ok: true, kind: request.kind }),
     });
     let undone = 0;
@@ -398,12 +398,12 @@ describe("the tool host", () => {
     const undo = host.call("cancel_last_action", "");
     await host.call("propose_action", JSON.stringify({ action: "settle", thread: "t1" }));
     release();
-    expect(await undo).toEqual({ error: "read-back-open" });
+    expect(await undo).toEqual({ error: "card-open" });
     expect(undone).toBe(0);
   });
 
-  it("refuses an undo when a read-back opened and was cancelled while it waited", async () => {
-    const gate = new ReadBackGate<VoiceActRequest>({
+  it("refuses an undo when a card opened and was cancelled while it waited", async () => {
+    const gate = new ConfirmGate<VoiceActRequest>({
       submitConfirmed: async (request) => ({ ok: true, kind: request.kind }),
     });
     let undone = 0;
@@ -432,7 +432,7 @@ describe("the tool host", () => {
     await host.call("propose_action", JSON.stringify({ action: "settle", thread: "t1" }));
     gate.cancel();
     release();
-    expect(await undo).toEqual({ error: "read-back-open" });
+    expect(await undo).toEqual({ error: "card-open" });
     expect(undone).toBe(0);
   });
 });

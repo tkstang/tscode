@@ -1,47 +1,41 @@
-// Custom (tkstang/voice): ported from Switchboard src/core/voice/gate.ts at 782442c. A safety
-// boundary: changes here need a cross-model review. See fork/features/voice.md.
-import { confirms, saysReadBack } from "./readback.logic";
+// Custom (tkstang/voice): a safety boundary; changes here need a cross-model review. Started as a
+// port of Switchboard src/core/voice/gate.ts at 782442c; since 2026-12-21 (Thomas) it confirms an
+// on-screen card instead of a spoken read-back. See fork/features/voice.md.
+import { isCancel, isEcho, isSend } from "./readback.logic";
 import { SERVER_VAD } from "./realtime.logic";
 
 /**
- * The confirmation gate: a proposal is queued only after the model has spoken the page's read-back
- * exactly, it has played out, and Thomas's next turn (starting 300 ms to 30 s after) is a whole
- * affirmative phrase that isn't echo. The model has no confirm tool; fork/features/voice.md has the rules.
+ * The confirmation gate: a proposal opens a card on screen showing exactly what would be sent, and
+ * it is queued only when Thomas presses Send (or Enter), or a turn of his that began while the card
+ * was showing is, as a whole, a send phrase ("yeah, send it") and isn't the model's own words heard
+ * back. The model has no confirm tool; fork/features/voice.md has the rules.
  */
 
+/** A turn must begin this long after the card appeared to answer it. */
 export const CONFIRM_GUARD_MS = 300;
-export const CONFIRM_TIMEOUT_MS = 30_000;
-/** What the model says when a read-back fails twice in a row (§8). */
-export const READ_BACK_FAILED = "I couldn't read that back exactly, so nothing was queued.";
+/** How long a card stays up unanswered. */
+export const CONFIRM_TIMEOUT_MS = 60_000;
 
-export type GateVoid =
-  /** The model's transcript differed from the read-back. */
-  | "read-back-mismatch"
-  /** Speech, a cancel or a truncation cut the read-back short. */
-  | "read-back-interrupted"
-  /** The assistant spoke again before Thomas's confirmation turn. */
-  | "assistant-audio";
+export type GateRefusal = "expired" | "cancelled" | "said-no";
 
-export type GateRefusal =
-  | "not-confirmed"
-  | "echo"
-  | "expired"
-  | "cancelled"
-  | "transcription-failed"
-  | "question-changed"
-  | "speech-onset-unknown"
-  /** Thomas spoke inside the guard, and it wasn't echo of the read-back. */
-  | "spoke-too-soon"
-  /** A second turn began before the bound turn was transcribed. */
-  | "second-turn";
+/** What the card shows: display only, written by the page from the resolved request. */
+export interface GateCard {
+  /** "Reply to TS Code". */
+  readonly title: string;
+  /** "on studio". */
+  readonly where?: string;
+  /** Exactly what would be sent: a reply's text, an answer, a prompt. */
+  readonly body?: string;
+}
 
-/** A proposal as the gate holds it: the exact request, and its page-written read-back. */
+/** A proposal as the gate holds it: the exact request, and how it is shown. */
 export interface GateProposal<R> {
   readonly action: string;
   /** Exactly what is submitted on confirmation. */
   readonly request: R;
-  /** The page-written read-back, ending with the closing question. */
+  /** The whole proposal in one sentence, for the model to say if Thomas asks. */
   readonly readBack: string;
+  readonly card: GateCard;
   /** What must still hold when Thomas confirms (an answer's question unchanged). */
   readonly stillValid?: () => Promise<boolean>;
   /** Display only: the thread the act is on (`environmentId:threadId`). */
@@ -74,14 +68,11 @@ export interface GateListener {
 interface Open<R> {
   readonly id: string;
   readonly proposal: GateProposal<R>;
-  /** The read-back response, once it starts. */
-  response?: string;
-  /** Its transcript matched the read-back. */
-  matched: boolean;
-  /** Armed: when the read-back played out. */
-  drainedAt?: number;
-  /** The input turn bound to the proposal. */
-  turn?: string;
+  readonly openedAt: number;
+  /** The turn that may answer the card: begun while it showed, not yet transcribed. */
+  turn?: string | undefined;
+  /** That turn began while the assistant was audible, so its words may be the assistant's. */
+  turnOverAssistant?: boolean | undefined;
   timer?: ReturnType<typeof setTimeout>;
 }
 
@@ -93,7 +84,7 @@ export interface GateOptions {
   readonly timeoutMs?: number;
 }
 
-export class ReadBackGate<R> {
+export class ConfirmGate<R> {
   readonly #submitter: GateSubmitter<R>;
   readonly #now: () => number;
   readonly #guardMs: number;
@@ -103,10 +94,8 @@ export class ReadBackGate<R> {
   #open: Open<R> | undefined;
   #sequence = 0;
   #inputTurn: string | undefined;
+  /** The turn that confirmed or refused a card: it can't also authorize an undo. */
   #handledTurn: string | undefined;
-  /** Read-back failures in a row. */
-  #failures = 0;
-  /** Turns that started inside the guard: their transcription never counts. */
   /** The confirmed submit still under way. */
   #submitting: Promise<void> | undefined;
 
@@ -122,14 +111,19 @@ export class ReadBackGate<R> {
     this.#listener = listener;
   }
 
-  /** A proposal is open: its read-back is being spoken or awaits Thomas. */
+  /** A card is up. */
   open(): boolean {
     return this.#open !== undefined;
   }
 
-  /** Undo cannot reinterpret the proposal's own input or race its async submission. */
-  undoRefusal(): "read-back-open" | "confirmation-pending" | "proposal-turn" | undefined {
-    if (this.#open !== undefined) return "read-back-open";
+  /** Waiting for Thomas to send or cancel (the session's `confirming` state). */
+  confirming(): boolean {
+    return this.#open !== undefined;
+  }
+
+  /** Undo cannot reinterpret a card's own input or race its async submission. */
+  undoRefusal(): "card-open" | "confirmation-pending" | "proposal-turn" | undefined {
+    if (this.#open !== undefined) return "card-open";
     if (this.#submitting !== undefined) return "confirmation-pending";
     return this.#inputTurn !== undefined && this.#inputTurn === this.#handledTurn
       ? "proposal-turn"
@@ -141,17 +135,13 @@ export class ReadBackGate<R> {
     return this.#sequence;
   }
 
-  /** Armed: waiting for Thomas's yes (the session's `confirming` state). */
-  confirming(): boolean {
-    return this.#open?.drainedAt !== undefined;
-  }
-
-  /** Display only: the core-written text and the gate's actual expiry. */
+  /** Display only: the card and its expiry. */
   presentation():
     | {
         readonly text: string;
+        readonly card: GateCard;
         readonly action: string;
-        readonly expiresAt?: string;
+        readonly expiresAt: string;
         readonly selectedKey?: string;
         readonly launch?: {
           readonly provider: string;
@@ -165,23 +155,14 @@ export class ReadBackGate<R> {
       ? undefined
       : {
           text: open.proposal.readBack,
+          card: open.proposal.card,
+          action: open.proposal.action,
+          expiresAt: new Date(open.openedAt + this.#timeoutMs).toISOString(),
           ...(open.proposal.launch === undefined ? {} : { launch: open.proposal.launch }),
           ...(open.proposal.selectedKey === undefined
             ? {}
             : { selectedKey: open.proposal.selectedKey }),
-          action: open.proposal.action,
-          ...(open.drainedAt === undefined
-            ? {}
-            : {
-                expiresAt: new Date(open.drainedAt + this.#timeoutMs).toISOString(),
-              }),
         };
-  }
-
-  /** The read-back response, while one is being spoken. */
-  readBackResponse(): string | undefined {
-    const open = this.#open;
-    return open?.drainedAt === undefined ? open?.response : undefined;
   }
 
   /** A confirmed submit still in progress (tests and shutdown wait on it). */
@@ -190,165 +171,100 @@ export class ReadBackGate<R> {
   }
 
   /**
-   * `propose_action` answered: open only if no proposal or confirmation is pending.
-   * This check is here, after the host's asynchronous build, so concurrent
-   * proposals cannot replace the original or adopt its response.
+   * `propose_action` answered: the card opens at once. A new proposal replaces an open card (and
+   * any turn bound to it, which can't carry over); none opens while a confirmation is submitting.
    */
-  propose(proposal: GateProposal<R>):
-    | {
-        readonly proposal: string;
-        readonly readBack: string;
-      }
-    | { readonly error: "proposal-open" | "confirmation-pending" } {
-    if (this.#open !== undefined) {
-      return { error: "proposal-open" };
-    }
+  propose(
+    proposal: GateProposal<R>,
+  ):
+    | { readonly proposal: string; readonly onScreen: string }
+    | { readonly error: "confirmation-pending" } {
     if (this.#submitting !== undefined) {
       return { error: "confirmation-pending" };
     }
+    this.#close();
     this.#sequence += 1;
-    const id = `p${this.#sequence}`;
-    this.#open = { id, proposal, matched: false };
-    this.#listener?.changed();
-    return { proposal: id, readBack: proposal.readBack };
-  }
-
-  /** A response began to speak; the first one after a proposal is its read-back. */
-  responseStarted(responseId: string): void {
-    const open = this.#open;
-    if (open?.drainedAt !== undefined && open.turn === undefined) {
-      this.#void("assistant-audio");
-      return;
-    }
-    if (open !== undefined && open.response === undefined) {
-      open.response = responseId;
-    }
-  }
-
-  /** The output transcript of one audio item of a response. */
-  transcript(responseId: string, text: string): void {
-    const open = this.#open;
-    if (open === undefined || open.response !== responseId || open.drainedAt !== undefined) {
-      return;
-    }
-    if (open.matched || !saysReadBack(text, open.proposal.readBack)) {
-      // A second item, or different words: not the read-back as written.
-      this.#void("read-back-mismatch");
-      return;
-    }
-    open.matched = true;
-  }
-
-  /**
-   * The read-back response ended (`completed` or not) with its audio all
-   * played out (or flushed, when `played` is false).
-   */
-  readBackDone(responseId: string, completed: boolean, played: boolean): void {
-    const open = this.#open;
-    if (open === undefined || open.response !== responseId || open.drainedAt !== undefined) {
-      return;
-    }
-    if (!completed || !played) {
-      this.#void("read-back-interrupted");
-      return;
-    }
-    if (!open.matched) {
-      this.#void("read-back-mismatch");
-      return;
-    }
-    this.#failures = 0;
-    open.drainedAt = this.#now();
+    const open: Open<R> = { id: `p${this.#sequence}`, proposal, openedAt: this.#now() };
     open.timer = setTimeout(() => {
-      if (this.#open === open && open.turn === undefined) {
-        this.#refuse("expired");
-      }
+      if (this.#open === open) this.#refuse("expired");
     }, this.#timeoutMs);
+    this.#open = open;
     this.#listener?.changed();
+    return { proposal: open.id, onScreen: proposal.readBack };
   }
 
-  /** Thomas started speaking (server VAD). */
   /**
-   * `startedAt` can only read early (the guard uses it); `latestStartedAt` can only read late (the
-   * deadline uses it, when the page has one).
+   * Thomas started speaking (server VAD). `startedAt` can only read early (the guard uses it);
+   * `latestStartedAt` can only read late (the deadline uses it, when the page has one).
+   * `overAssistant`: the assistant was audible when it began, or had only just stopped.
    */
-  speechStarted(itemId: string, startedAt?: number, latestStartedAt?: number): void {
+  speechStarted(
+    itemId: string,
+    startedAt?: number,
+    latestStartedAt?: number,
+    overAssistant = true,
+  ): void {
     this.#inputTurn = itemId;
     const open = this.#open;
-    if (open === undefined) {
-      return;
+    if (open === undefined) return;
+    // A new turn before the bound one was transcribed: Thomas may be taking it back, so the
+    // earlier one can no longer send.
+    if (open.turn !== undefined && open.turn !== itemId) {
+      open.turn = undefined;
+      open.turnOverAssistant = undefined;
     }
-    if (open.drainedAt === undefined) {
-      // Speech over (or before) the read-back: it wasn't heard in full.
-      this.#handledTurn = itemId;
-      this.#void("read-back-interrupted");
-      return;
-    }
-    if (open.turn !== undefined) {
-      // Another turn before the bound one is transcribed: Thomas may be taking it back.
-      if (itemId !== open.turn) {
-        this.#refuse("second-turn");
-        // The turn that took it back is spent: it can't also authorize an undo.
-        this.#handledTurn = itemId;
-      }
-      return;
-    }
-    if (startedAt === undefined || !Number.isFinite(startedAt)) {
-      this.#refuse("speech-onset-unknown");
-      return;
-    }
+    // An unknown onset, or one before the card had shown, can't be an answer to it.
+    if (startedAt === undefined || !Number.isFinite(startedAt)) return;
+    if (startedAt < open.openedAt + this.#guardMs) return;
     // The deadline holds by the onset too, not only the timer, which a busy page can delay. A late
     // onset from the page is already taken past VAD's prefix padding; a lone onset isn't.
-    if ((latestStartedAt ?? startedAt + this.#onsetPaddingMs) > open.drainedAt + this.#timeoutMs) {
+    if ((latestStartedAt ?? startedAt + this.#onsetPaddingMs) > open.openedAt + this.#timeoutMs) {
       this.#refuse("expired");
       return;
     }
-    if (startedAt < open.drainedAt + this.#guardMs) {
-      // Too soon after the read-back to be a reply to it, whatever it turns out to say: refused at
-      // once. (Switchboard ignored it unless it refused; every echo test left a way through.)
-      this.#refuse("spoke-too-soon");
-      this.#handledTurn = itemId;
-      return;
-    }
     open.turn = itemId;
-    clearTimeout(open.timer);
+    open.turnOverAssistant = overAssistant;
   }
 
-  /** An input turn's completed transcription. */
-  transcription(itemId: string, text: string): void {
+  /**
+   * An input turn's completed transcription. `assistantWords`: what the assistant said recently,
+   * so its words heard back through the speakers never send.
+   */
+  transcription(itemId: string, text: string, assistantWords = ""): void {
     const open = this.#open;
-    if (open === undefined || open.turn !== itemId) {
+    if (open === undefined || open.turn !== itemId) return;
+    const overAssistant = open.turnOverAssistant !== false;
+    open.turn = undefined;
+    open.turnOverAssistant = undefined;
+    if (isSend(text)) {
+      // Begun over the assistant and in its words: possibly its echo. The card stays up.
+      if (overAssistant && isEcho(text, assistantWords)) return;
+      this.#accept(open, itemId);
       return;
     }
-    if (!confirms(text, open.proposal.readBack)) {
-      this.#refuse(text.trim() !== "" && confirmsWithoutEcho(text) ? "echo" : "not-confirmed");
-      return;
+    if (isCancel(text)) {
+      this.#refuse("said-no", itemId);
     }
-    this.#accept(open);
+    // Anything else is conversation: the card stays up.
   }
 
-  /** The bound turn confirmed, and nothing earlier refuses: submit. */
-  #accept(open: Open<R>): void {
-    const itemId = open.turn;
-    this.#open = undefined;
-    this.#handledTurn = itemId;
-    clearTimeout(open.timer);
-    // Install the guard before stillValid, submitter or listener code runs.
-    this.#submitting = Promise.resolve()
-      .then(() => this.#confirm(open))
-      .finally(() => {
-        this.#submitting = undefined;
-      });
-    this.#listener?.changed();
-  }
-
-  /** The bound turn's transcription failed: nothing was heard as a yes. */
+  /** The bound turn's transcription failed: it can't send. */
   transcriptionFailed(itemId: string): void {
     if (this.#open?.turn === itemId) {
-      this.#refuse("transcription-failed");
+      this.#open.turn = undefined;
+      this.#open.turnOverAssistant = undefined;
     }
   }
 
-  /** Esc, or the read-back card's Cancel: the open proposal is refused. */
+  /** The card's Send button, or Enter: Thomas confirms on screen. */
+  confirm(): boolean {
+    const open = this.#open;
+    if (open === undefined) return false;
+    this.#accept(open, undefined);
+    return true;
+  }
+
+  /** Esc, or the card's Cancel: the open proposal is refused. */
   cancel(): boolean {
     if (this.#open === undefined) {
       return false;
@@ -364,43 +280,40 @@ export class ReadBackGate<R> {
     this.#handledTurn = undefined;
   }
 
+  #accept(open: Open<R>, itemId: string | undefined): void {
+    this.#close();
+    if (itemId !== undefined) this.#handledTurn = itemId;
+    // Install the guard before stillValid, submitter or listener code runs.
+    this.#submitting = Promise.resolve()
+      .then(() => this.#confirm(open))
+      .finally(() => {
+        this.#submitting = undefined;
+      });
+    this.#listener?.changed();
+  }
+
   async #confirm(open: Open<R>): Promise<void> {
     const { proposal } = open;
     if (proposal.stillValid !== undefined && !(await proposal.stillValid())) {
       this.#note(
-        `Not queued: question-changed. Tell Thomas the question changed in T3, so nothing was queued.`,
+        "Thomas confirmed, but the question changed in T3 before it was sent, so nothing was sent. Tell him in plain words.",
       );
       return;
     }
     const result = await this.#submitter.submitConfirmed(proposal.request);
     this.#note(
       result.ok === true
-        ? `Confirmed by Thomas: ${result.kind}. Tell him briefly.`
+        ? `Thomas confirmed it (${result.kind}). Tell him briefly that it's done.`
         : result.ok === "unknown"
-          ? `Confirmed by Thomas, but it's unknown whether T3 received it: ${result.kind}. Tell him to check in T3; it won't be sent again.`
-          : `Confirmed, but it wasn't sent: ${result.code}. Tell Thomas nothing was sent.`,
+          ? `Thomas confirmed it (${result.kind}), but it's unknown whether T3 received it. Tell him to check in T3; it won't be sent again.`
+          : `Thomas confirmed it, but T3 refused it (${result.code}, for you only), so nothing was sent. Tell him in plain words, without the code.`,
     );
   }
 
-  #void(reason: GateVoid): void {
+  #refuse(reason: GateRefusal, itemId?: string): void {
+    this.#handledTurn = itemId ?? this.#open?.turn ?? this.#handledTurn;
     this.#close();
-    this.#failures += 1;
-    if (this.#failures >= 2) {
-      this.#failures = 0;
-      this.#note(`Read-back failed again (${reason}). Say exactly: "${READ_BACK_FAILED}"`);
-    } else {
-      this.#note(
-        `Read-back void (${reason}); nothing was queued. Call propose_action again and speak its readBack exactly, then stop.`,
-      );
-    }
-    this.#listener?.changed();
-  }
-
-  #refuse(reason: GateRefusal): void {
-    this.#handledTurn = this.#open?.turn ?? this.#inputTurn;
-    this.#close();
-    this.#failures = 0;
-    this.#note(`Not confirmed (${reason}); nothing was queued.`);
+    this.#note(REFUSALS[reason]);
     this.#listener?.changed();
   }
 
@@ -414,7 +327,8 @@ export class ReadBackGate<R> {
   }
 }
 
-/** An affirmative phrase that only failed as echo (for the closed code). */
-function confirmsWithoutEcho(text: string): boolean {
-  return confirms(text, "");
-}
+const REFUSALS: Readonly<Record<GateRefusal, string>> = {
+  expired: "The card timed out before Thomas sent it, so nothing was sent. Tell him briefly.",
+  cancelled: "Thomas cancelled the card; nothing was sent. Acknowledge briefly.",
+  "said-no": "Thomas said not to send it, so the card is closed and nothing was sent.",
+};

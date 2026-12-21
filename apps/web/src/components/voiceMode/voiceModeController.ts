@@ -14,7 +14,7 @@ import {
   type VoiceTools,
 } from "./session.logic";
 import { VoiceActs, type ActView } from "./acts.logic";
-import { ReadBackGate } from "./gate.logic";
+import { ConfirmGate } from "./gate.logic";
 import type { VoiceActRequest } from "./intents.logic";
 import { createToolHost } from "./toolHost.logic";
 import { voiceClock } from "./voiceClock";
@@ -39,7 +39,6 @@ const MAX_CAPTIONS = 40;
 export interface VoiceModeView {
   readonly state: VoiceStateView;
   readonly captions: readonly VoiceCaption[];
-  readonly level: number;
   /** The microphone or playback failed to open. */
   readonly audioFailed: boolean;
   /** The panel shows: a session runs, failed, or its transcript is kept after End. */
@@ -56,7 +55,6 @@ const IDLE: VoiceStateView = { state: "idle", muted: false };
 const CLOSED: VoiceModeView = {
   state: IDLE,
   captions: [],
-  level: 0,
   audioFailed: false,
   open: false,
   acts: [],
@@ -162,7 +160,7 @@ function tools(handles: HandleTable): VoiceTools {
   clearSkillWatches();
   return createToolHost({
     acting: {
-      gate: new ReadBackGate(acts.forSession(owner), { now: voiceClock }),
+      gate: new ConfirmGate(acts.forSession(owner), { now: voiceClock }),
       undo: () => acts.undo(owner),
       lastUserTurn: (waitMs) => session.latestUserTurn(waitMs),
       launchTarget: (machine, project) =>
@@ -209,10 +207,6 @@ const session = new VoiceSession({
         signal: controller.signal,
         frame: (pcm, capturedAt) => session.audio(pcm, capturedAt),
         played: (report) => session.played(report),
-        level: (level, source) => {
-          const speaking = view.state.state === "speaking";
-          if (source === "output" ? speaking : !speaking) set({ level });
-        },
       });
       return true;
     } catch (error) {
@@ -233,7 +227,6 @@ const session = new VoiceSession({
       const startedAt = view.state.startedAt;
       set({
         state,
-        ...(terminal ? { level: 0 } : {}),
         ...(terminal && startedAt !== undefined
           ? { endedAfterSeconds: Math.floor((Date.now() - Date.parse(startedAt)) / 1000) }
           : {}),
@@ -293,6 +286,14 @@ export const voiceMode = {
   },
   stop(reason: VoiceEndReason = "button"): void {
     session.stop(reason);
+  },
+  /** The card's Send button, or Enter: false when no card is up. */
+  confirm(): boolean {
+    return session.confirm();
+  },
+  /** A card is up. */
+  cardOpen(): boolean {
+    return view.state.readBack !== undefined;
   },
   toggle(): void {
     if (voiceModeRunning()) voiceMode.stop("button");

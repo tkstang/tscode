@@ -1,18 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import {
-  AFFIRMATIVES,
-  confirms,
-  isAffirmative,
-  isEcho,
-  normalizeSpoken,
-  numberWords,
-  READ_BACK_CLOSING,
-  saysReadBack,
-} from "./readback.logic";
+import { isCancel, isEcho, isSend, normalizeSpoken, numberWords } from "./readback.logic";
 
-// The read-back words (voice design §8): normalization, the affirmative
-// phrases and the echo rule.
+// Spoken words: normalization, the send and cancel phrases, and the echo rule.
 
 describe("normalizeSpoken", () => {
   it("folds case, punctuation, spacing and numbers into words", () => {
@@ -38,70 +28,59 @@ describe("normalizeSpoken", () => {
   });
 });
 
-describe("saysReadBack", () => {
-  const readBack = `Reply to Retry webhooks: 'Cap it at 10 minutes.' ${READ_BACK_CLOSING}`;
-
-  it("matches the read-back however the transcript spells numbers and punctuation", () => {
-    expect(
-      saysReadBack('Reply to retry webhooks, "cap it at ten minutes". Okay to proceed?', readBack),
-    ).toBe(true);
-  });
-
-  it("refuses any word that differs, is missing or added, and an empty transcript", () => {
-    expect(
-      saysReadBack("Reply to retry webhooks: cap it at 11 minutes. Okay to proceed?", readBack),
-    ).toBe(false);
-    expect(saysReadBack("Reply to retry webhooks. Okay to proceed?", readBack)).toBe(false);
-    expect(saysReadBack(`Sure! ${readBack}`, readBack)).toBe(false);
-    expect(saysReadBack("", "")).toBe(false);
-  });
-});
-
-describe("confirmation words", () => {
-  it("accepts exactly the affirmative phrases, as whole utterances", () => {
-    for (const phrase of AFFIRMATIVES) {
-      expect(isAffirmative(phrase)).toBe(true);
+describe("card words", () => {
+  it("sends on a whole send phrase, however it's punctuated", () => {
+    for (const utterance of [
+      "Send it.",
+      "send",
+      "Yeah, send it.",
+      "yes",
+      "Yep!",
+      "Okay, send it now.",
+      "sure, go ahead",
+      "Yes, please.",
+      "please send it",
+      "do it",
+      "Sounds good, send it.",
+    ]) {
+      expect(isSend(utterance)).toBe(true);
     }
-    expect(isAffirmative("Yes.")).toBe(true);
-    expect(isAffirmative("  Go ahead!  ")).toBe(true);
+  });
+
+  it("never sends on a question, a hedge, a soft lead alone or a send inside a sentence", () => {
     for (const utterance of [
       "did you say yes",
-      "I didn't say yes",
+      "should I send it",
       "yes, but wait",
-      "no",
+      "don't send it",
+      "send it to someone else",
       "okay",
-      "yes yes",
       "sure",
-      "proceed",
+      "sounds good",
+      "yes yes",
+      "no",
       "",
     ]) {
-      expect(isAffirmative(utterance)).toBe(false);
+      expect(isSend(utterance)).toBe(false);
     }
   });
 
-  it("keeps the closing's words out of the affirmative phrases", () => {
-    for (const word of normalizeSpoken(READ_BACK_CLOSING).split(" ")) {
-      expect(isAffirmative(word)).toBe(false);
+  it("declines on a whole no, and on nothing else", () => {
+    for (const utterance of ["No.", "No, don't send it.", "cancel that", "never mind", "stop"]) {
+      expect(isCancel(utterance)).toBe(true);
+    }
+    for (const utterance of ["no problem, send it", "wait", "not now, maybe later", "yes"]) {
+      expect(isCancel(utterance)).toBe(false);
     }
   });
 
-  it("treats words that all appear in order in the read-back as echo", () => {
-    const readBack = `Reply to Deploys: 'Yes, go ahead with the rollout.' ${READ_BACK_CLOSING}`;
-    expect(isEcho("yes", readBack)).toBe(true);
-    expect(isEcho("go ahead", readBack)).toBe(true);
-    expect(isEcho("ahead go", readBack)).toBe(false);
-    // So that read-back can't be confirmed by "yes" or "go ahead"...
-    expect(confirms("yes", readBack)).toBe(false);
-    expect(confirms("go ahead", readBack)).toBe(false);
-    // ...but any other affirmative phrase still works.
-    expect(confirms("yep", readBack)).toBe(true);
-    expect(confirms("do it", readBack)).toBe(true);
-  });
-
-  it("confirms an ordinary read-back with a plain yes", () => {
-    const readBack = `Settle Stoa needs-review sweep. ${READ_BACK_CLOSING}`;
-    expect(confirms("Yes.", readBack)).toBe(true);
-    expect(confirms("did you say yes", readBack)).toBe(false);
+  it("treats words that all appear in order in what the assistant said as echo", () => {
+    const said = "Here's the reply to Deploys. Send it when you're ready.";
+    expect(isEcho("send it", said)).toBe(true);
+    expect(isEcho("Send it.", said)).toBe(true);
+    expect(isEcho("it send", said)).toBe(false);
+    expect(isEcho("yeah send it", said)).toBe(false);
+    expect(isEcho("send it", "")).toBe(false);
   });
 
   it("says a leading zero digit by digit, so 001 and 1 differ", () => {

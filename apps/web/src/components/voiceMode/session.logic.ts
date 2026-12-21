@@ -1,7 +1,7 @@
 // Custom (tkstang/voice): ported from Switchboard src/core/voice/session.ts at 782442c. See fork/features/voice.md.
 import { HandleTable } from "./handles.logic";
 import type { VoiceKeyFailure } from "./keyEndpoint.logic";
-import { toolLabel, toolPresentation, type VoiceToolLine } from "./presentation.logic";
+import { toolPresentation, toolStep } from "./presentation.logic";
 import {
   AUDIO_BYTES_PER_MS,
   decodeServerEvent,
@@ -50,7 +50,7 @@ export type VoiceStateName =
   | "listening"
   | "thinking"
   | "speaking"
-  /** A read-back played out; waiting for Thomas's spoken yes (§8). */
+  /** A card is up, waiting for Thomas to send or cancel it. */
   | "confirming"
   | "unavailable";
 
@@ -70,17 +70,22 @@ export type VoiceEndReason =
 export interface VoiceStateView {
   readonly state: VoiceStateName;
   readonly muted: boolean;
-  /** The tool running while `thinking`. */
+  /** What a running tool is doing, in plain words ("Reading TS Code…"); gone when it's done. */
   readonly tool?: string;
-  readonly lines?: readonly VoiceToolLine[];
   readonly selectedKey?: string;
   /** A fresh thread-targeting tool result, including repeated keys. */
   readonly selectionVersion?: number;
   readonly coverage?: { readonly title: string; readonly sentence: string };
+  /** The open card. */
   readonly readBack?: {
     readonly text: string;
+    readonly card: {
+      readonly title: string;
+      readonly where?: string;
+      readonly body?: string;
+    };
     readonly action: string;
-    readonly expiresAt?: string;
+    readonly expiresAt: string;
     readonly selectedKey?: string;
     readonly launch?: {
       readonly provider: string;
@@ -129,19 +134,21 @@ export interface VoiceSink {
   flush(reason: "barge-in" | "end"): void;
 }
 
-/** The confirmation gate's surface the session drives (§8); `gate.logic.ts` implements it. */
+/** The confirmation gate's surface the session drives; `gate.logic.ts` implements it. */
 export interface VoiceGate {
   attach(listener: { note(text: string): void; changed(): void }): void;
+  confirm(): boolean;
   cancel(): boolean;
   end(): void;
   confirming(): boolean;
   presentation(): VoiceStateView["readBack"] | undefined;
-  readBackResponse(): string | undefined;
-  readBackDone(responseId: string, completed: boolean, played: boolean): void;
-  responseStarted(responseId: string): void;
-  transcript(responseId: string, text: string): void;
-  speechStarted(itemId: string, startedAt?: number, latestStartedAt?: number): void;
-  transcription(itemId: string, text: string): void;
+  speechStarted(
+    itemId: string,
+    startedAt?: number,
+    latestStartedAt?: number,
+    overAssistant?: boolean,
+  ): void;
+  transcription(itemId: string, text: string, assistantWords?: string): void;
   transcriptionFailed(itemId: string): void;
 }
 
@@ -153,6 +160,8 @@ export interface VoiceTools {
   cancel(): boolean;
   /** The session instructions, written by the page, never by the model. */
   instructions(): string;
+  /** What a call is doing, in plain words, while it runs. */
+  step?(name: string, argumentsJson: string): string | undefined;
   /** The confirmation gate, when the session may act (§8). */
   readonly gate?: VoiceGate;
 }
@@ -267,8 +276,6 @@ class Live {
   startedAt: number | undefined;
   lastActivity: number;
   tool: string | undefined;
-  readonly lines: VoiceToolLine[] = [];
-  lineSeq = 0;
   selectedKey: string | undefined;
   selectionVersion = 0;
   coverage: VoiceStateView["coverage"];
@@ -432,9 +439,13 @@ export class VoiceSession {
     return { ok: true, state: this.#view };
   }
 
+  /** The card's Send button, or Enter: false when no card is up. */
+  confirm(): boolean {
+    return this.#live?.tools.gate?.confirm() === true;
+  }
+
   /**
-   * Ends the session. Esc with a read-back open refuses the proposal
-   * instead, and the session goes on (§8).
+   * Ends the session. Esc with a card up cancels the card instead, and the session goes on.
    */
   stop(reason: VoiceEndReason): VoiceStateView {
     const live = this.#live;
@@ -597,7 +608,6 @@ export class VoiceSession {
     }
     item.drained = report.drained;
     this.#finishIfPlayed(item);
-    this.#readBackPlayed(live);
     this.#derive(live);
   }
 
@@ -634,22 +644,23 @@ export class VoiceSession {
         this.#touch(live);
         const settled = Promise.withResolvers<void>();
         const onset = this.#inputOnset(live, event.audio_start_ms ?? undefined, "at");
+        const overAssistant =
+          [...live.outputs.values()].some((item) => !item.finished) ||
+          onset === undefined ||
+          (live.assistantEndAt !== undefined &&
+            onset < live.assistantEndAt + ASSISTANT_ECHO_GUARD_MS);
         live.lastTurn = {
           id: event.item_id,
           ...(onset === undefined ? {} : { onset }),
           assistantWords: normalizeSpoken(live.assistantText),
           ...(live.assistantEndAt === undefined ? {} : { assistantEndAt: live.assistantEndAt }),
-          overAssistant:
-            [...live.outputs.values()].some((item) => !item.finished) ||
-            onset === undefined ||
-            (live.assistantEndAt !== undefined &&
-              onset < live.assistantEndAt + ASSISTANT_ECHO_GUARD_MS),
+          overAssistant,
           settled: settled.promise,
           settle: settled.resolve,
         };
         live.tools.gate?.speechStarted(
           event.item_id,
-          this.#inputOnset(live, event.audio_start_ms ?? undefined, "at"),
+          onset,
           // Past VAD's prefix padding on the appended-audio timeline, not in wall time: muted
           // frames never join it, so the padding could otherwise reach back before a mute.
           this.#inputOnset(
@@ -659,6 +670,7 @@ export class VoiceSession {
               : event.audio_start_ms + SERVER_VAD.prefix_padding_ms,
             "late",
           ) ?? (event.audio_start_ms == null ? undefined : this.#now()),
+          overAssistant,
         );
         live.awaitingTurn = false;
         live.userSpeaking = true;
@@ -686,7 +698,7 @@ export class VoiceSession {
         live.spend.addTranscription(event.usage ?? undefined);
         this.#caption(live, event.item_id, "user", event.transcript, true);
         this.#turnHeard(live, event.item_id, event.transcript);
-        live.tools.gate?.transcription(event.item_id, event.transcript);
+        live.tools.gate?.transcription(event.item_id, event.transcript, recentAssistantWords(live));
         break;
       case "conversation.item.input_audio_transcription.failed":
         if (typeof event.item_id === "string") {
@@ -714,8 +726,6 @@ export class VoiceSession {
       case "response.output_audio_transcript.done":
         this.#response(live, event.response_id);
         this.#caption(live, event.item_id, "assistant", event.transcript, true);
-        live.tools.gate?.responseStarted(event.response_id);
-        live.tools.gate?.transcript(event.response_id, event.transcript);
         break;
       case "response.function_call_arguments.done":
         this.#functionCall(live, event);
@@ -729,7 +739,6 @@ export class VoiceSession {
       default:
         return;
     }
-    this.#readBackPlayed(live);
     this.#derive(live);
   }
 
@@ -740,23 +749,6 @@ export class VoiceSession {
     }
     const span = live.inputSpans.find((entry) => offset >= entry.start && offset < entry.end);
     return span === undefined ? undefined : span[clock] + offset - span.start;
-  }
-
-  /**
-   * Tells the gate when the read-back response has ended with its audio
-   * played out: drained on the page, or, with no page, arrived (§3).
-   */
-  #readBackPlayed(live: Live): void {
-    const gate = live.tools.gate;
-    const id = gate?.readBackResponse();
-    const track = id === undefined ? undefined : live.responses.get(id);
-    if (gate === undefined || id === undefined || track?.done !== true) {
-      return;
-    }
-    const items = [...live.outputs.values()].filter((item) => item.responseId === id);
-    if (items.length > 0 && items.every((item) => item.receivedBytes > 0 && item.finished)) {
-      gate.readBackDone(id, track.completed, true);
-    }
   }
 
   /** A note from the core to the model (§8), then a response to it. */
@@ -833,9 +825,6 @@ export class VoiceSession {
         finished: false,
       };
       live.outputs.set(event.item_id, item);
-      // The first spoken response after a proposal is its read-back; one
-      // that only calls tools isn't (§8).
-      live.tools.gate?.responseStarted(event.response_id);
     }
     if (item.finished) {
       // Audio still arriving for an item flushed by a barge-in.
@@ -943,30 +932,24 @@ export class VoiceSession {
     track.pending += 1;
     track.calls += 1;
     live.pendingCalls += 1;
-    live.tool = toolLabel(event.name);
-    const line = ++live.lineSeq;
-    live.lines.push({ id: line, text: toolLabel(event.name), running: true });
-    if (live.lines.length > 6) live.lines.shift();
+    let step: string | undefined;
+    try {
+      step = live.tools.step?.(event.name, event.arguments);
+    } catch {
+      step = undefined;
+    }
+    live.tool = step ?? toolStep(event.name);
     void live.tools.call(event.name, event.arguments).then(
-      (result) => this.#callDone(live, track, event.call_id, result, event.name, line),
-      () => this.#callDone(live, track, event.call_id, { error: "tool-failed" }, event.name, line),
+      (result) => this.#callDone(live, track, event.call_id, result, event.name),
+      () => this.#callDone(live, track, event.call_id, { error: "tool-failed" }, event.name),
     );
   }
 
-  #callDone(
-    live: Live,
-    track: ResponseTrack,
-    callId: string,
-    result: unknown,
-    name: string,
-    line: number,
-  ): void {
+  #callDone(live: Live, track: ResponseTrack, callId: string, result: unknown, name: string): void {
     if (this.#live !== live) {
       return;
     }
     const display = toolPresentation(name, result, live.handles);
-    const at = live.lines.findIndex((entry) => entry.id === line);
-    if (at >= 0) live.lines[at] = { id: line, text: display.text, running: false };
     const selectedKey =
       display.selectedKey ??
       (name === "propose_action" &&
@@ -1122,12 +1105,11 @@ export class VoiceSession {
     this.#set({
       state,
       muted: live.muted,
-      ...(state === "thinking" && live.tool !== undefined ? { tool: live.tool } : {}),
+      ...(live.tool === undefined ? {} : { tool: live.tool }),
       ...(live.startedAt === undefined
         ? {}
         : { startedAt: new Date(live.startedAt).toISOString() }),
       spentUsd: live.spend.usd,
-      lines: [...live.lines],
       ...(selectedKey === undefined
         ? {}
         : { selectedKey, selectionVersion: live.selectionVersion }),
@@ -1216,6 +1198,14 @@ export class VoiceSession {
     });
     live.settle?.();
   }
+}
+
+/** The assistant's words still held as captions: what its echo could repeat. */
+function recentAssistantWords(live: Live): string {
+  return [...live.captions]
+    .filter(([key]) => key.startsWith("assistant:"))
+    .map(([, caption]) => caption.text)
+    .join(" ");
 }
 
 function bytesToBase64(bytes: Uint8Array): string {
