@@ -1065,6 +1065,8 @@ function partitionEverySpace(input: {
     workingIncludesPinnedAndGrouped: true,
     needsInputEnabled: true,
     isWorking: inboxReturns.isWorking,
+    // Only Needs Input and Working are read, so Settled is left unsorted.
+    sortSettled: (settled) => settled,
   });
   return {
     needsInputThreads: partition.needsInputThreads,
