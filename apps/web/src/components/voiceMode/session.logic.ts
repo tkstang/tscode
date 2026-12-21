@@ -253,6 +253,8 @@ class Live {
   awaitingTurn = false;
   /** The core asked for a response; it hasn't started or been refused. */
   awaitingCreate = false;
+  /** Thomas's latest turn when the core asked for that response: the request it continues. */
+  createTurn: string | undefined;
   /** A continuation waits for the active response to end (§3). */
   deferred = false;
   /** Thomas is speaking: server VAD's response to his turn will answer the call outputs already sent. */
@@ -750,7 +752,13 @@ export class VoiceSession {
         calls: 0,
         continued: false,
         completed: false,
-        turn: live.lastTurn?.id,
+        // A response the core asked for continues the turn it was asked under, even if Thomas
+        // spoke since; one first seen while he is speaking answers no turn of his.
+        turn: live.awaitingCreate
+          ? live.createTurn
+          : live.userSpeaking
+            ? undefined
+            : live.lastTurn?.id,
       };
       live.responses.set(id, track);
       live.awaitingTurn = false;
@@ -1007,6 +1015,7 @@ export class VoiceSession {
       return;
     }
     live.awaitingCreate = true;
+    live.createTurn = live.lastTurn?.id;
     this.#send(live, { type: "response.create" });
   }
 
