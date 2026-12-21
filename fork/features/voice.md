@@ -99,8 +99,10 @@ Upgrade checks:
   if Thomas's latest turn (from the session's `latestUserTurn`) is transcribed, began with the
   assistant quiet, has had no system note since, and is still the latest after the wait; one act runs
   at a time, at most 3 per turn, and an answer's question is read again first. Each tool call carries
-  the turn that began its response (a response the core asked for keeps the turn it was asked
-  under; one first seen while Thomas is speaking has none); the act needs that turn to still be the latest, checked again
+  the turn its response answers, fixed when the server reports the response created: one the page
+  asked for (each create carries an event ID, so a refusal is matched to it) keeps the turn it was
+  asked under; a server-VAD response takes Thomas's latest turn unless he is speaking again; one
+  never seen created, created without an ID, or among several pending creates answers none; the act needs that turn to still be the latest, checked again
   just before it is queued. The session dates
   speech by the audio clock less the microphone's latency, so errors make the echo guard stricter.
 - `proposals.logic.ts` builds the request (`intents.logic.ts`) and a one-line summary;

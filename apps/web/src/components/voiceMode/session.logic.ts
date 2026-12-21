@@ -205,8 +205,6 @@ interface ResponseTrack {
   continued: boolean;
   /** `response.done`'s status; cancelled by a barge-in otherwise. */
   completed: boolean;
-  /** Thomas's latest turn when it began: the request its calls answer. */
-  readonly turn: string | undefined;
 }
 
 /**
@@ -253,8 +251,23 @@ class Live {
   awaitingTurn = false;
   /** The core asked for a response; it hasn't started or been refused. */
   awaitingCreate = false;
-  /** Thomas's latest turn when the core asked for that response: the request it continues. */
-  createTurn: string | undefined;
+  /**
+   * Which turn of Thomas's each response answers, fixed at its `response.created` and kept apart
+   * from the waiting flags above: a response never seen created answers none, so it can't act.
+   */
+  readonly responseTurns = new Map<string, string | undefined>();
+  /**
+   * The core's `response.create`s not yet started or refused, oldest first, each with the turn it
+   * was asked under (none when several are pending, since their responses can't be told apart).
+   */
+  readonly createsPending: { readonly eventId: string; turn: string | undefined }[] = [];
+  createSeq = 0;
+  /**
+   * A response was created without an ID: none acts until it has ended (an ID-less
+   * `response.done`) and Thomas then speaks with nothing pending.
+   */
+  provenanceLost = false;
+  lostOpen = false;
   /** A continuation waits for the active response to end (§3). */
   deferred = false;
   /** Thomas is speaking: server VAD's response to his turn will answer the call outputs already sent. */
@@ -610,7 +623,7 @@ export class VoiceSession {
           this.#fail(live, "voice-socket-failed");
           return;
         }
-        this.#serverError(live, event.error.code ?? undefined);
+        this.#serverError(live, event.error.code ?? undefined, event.error.event_id ?? undefined);
         break;
       case "input_audio_buffer.speech_started": {
         this.#touch(live);
@@ -631,6 +644,15 @@ export class VoiceSession {
           settled: settled.promise,
           settle: settled.resolve,
         };
+        // A fresh start: nothing in flight can be confused with what answers this turn.
+        if (
+          live.provenanceLost &&
+          !live.lostOpen &&
+          live.createsPending.length === 0 &&
+          ![...live.responses.values()].some((track) => !track.done)
+        ) {
+          live.provenanceLost = false;
+        }
         live.awaitingTurn = false;
         live.userSpeaking = true;
         // His turn's own response answers what a continuation would.
@@ -643,11 +665,31 @@ export class VoiceSession {
         live.userSpeaking = false;
         live.awaitingTurn = true;
         break;
-      case "response.created":
-        if (event.response.id !== undefined && event.response.id !== null) {
-          this.#response(live, event.response.id);
+      case "response.created": {
+        const id = event.response.id;
+        if (id === undefined || id === null) {
+          live.provenanceLost = true;
+          live.lostOpen = true;
+          break;
         }
+        if (!live.responseTurns.has(id)) {
+          // Ours continues the turn it was asked under; server VAD's answers his latest turn,
+          // unless he is speaking again already. With provenance lost, none answers a turn.
+          const outstanding = live.createsPending.shift();
+          live.responseTurns.set(
+            id,
+            live.provenanceLost
+              ? undefined
+              : outstanding !== undefined
+                ? outstanding.turn
+                : live.userSpeaking
+                  ? undefined
+                  : live.lastTurn?.id,
+          );
+        }
+        this.#response(live, id);
         break;
+      }
       case "conversation.item.input_audio_transcription.delta":
         this.#touch(live);
         this.#caption(live, event.item_id, "user", event.delta, false, true);
@@ -752,13 +794,6 @@ export class VoiceSession {
         calls: 0,
         continued: false,
         completed: false,
-        // A response the core asked for continues the turn it was asked under, even if Thomas
-        // spoke since; one first seen while he is speaking answers no turn of his.
-        turn: live.awaitingCreate
-          ? live.createTurn
-          : live.userSpeaking
-            ? undefined
-            : live.lastTurn?.id,
       };
       live.responses.set(id, track);
       live.awaitingTurn = false;
@@ -905,10 +940,14 @@ export class VoiceSession {
       step = undefined;
     }
     live.tool = step ?? toolStep(event.name);
-    void live.tools.call(event.name, event.arguments, { turn: track.turn }).then(
-      (result) => this.#callDone(live, track, event.call_id, result, event.name),
-      () => this.#callDone(live, track, event.call_id, { error: "tool-failed" }, event.name),
-    );
+    void live.tools
+      .call(event.name, event.arguments, {
+        turn: live.responseTurns.get(event.response_id),
+      })
+      .then(
+        (result) => this.#callDone(live, track, event.call_id, result, event.name),
+        () => this.#callDone(live, track, event.call_id, { error: "tool-failed" }, event.name),
+      );
   }
 
   #callDone(live: Live, track: ResponseTrack, callId: string, result: unknown, name: string): void {
@@ -950,6 +989,7 @@ export class VoiceSession {
         ? [...live.responses.values()].filter((track) => !track.done)
         : [this.#response(live, id)];
     if (id === undefined || id === null) {
+      live.lostOpen = false;
       // It may be the one a turn or a request was waiting for.
       live.awaitingTurn = false;
       live.awaitingCreate = false;
@@ -1015,8 +1055,13 @@ export class VoiceSession {
       return;
     }
     live.awaitingCreate = true;
-    live.createTurn = live.lastTurn?.id;
-    this.#send(live, { type: "response.create" });
+    live.createSeq += 1;
+    const eventId = `voice_create_${live.createSeq}`;
+    live.createsPending.push({ eventId, turn: live.lastTurn?.id });
+    if (live.createsPending.length > 1) {
+      for (const pending of live.createsPending) pending.turn = undefined;
+    }
+    this.#send(live, { type: "response.create", event_id: eventId });
   }
 
   /**
@@ -1024,7 +1069,11 @@ export class VoiceSession {
    * active response to end; any other error answers what was awaited (an
    * empty turn, a refused request), so nothing stays `thinking` for it.
    */
-  #serverError(live: Live, code: string | undefined): void {
+  #serverError(live: Live, code: string | undefined, eventId: string | undefined): void {
+    // Only a refusal of the core's own create ends it; any other error leaves it outstanding.
+    const refused = live.createsPending.findIndex((pending) => pending.eventId === eventId);
+    if (refused >= 0) live.createsPending.splice(refused, 1);
+    else if (code === ACTIVE_RESPONSE && eventId === undefined) live.createsPending.shift();
     if (code === CANCEL_NOT_ACTIVE) {
       return;
     }

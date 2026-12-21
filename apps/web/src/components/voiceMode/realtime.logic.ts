@@ -74,6 +74,8 @@ export type ClientEvent =
     }
   | {
       readonly type: "response.create";
+      /** Echoed as `error.event_id` if the server refuses it. */
+      readonly event_id?: string;
       readonly response?: Readonly<Record<string, unknown>>;
     }
   | { readonly type: "response.cancel" }

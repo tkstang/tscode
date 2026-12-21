@@ -507,6 +507,7 @@ describe("the voice session (voice design §1, §3)", () => {
         item_id: "u1",
         audio_end_ms: 0,
       });
+      h.transport.emit({ type: "response.created", response: { id: "resp_1" } });
       const call = (id: string) =>
         h.transport.emit({
           type: "response.function_call_arguments.done",
@@ -526,13 +527,50 @@ describe("the voice session (voice design §1, §3)", () => {
     it("binds a response the core asked for to the turn it was asked under, not one begun since", async () => {
       const h = harness();
       await h.live();
+      const call = (response: string, id: string) =>
+        h.transport.emit({
+          type: "response.function_call_arguments.done",
+          response_id: response,
+          item_id: `item_${id}`,
+          call_id: id,
+          name: "get_attention",
+          arguments: "{}",
+        });
       h.transport.emit({ type: "input_audio_buffer.speech_started", item_id: "u1" });
       h.transport.emit({
         type: "input_audio_buffer.speech_stopped",
         item_id: "u1",
         audio_end_ms: 0,
       });
+      h.transport.emit({ type: "response.created", response: { id: "resp_1" } });
       // u1's response calls a tool; once it answers, the core asks for a continuation.
+      call("resp_1", "call_1");
+      h.transport.emit({ type: "response.done", response: { id: "resp_1", status: "completed" } });
+      h.calls[0]?.resolve({});
+      await vi.waitFor(() => expect(h.transport.of("response.create")).toHaveLength(1));
+      // An unrelated error doesn't unbind it; Thomas starts again before it begins.
+      h.transport.emit({ type: "error", error: { code: "unrelated" } });
+      h.transport.emit({ type: "input_audio_buffer.speech_started", item_id: "u2" });
+      h.transport.emit({ type: "response.created", response: { id: "resp_2" } });
+      call("resp_2", "call_2");
+      // A response first seen while he is still speaking, or never seen created, answers none.
+      h.transport.emit({ type: "response.created", response: { id: "resp_3" } });
+      call("resp_3", "call_3");
+      call("resp_unseen", "call_4");
+      expect(h.calls.map((pending) => pending.turn)).toEqual(["u1", "u1", undefined, undefined]);
+    });
+
+    it("answers no turn after a response created without an ID, until Thomas speaks with nothing pending", async () => {
+      const h = harness();
+      await h.live();
+      h.transport.emit({ type: "response.created", response: {} });
+      h.transport.emit({ type: "input_audio_buffer.speech_started", item_id: "u1" });
+      h.transport.emit({
+        type: "input_audio_buffer.speech_stopped",
+        item_id: "u1",
+        audio_end_ms: 0,
+      });
+      h.transport.emit({ type: "response.created", response: { id: "resp_1" } });
       h.transport.emit({
         type: "response.function_call_arguments.done",
         response_id: "resp_1",
@@ -541,11 +579,16 @@ describe("the voice session (voice design §1, §3)", () => {
         name: "get_attention",
         arguments: "{}",
       });
-      h.transport.emit({ type: "response.done", response: { id: "resp_1", status: "completed" } });
-      h.calls[0]?.resolve({});
-      await vi.waitFor(() => expect(h.transport.of("response.create")).toHaveLength(1));
-      // Thomas starts again before the continuation begins.
+      h.transport.emit({ type: "response.done", response: { id: "resp_1", status: "cancelled" } });
+      // The ID-less response ends; Thomas's next turn starts clean.
+      h.transport.emit({ type: "response.done", response: { status: "completed" } });
       h.transport.emit({ type: "input_audio_buffer.speech_started", item_id: "u2" });
+      h.transport.emit({
+        type: "input_audio_buffer.speech_stopped",
+        item_id: "u2",
+        audio_end_ms: 0,
+      });
+      h.transport.emit({ type: "response.created", response: { id: "resp_2" } });
       h.transport.emit({
         type: "response.function_call_arguments.done",
         response_id: "resp_2",
@@ -554,16 +597,7 @@ describe("the voice session (voice design §1, §3)", () => {
         name: "get_attention",
         arguments: "{}",
       });
-      // A response first seen while he is still speaking answers no turn.
-      h.transport.emit({
-        type: "response.function_call_arguments.done",
-        response_id: "resp_3",
-        item_id: "item_3",
-        call_id: "call_3",
-        name: "get_attention",
-        arguments: "{}",
-      });
-      expect(h.calls.map((pending) => pending.turn)).toEqual(["u1", "u1", undefined]);
+      expect(h.calls.map((pending) => pending.turn)).toEqual([undefined, "u2"]);
     });
 
     it("projects recap coverage to the panel and clears it for a later full result (m04 M1)", async () => {
@@ -943,7 +977,7 @@ describe("the voice session (voice design §1, §3)", () => {
             content: [{ type: "input_text", text: "What is waiting on me?" }],
           },
         },
-        { type: "response.create" },
+        { type: "response.create", event_id: "voice_create_1" },
       ]);
       expect(h.session.view().state).toBe("thinking");
       // Not again until the reply is over.
