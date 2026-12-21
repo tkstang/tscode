@@ -279,6 +279,8 @@ import { restoreFocusOnThreadReenter } from "../lib/terminalFocus";
 import { SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 // custom: Spaces + automation filter (tkstang/spaces-poc)
 import { projectSpaceActions, threadSpaceActions } from "./sidebar/spaces/SpaceMembershipMenu";
+// custom: the thread menu chooses Home Overview's thread (tkstang/home-inbox)
+import { threadOverviewActions } from "./home/HomeOverviewMenu";
 import { projectHideActions, threadHideActions } from "./sidebar/spaces/hideMenuActions";
 import { SidebarSpaceBar } from "./sidebar/spaces/SidebarSpaceBar";
 import { SidebarStatusStrip } from "./sidebar/SidebarStatusStrip";
@@ -3883,10 +3885,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         const hideActions = threadHideActions({ key: threadKey, title: thread.title });
         // custom: Add to Space, just above Hide thread (tkstang/space-threads)
         const spaceActions = threadSpaceActions(threadKey);
+        // custom: Show on Home Overview, above Add to Space (tkstang/home-inbox)
+        const overviewActions = threadOverviewActions({
+          environmentId: thread.environmentId,
+          threadId: thread.id,
+        });
         const clicked = await settlePromise(() =>
           api.contextMenu.show(
             insertBeforeArchive(
-              [...(spaceActions.item ? [spaceActions.item] : []), hideActions.item],
+              [
+                overviewActions.item,
+                ...(spaceActions.item ? [spaceActions.item] : []),
+                hideActions.item,
+              ],
               buildSidebarThreadMenuItems(
                 {
                   canOperate: readEnvironmentScope(
@@ -3940,6 +3951,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         if (clicked._tag === "Failure" || clicked.value === null) return;
         if (hideActions.handle(clicked.value)) return;
         if (spaceActions.handle(clicked.value)) return;
+        if (overviewActions.handle(clicked.value)) return;
         if (
           threadActionRequiresOperate(clicked.value) &&
           !checkThreadOperations([thread], isThreadTriageAction(clicked.value), messages)
