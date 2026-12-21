@@ -480,12 +480,16 @@ describe("propose_action", () => {
     many[20] = "Red";
     expect(await pick([21], many)).toBe("options-ambiguous");
     expect(await pick([1], ["Red", "red"])).toBe("options-ambiguous");
+    // Free text is shown on the card as written, so it may mention an option.
     expect(
-      await readBack(
-        { action: "answer", thread: "t1", answers: [{ text: "option 1 Exponential" }] },
+      await buildProposal(
+        { action: "answer", thread: "t1", answers: [{ text: "Notes: option 1 felt slow" }] },
         context(),
       ),
-    ).toBe("text-sounds-like-an-option");
+    ).toMatchObject({
+      ok: true,
+      proposal: { card: { body: expect.stringContaining("→ Notes: option 1 felt slow") } },
+    });
   });
 
   it("refuses a read-back whose words could start with another thread's lead", async () => {

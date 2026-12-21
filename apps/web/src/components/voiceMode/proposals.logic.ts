@@ -333,9 +333,8 @@ async function answerProposal(
   ) {
     return { ok: false, code: "question-not-voice-safe" };
   }
-  if (answers.some((answer) => /\boption\b/u.test(normalizeSpoken(answer.text ?? "")))) {
-    return { ok: false, code: "text-sounds-like-an-option" };
-  }
+  // Free text may say anything, "option" included: the card shows it as written, and it is only
+  // ever sent from the card.
   const built = answerValues(pending.questions, answers);
   if (!built.ok) return built;
   // A chosen option's description is read whole after its label, up to the next "option".
