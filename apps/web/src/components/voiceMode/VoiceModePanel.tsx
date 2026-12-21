@@ -20,7 +20,7 @@ const LABELS: Record<VoiceStateView["state"], string> = {
   listening: "Listening",
   thinking: "Thinking",
   speaking: "Speaking",
-  confirming: "Waiting to send",
+  confirming: "Waiting",
   unavailable: "Voice unavailable",
 };
 
@@ -344,7 +344,7 @@ export function VoiceModePanel() {
                   {readBack.launch.runtimeMode}
                 </p>
               )}
-              <div className="flex min-w-0 items-center gap-1.5">
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                 <Button size="compact" onClick={() => voiceMode.confirm(readBack.id)}>
                   {readBack.action === "launch" || readBack.action === "run-skill"
                     ? "Start"
@@ -354,7 +354,7 @@ export function VoiceModePanel() {
                 <Button size="compact" variant="outline" onClick={() => voiceMode.stop("escape")}>
                   Cancel <Kbd>Esc</Kbd>
                 </Button>
-                <span className="ml-auto min-w-0 truncate text-muted-foreground text-xs">
+                <span className="ml-auto whitespace-nowrap text-muted-foreground text-xs">
                   or say “send” · {seconds} s
                 </span>
               </div>
