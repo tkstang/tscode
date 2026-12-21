@@ -1,0 +1,88 @@
+/* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
+// Custom (tkstang/home-reader): Home's options button, which replaced its ⋯ menu. Settings ›
+// Custom T3 › Home has the same choices plus the Switchboard endpoint and token.
+import { useNavigate } from "@tanstack/react-router";
+import { SlidersHorizontalIcon } from "lucide-react";
+import { useState } from "react";
+
+import { Button } from "../ui/button";
+import {
+  Menu,
+  MenuCheckboxItem,
+  MenuGroup,
+  MenuGroupLabel,
+  MenuItem,
+  MenuPopup,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuShortcut,
+  MenuTrigger,
+} from "../ui/menu";
+import { useHomeReaderSettings, writeHomeReaderSettings } from "./homeReader";
+import type { ReaderPlacement } from "./homeReader.logic";
+import { HOME_SHORTCUT_LABEL, readOpenHomeOnStart, writeOpenHomeOnStart } from "./homePreferences";
+
+export const PLACEMENT_LABEL: Record<ReaderPlacement, string> = {
+  mixed: "Mixed in",
+  own: "Own group",
+  hidden: "Hidden",
+};
+
+export function HomeOptionsMenu() {
+  const navigate = useNavigate();
+  const { configured, placement } = useHomeReaderSettings();
+  const [openOnStart, setOpenOnStart] = useState(readOpenHomeOnStart);
+  return (
+    <Menu>
+      <MenuTrigger
+        render={
+          <Button variant="ghost" size="icon-xs" aria-label="Home options">
+            <SlidersHorizontalIcon />
+          </Button>
+        }
+      />
+      <MenuPopup align="end" data-custom="home-reader-options">
+        {configured ? (
+          <>
+            <MenuGroup>
+              <MenuGroupLabel>Orca and super.engineering</MenuGroupLabel>
+              <MenuRadioGroup
+                value={placement}
+                onValueChange={(value) =>
+                  writeHomeReaderSettings({ placement: value as ReaderPlacement })
+                }
+              >
+                {(Object.keys(PLACEMENT_LABEL) as ReaderPlacement[]).map((value) => (
+                  <MenuRadioItem key={value} value={value} closeOnClick>
+                    {PLACEMENT_LABEL[value]}
+                  </MenuRadioItem>
+                ))}
+              </MenuRadioGroup>
+            </MenuGroup>
+            <MenuSeparator />
+          </>
+        ) : null}
+        <MenuCheckboxItem
+          checked={openOnStart}
+          onCheckedChange={(checked) => {
+            writeOpenHomeOnStart(checked);
+            setOpenOnStart(checked);
+          }}
+        >
+          Open on start
+        </MenuCheckboxItem>
+        <MenuItem onClick={() => void navigate({ to: "/settings/home" })}>Home settings…</MenuItem>
+        <MenuSeparator />
+        <MenuGroup>
+          <MenuGroupLabel>
+            Open Home <MenuShortcut>{HOME_SHORTCUT_LABEL}</MenuShortcut>
+          </MenuGroupLabel>
+          <MenuGroupLabel>
+            Switch pages <MenuShortcut>[ ]</MenuShortcut>
+          </MenuGroupLabel>
+        </MenuGroup>
+      </MenuPopup>
+    </Menu>
+  );
+}

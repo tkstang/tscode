@@ -29,6 +29,7 @@ import {
   MicIcon,
   LayersIcon,
   PanelLeftIcon,
+  HouseIcon,
   PaletteIcon,
   SearchIcon,
   ServerIcon,
@@ -109,6 +110,7 @@ const SETTINGS_SECTION_ICONS: Readonly<
   "/settings/appearance": PaletteIcon,
   "/settings/spaces": LayersIcon,
   "/settings/sidebar": PanelLeftIcon,
+  "/settings/home": HouseIcon, // custom: Home (tkstang/home-reader)
   "/settings/chat": MessageSquareTextIcon,
   "/settings/diffs": FileDiffIcon,
   "/settings/projects": PanelsTopLeftIcon,
