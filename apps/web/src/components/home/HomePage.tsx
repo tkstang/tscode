@@ -63,7 +63,6 @@ import {
   type WaitingReason,
 } from "./homePage.logic";
 import { homeKeysAllowed } from "./homeKeys";
-import { OverviewThreadMenu } from "./HomeOverviewMenu";
 import { HOME_SHORTCUT_LABEL, readOpenHomeOnStart, writeOpenHomeOnStart } from "./homePreferences";
 
 const scheduledTasksByEnvironmentAtom = environmentAtomList(
@@ -368,7 +367,6 @@ export function HomePage() {
             >
               <T>Open on start</T>
             </MenuCheckboxItem>
-            <OverviewThreadMenu threads={home.threads} />
             <MenuSeparator />
             <MenuGroup>
               <MenuGroupLabel>

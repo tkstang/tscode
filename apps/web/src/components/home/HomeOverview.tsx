@@ -15,6 +15,7 @@ import { environmentThreadShells } from "../../state/threads";
 import ChatMarkdown from "../ChatMarkdown";
 import { Button } from "../ui/button";
 import { useHome } from "./HomePage";
+import { OverviewChangeMenu, useOverviewChoices } from "./HomeOverviewMenu";
 import { formatAgo, latestReply } from "./homePage.logic";
 import { setOverviewThread, useOverviewThread } from "./homePreferences";
 
@@ -115,6 +116,7 @@ function OverviewReply({
           ) : null}
           {waiting ? " · Waiting for you" : updating ? " · Updating…" : ""}
         </p>
+        <OverviewChangeMenu environmentLabel={home.environmentLabel} />
         <Button
           variant="outline"
           size="compact"
@@ -152,36 +154,44 @@ function OverviewReply({
   );
 }
 
-/** Overview's empty state: the pinned threads, any of which can be the source. */
+/** Overview's empty state: how to choose a thread, and the pinned threads on every Mac. */
 function OverviewPicker() {
   const home = useHome();
-  const pinned = home.threads.filter((thread) => thread.pinnedAt != null);
+  const { choices } = useOverviewChoices();
   return (
     <section className="flex flex-col gap-2 py-6" data-custom="home-overview-empty">
       <h2 className="text-sm font-medium">Pick the thread Overview shows</h2>
       <p className="text-xs text-muted-foreground">
-        Overview shows that thread’s latest finished reply. Change it any time from Home’s ⋯ menu.
+        Overview shows that thread’s latest finished reply. Right-click any thread in the sidebar
+        and choose Show on Home Overview, or pick a pinned thread here.
       </p>
-      {pinned.length > 0 ? (
+      {choices.length > 0 ? (
         <ul className="flex flex-col gap-1">
-          {pinned.map((thread) => (
-            <li key={replyKey(thread.environmentId, thread.id)}>
-              <Button
-                variant="ghost"
-                size="compact"
-                className="max-w-full justify-start"
-                onClick={() =>
-                  setOverviewThread({ environmentId: thread.environmentId, threadId: thread.id })
-                }
-              >
-                <span className="truncate">{thread.title}</span>
-              </Button>
-            </li>
-          ))}
+          {choices.map((choice) => {
+            const label = home.environmentLabel(choice.environmentId);
+            return (
+              <li key={replyKey(choice.environmentId, choice.threadId)}>
+                <Button
+                  variant="ghost"
+                  size="compact"
+                  className="max-w-full justify-start"
+                  onClick={() =>
+                    setOverviewThread({
+                      environmentId: choice.environmentId,
+                      threadId: choice.threadId,
+                    })
+                  }
+                >
+                  <span className="truncate">
+                    {choice.title}
+                    {label ? <span className="text-muted-foreground"> · {label}</span> : null}
+                  </span>
+                </Button>
+              </li>
+            );
+          })}
         </ul>
-      ) : (
-        <p className="text-xs text-muted-foreground">Pin a thread first, then pick it here.</p>
-      )}
+      ) : null}
     </section>
   );
 }
