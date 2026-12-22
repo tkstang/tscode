@@ -12,6 +12,7 @@ import {
   changeThreadSwipe,
   DEFAULT_THREAD_SWIPES,
   partitionThreadList,
+  resolveProjectFolderDot,
   resolveThreadGroupHeadingAction,
   resolveThreadSwipeButtons,
   threadGroupHeadingsEqual,
@@ -344,5 +345,31 @@ describe("buildThreadListRowItems time labels", () => {
     expect(labels([row(thread)])).toEqual(["6m"]);
     expect(labels([row(thread)], ((message) => `x${mSource(message)}`) as M)).toEqual(["x6m"]);
     expect(labels([row({ ...thread, hasPendingApprovals: true })])).toEqual([""]);
+  });
+});
+
+describe("resolveProjectFolderDot", () => {
+  const quiet = {
+    ...active!,
+    hasPendingApprovals: false,
+    hasPendingUserInput: false,
+    pendingSubagentRequest: null,
+    pendingGuestMessageCount: 0,
+  };
+  const question = { ...quiet, hasPendingUserInput: true };
+  const approval = { ...quiet, hasPendingApprovals: true };
+
+  it("reads a question as input and keeps approvals as attention", () => {
+    expect(resolveProjectFolderDot([quiet, question])).toBe("input");
+    expect(resolveProjectFolderDot([{ ...quiet, pendingSubagentRequest: "user_input" }])).toBe(
+      "input",
+    );
+    expect(resolveProjectFolderDot([working!, question])).toBe("input");
+    const manualStep = { ...question, pendingBackgroundTasks: [{ needsUserAction: true }] };
+    expect(resolveProjectFolderDot([quiet, manualStep] as (typeof quiet)[])).toBe("input");
+    expect(resolveProjectFolderDot([approval])).toBe("attention");
+    // Either order: the amber dot wins over a question beside it.
+    expect(resolveProjectFolderDot([question, approval])).toBe("attention");
+    expect(resolveProjectFolderDot([approval, question])).toBe("attention");
   });
 });
