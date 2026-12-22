@@ -440,6 +440,8 @@ const SETTINGS_SEARCH_ITEMS = [
     title: msg("Open Home on start"),
     to: "/settings/home",
     searchTerms: [msg("home startup launch open"), CUSTOM_T3_LABEL],
+  },
+  {
     id: "voice-mode-key-endpoint",
     title: msg("Voice mode key endpoint"),
     to: "/settings/voice-mode",
