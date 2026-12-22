@@ -59,7 +59,7 @@ export function HomeOverviewPage() {
   const source = useOverviewThread((state) => state.thread);
   return (
     <div className="min-h-0 flex-1 overflow-y-auto scrollbar-gutter-both">
-      <div className="mx-auto flex max-w-3xl flex-col gap-3 p-4">
+      <div className="mx-auto flex max-w-6xl flex-col gap-3 p-4">
         {source ? (
           <OverviewReply
             key={replyKey(source.environmentId, source.threadId)}
