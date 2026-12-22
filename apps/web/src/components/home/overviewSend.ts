@@ -14,9 +14,38 @@ import { newMessageId } from "../../lib/utils";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { readThreadShell } from "../../state/entities";
 import { startComposerTurn } from "../../state/threads";
-import { sendModes, threadRefFromCopy } from "./overviewSend.logic";
+import { type SendBoxState, sendModes, threadRefFromCopy } from "./overviewSend.logic";
+import type { OverviewSendTarget } from "./OverviewSendBox";
 
 export type SendOutcome = "sent" | "failed" | "unknown";
+
+interface OverviewCaptainDraft {
+  readonly text: string;
+  readonly picked: OverviewSendTarget | null;
+  readonly states: Readonly<Partial<Record<string, SendBoxState>>>;
+  readonly sentTo: string | null;
+}
+
+export const emptyCaptainDraft: OverviewCaptainDraft = {
+  text: "",
+  picked: null,
+  states: {},
+  sentTo: null,
+};
+
+export const useOverviewCaptainDrafts = create<{
+  readonly drafts: Readonly<Partial<Record<string, OverviewCaptainDraft>>>;
+}>(() => ({ drafts: {} }));
+
+export function updateOverviewCaptainDraft(
+  captainKey: string,
+  update: (draft: OverviewCaptainDraft) => Partial<OverviewCaptainDraft>,
+): void {
+  useOverviewCaptainDrafts.setState(({ drafts }) => {
+    const draft = drafts[captainKey] ?? emptyCaptainDraft;
+    return { drafts: { ...drafts, [captainKey]: { ...draft, ...update(draft) } } };
+  });
+}
 
 /** Queues `text` on the thread as the user, behind any running turn. */
 export async function sendToThread(ref: ScopedThreadRef, text: string): Promise<SendOutcome> {
