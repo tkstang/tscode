@@ -18,6 +18,7 @@ import { useHome } from "./HomePage";
 import { OverviewChangeMenu, useOverviewChoices } from "./HomeOverviewMenu";
 import { formatAgo, latestReply } from "./homePage.logic";
 import { setOverviewThread, useOverviewThread } from "./homePreferences";
+import { OverviewCaptainBox } from "./OverviewCaptainBox";
 import { OverviewSendSurface } from "./OverviewSendSurface";
 
 type Reply = NonNullable<ReturnType<typeof latestReply>["reply"]>;
@@ -59,8 +60,8 @@ const recentReply = Atom.family((key: string) =>
 export function HomeOverviewPage() {
   const source = useOverviewThread((state) => state.thread);
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto scrollbar-gutter-both">
-      <div className="mx-auto flex max-w-6xl flex-col gap-3 p-4">
+    <div className="min-h-0 flex-1 scroll-pb-36 overflow-y-auto scrollbar-gutter-both">
+      <div className="mx-auto flex min-h-full max-w-6xl flex-col gap-3 p-4">
         {source ? (
           <OverviewReply
             key={replyKey(source.environmentId, source.threadId)}
@@ -102,61 +103,64 @@ function OverviewReply({
   const label = home.environmentLabel(environmentId);
   const title = shell?.title ?? "the picked thread";
   return (
-    <section className="min-w-0" data-custom="home-overview">
-      <header className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-b pb-2">
-        <p className="mr-auto min-w-0 truncate text-xs text-muted-foreground">
-          From <span className="font-medium text-foreground">{title}</span>
-          {label ? ` · ${label}` : ""}
-          {reply ? (
-            <>
-              {" · "}
-              <time dateTime={reply.at}>
-                {localTime(reply.at, home.nowMs)} ({agoLabel(reply.at, home.nowMs)})
-              </time>
-            </>
-          ) : null}
-          {waiting ? " · Waiting for you" : updating ? " · Updating…" : ""}
-          {reply ? " · ⌘-click a choice to answer it" : ""}
-        </p>
-        <OverviewChangeMenu environmentLabel={home.environmentLabel} />
-        <Button
-          variant="outline"
-          size="compact"
-          onClick={() => home.openThread(environmentId, threadId)}
-        >
-          Open thread
-        </Button>
-      </header>
-      {query.error ? (
-        <p role="status" className="mb-3 text-xs text-muted-foreground">
-          Couldn’t load the latest reply.{" "}
-          <button className="cursor-pointer underline" type="button" onClick={query.refresh}>
-            Retry
-          </button>
-        </p>
-      ) : null}
-      {reply ? (
-        <OverviewSendSurface
-          source={{ captain: { ref, title }, runId: reply.runId, messageId: reply.messageId }}
-        >
-          <ChatMarkdown
-            text={reply.text}
-            cwd={undefined}
-            environmentId={environmentId}
-            threadRef={ref}
-            className="text-sm"
-          />
-        </OverviewSendSurface>
-      ) : query.error ? null : (
-        <p role="status" className="text-sm text-muted-foreground">
-          {query.isPending
-            ? "Loading…"
-            : updating
-              ? "The first reply is on its way."
-              : "No finished reply in recent history. Open the thread to see it."}
-        </p>
-      )}
-    </section>
+    <>
+      <section className="min-w-0" data-custom="home-overview">
+        <header className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-b pb-2">
+          <p className="mr-auto min-w-0 truncate text-xs text-muted-foreground">
+            From <span className="font-medium text-foreground">{title}</span>
+            {label ? ` · ${label}` : ""}
+            {reply ? (
+              <>
+                {" · "}
+                <time dateTime={reply.at}>
+                  {localTime(reply.at, home.nowMs)} ({agoLabel(reply.at, home.nowMs)})
+                </time>
+              </>
+            ) : null}
+            {waiting ? " · Waiting for you" : updating ? " · Updating…" : ""}
+            {reply ? " · ⌘-click a choice to answer it" : ""}
+          </p>
+          <OverviewChangeMenu environmentLabel={home.environmentLabel} />
+          <Button
+            variant="outline"
+            size="compact"
+            onClick={() => home.openThread(environmentId, threadId)}
+          >
+            Open thread
+          </Button>
+        </header>
+        {query.error ? (
+          <p role="status" className="mb-3 text-xs text-muted-foreground">
+            Couldn’t load the latest reply.{" "}
+            <button className="cursor-pointer underline" type="button" onClick={query.refresh}>
+              Retry
+            </button>
+          </p>
+        ) : null}
+        {reply ? (
+          <OverviewSendSurface
+            source={{ captain: { ref, title }, runId: reply.runId, messageId: reply.messageId }}
+          >
+            <ChatMarkdown
+              text={reply.text}
+              cwd={undefined}
+              environmentId={environmentId}
+              threadRef={ref}
+              className="text-sm"
+            />
+          </OverviewSendSurface>
+        ) : query.error ? null : (
+          <p role="status" className="text-sm text-muted-foreground">
+            {query.isPending
+              ? "Loading…"
+              : updating
+                ? "The first reply is on its way."
+                : "No finished reply in recent history. Open the thread to see it."}
+          </p>
+        )}
+      </section>
+      {reply ? <OverviewCaptainBox captain={{ ref, title }} report={reply.text} /> : null}
+    </>
   );
 }
 
