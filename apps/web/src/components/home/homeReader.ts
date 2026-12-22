@@ -117,7 +117,7 @@ function readHidden(): HiddenSessions {
 interface ReaderState {
   readonly answer: ReaderAnswer | null;
   readonly failure: ReaderFailure | null;
-  /** When the answer on screen arrived, in ms. */
+  /** When Switchboard last answered, in ms; brought up to date when a failure shows. */
   readonly answeredAt: number | null;
   readonly hidden: HiddenSessions;
 }
@@ -140,11 +140,19 @@ function setHidden(hidden: HiddenSessions): void {
 
 /** Hides a row on this device until its kind or `since` changes, or it leaves and comes back. */
 export function hideSessionUntilChanged(session: ReaderSession): void {
-  setHidden({ ...useHomeReader.getState().hidden, [session.id]: sessionFingerprint(session) });
+  // Storage, not this tab's copy, so another window's hides survive.
+  setHidden({ ...readHidden(), [session.id]: sessionFingerprint(session) });
+}
+
+/** Shows every hidden row again. */
+export function showHiddenSessions(): void {
+  setHidden({});
 }
 
 let inFlight: AbortController | null = null;
-let lastBody = "";
+let lastContent = "";
+// The last successful read, kept outside the store so an unchanged answer re-renders nothing.
+let lastOkAt: number | null = null;
 let credentials: string | null = null;
 // Bumped whenever the endpoint or token changes, so a response to the old ones is dropped.
 let generation = 0;
@@ -153,8 +161,15 @@ function forget(): void {
   generation += 1;
   inFlight?.abort();
   inFlight = null;
-  lastBody = "";
+  lastContent = "";
+  lastOkAt = null;
   useHomeReader.setState({ answer: null, failure: null, answeredAt: null });
+}
+
+function setFailure(failure: ReaderFailure): void {
+  const state = useHomeReader.getState();
+  if (state.failure === failure && state.answeredAt === lastOkAt) return;
+  useHomeReader.setState({ failure, answeredAt: lastOkAt });
 }
 
 /** Rows read with another endpoint or token never show under the current ones. */
@@ -170,7 +185,7 @@ async function readOnce(): Promise<void> {
   const url = readerUrl(settings.endpoint);
   if (url === undefined || inFlight !== null) return;
   if (settings.token.trim() === "") {
-    useHomeReader.setState({ failure: "no-token" });
+    setFailure("no-token");
     return;
   }
   const controller = new AbortController();
@@ -189,9 +204,9 @@ async function readOnce(): Promise<void> {
       signal: controller.signal,
     });
     if (!current()) return;
-    if (response.status === 401) return void useHomeReader.setState({ failure: "token-refused" });
-    if (response.status === 503) return void useHomeReader.setState({ failure: "not-ready" });
-    if (!response.ok) return void useHomeReader.setState({ failure: "unreachable" });
+    if (response.status === 401) return setFailure("token-refused");
+    if (response.status === 503) return setFailure("not-ready");
+    if (!response.ok) return setFailure("unreachable");
     const body = await response.text();
     if (!current()) return;
     let json: unknown;
@@ -201,16 +216,18 @@ async function readOnce(): Promise<void> {
       json = null;
     }
     const answer = parseReaderAnswer(json);
-    if (answer === null) return void useHomeReader.setState({ failure: "bad-answer" });
+    if (answer === null) return setFailure("bad-answer");
     const state = useHomeReader.getState();
-    const hidden = pruneHiddenSessions(state.hidden, answer);
-    if (Object.keys(hidden).length !== Object.keys(state.hidden).length) setHidden(hidden);
-    // An unchanged answer leaves the store alone, so Home doesn't re-render every 15 s.
-    if (body === lastBody && state.failure === null) return;
-    lastBody = body;
-    useHomeReader.setState({ answer, failure: null, answeredAt: Date.now() });
+    const hidden = pruneHiddenSessions(readHidden(), answer);
+    if (JSON.stringify(hidden) !== JSON.stringify(state.hidden)) setHidden(hidden);
+    lastOkAt = Date.now();
+    // `generatedAt` changes with every Switchboard refresh, so compare what Home shows.
+    const content = JSON.stringify([answer.sessions, answer.warnings, answer.truncated]);
+    if (content === lastContent && state.failure === null) return;
+    lastContent = content;
+    useHomeReader.setState({ answer, failure: null, answeredAt: lastOkAt });
   } catch {
-    if (current()) useHomeReader.setState({ failure: "unreachable" });
+    if (current()) setFailure("unreachable");
   } finally {
     clearTimeout(timeout);
     if (inFlight === controller) inFlight = null;
@@ -219,14 +236,14 @@ async function readOnce(): Promise<void> {
 
 /**
  * Reads once when Home opens, then every 15 s while it stays open and the window is visible.
- * T3's own rows never wait for it. With no endpoint saved, nothing is read.
+ * T3's own rows never wait for it. With no endpoint saved, or the rows hidden, nothing is read.
  */
 export function useHomeReaderPolling(): void {
-  const { endpoint } = useHomeReaderSettings();
+  const { endpoint, placement } = useHomeReaderSettings();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- polls Switchboard while Home is mounted and the window is visible
   useEffect(() => {
     syncCredentials(readSettings());
-    if (readerUrl(endpoint) === undefined) return;
+    if (readerUrl(endpoint) === undefined || placement === "hidden") return;
     const visible = () => document.visibilityState === "visible";
     const tick = () => {
       if (visible()) void readOnce();
@@ -238,5 +255,5 @@ export function useHomeReaderPolling(): void {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", tick);
     };
-  }, [endpoint]);
+  }, [endpoint, placement]);
 }

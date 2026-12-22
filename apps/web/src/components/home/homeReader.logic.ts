@@ -216,7 +216,7 @@ export type ReaderFailure =
 export function readerNotes(input: {
   readonly answer: ReaderAnswer | null;
   readonly failure: ReaderFailure | null;
-  /** When the answer on screen arrived, in ms. */
+  /** When Switchboard last answered, in ms. */
   readonly answeredAt: number | null;
   readonly formatTime: (ms: number) => string;
 }): ReadonlyArray<string> {
@@ -226,9 +226,11 @@ export function readerNotes(input: {
       ? ""
       : ` What it supplies is from ${input.formatTime(input.answeredAt)}.`;
   if (input.failure === "no-token")
-    notes.push("Add the reader token in Settings › Home to list Orca and super.engineering.");
+    notes.push(
+      "Add the reader token in Settings › Custom T3 › Home to list Orca and super.engineering.",
+    );
   else if (input.failure === "token-refused")
-    notes.push("Switchboard refused the reader token. Check Settings › Home.");
+    notes.push("Switchboard refused the reader token. Check Settings › Custom T3 › Home.");
   else if (input.failure === "not-ready") notes.push(`Switchboard is still starting.${since}`);
   else if (input.failure !== null) notes.push(`Switchboard isn’t answering.${since}`);
   if (input.answer === null) return notes;

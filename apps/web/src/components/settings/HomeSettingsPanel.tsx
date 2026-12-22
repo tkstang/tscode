@@ -38,6 +38,11 @@ function SwitchboardSection() {
   const [replacing, setReplacing] = useState(false);
   const draftEndpoint = endpoint ?? settings.endpoint;
   const endpointValid = draftEndpoint.trim() === "" || readerUrl(draftEndpoint) !== undefined;
+  const saveEndpoint = () => {
+    if (endpoint === null || !endpointValid) return;
+    writeHomeReaderSettings({ endpoint: draftEndpoint.trim() });
+    setEndpoint(null);
+  };
   const saveToken = () => {
     if (token.trim() === "") return;
     writeHomeReaderSettings({ token: token.trim() });
@@ -52,33 +57,44 @@ function SwitchboardSection() {
     >
       <div className="flex flex-col gap-1.5 p-3 text-sm">
         <label htmlFor="home-reader-endpoint-url">Endpoint URL</label>
-        <div className="flex gap-2">
+        <form
+          className="flex gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            saveEndpoint();
+          }}
+        >
           <input
             id="home-reader-endpoint-url"
             className={inputStyle}
             placeholder="https://owner.example.ts.net"
             spellCheck={false}
             value={draftEndpoint}
+            aria-invalid={!endpointValid}
+            aria-describedby={endpointValid ? undefined : "home-reader-endpoint-error"}
             onChange={(event) => setEndpoint(event.target.value)}
           />
           <Button
             size="sm"
             variant="outline"
+            type="submit"
             disabled={endpoint === null || !endpointValid}
-            onClick={() => {
-              writeHomeReaderSettings({ endpoint: draftEndpoint.trim() });
-              setEndpoint(null);
-            }}
           >
             Save
           </Button>
-        </div>
+        </form>
         {endpointValid ? null : (
-          <p className="text-destructive text-xs">Use an http or https URL.</p>
+          <p id="home-reader-endpoint-error" className="text-destructive text-xs">
+            Use an http or https URL.
+          </p>
         )}
       </div>
       <div className="flex flex-col gap-1.5 border-t p-3 text-sm">
-        <label htmlFor="home-reader-token">Reader token</label>
+        {settings.hasToken && !replacing ? (
+          <span>Reader token</span>
+        ) : (
+          <label htmlFor="home-reader-token">Reader token</label>
+        )}
         {settings.hasToken && !replacing ? (
           <div className="flex items-center gap-2">
             <span className="flex-1 text-muted-foreground">A token is saved. It isn't shown.</span>
@@ -105,6 +121,7 @@ function SwitchboardSection() {
               id="home-reader-token"
               type="password"
               autoComplete="off"
+              autoFocus={replacing}
               className={inputStyle}
               placeholder="Paste the reader token"
               spellCheck={false}
