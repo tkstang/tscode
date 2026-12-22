@@ -14,7 +14,6 @@ import {
   threadRefNear,
   useOverviewSent,
 } from "./overviewSend";
-import { OverviewCaptainBox } from "./OverviewCaptainBox";
 import { OverviewSelectionToolbar } from "./OverviewSelectionToolbar";
 import {
   OverviewSendBox,
@@ -146,7 +145,6 @@ export function OverviewSendSurface(props: {
         sentKeyAt={sentKeyAt}
         onOpen={setRequest}
       />
-      <OverviewCaptainBox captain={source.captain} />
       {request ? (
         <OverviewSendBox
           key={`${request.top}:${request.left}:${request.initialText}`}

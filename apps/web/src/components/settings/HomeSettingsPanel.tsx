@@ -1,15 +1,30 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 // Custom (tkstang/home-reader): Settings › Custom T3 › Home. Everything here stays in this
 // browser's storage. See fork/features/home-reader.md.
-import { useState } from "react";
+import { useAtomValue } from "@effect/atom-react";
+import { type KeyboardEvent, useState } from "react";
 
+import {
+  effectiveShortcutsForCommand,
+  formatShortcutLabel,
+  shortcutConflictKey,
+} from "../../keybindings";
+import { primaryServerKeybindingsAtom } from "../../state/server";
 import { PLACEMENT_LABEL } from "../home/HomeOptionsMenu";
 import { useHomeReaderSettings, writeHomeReaderSettings } from "../home/homeReader";
 import { type ReaderPlacement, readerUrl } from "../home/homeReader.logic";
-import { readOpenHomeOnStart, writeOpenHomeOnStart } from "../home/homePreferences";
+import {
+  DEFAULT_HOME_SHORTCUT,
+  parseHomeShortcut,
+  readOpenHomeOnStart,
+  setHomeShortcut,
+  useHomeShortcut,
+  writeOpenHomeOnStart,
+} from "../home/homePreferences";
 import { Button } from "../ui/button";
 import { Radio, RadioGroup } from "../ui/radio-group";
 import { Switch } from "../ui/switch";
+import { commandLabel, keybindingFromKeyboardEvent } from "./KeybindingsSettings.logic";
 import { SettingsPageContainer, SettingsSection } from "./settingsLayout";
 
 const inputStyle =
@@ -26,6 +41,7 @@ export function HomeSettingsPanel() {
     <SettingsPageContainer>
       <SwitchboardSection />
       <PlacementSection />
+      <ShortcutSection />
       <OpenOnStartSection />
     </SettingsPageContainer>
   );
@@ -168,6 +184,75 @@ function PlacementSection() {
           </label>
         ))}
       </RadioGroup>
+    </SettingsSection>
+  );
+}
+
+function ShortcutSection() {
+  const keys = useHomeShortcut((state) => state.keys);
+  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
+  const [rejected, setRejected] = useState(false);
+  const shortcut = parseHomeShortcut(keys);
+  const chosen = keys !== DEFAULT_HOME_SHORTCUT;
+  const conflictKey = shortcut ? shortcutConflictKey(shortcut) : null;
+  const shared = [
+    ...new Set(
+      keybindings
+        .filter(
+          (binding) =>
+            shortcutConflictKey(binding.shortcut) === conflictKey &&
+            // Read with nothing focused: Home leaves a terminal's or preview's own keys alone.
+            effectiveShortcutsForCommand(keybindings, binding.command).some(
+              (effective) => shortcutConflictKey(effective) === conflictKey,
+            ),
+        )
+        .map((binding) => commandLabel(binding.command)),
+    ),
+  ].join(", ");
+
+  const capture = (event: KeyboardEvent<HTMLInputElement>) => {
+    // Tab and Escape keep their jobs: leave the field, close Settings.
+    if (event.key === "Tab" || event.key === "Escape") return;
+    event.preventDefault();
+    const next = keybindingFromKeyboardEvent(event.nativeEvent, navigator.platform, {
+      layoutCharacter: true,
+    });
+    if (next === null) return;
+    const usable = parseHomeShortcut(next) !== null;
+    setRejected(!usable);
+    if (usable) setHomeShortcut(next);
+  };
+
+  return (
+    <SettingsSection id="home-shortcut" title="Keyboard shortcut">
+      <div className="flex flex-wrap items-center gap-3 p-3 text-sm">
+        <label htmlFor="home-shortcut-keys" className="flex min-w-0 flex-1 flex-col">
+          <span>Go to Home</span>
+          <span className="text-muted-foreground text-xs" role="status">
+            {rejected
+              ? "Use ⌘ or Ctrl with another key, or a function key. Copy, paste and undo keys are taken."
+              : shared
+                ? chosen
+                  ? `Replaces ${shared} on these keys.`
+                  : `${shared} uses these keys, so they don't open Home.`
+                : "Click the field, then press the keys. On this device."}
+          </span>
+        </label>
+        <input
+          id="home-shortcut-keys"
+          data-keybinding-capture=""
+          readOnly
+          className={`${inputStyle} max-w-36 text-center`}
+          value={shortcut ? formatShortcutLabel(shortcut) : ""}
+          onKeyDown={capture}
+          onBlur={() => setRejected(false)}
+        />
+        {chosen ? (
+          <Button size="sm" variant="ghost" onClick={() => setHomeShortcut(DEFAULT_HOME_SHORTCUT)}>
+            Reset
+          </Button>
+        ) : null}
+      </div>
     </SettingsSection>
   );
 }
