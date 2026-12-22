@@ -1,3 +1,4 @@
+import { GroupSpaceMenu } from "./spaces/SpaceMembershipMenu";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
@@ -532,6 +533,7 @@ export function SidebarThreadGroup(props: {
               <T>New thread in group</T>
             </MenuItem>
           )}
+          <GroupSpaceMenu id={group.id} name={group.name} />
           <MenuSeparator />
           {/* Headings in Working and Needs Input list only some members; pin those one by one. */}
           {threadGroupPinnable(section) && section !== "working" && section !== "needsInput" ? (
