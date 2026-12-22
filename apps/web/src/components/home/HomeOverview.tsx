@@ -18,6 +18,7 @@ import { useHome } from "./HomePage";
 import { OverviewChangeMenu, useOverviewChoices } from "./HomeOverviewMenu";
 import { formatAgo, latestReply } from "./homePage.logic";
 import { setOverviewThread, useOverviewThread } from "./homePreferences";
+import { OverviewSendSurface } from "./OverviewSendSurface";
 
 type Reply = NonNullable<ReturnType<typeof latestReply>["reply"]>;
 
@@ -115,6 +116,7 @@ function OverviewReply({
             </>
           ) : null}
           {waiting ? " · Waiting for you" : updating ? " · Updating…" : ""}
+          {reply ? " · ⌘-click a choice to answer it" : ""}
         </p>
         <OverviewChangeMenu environmentLabel={home.environmentLabel} />
         <Button
@@ -134,13 +136,17 @@ function OverviewReply({
         </p>
       ) : null}
       {reply ? (
-        <ChatMarkdown
-          text={reply.text}
-          cwd={undefined}
-          environmentId={environmentId}
-          threadRef={ref}
-          className="text-sm"
-        />
+        <OverviewSendSurface
+          source={{ captain: { ref, title }, runId: reply.runId, messageId: reply.messageId }}
+        >
+          <ChatMarkdown
+            text={reply.text}
+            cwd={undefined}
+            environmentId={environmentId}
+            threadRef={ref}
+            className="text-sm"
+          />
+        </OverviewSendSurface>
       ) : query.error ? null : (
         <p role="status" className="text-sm text-muted-foreground">
           {query.isPending
