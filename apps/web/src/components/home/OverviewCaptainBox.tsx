@@ -1,7 +1,7 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 // Custom (tkstang/overview-send): ask the Overview thread a follow-up without leaving Home.
 // See fork/features/overview-send.md.
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { ArrowUpIcon, ListPlusIcon, Undo2Icon } from "lucide-react";
 import { useRef, useState } from "react";
@@ -12,16 +12,15 @@ import { Button } from "../ui/button";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Spinner } from "../ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { sendToThread } from "./overviewSend";
 import {
-  enterMaySend,
-  type SendBoxState,
-  stateAfterEdit,
-  threadsMentioned,
-} from "./overviewSend.logic";
+  editOverviewCaptainDraft,
+  pickOverviewCaptainTarget,
+  sendOverviewCaptainDraft,
+  useOverviewCaptainDraft,
+} from "./overviewCaptainDraft";
+import { sendToThread } from "./overviewSend";
+import { threadsMentioned } from "./overviewSend.logic";
 import type { OverviewSendTarget } from "./OverviewSendBox";
-
-const refKey = (ref: ScopedThreadRef) => `${ref.environmentId}/${ref.threadId}`;
 
 /**
  * The thread composer's card, floating over the report, without the chat's own controls. It
@@ -32,14 +31,11 @@ export function OverviewCaptainBox(props: {
   readonly report: string;
 }) {
   const { captain, report } = props;
-  const [text, setText] = useState("");
-  // Kept per thread, so leaving one and coming back never clears its unconfirmed send.
-  const [states, setStates] = useState<Readonly<Record<string, SendBoxState>>>({});
+  const { text, states, picked } = useOverviewCaptainDraft(captain.ref);
   const [sentTo, setSentTo] = useState<string | null>(null);
-  // Held as the thread itself: a new report that drops it must not redirect a draft to the captain.
-  const [picked, setPicked] = useState<OverviewSendTarget | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const shells = useQuietThreadShells();
+  const captainKey = scopedThreadKey(captain.ref);
 
   const shellOf = (ref: ScopedThreadRef) =>
     shells.find((shell) => shell.environmentId === ref.environmentId && shell.id === ref.threadId);
@@ -48,10 +44,8 @@ export function OverviewCaptainBox(props: {
     title: shellOf(ref)?.title ?? title,
   });
   const target = picked ? withTitle(picked) : captain;
-  const captainKey = refKey(captain.ref);
-  const key = refKey(target.ref);
+  const key = scopedThreadKey(target.ref);
   const state = states[key] ?? "idle";
-  const setState = (next: SendBoxState) => setStates((current) => ({ ...current, [key]: next }));
   const latestRun = shellOf(target.ref)?.latestRun;
   const running = latestRun != null && latestRun.completedAt === null;
 
@@ -61,32 +55,25 @@ export function OverviewCaptainBox(props: {
     shells.map((shell) => scopeThreadRef(shell.environmentId, shell.id)),
   )
     .map(({ ref, label }) => withTitle({ ref, title: label || "Untitled thread" }))
-    .filter((option) => refKey(option.ref) !== captainKey);
+    .filter((option) => scopedThreadKey(option.ref) !== captainKey);
   const options = [
     captain,
-    ...(picked && !mentioned.some((option) => refKey(option.ref) === key) ? [target] : []),
+    ...(picked && !mentioned.some((option) => scopedThreadKey(option.ref) === key) ? [target] : []),
     ...mentioned,
   ];
 
   const pick = (next: string | null) => {
-    const option = options.find((candidate) => refKey(candidate.ref) === next);
+    const option = options.find((candidate) => scopedThreadKey(candidate.ref) === next);
     if (!option || next === key) return;
-    setPicked(next === captainKey ? null : option);
+    pickOverviewCaptainTarget(captain.ref, next === captainKey ? null : option);
     setSentTo(null);
   };
 
-  const send = async () => {
-    if (text.trim() === "" || state === "sending") return;
-    setState("sending");
+  const send = async (via: "enter" | "button") => {
+    if (text.trim() === "") return;
     setSentTo(null);
-    const outcome = await sendToThread(target.ref, text.trim());
-    if (outcome !== "sent") {
-      setState(outcome);
-      return;
-    }
-    setText("");
-    setState("idle");
-    setSentTo(target.title);
+    const outcome = await sendOverviewCaptainDraft(captain.ref, via, sendToThread);
+    if (outcome === "sent") setSentTo(target.title);
   };
 
   const problem =
@@ -115,7 +102,7 @@ export function OverviewCaptainBox(props: {
             className="relative z-10"
             onSubmit={(event) => {
               event.preventDefault();
-              void send();
+              void send("button");
             }}
           >
             <textarea
@@ -126,14 +113,13 @@ export function OverviewCaptainBox(props: {
               aria-label={`Message to ${target.title}`}
               placeholder={`Ask ${target.title}…`}
               onChange={(event) => {
-                setText(event.target.value);
-                setState(stateAfterEdit(state));
+                editOverviewCaptainDraft(captain.ref, event.target.value);
                 setSentTo(null);
               }}
               onKeyDown={(event) => {
                 if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                   event.preventDefault();
-                  if (enterMaySend(state)) void send();
+                  void send("enter");
                 }
               }}
             />
@@ -154,8 +140,8 @@ export function OverviewCaptainBox(props: {
                   <SelectPopup side="top" alignItemWithTrigger={false} finalFocus={textareaRef}>
                     {options.map((option) => (
                       <SelectItem
-                        key={refKey(option.ref)}
-                        value={refKey(option.ref)}
+                        key={scopedThreadKey(option.ref)}
+                        value={scopedThreadKey(option.ref)}
                         label={option.title}
                       >
                         {option.title}
