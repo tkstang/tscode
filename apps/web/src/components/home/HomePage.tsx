@@ -291,13 +291,14 @@ export function HomePage() {
   const home = useHomeData();
   // custom: Orca and super.engineering sessions count unless hidden (tkstang/home-reader)
   useHomeReaderPolling();
-  const reader = useHomeReader();
+  const readerAnswer = useHomeReader((state) => state.answer);
+  const readerHidden = useHomeReader((state) => state.hidden);
   const { placement } = useHomeReaderSettings();
   const needsCount =
     home.waiting.filter((item) => item.reason !== "finished").length +
-    deriveReaderRows(reader.answer, {
+    deriveReaderRows(readerAnswer, {
       placement,
-      hidden: reader.hidden,
+      hidden: readerHidden,
       unreachable: false,
     }).filter((row) => row.needsYou).length;
   const pullRequestCount = home.pullRequests.filter((item) =>

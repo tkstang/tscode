@@ -33,7 +33,19 @@ export function HomeReaderPreview(props: { readonly row: ReaderRow; readonly now
         </p>
       </div>
       <div>
-        <Button variant="outline" size="compact" onClick={() => hideSessionUntilChanged(session)}>
+        <Button
+          variant="outline"
+          size="compact"
+          onClick={() => {
+            hideSessionUntilChanged(session);
+            // The button leaves with its row; keep focus in the list instead of the page body.
+            requestAnimationFrame(() =>
+              document
+                .querySelector<HTMLElement>('[data-inbox-row][aria-current="true"]')
+                ?.focus({ preventScroll: true }),
+            );
+          }}
+        >
           <EyeOffIcon />
           Hide until it changes
         </Button>
