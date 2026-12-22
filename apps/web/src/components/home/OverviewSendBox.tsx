@@ -10,6 +10,7 @@ import { Button } from "../ui/button";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Textarea } from "../ui/textarea";
 import { markOverviewSent, sendToThread } from "./overviewSend";
+import { enterMaySend, type SendBoxState, stateAfterEdit } from "./overviewSend.logic";
 
 export interface OverviewSendTarget {
   readonly ref: ScopedThreadRef;
@@ -38,7 +39,7 @@ export function OverviewSendBox(props: {
   const [text, setText] = useState(request.initialText);
   const [quote, setQuote] = useState(request.quote);
   const [to, setTo] = useState(() => targetKey(request.targets[0]!.ref));
-  const [state, setState] = useState<"idle" | "sending" | "failed" | "unknown">("idle");
+  const [state, setState] = useState<SendBoxState>("idle");
   const target = request.targets.find((t) => targetKey(t.ref) === to) ?? request.targets[0]!;
 
   const send = async () => {
@@ -114,7 +115,7 @@ export function OverviewSendBox(props: {
         }}
         onChange={(event) => {
           setText(event.target.value);
-          if (state !== "sending") setState("idle");
+          setState(stateAfterEdit);
         }}
         onKeyDown={(event) => {
           if (event.key === "Escape") {
@@ -122,7 +123,7 @@ export function OverviewSendBox(props: {
             props.onClose();
           } else if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
             event.preventDefault();
-            void send();
+            if (enterMaySend(state)) void send();
           }
         }}
       />
@@ -138,7 +139,7 @@ export function OverviewSendBox(props: {
               : "⏎ send · ⇧⏎ new line · Esc close"}
         </span>
         <Button size="compact" disabled={state === "sending"} onClick={() => void send()}>
-          {state === "sending" ? "Sending…" : "Send"}
+          {state === "sending" ? "Sending…" : state === "unknown" ? "Send again" : "Send"}
         </Button>
       </div>
     </div>
