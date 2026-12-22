@@ -100,3 +100,4 @@ Conflicts that needed judgment when the feature moved to a new nightly (`fork/dr
 
 - **6288** (2026-12-15), `threadList.ts` `activePlaces`: same spot as working-shelf-slots. Kept upstream's flat folder sort and this branch's `[...active, ...activeWorking]` in the order-key sort.
 - **6431** (2026-12-18), `Sidebar.tsx`: upstream reuses the partition's cached `searchableThreads` unless a drop is pending. The pending-drop list starts with `needsInputThreads`, like the partition's.
+- **6600** (2026-12-22), `SidebarThreadGroup.tsx`: upstream #61472 replaced the local `pinnable` with `threadGroupPinnable(section)`; the group menu's call adds `section !== "needsInput"` beside working-shelf-slots' `"working"`.
