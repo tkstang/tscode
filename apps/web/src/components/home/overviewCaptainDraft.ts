@@ -66,7 +66,8 @@ export async function sendOverviewCaptainDraft(
   if (!text || state === "sending" || (via === "enter" && !enterMaySend(state))) return;
 
   updateDraft(captain, { states: { ...draft.states, [key]: "sending" } });
-  const outcome = await send(ref, text);
+  // The state outlives the composer, so a throw must not leave it on "sending" until a reload.
+  const outcome = await send(ref, text).catch((): SendOutcome => "unknown");
   const { states } = readOverviewCaptainDraft(captain);
   updateDraft(
     captain,

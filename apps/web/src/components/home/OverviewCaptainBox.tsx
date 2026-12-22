@@ -70,6 +70,7 @@ export function OverviewCaptainBox(props: {
   };
 
   const send = async (via: "enter" | "button") => {
+    if (text.trim() === "") return;
     setSentTo(null);
     const outcome = await sendOverviewCaptainDraft(captain.ref, via, sendToThread);
     if (outcome === "sent") setSentTo(target.title);
