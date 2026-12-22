@@ -6,11 +6,12 @@ import { useState } from "react";
 import { Button } from "../ui/button";
 import { Textarea } from "../ui/textarea";
 import { sendToThread } from "./overviewSend";
+import { enterMaySend, type SendBoxState, stateAfterEdit } from "./overviewSend.logic";
 import type { OverviewSendTarget } from "./OverviewSendBox";
 
 export function OverviewCaptainBox(props: { readonly captain: OverviewSendTarget }) {
   const [text, setText] = useState("");
-  const [state, setState] = useState<"idle" | "sending" | "failed" | "unknown">("idle");
+  const [state, setState] = useState<SendBoxState>("idle");
 
   const send = async () => {
     if (text.trim() === "" || state === "sending") return;
@@ -29,16 +30,17 @@ export function OverviewCaptainBox(props: { readonly captain: OverviewSendTarget
       <Textarea
         size="sm"
         value={text}
+        readOnly={state === "sending"}
         aria-label={`Message to ${props.captain.title}`}
         placeholder={`Ask ${props.captain.title}…`}
         onChange={(event) => {
           setText(event.target.value);
-          if (state !== "sending") setState("idle");
+          setState(stateAfterEdit);
         }}
         onKeyDown={(event) => {
           if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
             event.preventDefault();
-            void send();
+            if (enterMaySend(state)) void send();
           }
         }}
       />
@@ -58,7 +60,7 @@ export function OverviewCaptainBox(props: { readonly captain: OverviewSendTarget
           disabled={state === "sending" || text.trim() === ""}
           onClick={() => void send()}
         >
-          {state === "sending" ? "Sending…" : "Send"}
+          {state === "sending" ? "Sending…" : state === "unknown" ? "Send again" : "Send"}
         </Button>
       </div>
     </div>
