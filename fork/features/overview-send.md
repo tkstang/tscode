@@ -18,7 +18,7 @@ it looks go to Thomas and are recorded in the `custom-t3` Meta.
 | Selecting text in the report shows **Send as answer**, **Cite** and **Ask in side chat**. Send as answer opens the box with the selected text. Cite opens it with the text as a quote and an empty field, aimed at the owning thread. Ask in side chat opens that thread with a side chat whose draft holds the quote.                                      | dec_oa2dyx5cyxq5                                                                                        |
 | A composer floats over the bottom of the report, with the chat composer's card and round send button and none of its other controls. It defaults to the captain, whose next reply replaces the report.                                                                                                                                                      | `dec_3qcwx54rb2gq`                                                                                      |
 | Its target menu lists the captain and every thread the report links to, with a **Back to** button for the captain. Switching targets keeps the draft. The selected thread stays after a send or a new report, even if the new report drops its link.                                                                                                        | `dec_3qcwx54rb2gq`; `dec_en5z3ahirzpj` (agent call for retaining the target after a send or new report) |
-| Leaving Overview keeps each captain's draft, selected thread and per-thread send warnings in the same window until reload. A pending send still updates the draft and warning for its original captain and target. The floating composer's success confirmation lasts only while that composer is open.                                                     | `tsk_smsggtgrecv4`                                                                                      |
+| Leaving Overview keeps each captain's draft, selected thread and per-thread send warnings in the same window until reload. A pending send still updates the draft and warning for its original captain and target. Only the composer that started a send shows its success confirmation: after leaving and coming back, the box just clears.                | `tsk_smsggtgrecv4`                                                                                      |
 | A sent choice shows "✓ Sent to <thread> · <time>" on its line until the report changes. A failed send keeps the text and says so; when T3 can't confirm a send, the box keeps the text and says to check the thread first; ⏎ no longer sends, only **Send again** does.                                                                                     | dec_oa2dyx5cyxq5                                                                                        |
 
 ## How it works
@@ -33,7 +33,8 @@ lead and its parents' leads into the prefill. `OverviewSendBox.tsx` sends with
 `OverviewSelectionToolbar.tsx` uses upstream's `observeSelectionActions` and `useSideChat`. A send or side chat for a thread this client hasn't loaded uses the narrowest permission mode, never full access.
 `OverviewCaptainBox.tsx` sits beside the report in `HomeOverview.tsx`, sticky inside the page's
 scroller so it takes up its own room at the end; `threadsMentioned` finds its targets in the report's
-Markdown. Sent marks are keyed by captain, run, the item's place in the report and its prefill, so a new report starts clean and two choices named A stay apart. Only chip links on the hosted app's origin count as threads, since images and file links carry copy text too.
+Markdown. `overviewCaptainDraft.ts` holds its draft, picked thread and send states in memory, keyed by
+captain, so they outlive the composer. Sent marks are keyed by captain, run, the item's place in the report and its prefill, so a new report starts clean and two choices named A stay apart. Only chip links on the hosted app's origin count as threads, since images and file links carry copy text too.
 
 ## Known gaps
 
@@ -41,11 +42,15 @@ Markdown. Sent marks are keyed by captain, run, the item's place in the report a
   model picker in these boxes.
 - A selection that spans two threads' bullets goes to the thread of the bullet where it starts.
 - Sent marks are per device.
+- If the target's machine goes offline in the middle of a send, T3 waits for it to come back with no
+  time limit. Until then that captain's composer stays locked, even after leaving Home; a reload
+  unlocks it and drops the draft.
 
 ## Key files
 
 - `apps/web/src/components/home/OverviewSendSurface.tsx`, `OverviewSendBox.tsx`,
-  `OverviewSelectionToolbar.tsx`, `OverviewCaptainBox.tsx`, `overviewSend.ts`,
+  `OverviewSelectionToolbar.tsx`, `OverviewCaptainBox.tsx`, `overviewCaptainDraft.ts`,
+  `overviewSend.ts`,
   `overviewSend.logic.ts` (tests in `overviewSend.logic.test.ts`); the wiring in `HomeOverview.tsx`
   and the reply's message id in `homePage.logic.ts`.
 
