@@ -513,11 +513,20 @@ export function latestReply(
   const working = newest !== undefined && newest.completedAt === null && !newest.queueHeld;
   for (const run of runs) {
     if (run.status !== "completed" || !run.completedAt) continue;
-    const text = projection.messages
-      .findLast((m) => m.role === "assistant" && m.runId === run.id && !m.streaming)
-      ?.text.trim();
-    if (!text) continue;
-    return { working, reply: { at: DateTime.formatIso(run.completedAt), runId: run.id, text } };
+    const message = projection.messages.findLast(
+      (m) => m.role === "assistant" && m.runId === run.id && !m.streaming,
+    );
+    const text = message?.text.trim();
+    if (!message || !text) continue;
+    return {
+      working,
+      reply: {
+        at: DateTime.formatIso(run.completedAt),
+        runId: run.id,
+        messageId: message.id,
+        text,
+      },
+    };
   }
   return { working, reply: null };
 }
