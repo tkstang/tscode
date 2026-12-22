@@ -22,7 +22,7 @@ import {
   deriveRecentAutomationRuns,
   deriveWaitingForYou,
   formatAgo,
-  latestBriefing,
+  latestReply,
   listedBySidebarFilters,
   openPullRequestsSummary,
   pullRequestAttention,
@@ -507,68 +507,38 @@ describe("formatAgo", () => {
   });
 });
 
-it("keeps the latest completed scheduled briefing through later chat, a failed run and a refresh", () => {
+it("shows the final reply of the latest completed run, never a mid-run or failed one", () => {
   const at = DateTime.makeUnsafe(NOW);
-  const turn = (ordinal: number, task: string | undefined, status = "completed") => ({
-    run: {
-      id: `r${ordinal}`,
-      ordinal,
-      userMessageId: `m${ordinal}`,
-      status,
-      completedAt: status === "running" ? null : at,
-    },
-    messages: [
-      { role: "user", id: `m${ordinal}`, scheduledTaskId: task },
-      {
-        role: "assistant",
-        runId: `r${ordinal}`,
-        text: `HOME BRIEFING\nNext Report ${ordinal}`,
-        streaming: false,
-      },
-    ],
+  const run = (ordinal: number, status: string, replies: string[]) => ({
+    run: { id: `r${ordinal}`, ordinal, status, completedAt: status === "running" ? null : at },
+    messages: replies.map((text, index) => ({
+      role: "assistant",
+      runId: `r${ordinal}`,
+      text,
+      streaming: status === "running" && index === replies.length - 1,
+    })),
   });
-  const turns = [
-    turn(1, "am"),
-    turn(2, "noon"),
-    turn(3, undefined),
-    turn(4, "other"),
-    turn(5, "pm", "failed"),
-    turn(6, "am", "running"),
+  const runs = [
+    run(1, "completed", ["Checking threads…", "Report 1"]),
+    run(2, "completed", ["  "]),
+    run(3, "failed", ["Partial report"]),
+    run(4, "running", ["Interim note", "Still writ"]),
   ];
   const projection = {
-    runs: turns.map((t) => t.run),
-    messages: turns.flatMap((t) => t.messages),
-  } as unknown as Parameters<typeof latestBriefing>[0];
-  const tasks = ["am", "noon", "pm"].map((id) => ({ id: id as ScheduledTask["id"] }));
-  expect(latestBriefing(projection, tasks)).toEqual({
-    answer: { at: NOW, lines: ["Next Report 2"] },
+    runs: runs.map((r) => r.run),
+    messages: runs.flatMap((r) => r.messages),
+  } as unknown as Parameters<typeof latestReply>[0];
+  expect(latestReply(projection)).toEqual({
     working: true,
-    held: false,
-    failed: true,
+    reply: { at: NOW, runId: "r1", text: "Report 1" },
   });
-
-  const resumed = projection.runs[3]!;
-  const continued = projection.runs[2]!;
-  const pending = projection.runs[5]!;
-  expect(
-    latestBriefing(
-      {
-        ...projection,
-        runs: [
-          projection.runs[0]!,
-          { ...continued, restartContinuationOfRunId: projection.runs[0]!.id },
-          { ...resumed, usageLimitContinuationOfRunId: continued.id },
-          { ...pending, queueHeld: true, status: "queued" },
-        ],
-      },
-      tasks,
-    ),
-  ).toEqual({
-    answer: { at: NOW, lines: ["Next Report 4"] },
-    working: false,
-    held: true,
-    failed: false,
-  });
+  expect(latestReply({ runs: [], messages: [] })).toEqual({ working: false, reply: null });
+  // A stale unfinished run behind a newer finished one is not "working".
+  const settled = {
+    ...projection,
+    runs: [...projection.runs.slice(0, 3), { ...projection.runs[3]!, ordinal: 0 }],
+  };
+  expect(latestReply(settled).working).toBe(false);
 });
 
 // Custom (tkstang/home-hidden): Home applies the sidebar's Filters before every panel.

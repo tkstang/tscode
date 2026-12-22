@@ -9,17 +9,8 @@ import { isModelPickerOpen } from "../../modelPickerVisibility";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { isInsideKeybindingCapture, registerCommands } from "../../shortcuts/dispatcher";
 import { primaryServerKeybindingsAtom } from "../../state/server";
+import { overlayOwnsKeys } from "./homeKeys";
 import { isHomeShortcut } from "./homePreferences";
-
-// Dialogs, menus, listboxes, the command palette and route modals (Settings, Usage) keep their keys.
-const KEY_OWNER_SELECTOR =
-  '[role="dialog"], [role="alertdialog"], [aria-modal="true"], dialog[open], [role="menu"], [role="listbox"], [data-command-palette]';
-const OPEN_MODAL_SELECTOR = '[aria-modal="true"], dialog[open], [data-app-modal]';
-
-function overlayOwnsKeys(event: KeyboardEvent): boolean {
-  if (event.target instanceof Element && event.target.closest(KEY_OWNER_SELECTOR)) return true;
-  return document.querySelector(OPEN_MODAL_SELECTOR) !== null;
-}
 
 /**
  * Opens Home on Mod+Shift+0 through the web shortcut dispatcher, as a bubble-phase scope: a
