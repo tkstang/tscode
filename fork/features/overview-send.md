@@ -1,0 +1,49 @@
+# Overview Send
+
+Branch `tkstang/overview-send-<nightly>`, cut from `tkstang/home-reader-<nightly>`. Code is marked
+`tkstang/overview-send`. It lets Thomas answer the captain's report on Home's Overview (see
+[home-inbox.md](home-inbox.md)) without leaving it: send a choice, cite a line to the thread it is
+about, ask about it in that thread's side chat, or ask the captain a follow-up. Decisions about how
+it looks go to Thomas and are recorded in the `custom-t3` Meta.
+
+> **Before changing anything here:** if a change would reverse or weaken a decision below, stop
+> and ask Thomas.
+
+## Behavior
+
+| Behavior                                                                                                                                                                                                                                                                                                                                                    | Decision         |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| ⌘-click on a choice in the report (a list item led by bold text ending in a colon, such as **A (recommended):**, or by a question ID such as **D3**) opens a small box under it, filled with the question's ID and the choice, such as `D3: A`, ready for extra text. ⏎ sends, ⇧⏎ adds a line, Esc closes. ⌘-click on a link or thread chip still opens it. | dec_oa2dyx5cyxq5 |
+| A choice goes to the thread that asked: the thread linked in that bullet or in a bullet it sits under. With no link it goes to the captain. When there is a linked thread, the box's **To** menu also offers the captain.                                                                                                                                   | dec_oa2dyx5cyxq5 |
+| Selecting text in the report shows **Send as answer**, **Cite** and **Ask in side chat**. Send as answer opens the box with the selected text. Cite opens it with the text as a quote and an empty field, aimed at the owning thread. Ask in side chat opens that thread with a side chat whose draft holds the quote.                                      | dec_oa2dyx5cyxq5 |
+| A box under the report asks the captain directly. Its next reply replaces the report.                                                                                                                                                                                                                                                                       | dec_oa2dyx5cyxq5 |
+| A sent choice shows "✓ Sent to <thread> · <time>" on its line until the report changes. A failed send keeps the text and says so; when T3 can't confirm a send, the box keeps the text and says to check the thread before sending again.                                                                                                                   | dec_oa2dyx5cyxq5 |
+
+## How it works
+
+`OverviewSendSurface.tsx` wraps the report's `ChatMarkdown` in `HomeOverview.tsx`. It marks the
+report as a citation source (the `data-assistant-citation-*` attributes upstream's
+`captureAssistantTextSelection` reads), catches ⌘-click in the capture phase, and finds a list
+item's targets by walking up through list items to the nearest thread chip; chips carry their link
+in `data-markdown-copy`, parsed with `parseThreadLinkHref`. `overviewSend.logic.ts` turns a choice's
+lead and its parents' leads into the prefill. `OverviewSendBox.tsx` sends with
+`startComposerTurn` in queue mode and treats an unknown outcome apart from a failure.
+`OverviewSelectionToolbar.tsx` uses upstream's `observeSelectionActions` and `useSideChat`.
+Sent marks are keyed by captain, run, and prefill, so a new report starts clean.
+
+## Known gaps
+
+- Overview's report doesn't use the thread's real composer: no attachments, mentions, skills or
+  model picker in these boxes.
+- A selection that spans two threads' bullets goes to the thread of the bullet where it starts.
+- Sent marks are per device.
+
+## Key files
+
+- `apps/web/src/components/home/OverviewSendSurface.tsx`, `OverviewSendBox.tsx`,
+  `OverviewSelectionToolbar.tsx`, `OverviewCaptainBox.tsx`, `overviewSend.ts`,
+  `overviewSend.logic.ts` (tests in `overviewSend.logic.test.ts`); the wiring in `HomeOverview.tsx`
+  and the reply's message id in `homePage.logic.ts`.
+
+Storage, per device: `localStorage["t3code:custom:overview-sent:v1"]` (sent key to `{at, to}`,
+newest 200).
