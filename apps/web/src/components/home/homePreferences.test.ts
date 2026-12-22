@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { homeStartupAction, isAppStartupLocation } from "./homePreferences";
+import {
+  DEFAULT_HOME_SHORTCUT,
+  homeStartupAction,
+  isAppStartupLocation,
+  isHomeShortcut,
+  parseHomeShortcut,
+} from "./homePreferences";
 
 describe("Open Home on start", () => {
   it("applies when this document loaded at the index route, once", () => {
@@ -53,5 +59,39 @@ describe("Open Home on start", () => {
     expect(homeStartupAction({ startup: false, hasProjects: true, bootstrapped: true })).toBe(
       "landing",
     );
+  });
+});
+
+describe("Home shortcut", () => {
+  const press = (key: string, code: string, modifiers: Partial<KeyboardEvent> = {}) => ({
+    key,
+    code,
+    metaKey: false,
+    ctrlKey: false,
+    shiftKey: false,
+    altKey: false,
+    isComposing: false,
+    keyCode: 0,
+    ...modifiers,
+  });
+
+  it("matches the keys it was given, as each platform reports them", () => {
+    const zero = press(")", "Digit0", { metaKey: true, shiftKey: true });
+    expect(isHomeShortcut(zero, DEFAULT_HOME_SHORTCUT, "MacIntel")).toBe(true);
+    expect(isHomeShortcut(zero, DEFAULT_HOME_SHORTCUT, "Win32")).toBe(false);
+    const h = press("h", "KeyH", { metaKey: true, shiftKey: true });
+    expect(isHomeShortcut(h, "mod+shift+h", "MacIntel")).toBe(true);
+    expect(isHomeShortcut(h, DEFAULT_HOME_SHORTCUT, "MacIntel")).toBe(false);
+    expect(isHomeShortcut({ ...h, isComposing: true }, "mod+shift+h", "MacIntel")).toBe(false);
+  });
+
+  it("refuses keys that would swallow typing or editing", () => {
+    expect(parseHomeShortcut("h")).toBeNull();
+    expect(parseHomeShortcut("shift+h")).toBeNull();
+    expect(parseHomeShortcut("alt+h")).toBeNull();
+    expect(parseHomeShortcut("mod+c")).toBeNull();
+    expect(parseHomeShortcut("mod+shift+z")).toBeNull();
+    expect(parseHomeShortcut("mod+shift+c")).not.toBeNull();
+    expect(parseHomeShortcut("f6")).not.toBeNull();
   });
 });
