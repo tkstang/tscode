@@ -4,7 +4,7 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { ArrowUpIcon, ListPlusIcon, Undo2Icon } from "lucide-react";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 
 import { useQuietThreadShells } from "../../state/entities";
 import { ComposerSurface } from "../chat/ComposerSurface";
@@ -12,13 +12,13 @@ import { Button } from "../ui/button";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Spinner } from "../ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { sendToThread } from "./overviewSend";
 import {
-  enterMaySend,
-  type SendBoxState,
-  stateAfterEdit,
-  threadsMentioned,
-} from "./overviewSend.logic";
+  emptyCaptainDraft,
+  sendToThread,
+  updateOverviewCaptainDraft,
+  useOverviewCaptainDrafts,
+} from "./overviewSend";
+import { enterMaySend, stateAfterEdit, threadsMentioned } from "./overviewSend.logic";
 import type { OverviewSendTarget } from "./OverviewSendBox";
 
 const refKey = (ref: ScopedThreadRef) => `${ref.environmentId}/${ref.threadId}`;
@@ -32,12 +32,10 @@ export function OverviewCaptainBox(props: {
   readonly report: string;
 }) {
   const { captain, report } = props;
-  const [text, setText] = useState("");
-  // Kept per thread, so leaving one and coming back never clears its unconfirmed send.
-  const [states, setStates] = useState<Readonly<Record<string, SendBoxState>>>({});
-  const [sentTo, setSentTo] = useState<string | null>(null);
-  // Held as the thread itself: a new report that drops it must not redirect a draft to the captain.
-  const [picked, setPicked] = useState<OverviewSendTarget | null>(null);
+  const captainKey = refKey(captain.ref);
+  const { text, states, sentTo, picked } = useOverviewCaptainDrafts(
+    ({ drafts }) => drafts[captainKey] ?? emptyCaptainDraft,
+  );
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const shells = useQuietThreadShells();
 
@@ -48,10 +46,8 @@ export function OverviewCaptainBox(props: {
     title: shellOf(ref)?.title ?? title,
   });
   const target = picked ? withTitle(picked) : captain;
-  const captainKey = refKey(captain.ref);
   const key = refKey(target.ref);
   const state = states[key] ?? "idle";
-  const setState = (next: SendBoxState) => setStates((current) => ({ ...current, [key]: next }));
   const latestRun = shellOf(target.ref)?.latestRun;
   const running = latestRun != null && latestRun.completedAt === null;
 
@@ -71,22 +67,26 @@ export function OverviewCaptainBox(props: {
   const pick = (next: string | null) => {
     const option = options.find((candidate) => refKey(candidate.ref) === next);
     if (!option || next === key) return;
-    setPicked(next === captainKey ? null : option);
-    setSentTo(null);
+    updateOverviewCaptainDraft(captainKey, () => ({
+      picked: next === captainKey ? null : option,
+      sentTo: null,
+    }));
   };
 
   const send = async () => {
-    if (text.trim() === "" || state === "sending") return;
-    setState("sending");
-    setSentTo(null);
-    const outcome = await sendToThread(target.ref, text.trim());
-    if (outcome !== "sent") {
-      setState(outcome);
-      return;
-    }
-    setText("");
-    setState("idle");
-    setSentTo(target.title);
+    const draft = useOverviewCaptainDrafts.getState().drafts[captainKey] ?? emptyCaptainDraft;
+    const body = draft.text.trim();
+    if (body === "" || draft.states[key] === "sending") return;
+    updateOverviewCaptainDraft(captainKey, ({ states }) => ({
+      states: { ...states, [key]: "sending" },
+      sentTo: null,
+    }));
+    const outcome = await sendToThread(target.ref, body);
+    updateOverviewCaptainDraft(captainKey, ({ states }) =>
+      outcome === "sent"
+        ? { states: { ...states, [key]: "idle" }, text: "", sentTo: target.title }
+        : { states: { ...states, [key]: outcome } },
+    );
   };
 
   const problem =
@@ -126,9 +126,12 @@ export function OverviewCaptainBox(props: {
               aria-label={`Message to ${target.title}`}
               placeholder={`Ask ${target.title}…`}
               onChange={(event) => {
-                setText(event.target.value);
-                setState(stateAfterEdit(state));
-                setSentTo(null);
+                const text = event.target.value;
+                updateOverviewCaptainDraft(captainKey, ({ states }) => ({
+                  text,
+                  states: { ...states, [key]: stateAfterEdit(states[key] ?? "idle") },
+                  sentTo: null,
+                }));
               }}
               onKeyDown={(event) => {
                 if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
