@@ -437,6 +437,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("home inbox orca super.engineering mixed own group hidden"), CUSTOM_T3_LABEL],
   },
   {
+    id: "home-shortcut",
+    title: msg("Home: Keyboard shortcut"),
+    to: "/settings/home",
+    searchTerms: [msg("go to home keyboard shortcut keybinding hotkey"), CUSTOM_T3_LABEL],
+  },
+  {
     id: "home-open-on-start",
     title: msg("Open Home on start"),
     to: "/settings/home",

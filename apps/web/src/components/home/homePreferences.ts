@@ -1,12 +1,59 @@
 // Client-only preferences for the custom Home page. Kept in localStorage, not server settings,
 // so the official server never sees an unknown setting key.
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import {
+  matchesKeybindingShortcut,
+  parseKeybindingShortcut,
+  type ShortcutEventLike,
+} from "@t3tools/shared/keybindings";
 import { create } from "zustand";
 
 const OPEN_HOME_ON_START_KEY = "tkstang:home:open-on-start";
 const OVERVIEW_THREAD_KEY = "tkstang:home:overview-thread";
+const HOME_SHORTCUT_KEY = "tkstang:home:shortcut";
 
-export const HOME_SHORTCUT_LABEL = "⌘⇧0";
+/** Free in T3's default keybindings; mod+0 is zoom reset. */
+export const DEFAULT_HOME_SHORTCUT = "mod+shift+0";
+
+// Copy, paste, undo and select all, which Home would take from every text field.
+const EDITING_KEYS = new Set(["a", "c", "v", "x", "z"]);
+
+/** The keys as a shortcut Home can use, or null: ⌘ or Ctrl with another key, or a function key. */
+export function parseHomeShortcut(value: string) {
+  const shortcut = parseKeybindingShortcut(value);
+  if (!shortcut) return null;
+  const usable =
+    shortcut.modKey ||
+    shortcut.metaKey ||
+    shortcut.ctrlKey ||
+    /^f([1-9]|1\d|2[0-4])$/.test(shortcut.key);
+  const edits =
+    EDITING_KEYS.has(shortcut.key) &&
+    !shortcut.altKey &&
+    (!shortcut.shiftKey || shortcut.key === "z");
+  return usable && !edits ? shortcut : null;
+}
+
+function readHomeShortcut(): string {
+  try {
+    const value = localStorage.getItem(HOME_SHORTCUT_KEY);
+    if (value !== null && parseHomeShortcut(value)) return value;
+  } catch {}
+  return DEFAULT_HOME_SHORTCUT;
+}
+
+/** The keys that open Home, chosen per device. */
+export const useHomeShortcut = create<{ readonly keys: string }>(() => ({
+  keys: readHomeShortcut(),
+}));
+
+export function setHomeShortcut(keys: string): void {
+  try {
+    if (keys === DEFAULT_HOME_SHORTCUT) localStorage.removeItem(HOME_SHORTCUT_KEY);
+    else localStorage.setItem(HOME_SHORTCUT_KEY, keys);
+  } catch {}
+  useHomeShortcut.setState({ keys });
+}
 
 export function readOpenHomeOnStart(): boolean {
   try {
@@ -52,11 +99,12 @@ export const useOverviewThread = create<{ readonly thread: OverviewThread | null
   thread: readOverviewThread(),
 }));
 
-// Another window or tab changed the pick.
+// Another window or tab changed a preference.
 if (typeof window !== "undefined")
   window.addEventListener("storage", (event) => {
     if (event.key === OVERVIEW_THREAD_KEY)
       useOverviewThread.setState({ thread: readOverviewThread() });
+    if (event.key === HOME_SHORTCUT_KEY) useHomeShortcut.setState({ keys: readHomeShortcut() });
   });
 
 export function setOverviewThread(thread: OverviewThread | null): void {
@@ -119,10 +167,13 @@ export function homeStartupAction(input: {
   return input.bootstrapped ? "landing" : "wait";
 }
 
-/** Mod+Shift+0. Free in the 6042 default keybindings; mod+0 is zoom reset. */
-export function isHomeShortcut(event: KeyboardEvent, isMac: boolean): boolean {
+export function isHomeShortcut(
+  event: ShortcutEventLike & Pick<KeyboardEvent, "isComposing" | "keyCode">,
+  keys: string,
+  platform: string,
+): boolean {
   // An IME composition owns its keys (keyCode 229 covers browsers that report it before isComposing).
   if (event.isComposing || event.keyCode === 229) return false;
-  const mod = isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
-  return mod && event.shiftKey && !event.altKey && (event.code === "Digit0" || event.key === "0");
+  const shortcut = parseHomeShortcut(keys);
+  return shortcut !== null && matchesKeybindingShortcut(event, shortcut, platform);
 }

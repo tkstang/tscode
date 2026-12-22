@@ -19,6 +19,7 @@ import {
   MenuShortcut,
   MenuTrigger,
 } from "../ui/menu";
+import { formatShortcutLabel } from "../../keybindings";
 import {
   showHiddenSessions,
   useHomeReader,
@@ -26,7 +27,12 @@ import {
   writeHomeReaderSettings,
 } from "./homeReader";
 import type { ReaderPlacement } from "./homeReader.logic";
-import { HOME_SHORTCUT_LABEL, readOpenHomeOnStart, writeOpenHomeOnStart } from "./homePreferences";
+import {
+  parseHomeShortcut,
+  readOpenHomeOnStart,
+  useHomeShortcut,
+  writeOpenHomeOnStart,
+} from "./homePreferences";
 
 export const PLACEMENT_LABEL: Record<ReaderPlacement, string> = {
   mixed: "Mixed in",
@@ -39,6 +45,7 @@ export function HomeOptionsMenu() {
   const { configured, placement } = useHomeReaderSettings();
   const hiddenCount = useHomeReader((state) => Object.keys(state.hidden).length);
   const [openOnStart, setOpenOnStart] = useState(readOpenHomeOnStart);
+  const shortcut = parseHomeShortcut(useHomeShortcut((state) => state.keys));
   return (
     <Menu>
       <MenuTrigger
@@ -87,7 +94,8 @@ export function HomeOptionsMenu() {
         <MenuSeparator />
         <MenuGroup>
           <MenuGroupLabel>
-            Open Home <MenuShortcut>{HOME_SHORTCUT_LABEL}</MenuShortcut>
+            Open Home{" "}
+            {shortcut ? <MenuShortcut>{formatShortcutLabel(shortcut)}</MenuShortcut> : null}
           </MenuGroupLabel>
           <MenuGroupLabel>
             Switch pages <MenuShortcut>[ ]</MenuShortcut>
