@@ -50,7 +50,9 @@ export function editOverviewCaptainDraft(captain: ScopedThreadRef, text: string)
   const key = scopedThreadKey(draft.picked?.ref ?? captain);
   const state = draft.states[key] ?? "idle";
   if (state === "sending") return;
-  updateDraft(captain, { text, states: { ...draft.states, [key]: stateAfterEdit(state) } });
+  // An emptied box no longer holds the unconfirmed message, so Enter can't repeat it.
+  const next = text.trim() === "" ? "idle" : stateAfterEdit(state);
+  updateDraft(captain, { text, states: { ...draft.states, [key]: next } });
 }
 
 export async function sendOverviewCaptainDraft(

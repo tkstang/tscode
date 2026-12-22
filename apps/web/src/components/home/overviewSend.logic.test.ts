@@ -204,6 +204,22 @@ describe("Overview captain drafts", () => {
     });
   });
 
+  it("lets Enter send again once an unconfirmed message is emptied, not merely edited", async () => {
+    const captain = thread("here", "captain-emptied");
+    const send = vi.fn().mockResolvedValueOnce("unknown").mockResolvedValueOnce("sent");
+    editOverviewCaptainDraft(captain, "First message");
+    await sendOverviewCaptainDraft(captain, "enter", send);
+
+    editOverviewCaptainDraft(captain, "First message, reworded");
+    await sendOverviewCaptainDraft(captain, "enter", send);
+    expect(send).toHaveBeenCalledTimes(1);
+
+    editOverviewCaptainDraft(captain, "");
+    editOverviewCaptainDraft(captain, "New message");
+    await sendOverviewCaptainDraft(captain, "enter", send);
+    expect(send).toHaveBeenLastCalledWith(captain, "New message");
+  });
+
   it("clears only the original draft when a send succeeds after a captain switch", async () => {
     const captain = thread("here", "captain-a");
     const otherCaptain = thread("here", "captain-b");
