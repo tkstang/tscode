@@ -19,7 +19,12 @@ import {
   MenuShortcut,
   MenuTrigger,
 } from "../ui/menu";
-import { useHomeReaderSettings, writeHomeReaderSettings } from "./homeReader";
+import {
+  showHiddenSessions,
+  useHomeReader,
+  useHomeReaderSettings,
+  writeHomeReaderSettings,
+} from "./homeReader";
 import type { ReaderPlacement } from "./homeReader.logic";
 import { HOME_SHORTCUT_LABEL, readOpenHomeOnStart, writeOpenHomeOnStart } from "./homePreferences";
 
@@ -32,6 +37,7 @@ export const PLACEMENT_LABEL: Record<ReaderPlacement, string> = {
 export function HomeOptionsMenu() {
   const navigate = useNavigate();
   const { configured, placement } = useHomeReaderSettings();
+  const hiddenCount = useHomeReader((state) => Object.keys(state.hidden).length);
   const [openOnStart, setOpenOnStart] = useState(readOpenHomeOnStart);
   return (
     <Menu>
@@ -59,6 +65,11 @@ export function HomeOptionsMenu() {
                   </MenuRadioItem>
                 ))}
               </MenuRadioGroup>
+              {hiddenCount > 0 ? (
+                <MenuItem onClick={showHiddenSessions}>
+                  Show {hiddenCount} hidden {hiddenCount === 1 ? "session" : "sessions"}
+                </MenuItem>
+              ) : null}
             </MenuGroup>
             <MenuSeparator />
           </>
