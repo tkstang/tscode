@@ -7,6 +7,8 @@ import { type MouseEvent, type ReactNode, useLayoutEffect, useRef, useState } fr
 import { readThreadShell } from "../../state/entities";
 import { choicePrefill, sentKey } from "./overviewSend.logic";
 import { ancestorItems, leadOf, ownText, threadRefNear, useOverviewSent } from "./overviewSend";
+import { OverviewCaptainBox } from "./OverviewCaptainBox";
+import { OverviewSelectionToolbar } from "./OverviewSelectionToolbar";
 import {
   OverviewSendBox,
   type OverviewSendRequest,
@@ -90,6 +92,15 @@ export function OverviewSendSurface(props: {
     });
   };
 
+  const targetsAt = (node: Node) =>
+    rootRef.current ? sendTargets(node, rootRef.current, source.captain) : [source.captain];
+  const sentKeyAt = (node: Node) => {
+    const root = rootRef.current;
+    const item = (node instanceof Element ? node : node.parentElement)?.closest("li");
+    const prefill = root && item && root.contains(item) ? choiceOf(item, root) : null;
+    return prefill === null ? null : sentKey(reportKey, prefill);
+  };
+
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- marks sent choices on list items ChatMarkdown renders; it owns those nodes, so the marks are attributes set after each render
   useLayoutEffect(() => {
     const root = rootRef.current;
@@ -110,17 +121,23 @@ export function OverviewSendSurface(props: {
   });
 
   return (
-    <div
-      ref={rootRef}
-      className="relative"
-      data-overview-send-root=""
-      data-assistant-citation-source={source.messageId}
-      data-assistant-citation-environment={source.captain.ref.environmentId}
-      data-assistant-citation-thread={source.captain.ref.threadId}
-      onClickCapture={onClickCapture}
-    >
+    <div ref={rootRef} className="relative" data-overview-send-root="">
       <style>{SENT_MARK_CSS}</style>
-      {props.children}
+      <div
+        data-assistant-citation-source={source.messageId}
+        data-assistant-citation-environment={source.captain.ref.environmentId}
+        data-assistant-citation-thread={source.captain.ref.threadId}
+        onClickCapture={onClickCapture}
+      >
+        {props.children}
+      </div>
+      <OverviewSelectionToolbar
+        rootRef={rootRef}
+        targetsAt={targetsAt}
+        sentKeyAt={sentKeyAt}
+        onOpen={setRequest}
+      />
+      <OverviewCaptainBox captain={source.captain} />
       {request ? (
         <OverviewSendBox
           key={`${request.top}:${request.left}:${request.initialText}`}
