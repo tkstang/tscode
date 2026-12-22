@@ -1,7 +1,15 @@
 // Custom (tkstang/overview-send): what a ⌘-clicked Overview line answers. See fork/features/overview-send.md.
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { describe, expect, it } from "vite-plus/test";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { describe, expect, it, vi } from "vite-plus/test";
 
+import {
+  editOverviewCaptainDraft,
+  pickOverviewCaptainTarget,
+  readOverviewCaptainDraft,
+  sendOverviewCaptainDraft,
+} from "./overviewCaptainDraft";
+import type { SendOutcome } from "./overviewSend";
 import {
   choicePrefill,
   enterMaySend,
@@ -147,5 +155,71 @@ describe("an unconfirmed send", () => {
   it("keeps its warning while the text is edited", () => {
     expect(stateAfterEdit("unknown")).toBe("unknown");
     expect(stateAfterEdit("failed")).toBe("idle");
+  });
+});
+
+describe("Overview captain drafts", () => {
+  const thread = (environmentId: string, threadId: string) => ({
+    environmentId: EnvironmentId.make(environmentId),
+    threadId: ThreadId.make(threadId),
+  });
+
+  it("keeps a late unconfirmed send on its original captain and target", async () => {
+    const captain = thread("here", "captain");
+    const otherCaptain = thread("elsewhere", "captain");
+    const target = { ref: thread("here", "question"), title: "Question" };
+    const reply = Promise.withResolvers<SendOutcome>();
+    const send = vi.fn().mockReturnValueOnce(reply.promise).mockResolvedValueOnce("sent");
+
+    editOverviewCaptainDraft(captain, "Answer to question");
+    pickOverviewCaptainTarget(captain, target);
+    const pending = sendOverviewCaptainDraft(captain, "enter", send);
+    expect(send).toHaveBeenCalledExactlyOnceWith(target.ref, "Answer to question");
+
+    editOverviewCaptainDraft(otherCaptain, "Draft for another captain");
+    reply.resolve("unknown");
+    await pending;
+
+    expect(readOverviewCaptainDraft(otherCaptain)).toMatchObject({
+      text: "Draft for another captain",
+      picked: null,
+    });
+    expect(readOverviewCaptainDraft(captain)).toMatchObject({
+      text: "Answer to question",
+      picked: target,
+      states: { [scopedThreadKey(target.ref)]: "unknown" },
+    });
+
+    pickOverviewCaptainTarget(captain, null);
+    pickOverviewCaptainTarget(captain, target);
+    await sendOverviewCaptainDraft(captain, "enter", send);
+    expect(send).toHaveBeenCalledTimes(1);
+
+    await sendOverviewCaptainDraft(captain, "button", send);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(readOverviewCaptainDraft(captain)).toMatchObject({
+      text: "",
+      picked: target,
+      states: { [scopedThreadKey(target.ref)]: "idle" },
+    });
+  });
+
+  it("clears only the original draft when a send succeeds after a captain switch", async () => {
+    const captain = thread("here", "captain-a");
+    const otherCaptain = thread("here", "captain-b");
+    const reply = Promise.withResolvers<SendOutcome>();
+    editOverviewCaptainDraft(captain, "First captain's draft");
+    const pending = sendOverviewCaptainDraft(captain, "enter", () => reply.promise);
+    expect(readOverviewCaptainDraft(captain).states[scopedThreadKey(captain)]).toBe("sending");
+
+    editOverviewCaptainDraft(otherCaptain, "Second captain's draft");
+    reply.resolve("sent");
+    await pending;
+
+    expect(readOverviewCaptainDraft(captain)).toMatchObject({
+      text: "",
+      states: { [scopedThreadKey(captain)]: "idle" },
+    });
+    expect(readOverviewCaptainDraft(otherCaptain).text).toBe("Second captain's draft");
   });
 });
