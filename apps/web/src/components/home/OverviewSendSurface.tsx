@@ -6,7 +6,14 @@ import { type MouseEvent, type ReactNode, useLayoutEffect, useRef, useState } fr
 
 import { readThreadShell } from "../../state/entities";
 import { choicePrefill, sentKey } from "./overviewSend.logic";
-import { ancestorItems, leadOf, ownText, threadRefNear, useOverviewSent } from "./overviewSend";
+import {
+  ancestorItems,
+  itemPath,
+  leadOf,
+  ownText,
+  threadRefNear,
+  useOverviewSent,
+} from "./overviewSend";
 import { OverviewCaptainBox } from "./OverviewCaptainBox";
 import { OverviewSelectionToolbar } from "./OverviewSelectionToolbar";
 import {
@@ -88,7 +95,7 @@ export function OverviewSendSurface(props: {
       targets: sendTargets(item, root, source.captain),
       initialText: prefill,
       quote: null,
-      sentKey: sentKey(reportKey, prefill),
+      sentKey: sentKey(reportKey, itemPath(item, root), prefill),
     });
   };
 
@@ -98,16 +105,18 @@ export function OverviewSendSurface(props: {
     const root = rootRef.current;
     const item = (node instanceof Element ? node : node.parentElement)?.closest("li");
     const prefill = root && item && root.contains(item) ? choiceOf(item, root) : null;
-    return prefill === null ? null : sentKey(reportKey, prefill);
+    return prefill === null || !root || !item
+      ? null
+      : sentKey(reportKey, itemPath(item, root), prefill);
   };
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- marks sent choices on list items ChatMarkdown renders; it owns those nodes, so the marks are attributes set after each render
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root) return;
-    for (const item of root.querySelectorAll("li")) {
+    for (const [index, item] of root.querySelectorAll("li").entries()) {
       const prefill = choiceOf(item, root);
-      const mark = prefill === null ? undefined : sent[sentKey(reportKey, prefill)];
+      const mark = prefill === null ? undefined : sent[sentKey(reportKey, String(index), prefill)];
       if (mark) {
         const time = new Date(mark.at).toLocaleTimeString([], {
           hour: "numeric",
@@ -142,7 +151,7 @@ export function OverviewSendSurface(props: {
         <OverviewSendBox
           key={`${request.top}:${request.left}:${request.initialText}`}
           request={request}
-          onClose={() => setRequest(null)}
+          onClose={() => setRequest((current) => (current === request ? null : current))}
         />
       ) : null}
     </div>

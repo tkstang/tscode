@@ -46,7 +46,8 @@ export function OverviewSelectionToolbar(props: {
     readSettings: () => {
       const shell = target ? readThreadShell(target) : null;
       return {
-        runtimeMode: shell?.runtimeMode ?? "full-access",
+        // A thread this client hasn't loaded gets the narrowest mode, never more access than it had.
+        runtimeMode: shell?.runtimeMode ?? "approval-required",
         modelSelection: shell?.modelSelection ?? undefined,
       };
     },

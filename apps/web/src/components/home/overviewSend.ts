@@ -7,26 +7,25 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
 import { create } from "zustand";
 
+import { configuredHostedAppUrl } from "../../hostedPairing";
 import { newMessageId } from "../../lib/utils";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { readThreadShell } from "../../state/entities";
 import { startComposerTurn } from "../../state/threads";
+import { sendModes, threadRefFromCopy } from "./overviewSend.logic";
 
 export type SendOutcome = "sent" | "failed" | "unknown";
 
 /** Queues `text` on the thread as the user, behind any running turn. */
 export async function sendToThread(ref: ScopedThreadRef, text: string): Promise<SendOutcome> {
-  const shell = readThreadShell(ref);
   const result = await runAtomCommand(appAtomRegistry, startComposerTurn, {
     environmentId: ref.environmentId,
     input: {
       threadId: ref.threadId,
       message: { messageId: newMessageId(), role: "user", text, attachments: [] },
-      runtimeMode: shell?.runtimeMode ?? "full-access",
-      interactionMode: shell?.interactionMode ?? "default",
+      ...sendModes(readThreadShell(ref)),
       dispatchMode: "queue",
     },
   });
@@ -72,24 +71,17 @@ export function threadRefNear(node: Node, root: HTMLElement): ScopedThreadRef | 
   while (item && root.contains(item)) {
     for (const chip of item.querySelectorAll<HTMLElement>("[data-markdown-copy]")) {
       if (chip.closest("li") !== item) continue;
-      const ref = refFromCopy(chip.dataset.markdownCopy ?? "");
-      if (ref) return ref;
+      const ref = threadRefFromCopy(chip.dataset.markdownCopy ?? "", configuredHostedAppUrl());
+      if (ref) return scopeThreadRef(ref.environmentId, ref.threadId);
     }
     item = item.parentElement?.closest("li") ?? null;
   }
   return null;
 }
 
-function refFromCopy(copy: string): ScopedThreadRef | null {
-  const href = /\]\(([^)\s]+)\)$/.exec(copy)?.[1] ?? copy.trim();
-  let origin: string;
-  try {
-    origin = new URL(href).origin;
-  } catch {
-    return null;
-  }
-  const link = parseThreadLinkHref(href, [origin]);
-  return link?.environmentId ? scopeThreadRef(link.environmentId, link.threadId) : null;
+/** Where `item` sits among the report's list items, to tell same-named choices apart. */
+export function itemPath(item: HTMLLIElement, root: HTMLElement): string {
+  return String([...root.querySelectorAll("li")].indexOf(item));
 }
 
 export interface OverviewSent {

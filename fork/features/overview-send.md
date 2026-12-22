@@ -17,7 +17,7 @@ it looks go to Thomas and are recorded in the `custom-t3` Meta.
 | A choice goes to the thread that asked: the thread linked in that bullet or in a bullet it sits under. With no link it goes to the captain. When there is a linked thread, the box's **To** menu also offers the captain.                                                                                                                                   | dec_oa2dyx5cyxq5 |
 | Selecting text in the report shows **Send as answer**, **Cite** and **Ask in side chat**. Send as answer opens the box with the selected text. Cite opens it with the text as a quote and an empty field, aimed at the owning thread. Ask in side chat opens that thread with a side chat whose draft holds the quote.                                      | dec_oa2dyx5cyxq5 |
 | A box under the report asks the captain directly. Its next reply replaces the report.                                                                                                                                                                                                                                                                       | dec_oa2dyx5cyxq5 |
-| A sent choice shows "✓ Sent to <thread> · <time>" on its line until the report changes. A failed send keeps the text and says so; when T3 can't confirm a send, the box keeps the text and says to check the thread before sending again.                                                                                                                   | dec_oa2dyx5cyxq5 |
+| A sent choice shows "✓ Sent to <thread> · <time>" on its line until the report changes. A failed send keeps the text and says so; when T3 can't confirm a send, the box keeps the text and says to check the thread first; ⏎ no longer sends, only **Send again** does.                                                                                     | dec_oa2dyx5cyxq5 |
 
 ## How it works
 
@@ -28,8 +28,8 @@ item's targets by walking up through list items to the nearest thread chip; chip
 in `data-markdown-copy`, parsed with `parseThreadLinkHref`. `overviewSend.logic.ts` turns a choice's
 lead and its parents' leads into the prefill. `OverviewSendBox.tsx` sends with
 `startComposerTurn` in queue mode and treats an unknown outcome apart from a failure.
-`OverviewSelectionToolbar.tsx` uses upstream's `observeSelectionActions` and `useSideChat`.
-Sent marks are keyed by captain, run, and prefill, so a new report starts clean.
+`OverviewSelectionToolbar.tsx` uses upstream's `observeSelectionActions` and `useSideChat`. A send or side chat for a thread this client hasn't loaded uses the narrowest permission mode, never full access.
+Sent marks are keyed by captain, run, the item's place in the report and its prefill, so a new report starts clean and two choices named A stay apart. Only chip links on the hosted app's origin count as threads, since images and file links carry copy text too.
 
 ## Known gaps
 

@@ -1,4 +1,6 @@
 // Custom (tkstang/overview-send): what a ⌘-clicked Overview line answers. See fork/features/overview-send.md.
+import type { RuntimeMode } from "@t3tools/contracts";
+import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
 
 const DECISION_LEAD = /^([A-Z]\d+)\b/;
 const DECISION_ID = /\b([A-Z]\d+)\b/;
@@ -26,10 +28,56 @@ export function choicePrefill(lead: string, ancestorLeads: readonly string[]): s
   return label;
 }
 
-/** One report's sent mark for one choice: a new report starts with none. */
+/** One report's sent mark for one choice, at `path` in the report: a new report starts with none. */
 export function sentKey(
   source: { readonly environmentId: string; readonly threadId: string; readonly runId: string },
+  path: string,
   prefill: string,
 ): string {
-  return JSON.stringify([source.environmentId, source.threadId, source.runId, prefill.trim()]);
+  return JSON.stringify([
+    source.environmentId,
+    source.threadId,
+    source.runId,
+    path,
+    prefill.trim(),
+  ]);
+}
+
+/**
+ * The thread a chip's copy text links to. Thread chips copy a link on the hosted app, so only that
+ * origin counts: images and file links carry copy text too.
+ */
+export function threadRefFromCopy(copy: string, hostedAppUrl: string) {
+  const href = /\]\(([^)\s]+)\)$/.exec(copy)?.[1] ?? copy.trim();
+  let origin: string;
+  try {
+    origin = new URL(hostedAppUrl).origin;
+  } catch {
+    return null;
+  }
+  const link = parseThreadLinkHref(href, [origin]);
+  return link?.environmentId
+    ? { environmentId: link.environmentId, threadId: link.threadId }
+    : null;
+}
+
+/** The modes a send keeps: a thread this client hasn't loaded gets the narrowest, never more access. */
+export function sendModes<I extends string>(
+  shell: { readonly runtimeMode: RuntimeMode; readonly interactionMode: I } | null,
+): { runtimeMode: RuntimeMode; interactionMode: I | "default" } {
+  return shell
+    ? { runtimeMode: shell.runtimeMode, interactionMode: shell.interactionMode }
+    : { runtimeMode: "approval-required", interactionMode: "default" };
+}
+
+export type SendBoxState = "idle" | "sending" | "failed" | "unknown";
+
+/** An unconfirmed send may have arrived: only the Send button, after checking, sends it again. */
+export function enterMaySend(state: SendBoxState): boolean {
+  return state === "idle" || state === "failed";
+}
+
+/** Editing clears a failure, but not the warning that the last send may have arrived. */
+export function stateAfterEdit(state: SendBoxState): SendBoxState {
+  return state === "failed" ? "idle" : state;
 }
