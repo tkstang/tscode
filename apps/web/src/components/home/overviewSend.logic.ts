@@ -1,6 +1,12 @@
 // Custom (tkstang/overview-send): what a ⌘-clicked Overview line answers. See fork/features/overview-send.md.
-import type { RuntimeMode } from "@t3tools/contracts";
-import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
+import type { EnvironmentId, RuntimeMode, ScopedThreadRef } from "@t3tools/contracts";
+import {
+  guessThreadLinkRef,
+  parseThreadLinkHref,
+  replaceThreadLinks,
+  threadLinkCandidates,
+  threadLinkLabelText,
+} from "@t3tools/shared/threadLinks";
 
 const DECISION_LEAD = /^([A-Z]\d+)\b/;
 const DECISION_ID = /\b([A-Z]\d+)\b/;
@@ -59,6 +65,35 @@ export function threadRefFromCopy(copy: string, hostedAppUrl: string) {
   return link?.environmentId
     ? { environmentId: link.environmentId, threadId: link.threadId }
     : null;
+}
+
+/**
+ * The threads a report links to, in order and once each, with the text each link shows. As in the
+ * chat, a link that names no environment means the report's own, or else the one match in `known`.
+ */
+export function threadsMentioned(
+  report: string,
+  reportEnvironmentId: EnvironmentId,
+  known: ReadonlyArray<ScopedThreadRef>,
+): ReadonlyArray<{ readonly ref: ScopedThreadRef; readonly label: string }> {
+  const found = new Map<string, { ref: ScopedThreadRef; label: string }>();
+  replaceThreadLinks(report, (link, label) => {
+    const candidates = threadLinkCandidates(link, reportEnvironmentId);
+    const ref =
+      candidates.find((candidate) =>
+        known.some(
+          (thread) =>
+            thread.environmentId === candidate.environmentId &&
+            thread.threadId === candidate.threadId,
+        ),
+      ) ??
+      guessThreadLinkRef(link, known) ??
+      candidates[0]!;
+    const key = `${ref.environmentId}/${ref.threadId}`;
+    if (!found.has(key)) found.set(key, { ref, label: threadLinkLabelText(label ?? "").trim() });
+    return undefined;
+  });
+  return [...found.values()];
 }
 
 /** The modes a send keeps: a thread this client hasn't loaded gets the narrowest, never more access. */

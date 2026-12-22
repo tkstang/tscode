@@ -1,4 +1,5 @@
 // Custom (tkstang/overview-send): what a ⌘-clicked Overview line answers. See fork/features/overview-send.md.
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -8,6 +9,7 @@ import {
   sentKey,
   stateAfterEdit,
   threadRefFromCopy,
+  threadsMentioned,
 } from "./overviewSend.logic";
 
 describe("choicePrefill", () => {
@@ -83,6 +85,38 @@ describe("threadRefFromCopy", () => {
     expect(
       threadRefFromCopy("[notes](https://example.org/threads/env-1/thread-1)", hosted),
     ).toBeNull();
+  });
+});
+
+describe("threadsMentioned", () => {
+  const here = EnvironmentId.make("here");
+  const thread = (environmentId: string, threadId: string) => ({
+    environmentId: EnvironmentId.make(environmentId),
+    threadId: ThreadId.make(threadId),
+  });
+
+  it("lists each linked thread once, and nothing else a report links to", () => {
+    const report = [
+      "- **D1:** [Agent Messaging](https://app.t3.codes/threads/env-1/a) and",
+      "  [PR 12](https://github.com/tkstang/tscode/pull/12)",
+      "- [again](https://app.t3.codes/threads/env-1/a), [\\[WIP\\] Fix](t3-thread://v2/env-1/b)",
+      "- <t3-thread://v2/env-1/c> and `[code](t3-thread://v2/env-1/d)`",
+      "- ![status](https://app.t3.codes/icons/status.png)",
+    ].join("\n");
+    expect(threadsMentioned(report, here, [])).toEqual([
+      { ref: thread("env-1", "a"), label: "Agent Messaging" },
+      { ref: thread("env-1", "b"), label: "[WIP] Fix" },
+      { ref: thread("env-1", "c"), label: "" },
+    ]);
+  });
+
+  it("finds the machine of a link that names none", () => {
+    const report = "[x](t3-thread://v1/a)";
+    const refOf = (known: ReturnType<typeof thread>[]) =>
+      threadsMentioned(report, here, known)[0]?.ref;
+    expect(refOf([thread("other", "a"), thread("here", "a")])).toEqual(thread("here", "a"));
+    expect(refOf([thread("other", "a")])).toEqual(thread("other", "a"));
+    expect(refOf([])).toEqual(thread("here", "a"));
   });
 });
 
