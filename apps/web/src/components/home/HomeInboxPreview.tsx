@@ -141,7 +141,7 @@ export function HomeInboxPreview(props: {
         </div>
       ) : null}
       {latest ? (
-        <div className="max-h-72 min-h-0 overflow-y-auto border-l-2 pl-3 text-sm text-muted-foreground">
+        <div className="min-h-0 overflow-y-auto border-l-2 pl-3 text-sm text-muted-foreground">
           <ChatMarkdown
             text={latest.text}
             cwd={undefined}
