@@ -14,9 +14,11 @@ in a merge commit: `fork/port.sh` carries feature commits to the next nightly an
   Spaces settings say "needs you".
 - **A Blocked row's mark** says it is blocked on a reply, not that something has to be done.
 - **Voice's "What's waiting on me?"** leaves out threads that are only Blocked.
-- **The sidebar footer** narrows its buttons sooner, because the Captains hat and the waveform are both there.
+- **The sidebar footer** narrows its buttons sooner, since the Captains hat and the waveform are both there, and
+  most when a warning shows beside them.
 
 ## Known gaps
 
 - Esc in the Captains view ends a running voice session instead of closing Captains. Voice takes Esc first by
   decision (V3); Thomas hasn't chosen between them.
+- At the narrowest sidebar width, a warning and an update button together still run past the footer's edge.
