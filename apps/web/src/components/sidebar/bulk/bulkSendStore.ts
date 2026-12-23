@@ -17,11 +17,17 @@ interface BulkSendState {
   /** Skills picked from the list for this message. */
   readonly pickedSkills: ReadonlyArray<string>;
   readonly sending: boolean;
-  /** What became of this message, by thread. A thread sent to never gets it again. */
+  /** What became of the message, by thread, since the dialog opened. Read it with `currentResults`. */
   readonly results: Readonly<Record<string, SendResult>>;
+  /** The text each of those threads was sent. */
+  readonly sentTexts: Readonly<Record<string, string>>;
+  /** What a kept message did before the dialog opened again. It counts only for that same text. */
+  readonly earlier: Readonly<
+    Record<string, { readonly text: string; readonly result: SendResult }>
+  >;
 }
 
-const NO_DRAFT = { text: "", pickedSkills: [], results: {} } as const;
+const NO_DRAFT = { text: "", pickedSkills: [], results: {}, sentTexts: {}, earlier: {} } as const;
 
 export const useBulkSendStore = create<BulkSendState>(() => ({
   openId: null,
@@ -40,19 +46,24 @@ export function openBulkSend(threadKeys: ReadonlyArray<string>) {
   if (get().sending) return set({ openId });
   const keys = [...new Set(threadKeys)];
   if (keys.length === 0) return;
-  set(({ text, results }) => ({
+  set(({ text, results, sentTexts, earlier }) => ({
     openId,
     openedWith: keys,
     threadKeys: keys,
     ...(text.trim() === ""
       ? NO_DRAFT
       : {
-          // A kept message skips the threads that have it, or may have it.
-          results: Object.fromEntries(
-            Object.entries(results).filter(
-              ([, result]) => result !== "failed" && result !== "skipped",
+          // A kept message skips the threads that have it, or may have it, unless it is changed.
+          results: {},
+          sentTexts: {},
+          earlier: {
+            ...earlier,
+            ...Object.fromEntries(
+              Object.entries(results)
+                .filter(([, result]) => result !== "failed" && result !== "skipped")
+                .map(([key, result]) => [key, { text: sentTexts[key]!, result }]),
             ),
-          ),
+          },
         }),
   }));
 }
@@ -69,7 +80,9 @@ export function closeBulkSend() {
 }
 
 export function editBulkSend(text: string) {
-  if (!get().sending) set({ text });
+  if (get().sending) return;
+  // Emptied, the next text is a new message, which every thread can get.
+  set(text === "" ? NO_DRAFT : { text });
 }
 
 export function pickBulkSkill(name: string, text: string) {
@@ -86,13 +99,24 @@ export function startBulkSendOver() {
   if (!get().sending) set(NO_DRAFT);
 }
 
+/** What the message as it reads now did, by thread. */
+export function currentResults(
+  state: Pick<BulkSendState, "text" | "results" | "earlier">,
+): Readonly<Record<string, SendResult>> {
+  const text = state.text.trim();
+  const kept = Object.entries(state.earlier).filter(([, sent]) => sent.text === text);
+  return {
+    ...Object.fromEntries(kept.map(([key, { result }]) => [key, result])),
+    ...state.results,
+  };
+}
+
 /** The threads the next send goes to: all of them at first, then only the ones that failed. */
 export function dueThreadKeys(
-  state: Pick<BulkSendState, "threadKeys" | "results">,
+  state: Pick<BulkSendState, "threadKeys" | "text" | "results" | "earlier">,
 ): ReadonlyArray<string> {
-  return state.threadKeys.filter(
-    (key) => state.results[key] === undefined || state.results[key] === "failed",
-  );
+  const results = currentResults(state);
+  return state.threadKeys.filter((key) => results[key] === undefined || results[key] === "failed");
 }
 
 async function settleSend(send: Promise<"sent" | "failed" | "unknown">) {
@@ -107,7 +131,7 @@ async function settleSend(send: Promise<"sent" | "failed" | "unknown">) {
 
 /**
  * Sends the message to every due thread at once. `check` reads each thread as it is now, not as
- * the dialog last drew it. Returns this message's results, or null when nothing was sent.
+ * the dialog last drew it. Returns what this send did, or null when nothing was sent.
  */
 export async function runBulkSend(deps: {
   readonly check: (threadKey: string) => { readonly skipped: boolean; readonly working: boolean };
@@ -127,6 +151,7 @@ export async function runBulkSend(deps: {
         due.map(({ key, skipped }) => [key, skipped ? "skipped" : ("sending" as const)]),
       ),
     },
+    sentTexts: { ...state.sentTexts, ...Object.fromEntries(ready.map(({ key }) => [key, text])) },
   });
   await Promise.all(
     ready.map(async ({ key, working }) => {
@@ -135,7 +160,8 @@ export async function runBulkSend(deps: {
       set(({ results }) => ({ results: { ...results, [key]: result } }));
     }),
   );
-  const { threadKeys, results } = get();
+  const { threadKeys } = get();
+  const results = currentResults(get());
   const outcomes = threadKeys.flatMap((key) => results[key] ?? []);
   const delivered = !outcomes.includes("failed") && !outcomes.includes("unknown");
   const closed = get().openId === null;
@@ -145,5 +171,5 @@ export async function runBulkSend(deps: {
     // Nobody is looking at an unconfirmed send any more, and only a failed one can be retried.
     ...(delivered || (closed && !outcomes.includes("failed")) ? NO_DRAFT : {}),
   });
-  return outcomes;
+  return due.map(({ key }) => results[key]!);
 }

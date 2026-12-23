@@ -29,6 +29,7 @@ import { toastManager } from "../../ui/toast";
 import { countOf, sendNotice, type SendResult, skipReason } from "./bulkSend.logic";
 import {
   closeBulkSend,
+  currentResults,
   dueThreadKeys,
   editBulkSend,
   leaveOutOfBulkSend,
@@ -90,7 +91,9 @@ async function send() {
 }
 
 function BulkSendDialog() {
-  const { openedWith, threadKeys, text, pickedSkills, sending, results } = useBulkSendStore();
+  const message = useBulkSendStore();
+  const { openedWith, threadKeys, text, pickedSkills, sending, sentTexts } = message;
+  const results = currentResults(message);
   const [targetsAtom] = useState(() => bulkSendTargetsAtom(openedWith));
   const opened = useAtomValue(targetsAtom);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -102,15 +105,19 @@ function BulkSendDialog() {
 
   const named = namedSkills({ text, pickedSkills }, opened);
   const targets = opened.filter((target) => threadKeys.includes(target.key));
-  const due = new Set(dueThreadKeys({ threadKeys, results }));
+  const due = new Set(dueThreadKeys(message));
   const chips = targets.map((target) => {
     const result = results[target.key];
+    // Edited before a retry: this thread keeps the text it was sent.
+    const changed =
+      (result === "sent" || result === "queued") &&
+      (sentTexts[target.key] ?? text.trim()) !== text.trim();
     const skipped = due.has(target.key) ? skipReason({ ...target, named }) : null;
     return {
       target,
       result,
       receives: due.has(target.key) && skipped === null,
-      note: skipped ?? (result ? RESULT_LABEL[result] : null),
+      note: skipped ?? (result ? (changed ? "got the earlier text" : RESULT_LABEL[result]) : null),
     };
   });
   const receiving = chips.filter((chip) => chip.receives).map((chip) => chip.target);
