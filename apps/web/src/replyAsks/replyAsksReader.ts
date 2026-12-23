@@ -65,16 +65,16 @@ export function startReplyAskReads(registry: AtomRegistry.AtomRegistry): () => v
     );
     reading.delete(readKey);
     if (stopped) return;
+    const current = registry
+      .get(quietThreadShellsAtom)
+      .find((shell) => replyAskKey(shell) === replyAskKey(thread));
+    // A newer run took over, or the thread left the list. Not skipped, so the run is read if it
+    // becomes the latest again.
+    if (current?.latestRun?.runId !== runId) return update();
     skipped.add(readKey);
     const { reply } = result._tag === "Success" ? latestReply(result.value) : { reply: null };
     if (reply?.runId === runId) {
-      const current = registry
-        .get(quietThreadShellsAtom)
-        .find((shell) => replyAskKey(shell) === replyAskKey(thread));
-      // A newer run may have started, and finished, during a slow read.
-      if (current?.latestRun?.runId === runId) {
-        recordReplyRead(replyAskKey(thread), runId, replyAsksUser(reply.text));
-      }
+      recordReplyRead(replyAskKey(thread), runId, replyAsksUser(reply.text));
     } else {
       const attempt = (attempts.get(readKey) ?? 0) + 1;
       attempts.set(readKey, attempt);

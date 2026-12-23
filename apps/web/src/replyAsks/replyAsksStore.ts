@@ -41,11 +41,14 @@ if (typeof window !== "undefined") {
   });
 }
 
+let lastWriteFailed = false;
+
 /** Every window reads replies, so start from what the others saved, dismissals included. */
-const latestRecords = (): ReplyAskRecords => ({
-  ...useReplyAsksStore.getState().records,
-  ...read(),
-});
+function latestRecords(): ReplyAskRecords {
+  const { records } = useReplyAsksStore.getState();
+  // With storage full, what this window knows is newer than what it could save.
+  return lastWriteFailed ? { ...read(), ...records } : { ...records, ...read() };
+}
 
 function save(threadKey: string, record: ReplyAskRecord): void {
   // Re-inserted last, so the cap drops the threads read longest ago.
@@ -56,7 +59,9 @@ function save(threadKey: string, record: ReplyAskRecord): void {
   useReplyAsksStore.setState({ records });
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+    lastWriteFailed = false;
   } catch {
+    lastWriteFailed = true;
     // The marks still work until reload.
   }
 }

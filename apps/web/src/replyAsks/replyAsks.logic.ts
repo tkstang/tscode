@@ -24,26 +24,25 @@ const STATUS_LINE = new RegExp(
     String.raw`(?:what i need|needed) from you|decisions? needed|your call)\b(?<value>.*)$`,
   "gimu",
 );
-// "Nothing merges until you approve" is an ask, "Nothing required" isn't.
+// "Nothing merges until you approve" and "No rush, but pick one" are asks. "Nothing required" isn't.
 const NOTHING =
-  /^(?:(?:nothing|none|no|not (?:right )?now|n\/?a)\b(?!.*\b(?:until|unless) you\b)|[-—–.]*$)/i;
+  /^(?:(?:nothing|none|no (?:action|decisions?|input)|n\/?a)\b(?!.*\b(?:until|unless) you\b)|(?:no|not (?:right )?now)[ \t*_`.!]*$|[-—–.]*$)/i;
 const OPTION_LINE = new RegExp(`${LINE_START}([A-D])[*_]*(?:[):.]| \\()`, "gmu");
+const OFFER = String.raw`\b(?:want me to|would you like|do you want|should (?:i|we)|shall (?:i|we)|which (?:option|one|approach)s?|(?:can|could|will|would) you)\b[^\n?]*\?`;
 const ASKS = [
   /\breply (?:with\b|["“`])/i,
-  /\bsay ["“`]/i,
+  /(?:^|[.!?,;:(—–-]\s*|\b(?:just|or|and|then) )say ["“`]/im,
   /\bplease (?:confirm|approve|decide|choose|pick|answer|advise)\b/i,
   // Not "let me know if you want…", the usual sign-off of a finished reply.
-  /\blet me know (?:which|whether|what|how|when)\b/i,
+  /\blet me know (?:which|whether|what|how (?:you|to)|when you(?:'re|’re| are) ready)\b/i,
   /\bi(?:'ll|’ll)? need your?\b/i,
   /\bonce you(?:'ve|’ve)? (?:confirm|approve|decide|choose|pick|answer)/i,
+  /(?<!(?:\b(?:nothing|none|not|no longer)|n['’]t)(?: \w+){0,2} )\b(?:waiting|blocked) (?:on|for) (?:your?|thomas)\b/i,
   new RegExp(`${LINE_START}D[1-9]\\b[^\\n]*\\?`, "mu"),
-  // A question that ends its line; one the agent goes on to answer doesn't.
-  new RegExp(
-    String.raw`\b(?:want me to|would you like|do you want|should (?:i|we)|shall (?:i|we)|which (?:option|one|approach)s?|(?:can|could|will|would) you)\b[^\n?]*\?` +
-      LINE_END,
-    "im",
-  ),
+  // Early in a reply, a question the agent goes on to answer on the same line isn't an ask.
+  new RegExp(OFFER + LINE_END, "im"),
 ];
+const CLOSING_OFFER = new RegExp(OFFER, "i");
 const CLOSING_QUESTION = new RegExp(String.raw`^(?![ \t]*#)[^\n]*\?${LINE_END}`, "m");
 
 /** Whether a finished reply leaves something only the user can answer. */
@@ -59,7 +58,9 @@ export function replyAsksUser(reply: string): boolean {
       if ((needs ?? on)?.toLowerCase() === "your") return true;
       status = bareText(text.slice(match.index + match[0].length).trimStart());
     }
-    if (!NOTHING.test(status)) return true;
+    // "Needs your input: none" puts its value after a second colon.
+    const detail = bareText(status.slice(status.indexOf(":") + 1));
+    if (!NOTHING.test(status) && (detail === "" || !NOTHING.test(detail))) return true;
     sawStatus = true;
   }
   // "Needs you: nothing" settles it, whatever optional follow-ups the reply also offers.
@@ -70,12 +71,10 @@ export function replyAsksUser(reply: string): boolean {
   if (ASKS.some((pattern) => pattern.test(own))) return true;
   const options = new Set(Array.from(own.matchAll(OPTION_LINE), (match) => match[1]));
   if (options.size > 1 && /\brecommend/i.test(own)) return true;
-  return CLOSING_QUESTION.test(
-    own
-      .trim()
-      .split(/\n\s*\n/)
-      .slice(-3)
-      .join("\n"),
+  const paragraphs = own.trim().split(/\n\s*\n/);
+  return (
+    CLOSING_OFFER.test(paragraphs.slice(-2).join("\n")) ||
+    CLOSING_QUESTION.test(paragraphs.slice(-3).join("\n"))
   );
 }
 

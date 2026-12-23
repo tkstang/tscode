@@ -21,6 +21,9 @@ describe("replyAsksUser", () => {
       "an offer with evidence after it",
       "Want me to merge it?\n\nCI passed.\n\nNo comments.\n\n`a1b2`",
     ],
+    ["an offer explained on its line", "Tests pass.\n\nWant me to merge it? CI is green."],
+    ["a wait inside a sentence", "Not merged: I'm waiting on your approval."],
+    ["a status that opens with no", "**Needs you:** No rush, but pick A or B."],
     ["a request", "The script is ready.\n\nPlease confirm before I run the migration."],
     ["a word to say", "It is ready. Say `go` and I'll merge it."],
     ["a choice to send back", "Both work. Let me know which you'd like."],
@@ -40,6 +43,8 @@ describe("replyAsksUser", () => {
 
   it.each([
     ["a sign-off", "Landed #4.\n\nLet me know if you want any other follow-up."],
+    ["a status with its own label", "Merged.\n\n**Needs your input:** none"],
+    ["a wait that is over", "Nothing is waiting on you. The docs say `foo` is deprecated."],
     ["a one-word status", "Merged.\n\n**Needs you:** `nothing`"],
     ["a heading that asks", "## Why did it fail?\n\nThe cache was stale. It is fixed."],
     ["a plain result", "Merged as `20583b12`, and the deploy finished."],
