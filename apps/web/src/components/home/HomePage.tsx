@@ -1,10 +1,18 @@
 import { useAtomValue } from "@effect/atom-react";
 import { connectionStatusTitle } from "@t3tools/client-runtime/connection";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, Outlet, useNavigate, useRouter } from "@tanstack/react-router";
+import { EllipsisIcon } from "lucide-react";
 import { AsyncResult } from "effect/reactivity";
 import { msg, T, useGT, useMessages, type Msg } from "gt-react";
-import { type MouseEvent, type ReactNode, useEffect, useState } from "react";
+import {
+  createContext,
+  type MouseEvent,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
 
 import { useOpenLink } from "../../browser/useOpenLink";
 import { isElectron } from "../../env";
@@ -18,7 +26,20 @@ import { formatEnvironmentQueryError } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { environmentShell } from "../../state/shell";
 import { useSidebarFilteredThreadKeys } from "../sidebar/spaces/useSidebarInboxThreads";
+import { isEditableFocused } from "../../lib/editableFocus";
+import { registerCommands } from "../../shortcuts/dispatcher";
 import { Badge } from "../ui/badge";
+import { Button } from "../ui/button";
+import {
+  Menu,
+  MenuCheckboxItem,
+  MenuGroup,
+  MenuGroupLabel,
+  MenuPopup,
+  MenuSeparator,
+  MenuShortcut,
+  MenuTrigger,
+} from "../ui/menu";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { SidebarInset } from "../ui/sidebar";
 import { stackedThreadToast, toastManager } from "../ui/toast";
@@ -39,10 +60,9 @@ import {
   summarizeFeedCoverage,
   taskFeedState,
   listedBySidebarFilters,
-  type WaitingItem,
   type WaitingReason,
 } from "./homePage.logic";
-import { HomeBriefing } from "./HomeBriefing";
+import { homeKeysAllowed } from "./homeKeys";
 import { HOME_SHORTCUT_LABEL, readOpenHomeOnStart, writeOpenHomeOnStart } from "./homePreferences";
 
 const scheduledTasksByEnvironmentAtom = environmentAtomList(
@@ -70,7 +90,7 @@ function useMinuteClock(): string {
 }
 
 // Same strings (and contexts) as the sidebar row status, so they reuse its translations.
-const WAITING_LABEL: Record<WaitingReason, string | Msg> = {
+export const WAITING_LABEL: Record<WaitingReason, string | Msg> = {
   approval: msg({ context: "thread status: needs approval" })`Approval`,
   input: msg({ context: "thread status: needs user input" })`Input`,
   request: msg({ context: "thread status: guest request" })`Request`,
@@ -79,7 +99,7 @@ const WAITING_LABEL: Record<WaitingReason, string | Msg> = {
   finished: msg({ context: "thread status" })`Done`,
 };
 
-const WAITING_VARIANT: Record<WaitingReason, "warning" | "error" | "info" | "secondary"> = {
+export const WAITING_VARIANT: Record<WaitingReason, "warning" | "error" | "info" | "secondary"> = {
   approval: "warning",
   input: "warning",
   request: "warning",
@@ -128,13 +148,13 @@ const RUN_VARIANT: Record<AutomationRunBadge, "error" | "warning" | "info" | "se
   dispatched: "secondary",
 };
 
-interface CoverageNotes {
+export interface CoverageNotes {
   readonly loading: (environments: string) => string | Msg;
   readonly stale: (environments: string) => string | Msg;
   readonly unavailable: (environments: string) => string | Msg;
 }
 
-const THREAD_COVERAGE_NOTES: CoverageNotes = {
+export const THREAD_COVERAGE_NOTES: CoverageNotes = {
   loading: (environments) => msg`Loading threads on ${{ environments }}`,
   stale: (environments) => msg`Not live, showing saved threads: ${{ environments }}`,
   unavailable: (environments) => msg`Could not load threads: ${{ environments }}`,
@@ -147,11 +167,10 @@ const TASK_COVERAGE_NOTES: CoverageNotes = {
   unavailable: (environments) => msg`Could not load scheduled tasks: ${{ environments }}`,
 };
 
-export function HomePage() {
-  const gt = useGT();
+/** Everything Home's pages read, computed once by the layout so switching pages keeps it. */
+function useHomeData() {
   const messages = useMessages();
   const navigate = useNavigate();
-  const openPullRequest = useOpenHomePullRequest();
   const now = useMinuteClock();
   const nowMs = Date.parse(now);
   // Home lists what the sidebar's Filters list, across every Space (Thomas, 2026-12-14).
@@ -161,7 +180,6 @@ export function HomePage() {
   const threads = listedBySidebarFilters(useVisibleThreadShells(), sidebarFilteredKeys);
   const projects = useProjects();
   const { environments } = useEnvironments();
-  const [openOnStart, setOpenOnStart] = useState(readOpenHomeOnStart);
 
   const enabled = environments.filter((environment) => environment.entry.enabled);
   const enabledIds = enabled.map((environment) => environment.environmentId);
@@ -224,10 +242,6 @@ export function HomePage() {
   const waiting = deriveWaitingForYou(threads, { now });
   const pullRequests = deriveOpenPullRequests(threads);
   const unsyncedPullRequests = countUnsyncedPullRequests(threads);
-  const pullRequestSummary = openPullRequestsSummary({
-    openCount: pullRequests.length,
-    unsyncedCount: unsyncedPullRequests,
-  });
   const runs = deriveRecentAutomationRuns(tasksByEnvironment, { limit: 12 });
 
   const projectTitle = (environmentId: EnvironmentId, projectId: string) =>
@@ -239,111 +253,244 @@ export function HomePage() {
   const openThread = (environmentId: EnvironmentId, threadId: ThreadId) =>
     void navigate({ to: "/$environmentId/$threadId", params: { environmentId, threadId } });
 
+  return {
+    now,
+    nowMs,
+    threads,
+    tasksByEnvironment,
+    threadCoverage,
+    taskCoverage,
+    waiting,
+    pullRequests,
+    unsyncedPullRequests,
+    runs,
+    projectTitle,
+    environmentLabel,
+    openThread,
+  };
+}
+
+export type HomeData = ReturnType<typeof useHomeData>;
+
+const HomeDataContext = createContext<HomeData | null>(null);
+
+export function useHome(): HomeData {
+  const data = useContext(HomeDataContext);
+  if (data === null) throw new Error("useHome must be used inside Home");
+  return data;
+}
+
+const ATTENTION_PULL_REQUESTS: ReadonlySet<PullRequestAttention> = new Set([
+  "failing",
+  "changes-requested",
+  "conflicting",
+  "rebase",
+]);
+
+/** Home's pages, in tab order; [ and ] step through them. */
+const HOME_PAGES = ["/home", "/home/inbox", "/home/pull-requests", "/home/automations"] as const;
+
+function homePageIndex(pathname: string): number {
+  const index = HOME_PAGES.findIndex((path) => pathname.replace(/\/$/, "") === path);
+  return index < 0 ? 0 : index;
+}
+
+export function HomePage() {
+  const gt = useGT();
+  const router = useRouter();
+  const home = useHomeData();
+  const [openOnStart, setOpenOnStart] = useState(readOpenHomeOnStart);
+  const needsCount = home.waiting.filter((item) => item.reason !== "finished").length;
+  const pullRequestCount = home.pullRequests.filter((item) =>
+    ATTENTION_PULL_REQUESTS.has(item.attention),
+  ).length;
+  const automationCount = home.runs.filter(
+    (item) => item.badge === "failed" || item.badge === "blocked",
+  ).length;
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers the [ and ] page keys with the dispatcher while Home is mounted
+  useEffect(
+    () =>
+      registerCommands(
+        {},
+        {
+          when: homeKeysAllowed,
+          onKeyDown: (event) => {
+            if (event.metaKey || event.ctrlKey || event.altKey) return false;
+            if (event.key !== "[" && event.key !== "]") return false;
+            if (isEditableFocused(event.target)) return false;
+            event.preventDefault();
+            const index = homePageIndex(router.state.location.pathname);
+            const next =
+              HOME_PAGES[
+                (index + (event.key === "]" ? 1 : HOME_PAGES.length - 1)) % HOME_PAGES.length
+              ]!;
+            void router.navigate({ to: next });
+          },
+        },
+      ),
+    [router],
+  );
+
   return (
     <SidebarInset
       {...workspaceAreaProps("home", 1, gt({ context: "the home screen" })`Home`)}
       className="h-dvh min-h-0 overflow-hidden overscroll-y-none"
     >
       <WorkspacePageHeader electron={isElectron} className="border-b">
-        <h1 className="flex-1 truncate text-sm font-medium">
-          {gt({ context: "the home screen" })`Home`}
-        </h1>
-        <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <input
-            type="checkbox"
-            checked={openOnStart}
-            onChange={(event) => {
-              writeOpenHomeOnStart(event.target.checked);
-              setOpenOnStart(event.target.checked);
-            }}
+        <h1 className="shrink-0 text-sm font-medium">{gt({ context: "the home screen" })`Home`}</h1>
+        <nav
+          aria-label={gt`Home pages`}
+          className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
+          data-custom="home-tabs"
+        >
+          <HomeTab to="/home" exact label={gt`Overview`} />
+          <HomeTab to="/home/inbox" count={needsCount} label={gt`Inbox`} />
+          <HomeTab to="/home/pull-requests" count={pullRequestCount} label={gt`Pull requests`} />
+          <HomeTab to="/home/automations" count={automationCount} label={gt`Automations`} />
+        </nav>
+        <Menu>
+          <MenuTrigger
+            render={
+              <Button variant="ghost" size="icon-xs" aria-label={gt`Home options`}>
+                <EllipsisIcon />
+              </Button>
+            }
           />
-          <T>Open on start</T>
-        </label>
-        <span className="text-xs text-muted-foreground">{HOME_SHORTCUT_LABEL}</span>
+          <MenuPopup align="end">
+            <MenuCheckboxItem
+              checked={openOnStart}
+              onCheckedChange={(checked) => {
+                writeOpenHomeOnStart(checked);
+                setOpenOnStart(checked);
+              }}
+            >
+              <T>Open on start</T>
+            </MenuCheckboxItem>
+            <MenuSeparator />
+            <MenuGroup>
+              <MenuGroupLabel>
+                <T>Open Home</T> <MenuShortcut>{HOME_SHORTCUT_LABEL}</MenuShortcut>
+              </MenuGroupLabel>
+              <MenuGroupLabel>
+                <T>Switch pages</T> <MenuShortcut>[ ]</MenuShortcut>
+              </MenuGroupLabel>
+            </MenuGroup>
+          </MenuPopup>
+        </Menu>
       </WorkspacePageHeader>
-      <div className="min-h-0 flex-1 overflow-y-auto scrollbar-gutter-both">
-        <div className="mx-auto grid max-w-6xl gap-4 p-4 lg:grid-cols-2">
-          <HomeBriefing
-            feeds={tasksByEnvironment}
-            coverage={taskCoverage}
-            environmentLabel={environmentLabel}
-            openThread={openThread}
-          />
-          <HomePanel
-            title={gt`Waiting for you`}
-            count={waiting.length}
-            coverage={threadCoverage}
-            notes={THREAD_COVERAGE_NOTES}
-            empty={gt`Nothing is waiting on you.`}
-            className="lg:col-span-2"
-          >
-            {waiting.map((item) => (
-              <WaitingRow
-                key={`${item.environmentId}:${item.threadId}`}
-                item={item}
-                project={projectTitle(item.environmentId, item.projectId)}
-                environment={environmentLabel(item.environmentId)}
-                nowMs={nowMs}
-                onOpen={() => openThread(item.environmentId, item.threadId)}
-              />
-            ))}
-          </HomePanel>
-          <HomePanel
-            title={gt`Open pull requests`}
-            count={pullRequests.length}
-            coverage={threadCoverage}
-            notes={THREAD_COVERAGE_NOTES}
-            empty={
-              pullRequestSummary.empty === "unconfirmed"
-                ? gt`No confirmed open pull requests. Linked pull requests not synced yet, state unknown: ${unsyncedPullRequests}`
-                : gt`No open pull requests are linked to a thread.`
-            }
-            footer={
-              pullRequestSummary.footer
-                ? gt`Linked pull requests not synced yet, state unknown: ${unsyncedPullRequests}`
-                : null
-            }
-          >
-            {pullRequests.map((item) => (
-              <PullRequestRow
-                key={item.key}
-                item={item}
-                onOpenThread={openThread}
-                onOpenPullRequest={(event) => openPullRequest(event, item)}
-              />
-            ))}
-          </HomePanel>
-          <HomePanel
-            title={gt`Latest run of each scheduled task`}
-            subtitle={gt`Dispatch status: whether each task's latest run started, not how the agent did.`}
-            count={runs.length}
-            coverage={taskCoverage}
-            notes={TASK_COVERAGE_NOTES}
-            empty={gt`No scheduled task has run yet.`}
-          >
-            {runs.map((item) => (
-              <AutomationRow
-                key={`${item.environmentId}:${item.taskId}`}
-                item={item}
-                environment={environmentLabel(item.environmentId)}
-                nowMs={nowMs}
-                onOpenThread={
-                  item.threadId === null
-                    ? null
-                    : () => openThread(item.environmentId, item.threadId as ThreadId)
-                }
-                onOpenTask={() =>
-                  void navigate({
-                    to: "/settings/scheduled-tasks",
-                    search: { environmentId: item.environmentId, taskId: item.taskId },
-                  })
-                }
-              />
-            ))}
-          </HomePanel>
-        </div>
-      </div>
+      <HomeDataContext.Provider value={home}>
+        <Outlet />
+      </HomeDataContext.Provider>
     </SidebarInset>
+  );
+}
+
+function HomeTab(props: {
+  readonly to: (typeof HOME_PAGES)[number];
+  readonly exact?: boolean;
+  readonly count?: number;
+  readonly label: string;
+}) {
+  return (
+    <Link
+      to={props.to}
+      activeOptions={{ exact: props.exact ?? false, includeSearch: false }}
+      className="flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent/50 hover:text-foreground data-[status=active]:bg-accent data-[status=active]:text-foreground"
+    >
+      {props.label}
+      {props.count ? (
+        <span className="rounded-full bg-warning/20 px-1.5 text-2xs font-semibold text-warning-foreground tabular-nums">
+          {props.count}
+        </span>
+      ) : null}
+    </Link>
+  );
+}
+
+/** A page body: scrolls on its own under the header. */
+function HomePageBody(props: { readonly children: ReactNode }) {
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto scrollbar-gutter-both">
+      <div className="mx-auto flex max-w-6xl flex-col gap-4 p-4">{props.children}</div>
+    </div>
+  );
+}
+
+export function HomePullRequestsPage() {
+  const gt = useGT();
+  const home = useHome();
+  const openPullRequest = useOpenHomePullRequest();
+  const summary = openPullRequestsSummary({
+    openCount: home.pullRequests.length,
+    unsyncedCount: home.unsyncedPullRequests,
+  });
+  return (
+    <HomePageBody>
+      <HomePanel
+        title={gt`Open pull requests`}
+        count={home.pullRequests.length}
+        coverage={home.threadCoverage}
+        notes={THREAD_COVERAGE_NOTES}
+        empty={
+          summary.empty === "unconfirmed"
+            ? gt`No confirmed open pull requests. Linked pull requests not synced yet, state unknown: ${home.unsyncedPullRequests}`
+            : gt`No open pull requests are linked to a thread.`
+        }
+        footer={
+          summary.footer
+            ? gt`Linked pull requests not synced yet, state unknown: ${home.unsyncedPullRequests}`
+            : null
+        }
+      >
+        {home.pullRequests.map((item) => (
+          <PullRequestRow
+            key={item.key}
+            item={item}
+            onOpenThread={home.openThread}
+            onOpenPullRequest={(event) => openPullRequest(event, item)}
+          />
+        ))}
+      </HomePanel>
+    </HomePageBody>
+  );
+}
+
+export function HomeAutomationsPage() {
+  const gt = useGT();
+  const navigate = useNavigate();
+  const home = useHome();
+  return (
+    <HomePageBody>
+      <HomePanel
+        title={gt`Latest run of each scheduled task`}
+        subtitle={gt`Dispatch status: whether each task's latest run started, not how the agent did.`}
+        count={home.runs.length}
+        coverage={home.taskCoverage}
+        notes={TASK_COVERAGE_NOTES}
+        empty={gt`No scheduled task has run yet.`}
+      >
+        {home.runs.map((item) => (
+          <AutomationRow
+            key={`${item.environmentId}:${item.taskId}`}
+            item={item}
+            environment={home.environmentLabel(item.environmentId)}
+            nowMs={home.nowMs}
+            onOpenThread={
+              item.threadId === null
+                ? null
+                : () => home.openThread(item.environmentId, item.threadId as ThreadId)
+            }
+            onOpenTask={() =>
+              void navigate({
+                to: "/settings/scheduled-tasks",
+                search: { environmentId: item.environmentId, taskId: item.taskId },
+              })
+            }
+          />
+        ))}
+      </HomePanel>
+    </HomePageBody>
   );
 }
 
@@ -370,14 +517,7 @@ function HomePanel(props: {
         : coverage.kind === "unavailable"
           ? gt`Not available: no environment has sent this yet.`
           : gt`Nothing here from the environments that answered.`;
-  const notes =
-    coverage.kind === "partial"
-      ? (["loading", "stale", "unavailable"] as const).flatMap((kind) =>
-          coverage[kind].length > 0
-            ? [{ kind, text: props.notes[kind](coverage[kind].join(", ")) }]
-            : [],
-        )
-      : [];
+  const notes = coverageNotes(coverage, props.notes);
   return (
     <section
       className={`rounded-lg border bg-card ${props.className ?? ""}`}
@@ -409,6 +549,15 @@ function HomePanel(props: {
       ) : null}
     </section>
   );
+}
+
+/** What a partial feed is missing, one line per kind of gap. */
+export function coverageNotes(coverage: FeedCoverage, notes: CoverageNotes) {
+  return coverage.kind === "partial"
+    ? (["loading", "stale", "unavailable"] as const).flatMap((kind) =>
+        coverage[kind].length > 0 ? [{ kind, text: notes[kind](coverage[kind].join(", ")) }] : [],
+      )
+    : [];
 }
 
 /**
@@ -465,36 +614,6 @@ function useOpenHomePullRequest() {
       );
     });
   };
-}
-
-const rowButton =
-  "flex w-full min-w-0 cursor-pointer items-center gap-2 px-3 py-2 text-left text-sm hover:bg-accent/50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
-
-function WaitingRow(props: {
-  readonly item: WaitingItem;
-  readonly project: string | null;
-  readonly environment: string | null;
-  readonly nowMs: number;
-  readonly onOpen: () => void;
-}) {
-  const messages = useMessages();
-  const { item } = props;
-  return (
-    <li>
-      <button type="button" className={rowButton} onClick={props.onOpen}>
-        <Badge variant={WAITING_VARIANT[item.reason]} size="sm">
-          {messages(WAITING_LABEL[item.reason])}
-        </Badge>
-        <span className="min-w-0 flex-1 truncate">{item.title}</span>
-        <span className="shrink-0 truncate text-xs text-muted-foreground">
-          {[props.project, props.environment].filter(Boolean).join(" · ")}
-        </span>
-        <span className="w-16 shrink-0 text-right text-xs text-muted-foreground">
-          {formatAgo(item.since, props.nowMs)}
-        </span>
-      </button>
-    </li>
-  );
 }
 
 function PullRequestRow(props: {
