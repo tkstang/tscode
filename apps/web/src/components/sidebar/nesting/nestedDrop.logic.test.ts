@@ -1,109 +1,246 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
-  dragKeysWithStandIns,
   planSidebarThreadDrop,
   resolveSidebarDropTarget,
   type SidebarListItem,
+  sidebarListItemId,
 } from "../../Sidebar.logic";
-import { keysInsideGroup, withNestedHeir, withRowsLeftBehind } from "./nestedDrop.logic";
+import {
+  dragKeysWithHeir,
+  keysInsideGroup,
+  resolveNestedHeir,
+  withHeirKey,
+  withHeirListed,
+  withRowsLeftBehind,
+} from "./nestedDrop.logic";
 
+type Section = "pinned" | "active";
 interface Row {
   readonly id: string;
   readonly key: string | null;
-  readonly group?: { readonly id: string };
-  readonly nestedIn?: string;
+  readonly group: string | null;
+  /** The row that started it. It nests while both are in the same group. */
+  readonly by?: string;
 }
 
-/** The writes for one drop, as `planDrop` in Sidebar.tsx puts these functions together. */
-function drop(section: "pinned" | "active", rows: readonly Row[], movedKey: string, over: string) {
-  const top = rows.filter((row) => row.nestedIn === undefined);
-  const items: SidebarListItem[] = [{ kind: "marker", marker: "pinned-header" }];
-  const list = (listed: readonly Row[], in_: "pinned" | "active") => {
-    let heading: string | undefined;
-    for (const { id, group } of listed) {
-      if (group && group.id !== heading)
-        items.push({ kind: "group", key: `heading:${group.id}`, group: group.id, section: in_ });
-      heading = group?.id;
-      items.push({ kind: "thread", key: id, section: in_, ...(group ? { group: group.id } : {}) });
-    }
-  };
-  if (section === "pinned") list(top, "pinned");
-  items.push({ kind: "marker", marker: "pinned-divider" });
-  if (section === "active") list(top, "active");
-  const ownKeys = new Map(rows.map((row) => [row.id, row.key]));
+/** The section as the sidebar lists it: units at their first row, groups before loose rows in Active. */
+function sorted(section: Section, rows: readonly Row[]): Row[] {
+  const byKey = rows.toSorted((a, b) =>
+    a.key === b.key ? 0 : a.key === null ? 1 : b.key === null ? -1 : a.key < b.key ? -1 : 1,
+  );
+  const units = new Map<string, Row[]>();
+  for (const row of byKey) {
+    const unit = row.group ?? `loose:${row.id}`;
+    units.set(unit, [...(units.get(unit) ?? []), row]);
+  }
+  const lists = [...units.values()];
+  return section === "pinned"
+    ? lists.flat()
+    : [
+        ...lists.filter(([first]) => first!.group !== null),
+        ...lists.filter(([first]) => first!.group === null),
+      ].flat();
+}
+
+/** The groups and loose rows in order, but for the moved row and the loose ones not `shown`. */
+const unitsBeside = (list: readonly Row[], movedKey: string, shown: readonly string[]) => [
+  ...new Set(
+    list
+      .filter((row) => row.id !== movedKey && (row.group !== null || shown.includes(row.id)))
+      .map((row) => row.group ?? row.id),
+  ),
+];
+
+const isNested = (rows: readonly Row[], row: Row) =>
+  rows.some((other) => other.id === row.by && other.group === row.group);
+
+function listItems(section: Section, top: readonly Row[]): SidebarListItem[] {
+  const listed = top.flatMap((row, index): SidebarListItem[] => {
+    const group = row.group === null ? {} : { group: row.group };
+    const item: SidebarListItem = { kind: "thread", key: row.id, section, ...group };
+    return row.group !== null && row.group !== top[index - 1]?.group
+      ? [{ kind: "group", key: `heading:${row.group}`, group: row.group, section }, item]
+      : [item];
+  });
+  const divider: SidebarListItem = { kind: "marker", marker: "pinned-divider" };
+  return section === "pinned"
+    ? [{ kind: "marker", marker: "pinned-header" }, ...listed, divider]
+    : [{ kind: "marker", marker: "pinned-header" }, divider, ...listed];
+}
+
+/** One drop, planned as `planDrop` in Sidebar.tsx does. Null when the drop is refused. */
+function drop(section: Section, unsorted: readonly Row[], movedKey: string, over: string) {
+  const rows = sorted(section, unsorted);
+  const top = rows.filter((row) => !isNested(rows, row));
+  const items = listItems(section, top);
   const rowKeys = top.map((row) => row.id);
-  const byId = new Map(rows.map((row) => [row.id, row]));
-  const listed = resolveSidebarDropTarget(items, movedKey, over)!;
-  const target = withNestedHeir(listed, {
-    movedKey,
-    section,
-    group: byId.get(movedKey)?.group?.id ?? null,
-    rowKeys,
-    nested: rows.filter((row) => row.nestedIn === movedKey).map((row) => row.id),
-    groupOf: (key) => byId.get(key)?.group?.id ?? null,
-  });
-  const drag = dragKeysWithStandIns({
-    places: rows,
-    listed: new Set(top),
-    baseKeys: ownKeys,
-    idOf: (row) => row.id,
-    movedId: movedKey,
-  });
-  const keys = keysInsideGroup(drag.keysById, ownKeys, target.above);
-  const { heir: _heir, ...targetWithoutHeir } = target;
+  const nested = rows
+    .filter((row) => row.by === movedKey && isNested(rows, row))
+    .map((row) => row.id);
+  const heir = resolveNestedHeir(items, movedKey, nested);
+  const target = resolveSidebarDropTarget(withHeirListed(items, movedKey, heir), movedKey, over);
+  if (target === null || target.section !== section) return null;
+  const ownKeys = new Map(rows.map((row) => [row.id, row.key]));
+  const places = rows.map((row) => ({ id: row.id, group: row.group ? { id: row.group } : null }));
+  const keys = dragKeysWithHeir(
+    {
+      places,
+      listed: new Set(places.filter((place) => rowKeys.includes(place.id))),
+      baseKeys: ownKeys,
+      idOf: (row) => row.id,
+      movedId: movedKey,
+    },
+    heir,
+  );
+  const { heir: _heir, ...withoutHeir } = target;
+  const planned = keysInsideGroup(keys.keysById, ownKeys, target.above);
+  const order = withHeirKey(rowKeys, movedKey, heir);
   const plan = planSidebarThreadDrop({
     activeKey: movedKey,
     activeSection: section,
-    target: drag.anchorAway ? targetWithoutHeir : target,
-    pinnedOrder: section === "pinned" ? rowKeys : [],
-    pinnedKeysById: section === "pinned" ? keys : new Map(),
-    activeOrder: section === "active" ? rowKeys : [],
-    activeKeysById: section === "active" ? keys : new Map(),
+    target: keys.anchorAway ? withoutHeir : target,
+    pinnedOrder: section === "pinned" ? order : [],
+    pinnedKeysById: section === "pinned" ? planned : new Map(),
+    activeOrder: section === "active" ? order : [],
+    activeKeysById: section === "active" ? planned : new Map(),
     reorderableKeys: new Set(rows.map((row) => row.id)),
   });
-  const written = new Map(
-    "assignments" in plan ? plan.assignments.map(({ id, orderKey }) => [id, orderKey]) : [],
+  if (!("assignments" in plan)) return null;
+  const written = new Map(plan.assignments.map(({ id, orderKey }) => [id, orderKey]));
+  const after = sorted(
+    section,
+    rows.map((row) => ({
+      ...row,
+      key: written.get(row.id) ?? row.key,
+      group: row.id === movedKey ? target.group : row.group,
+    })),
   );
-  return { written, keyOf: (id: string) => written.get(id) ?? ownKeys.get(id) ?? "" };
+  return {
+    written,
+    target,
+    /** What the list shows once the server has the keys, nested rows aside. */
+    confirmed: after.filter((row) => !isNested(after, row)).map((row) => row.id),
+    unitsBefore: unitsBeside(rows, movedKey, rowKeys),
+    unitsAfter: unitsBeside(after, movedKey, rowKeys),
+    planned: section === "pinned" ? target.pinnedOrder : target.activeOrder,
+  };
 }
 
-const g = { id: "g" };
+const row = (id: string, key: string | null, group: string | null = null, by?: string): Row => ({
+  id,
+  key,
+  group,
+  ...(by === undefined ? {} : { by }),
+});
 
 describe("a drop beside nested rows", () => {
-  it.each(["pinned", "active"] as const)(
-    "leaves a group's place in %s to a nested row when its only other row goes",
-    (section) => {
-      const rows: Row[] = [
-        { id: "a", key: "zc" },
-        { id: "starter", key: "zg", group: g },
-        { id: "nested", key: section === "pinned" ? null : "zh", group: g, nestedIn: "starter" },
-        { id: "b", key: "zm" },
-      ];
-      // Groups list before loose rows in Active, so there the group is first.
-      const listed = section === "pinned" ? rows : [rows[1]!, rows[2]!, rows[0]!, rows[3]!];
-      const { written, keyOf } = drop(section, listed, "starter", "b");
-      expect(written.get("nested")).toBe("zg");
-      expect(keyOf("starter") > keyOf("b")).toBe(true);
-    },
-  );
-
-  it("sorts a row dropped below a starter after the starter, also when a nested row leads the group", () => {
-    const rows: Row[] = [
-      { id: "nested", key: "zc", group: g, nestedIn: "starter" },
-      { id: "starter", key: "zk", group: g },
-      { id: "next", key: "zr", group: g },
-      { id: "moved", key: "zt", group: g },
+  it("keeps a group in place when its only listed row goes, also onto the next group's heading", () => {
+    const active = [
+      row("starter", "zg", "g"),
+      row("nested", "zj", "g", "starter"),
+      row("h1", "zm", "h"),
+      row("loose", "zr"),
     ];
-    const { keyOf } = drop("active", rows, "moved", "next");
-    expect(keyOf("moved") > "zk" && keyOf("moved") < "zr").toBe(true);
-    const down = drop("active", rows, "starter", "next");
-    expect(down.keyOf("starter") > "zr").toBe(true);
+    for (const over of ["loose", "heading:h", "h1"]) {
+      const result = drop("active", active, "starter", over)!;
+      expect(result.written.get("nested"), over).toBe("zg");
+      expect(result.confirmed[0], over).toBe("nested");
+    }
+    // A nested row that sorts first already holds the place, and keeps its key.
+    const leading = active.map((entry) =>
+      entry.id === "nested" ? { ...entry, key: "zc" } : entry,
+    );
+    const result = drop("active", leading, "starter", "heading:h")!;
+    expect(result.written.has("nested")).toBe(false);
+    expect(result.confirmed[0]).toBe("nested");
+    // In Pinned the key also pins it, so the group stays pinned.
+    const pinned = [row("a", "zc"), row("starter", "zg", "g"), row("nested", null, "g", "starter")];
+    expect(drop("pinned", [...pinned, row("b", "zm")], "starter", "b")?.written.get("nested")).toBe(
+      "zg",
+    );
+  });
+
+  it("sorts a row dropped below a starter after it, also when a nested row leads the group", () => {
+    const rows = [
+      row("nested", "zc", "g", "starter"),
+      row("starter", "zk", "g"),
+      row("next", "zr", "g"),
+      row("moved", "zt", "g"),
+    ];
+    expect(drop("active", rows, "moved", "next")?.confirmed).toEqual(["starter", "moved", "next"]);
+    expect(drop("active", rows, "starter", "next")?.confirmed).toEqual([
+      "next",
+      "starter",
+      "moved",
+    ]);
+  });
+
+  it("shows what was dropped once the server has it, over many lists", () => {
+    let seed = 7;
+    const random = (below: number) => {
+      seed = (seed * 48271) % 2147483647;
+      return seed % below;
+    };
+    let checked = 0;
+    for (let run = 0; run < 3000; run++) {
+      const section = random(2) === 0 ? "pinned" : "active";
+      const rows: Row[] = [];
+      for (let index = 0; index < 3 + random(6); index++) {
+        const group = [null, "g", "h", "k"][random(4)]!;
+        const peers = rows.filter((other) => other.group === group && other.by === undefined);
+        const starter = random(2) === 0 ? peers[random(peers.length || 1)] : undefined;
+        const key = `z${"cdefghijklmnopqrstuvwx"[random(22)]!}${"cgkosv"[random(6)]!}`;
+        if (rows.some((other) => other.key === key)) continue;
+        rows.push(row(`t${index}`, key, group, starter?.id));
+      }
+      const listed = sorted(section, rows);
+      const top = listed.filter((entry) => !isNested(listed, entry));
+      const moved = top[random(top.length)]!;
+      for (const item of listItems(section, top)) {
+        if (item.kind === "marker") continue;
+        const result = drop(section, rows, moved.id, sidebarListItemId(item));
+        if (result === null) continue;
+        checked += 1;
+        const planned = new Set(result.planned);
+        const label = JSON.stringify({
+          section,
+          rows,
+          moved: moved.id,
+          over: sidebarListItemId(item),
+        });
+        expect(
+          result.confirmed.filter((key) => planned.has(key)),
+          label,
+        ).toEqual(result.planned);
+        // Nothing else moves: every other group and loose row keeps its place.
+        expect(result.unitsAfter, label).toEqual(result.unitsBefore);
+      }
+    }
+    expect(checked).toBeGreaterThan(2000);
   });
 });
 
-it("puts the rows a thread leaves behind back at its old place", () => {
-  const input = { rowKeys: ["a", "p", "b"], movedKey: "p", nested: ["c"] };
-  expect(withRowsLeftBehind(["a", "b", "p"], input)).toEqual(["a", "c", "b", "p"]);
-  expect(withRowsLeftBehind(["p", "a", "b"], input)).toEqual(["p", "a", "c", "b"]);
+it("holds the rows a thread leaves behind where they will sort", () => {
+  const input = {
+    rowKeys: ["starter", "other", "loose"],
+    movedKey: "starter",
+    nested: ["nested"],
+    placeKeys: ["starter", "other", "nested", "loose"],
+    groupOf: (key: string) => (key === "loose" ? null : "g"),
+  };
+  // `other` takes the starter's key, so the nested row stays below it.
+  expect(withRowsLeftBehind(["other", "starter", "loose"], { ...input, heir: "other" })).toEqual([
+    "other",
+    "nested",
+    "starter",
+    "loose",
+  ]);
+  expect(
+    withRowsLeftBehind(["starter", "loose"], {
+      ...input,
+      rowKeys: ["starter", "loose"],
+      heir: "nested",
+    }),
+  ).toEqual(["nested", "starter", "loose"]);
 });

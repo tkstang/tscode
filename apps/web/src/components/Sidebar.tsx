@@ -224,7 +224,6 @@ import {
   isTrailingDoubleClick,
   orderItemsByPreferredIds,
   planSidebarGroupMove,
-  dragKeysWithStandIns,
   standInGroupLeadKeys,
   threadGroupDestinations,
   planSidebarThreadDrop,
@@ -351,7 +350,10 @@ import { useSidebarSortStore } from "./sidebar/sort/sidebarSortStore";
 import { threadNestActions } from "./sidebar/nesting/nestMenuActions";
 import {
   keysInsideGroup,
-  withNestedHeir,
+  dragKeysWithHeir,
+  resolveNestedHeir,
+  withHeirKey,
+  withHeirListed,
   withRowsLeftBehind,
 } from "./sidebar/nesting/nestedDrop.logic";
 import { NestedRows } from "./sidebar/nesting/NestedRows";
@@ -546,6 +548,7 @@ interface SidebarThreadPartitionInput {
 
 const EMPTY_ORDER_KEYS: ReadonlyMap<string, string | null> = new Map();
 const EMPTY_REORDERABLE_KEYS: ReadonlySet<string> = new Set();
+const NO_FILTERED_KEYS: ReadonlySet<string> = new Set();
 
 function deriveSidebarReorderKeys(input: {
   readonly enabled: boolean;
@@ -662,8 +665,8 @@ function useSidebarThreads(input: {
   readonly threads: readonly EnvironmentThreadShell[];
   // custom: rows the Spaces automation filter leaves out of the sections (tkstang/spaces-poc)
   readonly inboxHiding: SidebarInboxHiding | null;
-  /** Custom (tkstang/thread-nesting): filtered rows that list only while they are open. */
-  readonly dimmedKeys: ReadonlySet<string>;
+  /** Custom (tkstang/thread-nesting): rows the filters leave out. One lists only while it is open. */
+  readonly filteredKeys: ReadonlySet<string>;
   readonly filtersGroups: boolean;
   /** Custom (tkstang/space-visitor): the open thread the held Space leaves out, listed alone. */
   readonly spaceVisitorThread: EnvironmentThreadShell | undefined;
@@ -803,7 +806,7 @@ function useSidebarThreads(input: {
   // custom: started threads right after the one they list under (tkstang/thread-nesting)
   const nesting = useThreadNesting({
     enabled: folderGroups === null,
-    dimmedKeys: input.dimmedKeys,
+    filteredKeys: input.filteredKeys,
     pinned: scopedPartition.pinnedThreads,
     active: sortSidebarThreads(scopedPartition.activeThreads, sort, {
       places: scopedPartition.activePlaces,
@@ -1960,7 +1963,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     optimisticDrop,
     threads: listedThreads,
     inboxHiding,
-    dimmedKeys: sidebarFilters.dimmedKeys,
+    // The Automations Space lists what the filters leave out.
+    filteredKeys: sidebarFilters.automationsOnly ? NO_FILTERED_KEYS : sidebarFilters.filteredKeys,
     filtersGroups: spaceReveal.filtersGroups,
     acrossProjects: spaceReveal.acrossProjects,
     spaceVisitorThread,
@@ -2014,7 +2018,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   });
   const toggleThreadNest = useStableCallback((key: string) => {
     // Only rows that go out of sight leave the selection.
-    if (unfoldedKeys.has(key)) removeFromSelection(shownNested.get(key) ?? []);
+    if (unfoldedKeys.has(key)) {
+      removeFromSelection(
+        (shownNested.get(key) ?? []).filter((nestedKey) => nestedKey !== routeRowThreadKey),
+      );
+    }
     toggleNest(key);
   });
   const pinnedByGroup = pinnedThreadsByGroup(threads);
@@ -3206,9 +3214,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     previousShelfLayoutKeyRef.current = shelfLayoutKey;
     listMotionRef.current?.update(listMotionPass.animate && shelvesUnchanged);
   }, [listMotionPass, shelfLayoutKey]);
+  // custom: a row nested under the dragged one can hold its group's place (tkstang/thread-nesting)
+  const nestedKeysOf = (key: string) => (nesting.nests.get(key)?.nested ?? []).map(threadShellKey);
+  const nestedHeirOf = (key: string) => resolveNestedHeir(sidebarListItems, key, nestedKeysOf(key));
+  const resolveDropTarget = (activeKey: string, overId: string) =>
+    resolveSidebarDropTarget(
+      withHeirListed(sidebarListItems, activeKey, nestedHeirOf(activeKey)),
+      activeKey,
+      overId,
+    );
   const handleThreadDragOver = (event: DragOverEvent) => {
     const target = event.over
-      ? resolveSidebarDropTarget(sidebarListItems, String(event.active.id), String(event.over.id))
+      ? resolveDropTarget(String(event.active.id), String(event.over.id))
       : null;
     const targetSection = target?.section ?? null;
     const targetGroup = target?.group ?? null;
@@ -3254,22 +3271,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // custom: the order a drop works with leaves nested rows out (tkstang/thread-nesting)
   const pinnedRowKeys = pinnedRows.map(threadShellKey);
   const activeRowKeys = activeRows.map(threadShellKey);
-  const nestedKeysOf = (key: string) => (nesting.nests.get(key)?.nested ?? []).map(threadShellKey);
   const draggedKey = dragState?.activeKey;
   const dragActivationY = dragState?.activationY;
   // What dropping the dragged row on `overId` does. Null when the drop changes nothing.
   const planDrop = (activeKey: string, overId: string) => {
-    const listedTarget = resolveSidebarDropTarget(sidebarListItems, activeKey, overId);
-    if (listedTarget === null) return null;
-    // custom: rows nested under the dragged one keep its group's place (tkstang/thread-nesting)
-    const target = withNestedHeir(listedTarget, {
-      movedKey: activeKey,
-      section: sectionByThreadKey.get(activeKey) ?? "",
-      group: threadByKey.get(activeKey)?.group?.id ?? null,
-      rowKeys: listedTarget.section === "pinned" ? pinnedRowKeys : activeRowKeys,
-      nested: nestedKeysOf(activeKey),
-      groupOf: (key) => threadByKey.get(key)?.group?.id ?? null,
-    });
+    const nestedHeir = nestedHeirOf(activeKey);
+    const target = resolveDropTarget(activeKey, overId);
+    if (target === null) return null;
     const outline = groupOutlines.get(activeKey);
     if (outline) {
       const pinned = target.section === "pinned";
@@ -3315,20 +3323,26 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const source = listed === "pinned" && thread.pinnedAt == null ? "active" : listed;
     // Stand-ins as if the dragged row had left. A group held by a member away in Working keeps
     // its place through that member, so its next row inherits no key.
-    const dragPinned = dragKeysWithStandIns({
-      places: pinnedPlaces,
-      listed: new Set(pinnedRows),
-      baseKeys: pinnedStoredKeysById,
-      idOf: threadShellKey,
-      movedId: activeKey,
-    });
-    const dragActive = dragKeysWithStandIns({
-      places: activePlaces,
-      listed: new Set(activeRows),
-      baseKeys: activeBaseKeysById,
-      idOf: threadShellKey,
-      movedId: activeKey,
-    });
+    const dragPinned = dragKeysWithHeir(
+      {
+        places: pinnedPlaces,
+        listed: new Set(pinnedRows),
+        baseKeys: pinnedStoredKeysById,
+        idOf: threadShellKey,
+        movedId: activeKey,
+      },
+      nestedHeir,
+    );
+    const dragActive = dragKeysWithHeir(
+      {
+        places: activePlaces,
+        listed: new Set(activeRows),
+        baseKeys: activeBaseKeysById,
+        idOf: threadShellKey,
+        movedId: activeKey,
+      },
+      nestedHeir,
+    );
     const { heir, ...targetWithoutHeir } = target;
     const plan = planSidebarThreadDrop({
       activeKey,
@@ -3340,10 +3354,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         heir !== undefined && (listed === "pinned" ? dragPinned : dragActive).anchorAway
           ? targetWithoutHeir
           : target,
-      pinnedOrder: pinnedRowKeys,
+      pinnedOrder: withHeirKey(pinnedRowKeys, activeKey, nestedHeir),
       pinnedKeysById: keysInsideGroup(dragPinned.keysById, pinnedStoredKeysById, target.above),
       reorderableKeys,
-      activeOrder: activeRowKeys,
+      activeOrder: withHeirKey(activeRowKeys, activeKey, nestedHeir),
       activeKeysById: keysInsideGroup(dragActive.keysById, activeBaseKeysById, target.above),
     });
     // A pin with no key goes to the top of Pinned, and the thread's group would go with it.
@@ -3368,7 +3382,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       // No plan also means the order could not be written. Only a drop that keeps the order and
       // leaves the group's first place alone can change the group with no key write.
       const order = target.section === "pinned" ? target.pinnedOrder : target.activeOrder;
-      const current = target.section === "pinned" ? pinnedRowKeys : activeRowKeys;
+      const current = withHeirKey(
+        target.section === "pinned" ? pinnedRowKeys : activeRowKeys,
+        activeKey,
+        nestedHeir,
+      );
       if (
         group === undefined ||
         target.section !== source ||
@@ -3429,6 +3447,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               rowKeys: target.section === "pinned" ? pinnedRowKeys : activeRowKeys,
               movedKey: activeKey,
               nested: nestedKeysOf(activeKey),
+              placeKeys: (target.section === "pinned" ? pinnedPlaces : activePlaces).map(
+                threadShellKey,
+              ),
+              groupOf: (key) => threadByKey.get(key)?.group?.id ?? null,
+              heir: assignments.find(({ id }) => id === target.heir)?.id,
             })
           : rows;
       return placed.flatMap((key) => [
