@@ -30,3 +30,4 @@ Feature docs live in `fork/features/`:
 | Bulk send and group selection                 | [bulk-send.md](features/bulk-send.md)                     |
 | Captains                                      | [captains-list.md](features/captains-list.md)             |
 | Sorting and folding the sidebar               | [sidebar-sort.md](features/sidebar-sort.md)               |
+| Nested threads                                | [thread-nesting.md](features/thread-nesting.md)           |

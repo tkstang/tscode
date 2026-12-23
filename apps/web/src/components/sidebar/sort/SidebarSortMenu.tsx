@@ -4,6 +4,7 @@ import { ArrowDownUpIcon } from "lucide-react";
 import { cn } from "~/lib/utils";
 import {
   Menu,
+  MenuCheckboxItem,
   MenuGroup,
   MenuGroupLabel,
   MenuItem,
@@ -15,6 +16,7 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "../../ui/menu";
+import { setNestingEnabled, useThreadNestingStore } from "../nesting/threadNestingStore";
 import {
   GROUP_SORTS,
   isOwnOrder,
@@ -38,6 +40,7 @@ export function SidebarSortMenu(props: {
 }) {
   const sort = useSidebarSortStore();
   const ownOrder = isOwnOrder(sort);
+  const nesting = useThreadNestingStore((state) => state.enabled);
   const choices = <K extends keyof SidebarSort>(
     field: K,
     label: string,
@@ -87,6 +90,14 @@ export function SidebarSortMenu(props: {
           </p>
         )}
         <MenuSeparator />
+        {/* custom: tkstang/thread-nesting */}
+        <MenuCheckboxItem
+          variant="switch"
+          checked={nesting}
+          onCheckedChange={(checked) => setNestingEnabled(checked === true)}
+        >
+          Nest started threads
+        </MenuCheckboxItem>
         <MenuItem onClick={() => props.onSetGroupsCollapsed(true)}>
           <MenuItemLabel>Collapse all groups</MenuItemLabel>
         </MenuItem>

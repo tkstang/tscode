@@ -261,6 +261,11 @@ export type SidebarListItem =
       readonly group?: string;
       /** A member of a collapsed group. It keeps its place in the order and draws no row. */
       readonly hidden?: true;
+      /**
+       * Custom (tkstang/thread-nesting): the rows drawn inside this one. They are no items of the
+       * list, so a drop never takes one of them for its bounds.
+       */
+      readonly nested?: readonly string[];
     }
   | {
       /** A thread group's heading. Its members follow it. */

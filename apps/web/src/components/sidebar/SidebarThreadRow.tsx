@@ -183,6 +183,8 @@ import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { visibleClock } from "~/lib/visibleClock";
 import { useThreadHasUnsentDraft } from "../../composerDraftStore";
+import { ThreadNestButton } from "./nesting/ThreadNestButton";
+import type { ThreadNest } from "./nesting/threadNesting.logic";
 import { useThreadIntentPrefetch } from "./useThreadIntentPrefetch";
 
 // The fields thread rows show. Provider status pushes refresh `checkedAt`,
@@ -966,6 +968,12 @@ type SidebarThreadRowProps = {
   onAcknowledgeWoke: (threadRef: ScopedThreadRef, visitedAt: string) => void;
   onMarkUnread?: ((threadRef: ScopedThreadRef) => void) | undefined;
   onFileDropThreads?: ((threadRef: ScopedThreadRef, files: File[]) => void) | undefined;
+  /** Custom (tkstang/thread-nesting): the threads this one started that list under it. */
+  nest?: ThreadNest<SidebarThreadSummary> | undefined;
+  nestUnfolded?: boolean | undefined;
+  onToggleNest?: ((threadKey: string) => void) | undefined;
+  /** Their rows, drawn inside this one's item so a drag moves them along. */
+  nestedRows?: ReactNode;
   /** A sample row in the layout editor: no live git, pull request or issue lookups, no hover card. */
   preview?: boolean | undefined;
 };
@@ -1722,6 +1730,17 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         {markStatus ? <TopStatusIcon icon={markStatus.icon} /> : null}
       </SidebarRowMark>
     ) : null;
+  // custom: how many threads list under this one (tkstang/thread-nesting)
+  const onToggleNest = props.onToggleNest;
+  const nestButton =
+    props.nest && onToggleNest && !sortable?.isDragging && props.sweepAction === null ? (
+      <ThreadNestButton
+        nest={props.nest}
+        unfolded={props.nestUnfolded === true}
+        rowIcon={markStatus?.icon ?? null}
+        onToggle={() => onToggleNest(threadKey)}
+      />
+    ) : null;
   const itemNode = (token: SidebarRowToken): ReactNode => {
     switch (token.id) {
       case "projectIcon":
@@ -2252,11 +2271,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 {jumpHintLabel ? <JumpHintBadge label={jumpHintLabel} /> : null}
               </span>
             )}
+            {nestButton}
             {rowMark}
             {props.sweepAction !== null ? dragDestination : null}
           </div>
           {multiline ? metaLine : null}
         </ThreadHoverCardTrigger>
+        {props.nestedRows}
       </li>
     );
   }
@@ -2432,6 +2453,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 {jumpHintLabel ? <JumpHintBadge label={jumpHintLabel} /> : null}
               </span>
             )}
+            {nestButton}
             {rowMark}
             {props.sweepAction !== null ? dragDestination : null}
           </div>
@@ -2453,6 +2475,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           {metaLine}
         </div>
       </ThreadHoverCardTrigger>
+      {props.nestedRows}
     </li>
   );
 });
