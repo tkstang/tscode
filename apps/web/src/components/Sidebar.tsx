@@ -347,6 +347,10 @@ import { leaveCaptains } from "./sidebar/captains/captainsStore";
 // custom: other orders for the main list (tkstang/sidebar-sort)
 import { isOwnOrder, sortSidebarThreads } from "./sidebar/sort/sidebarSort.logic";
 import { useSidebarSortStore } from "./sidebar/sort/sidebarSortStore";
+// custom: threads another thread started list under it (tkstang/thread-nesting)
+import { threadNestActions } from "./sidebar/nesting/nestMenuActions";
+import { NestedRows } from "./sidebar/nesting/NestedRows";
+import { useShownThreads, useThreadNesting } from "./sidebar/nesting/useThreadNesting";
 import { SidebarCaptains } from "./sidebar/captains/SidebarCaptains";
 import { useCaptainsView } from "./sidebar/captains/useCaptainsView";
 import {
@@ -789,14 +793,26 @@ function useSidebarThreads(input: {
     everySpace.workingThreads,
   );
   const elsewhereCount = needsInputAcross.elsewhereKeys.size + workingAcross.elsewhereKeys.size;
-  const partition = {
-    ...scopedPartition,
-    needsInputThreads: needsInputAcross.rows,
-    workingThreads: workingAcross.rows,
-    activeThreads: sortSidebarThreads(scopedPartition.activeThreads, sort, {
+  // custom: started threads right after the one they list under (tkstang/thread-nesting)
+  const nesting = useThreadNesting({
+    enabled: folderGroups === null,
+    pinned: scopedPartition.pinnedThreads,
+    active: sortSidebarThreads(scopedPartition.activeThreads, sort, {
       places: scopedPartition.activePlaces,
       flat: folderGroups !== null,
     }),
+    away: [...scopedPartition.needsInputThreads, ...scopedPartition.workingThreads],
+    connectedEnvironmentIds,
+  });
+  const [nestedPinned = EMPTY_THREADS, nestedActive = EMPTY_THREADS] = nesting.sections;
+  const isTopRow = (thread: EnvironmentThreadShell) =>
+    !nesting.parentKeys.has(threadShellKey(thread));
+  const partition = {
+    ...scopedPartition,
+    pinnedThreads: nestedPinned,
+    activeThreads: nestedActive,
+    needsInputThreads: needsInputAcross.rows,
+    workingThreads: workingAcross.rows,
     // A row from another Space never takes a place or a pin in this one.
     draggableThreadKeys:
       elsewhereCount === 0
@@ -907,6 +923,10 @@ function useSidebarThreads(input: {
   }
   return {
     ...partition,
+    nesting,
+    // What a drag sees: nested rows move with their parent and hold no place of their own.
+    pinnedRows: nestedPinned.filter(isTopRow),
+    activeRows: nestedActive.filter(isTopRow),
     workingShelfEnabled,
     everySpace,
     threads,
@@ -1921,6 +1941,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     pinnedPlaces,
     activePlaces,
     everySpace,
+    nesting,
+    pinnedRows,
+    activeRows,
   } = useSidebarThreads({
     projectScopeKey,
     scopedProjectKeys,
@@ -1958,26 +1981,31 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     keyOf: threadShellKey,
   });
   const setThreadGroups = useSetThreadGroups();
-  const {
-    outlines,
-    groupOutlines,
-    groupOutlinesByGroup,
-    toggleGroup,
-    setGroupsCollapsed,
-    orderedThreadKeys,
-  } = useSidebarOutlines({
-    sections: [
-      ["needsInput", needsInputExpanded ? visibleNeedsInputThreads : []],
-      ["pinned", pinnedThreads],
-      ["active", projectFolders === null ? activeThreads : []],
-      ["working", workingShelfExpanded ? visibleWorkingThreads : []],
-      ["snoozed", snoozedShelfExpanded ? visibleSnoozedThreads : []],
-      ["settled", settledShelfExpanded ? renderedSettledThreads : []],
-    ],
-    routeKey: routeRowThreadKey,
+  const { outlines, groupOutlines, groupOutlinesByGroup, toggleGroup, setGroupsCollapsed } =
+    useSidebarOutlines({
+      sections: [
+        ["needsInput", needsInputExpanded ? visibleNeedsInputThreads : []],
+        ["pinned", pinnedThreads],
+        ["active", projectFolders === null ? activeThreads : []],
+        ["working", workingShelfExpanded ? visibleWorkingThreads : []],
+        ["snoozed", snoozedShelfExpanded ? visibleSnoozedThreads : []],
+        ["settled", settledShelfExpanded ? renderedSettledThreads : []],
+      ],
+      routeKey: routeRowThreadKey,
+      threadKeys: allOrderedThreadKeys,
+      settledThreads,
+      loadedThreads: threads,
+    });
+  // custom: the rows drawn, which keys and ranges follow (tkstang/thread-nesting)
+  const { orderedThreadKeys, shownKeys, shownNested, unfoldedKeys, toggleNest } = useShownThreads({
+    nesting,
     threadKeys: allOrderedThreadKeys,
-    settledThreads,
-    loadedThreads: threads,
+    outlines,
+    openThreadKey: routeRowThreadKey,
+  });
+  const toggleThreadNest = useStableCallback((key: string) => {
+    clearSelection();
+    toggleNest(key);
   });
   const pinnedByGroup = pinnedThreadsByGroup(threads);
   const groupPinTargets = (outline: Parameters<typeof SidebarThreadGroup>[0]["outline"]) =>
@@ -2542,7 +2570,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     !reordersRows ||
     dragState?.contextDrag === true ||
     dragState?.activeSection === "working" ||
-    dragState?.activeSection === "needsInput";
+    dragState?.activeSection === "needsInput" ||
+    // custom: a nested row has no place to give another (tkstang/thread-nesting)
+    (dragState !== null && nesting.parentKeys.has(dragState.activeKey));
   const dragTargetSection = isContextDrag ? null : (dragState?.targetSection ?? null);
   const finishThreadDrag = (started: boolean) => {
     dragSensorRef.current = null;
@@ -2856,6 +2886,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     dragScrollRef.current =
       viewport &&
       reordersRows &&
+      !nesting.parentKeys.has(activeKey) &&
       activeSection !== "working" &&
       activeSection !== "needsInput" &&
       !draggedGroup
@@ -2917,9 +2948,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           36 * scale
         : 0;
     const hints =
-      Number(
-        activeThreads.length === 0 || (activeSection === "active" && activeThreads.length === 1),
-      ) +
+      Number(activeRows.length === 0 || (activeSection === "active" && activeRows.length === 1)) +
       Number(
         renderedSettledThreads.length === 0 ||
           (activeSection === "settled" && renderedSettledThreads.length === 1),
@@ -2989,8 +3018,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     ): SidebarListItem[] =>
       list.flatMap((thread): SidebarListItem[] => {
         const key = scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
+        if (nesting.parentKeys.has(key)) return [];
         const outline = outlines.get(key);
-        if (!outline) return [{ kind: "thread", key, section }];
+        const nestedKeys = shownNested.get(key);
+        const nested = nestedKeys?.length ? { nested: nestedKeys } : {};
+        if (!outline) return [{ kind: "thread", key, section, ...nested }];
         const group = outline.group.id;
         return [
           ...(outline.members[0] === thread
@@ -3010,7 +3042,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             section,
             group,
             // A collapsed group keeps the open thread's row, so the user can see where they are.
-            ...(outline.collapsed && key !== routeRowThreadKey ? { hidden: true } : {}),
+            ...(shownKeys.has(key) ? {} : { hidden: true }),
+            ...nested,
           },
         ];
       });
@@ -3103,7 +3136,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             ? ":" + item.group + (item.hidden ? ":hidden" : "")
             : item.kind === "group" && item.collapsed
               ? ":collapsed"
-              : ""),
+              : "") +
+          (item.kind === "thread" && item.nested ? ">" + item.nested.join(">") : ""),
     )
     .join("\n");
   const [sidebarListItemsState, setSidebarListItems] = useState(sidebarListItemsFresh);
@@ -3119,7 +3153,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   useEffect(() => {
     if (
       dragState !== null &&
-      !sidebarListItems.some((item) => item.kind !== "marker" && item.key === dragState.activeKey)
+      !sidebarListItems.some(
+        (item) =>
+          item.kind !== "marker" &&
+          (item.key === dragState.activeKey ||
+            (item.kind === "thread" && item.nested?.includes(dragState.activeKey))),
+      )
     ) {
       cancelThreadDrag();
     }
@@ -3187,8 +3226,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   } = deriveSidebarReorderKeys({
     enabled: dragState !== null,
     threads: listedThreads,
-    pinnedThreads,
-    activeThreads,
+    pinnedThreads: pinnedRows,
+    activeThreads: activeRows,
     pinnedPlaces,
     activePlaces,
     visibleThreads,
@@ -3199,6 +3238,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     listedThreadByKey,
     operableEnvironments,
   });
+  // custom: the order a drop works with leaves nested rows out (tkstang/thread-nesting)
+  const pinnedRowKeys = pinnedRows.map(threadShellKey);
+  const activeRowKeys = activeRows.map(threadShellKey);
   const draggedKey = dragState?.activeKey;
   const dragActivationY = dragState?.activationY;
   // What dropping the dragged row on `overId` does. Null when the drop changes nothing.
@@ -3209,7 +3251,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (outline) {
       const pinned = target.section === "pinned";
       const order = pinned ? target.pinnedOrder : target.activeOrder;
-      const current = pinned ? pinnedKeys : activeKeys;
+      const current = pinned ? pinnedRowKeys : activeRowKeys;
       if (order.every((key, index) => key === current[index])) return null;
       // Unpinned members of a pinned group follow its pinned members and hold no place of their own.
       // Members away in Working keep a place in the section, so they move with the group.
@@ -3252,14 +3294,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     // its place through that member, so its next row inherits no key.
     const dragPinned = dragKeysWithStandIns({
       places: pinnedPlaces,
-      listed: new Set(pinnedThreads),
+      listed: new Set(pinnedRows),
       baseKeys: pinnedStoredKeysById,
       idOf: threadShellKey,
       movedId: activeKey,
     });
     const dragActive = dragKeysWithStandIns({
       places: activePlaces,
-      listed: new Set(activeThreads),
+      listed: new Set(activeRows),
       baseKeys: activeBaseKeysById,
       idOf: threadShellKey,
       movedId: activeKey,
@@ -3275,10 +3317,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         heir !== undefined && (listed === "pinned" ? dragPinned : dragActive).anchorAway
           ? targetWithoutHeir
           : target,
-      pinnedOrder: pinnedKeys,
+      pinnedOrder: pinnedRowKeys,
       pinnedKeysById: dragPinned.keysById,
       reorderableKeys,
-      activeOrder: activeKeys,
+      activeOrder: activeRowKeys,
       activeKeysById: dragActive.keysById,
     });
     // A pin with no key goes to the top of Pinned, and the thread's group would go with it.
@@ -3303,7 +3345,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       // No plan also means the order could not be written. Only a drop that keeps the order and
       // leaves the group's first place alone can change the group with no key write.
       const order = target.section === "pinned" ? target.pinnedOrder : target.activeOrder;
-      const current = target.section === "pinned" ? pinnedKeys : activeKeys;
+      const current = target.section === "pinned" ? pinnedRowKeys : activeRowKeys;
       if (
         group === undefined ||
         target.section !== source ||
@@ -3352,6 +3394,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       )
     )
       return;
+    // custom: the held order names nested rows again, or the drop would read as already changed.
+    // Those of a row that leaves the section stay behind (tkstang/thread-nesting).
+    const leavesSection = sectionByThreadKey.get(activeKey) !== target.section;
+    const withNested = (order: readonly string[]) =>
+      order.flatMap((key) => [
+        key,
+        ...(key === activeKey && leavesSection
+          ? []
+          : (nesting.nests.get(key)?.nested ?? []).map(threadShellKey)),
+      ]);
     const drop = {
       key: activeKey,
       sourceSection: planned.source,
@@ -3364,11 +3416,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       order:
         plan.kind === "settle"
           ? null
-          : plan.kind !== "none"
-            ? plan.order
-            : target.section === "pinned"
-              ? target.pinnedOrder
-              : target.activeOrder,
+          : withNested(
+              plan.kind !== "none"
+                ? plan.order
+                : target.section === "pinned"
+                  ? target.pinnedOrder
+                  : target.activeOrder,
+            ),
       // Stored keys, not sort keys: an unpinned row gaining its implied key is not a foreign write.
       keysAtDrop:
         target.section === "active"
@@ -4014,11 +4068,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         });
         // custom: Send message, in the group above Archive (tkstang/bulk-send)
         const bulkActions = bulkThreadActions([thread]);
+        // custom: Detach a nested thread, or put it back (tkstang/thread-nesting)
+        const nestActions = threadNestActions({
+          key: threadKey,
+          title: thread.title,
+          parentKey: nesting.parentKeys.get(threadKey),
+        });
         const clicked = await settlePromise(() =>
           api.contextMenu.show(
             insertBeforeArchive(
               [
                 bulkActions.sendItem,
+                ...nestActions.items,
                 overviewActions.item,
                 ...(spaceActions.item ? [spaceActions.item] : []),
                 hideActions.item,
@@ -4075,6 +4136,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         );
         if (clicked._tag === "Failure" || clicked.value === null) return;
         if (bulkActions.handle(clicked.value)) return;
+        if (nestActions.handle(clicked.value)) return;
         if (hideActions.handle(clicked.value)) return;
         if (spaceActions.handle(clicked.value)) return;
         if (overviewActions.handle(clicked.value)) return;
@@ -4762,7 +4824,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       section: SidebarSection,
                       // The tree row of the project folder this row sits in.
                       folderRow?: string,
-                    ) => {
+                      // custom: the rows to draw inside this one, or the row this one is drawn in
+                      // and whether it ends it (tkstang/thread-nesting)
+                      nestedKeys?: readonly string[],
+                      nestedIn?: { readonly parentKey: string; readonly last: boolean },
+                    ): ReactNode => {
                       const threadKey = scopedThreadKey(
                         scopeThreadRef(thread.environmentId, thread.id),
                       );
@@ -4772,6 +4838,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         section === "pinned" ||
                         section === "working";
                       const outline = outlines.get(threadKey);
+                      const lastMember = outline?.members.at(-1);
+                      const lastMemberKey = lastMember && threadShellKey(lastMember);
                       const rowVariant = outline
                         ? "outline"
                         : folderRow
@@ -4794,9 +4862,33 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           thread={thread}
                           variant={rowVariant}
                           lastInGroup={
-                            outline?.collapsed === true || outline?.members.at(-1) === thread
+                            nestedIn?.last ??
+                            (outline?.collapsed === true ||
+                              (lastMemberKey !== undefined &&
+                                (nesting.parentKeys.get(lastMemberKey) ?? lastMemberKey) ===
+                                  threadKey))
                           }
-                          followsGroupDrag={outline !== undefined && outline === draggedOutline}
+                          nest={nesting.nests.get(threadKey)}
+                          nestUnfolded={unfoldedKeys.has(threadKey)}
+                          onToggleNest={toggleThreadNest}
+                          nestedRows={
+                            nestedKeys?.length ? (
+                              <NestedRows inGroup={outline !== undefined}>
+                                {nestedKeys.map((key, index) => {
+                                  const nestedThread = threadByKey.get(key);
+                                  return nestedThread
+                                    ? renderThreadRow(nestedThread, section, undefined, undefined, {
+                                        parentKey: threadKey,
+                                        last: index === nestedKeys.length - 1,
+                                      })
+                                    : null;
+                                })}
+                              </NestedRows>
+                            ) : undefined
+                          }
+                          followsGroupDrag={
+                            outline !== undefined && outline === draggedOutline && !nestedIn
+                          }
                           dragInGroup={
                             dragState?.activeKey === threadKey && !isContextDrag
                               ? dragState.targetSection !== "settled" &&
@@ -4805,13 +4897,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           }
                           activeGroup={outline?.active}
                           groupTint={
-                            groupTintEnabled ? groupIconColor(outline?.group.icon) : undefined
+                            groupTintEnabled && !nestedIn
+                              ? groupIconColor(outline?.group.icon)
+                              : undefined
                           }
                           layout={rowLayout}
                           calmMode={calm.mode}
                           section={section}
                           filteredHidden={sidebarFilters.dimmedKeys.has(threadKey)}
                           navigationParent={
+                            nestedIn?.parentKey ??
                             outline?.id ??
                             folderRow ??
                             (section === "needsInput"
@@ -5010,6 +5105,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               threadByKey.get(item.key)!,
                               // custom: the Space's visitor draws as a plain open row (tkstang/space-visitor)
                               item.key === spaceVisitorKey ? "active" : item.section,
+                              undefined,
+                              item.nested,
                             ),
                           );
                         continue;
@@ -5136,9 +5233,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               label={gt({ context: "sidebar section" })`Active`}
                               showHint={
                                 from !== null &&
-                                (activeThreads.length === 0 ||
+                                (activeRows.length === 0 ||
                                   (from === "active" &&
-                                    activeThreads.length === 1 &&
+                                    activeRows.length === 1 &&
                                     dragTargetSection !== null &&
                                     dragTargetSection !== "active"))
                               }

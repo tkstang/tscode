@@ -1,0 +1,201 @@
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { partitionThreadList } from "@t3tools/client-runtime/state/thread-list";
+import { ThreadId } from "@t3tools/contracts";
+import { describe, expect, it } from "vite-plus/test";
+
+import { makeThreadFixture } from "../../../test-fixtures";
+import { GROUP_SORTS, sortSidebarThreads, THREAD_SORTS } from "../sort/sidebarSort.logic";
+import { hideSidebarInboxRows } from "../spaces/automationThreads.logic";
+import {
+  decodeLaunchLinks,
+  decodeNestingSettings,
+  isRowShown,
+  nestThreads,
+} from "./threadNesting.logic";
+
+const NOW = "2026-01-02T00:00:00.000Z";
+const keyOf = (thread: EnvironmentThreadShell) =>
+  scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
+
+function thread(id: string, more: Partial<EnvironmentThreadShell> = {}): EnvironmentThreadShell {
+  return { ...makeThreadFixture({ id: ThreadId.make(id), title: id }), ...more };
+}
+const inGroup = (id: string) => ({ group: { id, name: id } });
+
+/** Active nested by `links` from child to parent, as `parent > child, child` lines. */
+function nested(
+  active: readonly EnvironmentThreadShell[],
+  links: Readonly<Record<string, string>>,
+  more: {
+    pinned?: readonly EnvironmentThreadShell[];
+    away?: readonly EnvironmentThreadShell[];
+  } = {},
+) {
+  const [environmentId] = keyOf(active[0]!).split(":");
+  const { sections, nests, parentKeys } = nestThreads({
+    sections: [more.pinned ?? [], active],
+    away: more.away ?? [],
+    keyOf,
+    startedBy: (key) => {
+      const parent = links[key.slice(environmentId!.length + 1)];
+      return parent === undefined ? null : `${environmentId}:${parent}`;
+    },
+  });
+  return sections
+    .flat()
+    .filter((row) => !parentKeys.has(keyOf(row)))
+    .map((row) => {
+      const nest = nests.get(keyOf(row));
+      if (!nest) return row.id;
+      const away = nest.away.length > 0 ? ` (away ${nest.away.map(({ id }) => id)})` : "";
+      return `${row.id} > ${nest.nested.map(({ id }) => id).join(", ")}${away}`;
+    });
+}
+
+describe("nestThreads", () => {
+  it("lists a grandchild under the topmost listed ancestor, also past one listed elsewhere", () => {
+    const [a, b, c] = [thread("a"), thread("b"), thread("c")];
+    const links = { b: "a", c: "b" };
+    expect(nested([c, b, a], links)).toEqual(["a > c, b"]);
+    expect(nested([c, a], links, { away: [b] })).toEqual(["a > c (away b)"]);
+  });
+
+  it("nests only within one section and group, and never a pinned thread", () => {
+    const pin = { pinnedAt: NOW };
+    expect(nested([thread("b"), thread("a", inGroup("g"))], { b: "a" })).toEqual(["b", "a"]);
+    expect(nested([thread("b")], { b: "a" }, { pinned: [thread("a", pin)] })).toEqual(["a", "b"]);
+    expect(
+      nested(
+        [thread("other")],
+        { b: "a", c: "a" },
+        {
+          pinned: [
+            thread("a", { ...pin, ...inGroup("g") }),
+            thread("b", { ...pin, ...inGroup("g") }),
+            thread("c", inGroup("g")),
+          ],
+        },
+      ),
+    ).toEqual(["a > c", "b", "other"]);
+  });
+});
+
+// Repeatable, so a failing list can be built again from its number.
+function randomFrom(seed: number) {
+  let state = seed + 1;
+  const next = (below: number) => {
+    state = (state * 48_271) % 2_147_483_647;
+    return state % below;
+  };
+  return { next, chance: (percent: number) => next(100) < percent };
+}
+
+it("shows every listed thread exactly once, in its own section, whatever nests", () => {
+  for (let seed = 0; seed < 400; seed += 1) {
+    const { next, chance } = randomFrom(seed);
+    const threads = Array.from({ length: 1 + next(14) }, (_, index) =>
+      thread(`t${index}`, {
+        createdAt: new Date(Date.UTC(2026, 0, 1, 0, next(50))).toISOString(),
+        ...(chance(50) ? inGroup(`g${next(3)}`) : {}),
+        ...(chance(20) ? { pinnedAt: NOW } : {}),
+        ...(chance(10) ? { settledOverride: "settled" as const, settledAt: NOW } : {}),
+        ...(chance(10) ? { snoozedAt: NOW, snoozedUntil: "2026-02-01T00:00:00.000Z" } : {}),
+      }),
+    );
+    const keys = threads.map(keyOf);
+    const pick = (percent: number) => new Set(keys.filter(() => chance(percent)));
+    // Links can name any thread, also one that isn't listed, and even lead in a circle.
+    const links = new Map(
+      keys.flatMap((key) =>
+        chance(65) ? [[key, chance(10) ? "gone" : keys[next(keys.length)]!]] : [],
+      ) as [string, string][],
+    );
+    const [detached, outsideSpace, working, waiting] = [pick(10), pick(15), pick(15), pick(10)];
+    const partition = hideSidebarInboxRows(
+      partitionThreadList({
+        threads,
+        now: NOW,
+        workingShelfEnabled: chance(80),
+        workingIncludesPinnedAndGrouped: true,
+        needsInputEnabled: true,
+        isWorking: (row) => working.has(keyOf(row)),
+        isAwaitingUser: (row) => waiting.has(keyOf(row)),
+      }),
+      { hiddenKeys: outsideSpace, automationKeys: new Set() },
+      keyOf,
+    );
+    const before = [
+      partition.pinnedThreads,
+      sortSidebarThreads(
+        partition.activeThreads,
+        { threads: THREAD_SORTS[next(4)]!, groups: GROUP_SORTS[next(3)]! },
+        { places: partition.activePlaces, flat: false },
+      ),
+    ];
+    const away = [...partition.needsInputThreads, ...partition.workingThreads];
+    const { sections, nests, parentKeys } = nestThreads({
+      sections: before,
+      away,
+      keyOf,
+      startedBy: (key) => (detached.has(key) ? null : (links.get(key) ?? null)),
+    });
+    const listed = sections.flat();
+    const byKey = new Map(listed.map((row) => [keyOf(row), row]));
+
+    // Each section still holds the same threads, once each.
+    expect(
+      sections.map((rows) => rows.map(keyOf).sort()),
+      `list ${seed}`,
+    ).toEqual(before.map((rows) => rows.map(keyOf).sort()));
+    const drawn = listed.flatMap((row) =>
+      parentKeys.has(keyOf(row)) ? [] : [row, ...(nests.get(keyOf(row))?.nested ?? [])],
+    );
+    expect(drawn.map(keyOf), `list ${seed}`).toEqual(listed.map(keyOf));
+    expect(
+      [...listed, ...away, ...partition.snoozedThreads, ...partition.settledThreads]
+        .map(keyOf)
+        .sort(),
+      `list ${seed}`,
+    ).toEqual(keys.filter((key) => !outsideSpace.has(key)).sort());
+    // A nested row has its parent's group, and that parent is not nested itself.
+    for (const [key, parent] of parentKeys) {
+      expect(parentKeys.has(parent), `list ${seed}`).toBe(false);
+      expect(byKey.get(key)!.group?.id, `list ${seed}`).toBe(byKey.get(parent)!.group?.id);
+    }
+
+    // Folding hides rows, never the open one or the parent it is drawn in.
+    const [collapsedGroups, unfolded] = [new Set([`g${next(3)}`]), pick(50)];
+    const openThreadKey = listed.length > 0 ? keyOf(listed[next(listed.length)]!) : null;
+    const isShown = (key: string) =>
+      isRowShown({
+        key,
+        openThreadKey,
+        parentKeys,
+        groupCollapsed: collapsedGroups.has(byKey.get(key)!.group?.id ?? ""),
+        isUnfolded: (parent) => unfolded.has(parent),
+      });
+    if (openThreadKey !== null) {
+      expect(isShown(openThreadKey), `list ${seed}`).toBe(true);
+    }
+    for (const row of listed) {
+      const key = keyOf(row);
+      const parent = parentKeys.get(key);
+      if (isShown(key)) {
+        expect(parent === undefined || isShown(parent), `list ${seed}`).toBe(true);
+      } else if (!collapsedGroups.has(row.group?.id ?? "")) {
+        expect(parent !== undefined && isShown(parent), `list ${seed}`).toBe(true);
+      }
+    }
+  }
+});
+
+it("keeps what it can read of stored settings and links", () => {
+  expect(decodeNestingSettings({ enabled: "no", unfolded: ["a", 1], detached: ["b"] })).toEqual({
+    enabled: true,
+    unfolded: ["a"],
+    detached: ["b"],
+  });
+  expect(decodeLaunchLinks({ a: "p", b: null, c: 3 })).toEqual({ a: "p", b: null });
+  expect(decodeLaunchLinks(["a"])).toEqual({});
+});
