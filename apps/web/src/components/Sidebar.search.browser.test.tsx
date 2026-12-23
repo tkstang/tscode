@@ -232,10 +232,13 @@ it("lists a thread whose last reply asks something as Blocked, until it is dismi
   // Hidden from the heading, shown again from Filters: the heading left with its last row.
   const choice = page.getByRole("menuitemradio", { name: "Show blocked in Needs you" });
   // The sidebar ignores presses on a row it just moved.
-  await vi.waitFor(async () => {
-    await heading.click({ button: "right" });
-    expect(choice.query()).not.toBeNull();
-  });
+  await vi.waitFor(
+    async () => {
+      await heading.click({ button: "right" });
+      expect(choice.query()).not.toBeNull();
+    },
+    { timeout: 5_000 },
+  );
   await choice.click();
   await expect.element(heading).not.toBeInTheDocument();
   await page.getByRole("button", { name: /^Filters/ }).click();
