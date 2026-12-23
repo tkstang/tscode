@@ -176,6 +176,16 @@ describe("sending", () => {
     expect(send.mock.calls).toEqual([[c, "something else!"]]);
   });
 
+  it("never repeats a message that was emptied and brought back with Undo", async () => {
+    const { run, send, sentTo } = setup({ [b]: "failed", [c]: "unknown" });
+    await run();
+    editBulkSend("");
+    editBulkSend("hello");
+    send.mockClear();
+    await run();
+    expect(sentTo()).toEqual([b]);
+  });
+
   it("gives up waiting on a machine that never answers, without holding up the others", async () => {
     vi.useFakeTimers();
     try {
