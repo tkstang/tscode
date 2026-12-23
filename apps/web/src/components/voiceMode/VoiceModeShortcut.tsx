@@ -22,6 +22,8 @@ const KEY_OWNER_SELECTOR =
   '[role="dialog"], [role="alertdialog"], [aria-modal="true"], dialog[open], [role="menu"], [role="listbox"], [data-command-palette]';
 const OPEN_MODAL_SELECTOR = '[aria-modal="true"], dialog[open], [data-app-modal]';
 const OPEN_LIST_SELECTOR = '[role="menu"], [role="listbox"]';
+// Overview's answer box closes on Esc but isn't a dialog (tkstang/overview-send).
+const OVERVIEW_ANSWER_SELECTOR = '[data-custom="overview-send"]';
 
 function overlayOwnsKeys(event: KeyboardEvent, view: Window): boolean {
   if (event.target instanceof Element && event.target.closest(KEY_OWNER_SELECTOR)) return true;
@@ -86,7 +88,8 @@ export function VoiceModeShortcut() {
           !event.isComposing &&
           !isInsideKeybindingCapture(event.target) &&
           !overlayOwnsKeys(event, view) &&
-          view.document.querySelector(OPEN_LIST_SELECTOR) === null,
+          view.document.querySelector(OPEN_LIST_SELECTOR) === null &&
+          !(event.target instanceof Element && event.target.closest(OVERVIEW_ANSWER_SELECTOR)),
         onKeyDown: (event) => {
           event.preventDefault();
           event.stopPropagation();

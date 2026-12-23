@@ -158,8 +158,9 @@ export function VoiceModePanel() {
       data-voice-mode-panel=""
       data-docked={dock === null ? undefined : ""}
       // Under a thread's side panel when one shows; otherwise bottom-right, clear of the composer.
+      // Above dialogs (z-50, media z-60): a waiting message sends itself, so Undo stays in reach.
       style={dock ?? undefined}
-      className="pointer-events-auto fixed right-4 bottom-36 z-50 flex max-h-[min(32rem,calc(100dvh-11rem))] w-[min(24rem,calc(100vw-2rem))] flex-col gap-2 rounded-xl border border-border bg-popover p-3 text-popover-foreground text-sm shadow-lg/5"
+      className="pointer-events-auto fixed right-4 bottom-36 z-[70] flex max-h-[min(32rem,calc(100dvh-11rem))] w-[min(24rem,calc(100vw-2rem))] flex-col gap-2 rounded-xl border border-border bg-popover p-3 text-popover-foreground text-sm shadow-lg/5"
       onMouseDown={(event) => {
         // Buttons here keep the focus where it was, so typing carries on.
         if ((event.target as HTMLElement).closest("button")) event.preventDefault();

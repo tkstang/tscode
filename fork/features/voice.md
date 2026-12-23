@@ -146,3 +146,9 @@ fixed, and these are accepted; each needs Thomas's say before it changes:
   their first 200 characters read back the same.
 
 ## Ports
+
+Conflicts and regressions that needed judgment when the feature moved to a new nightly (`fork/dry-run.sh` prints these).
+
+- **6683** (2026-12-23), `settingsSearch.ts`: git joins Home's last search entry and Voice mode's first into one object, as on 6600; keep them separate.
+- **6683** (2026-12-23), `VoiceModePanel.tsx`: upstream #63563 opens chat file links in a dialog, which covered the panel and its Undo. The panel now sits above dialogs, and a click on it leaves the dialog open. A dialog still keeps Esc and ⌘⇧Space.
+- **6683** (2026-12-23): Esc in Overview's answer box closes the box instead of ending voice. Settings › Custom T3 › Home says when the chosen Home shortcut takes voice's start keys. Voice mode's settings page counts as device-only, like Home's.
