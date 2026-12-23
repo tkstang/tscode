@@ -163,3 +163,9 @@ All under `apps/web/src/splitPanes/`:
   and the i18n step of `check:changed` is the accepted failure. (dec_a5lwoosesmiv)
 - Keep upstream edits to a few lines, marked where they add a comment; the feature lives in its
   own folder.
+
+## Ports
+
+Conflicts that needed judgment when the feature moved to a new nightly (`fork/dry-run.sh` prints these).
+
+- **6683** (2026-12-23), known gap: upstream #63563 opens chat file links in a dialog, which counts as a panel action. In an unfocused pane whose right panel was left open, that gives the pane the route, so the dialog can flash as it redraws.
