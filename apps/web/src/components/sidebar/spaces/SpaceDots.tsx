@@ -52,7 +52,7 @@ function startDotDrag(
   const row = event.currentTarget.parentElement;
   const view = event.currentTarget.ownerDocument.defaultView;
   if (event.button !== 0 || !row || !view) return;
-  const { clientX: startX, pointerId } = event;
+  const { clientX: startX, clientY: startY, pointerId } = event;
   const place = (beforeId: string | null) =>
     useSidebarSpacesStore.getState().placeSpace(id, beforeId);
   /** The dots of this one's kind, in order. All and Automations have no kind and stay put. */
@@ -63,17 +63,32 @@ function startDotDrag(
   };
   const next = (ids: readonly (string | undefined)[]) => ids[ids.indexOf(id) + 1] ?? null;
   const idsNow = () => dots().map((dot) => dot.dataset.spaceId);
-  const home = next(idsNow());
+  // From the store: a temporary Space without a dot can sit between two that have one.
+  const { spaces } = useSidebarSpacesStore.getState();
+  const self = spaces.find((space) => space.id === id);
+  const home = next(
+    spaces.filter((space) => !space.temporary === !self?.temporary).map((space) => space.id),
+  );
   let dragging = false;
   const move = (moved: PointerEvent) => {
     if (moved.pointerId !== pointerId) return;
-    if (!dragging && Math.abs(moved.clientX - startX) < 5) return;
+    if (!dragging && Math.hypot(moved.clientX - startX, moved.clientY - startY) < 5) return;
     if (!dragging) onDrag((dragging = true));
+    const places = dots().map((dot) => ({
+      id: dot.dataset.spaceId,
+      rect: dot.getBoundingClientRect(),
+    }));
+    // Many Spaces wrap onto more rows. Above or below them all counts as the nearest row.
+    const y = Math.min(
+      Math.max(moved.clientY, Math.min(...places.map(({ rect }) => rect.top))),
+      Math.max(...places.map(({ rect }) => rect.bottom)) - 1,
+    );
     const before =
-      dots().find((dot) => {
-        const { left, width } = dot.getBoundingClientRect();
-        return dot.dataset.spaceId !== id && left + width / 2 > moved.clientX;
-      })?.dataset.spaceId ?? null;
+      places.find(
+        ({ id: other, rect }) =>
+          other !== id &&
+          (rect.top > y || (rect.bottom > y && rect.left + rect.width / 2 > moved.clientX)),
+      )?.id ?? null;
     if (before !== next(idsNow())) place(before);
   };
   const end = () => {
@@ -184,8 +199,9 @@ function SpaceDot(props: {
               setDragging(next);
             });
           }}
-          onClick={() => {
-            if (!dragged.current) props.onSelect();
+          onClick={(event) => {
+            // A key press has no detail: it is never the end of a drag.
+            if (!dragged.current || event.detail === 0) props.onSelect();
             dragged.current = false;
           }}
           onContextMenu={props.onOptions}
