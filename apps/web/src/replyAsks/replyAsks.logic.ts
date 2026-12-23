@@ -108,15 +108,32 @@ export function needsReplyRead(thread: RepliedThread, record: ReplyAskRecord | u
   );
 }
 
-/** Whether `record` is about the thread's latest reply. Settling answers it: nothing more is due. */
+type MarkableThread = Pick<
+  EnvironmentThreadShell,
+  | "hasActionableProposedPlan"
+  | "interactionMode"
+  | "latestRun"
+  | "remoteWorking"
+  | "runtime"
+  | "settledOverride"
+>;
+
+/**
+ * Whether `record` is about the thread's latest reply and that reply is where the thread stands. The
+ * wording is a guess, so what T3 knows for certain wins: settled, still at work, or a plan to review.
+ */
 export function isCurrentRecord(
-  thread: Pick<EnvironmentThreadShell, "latestRun" | "settledOverride">,
+  thread: MarkableThread,
   record: ReplyAskRecord | undefined,
 ): record is ReplyAskRecord {
   return (
     thread.latestRun?.status === "completed" &&
     record?.runId === thread.latestRun.runId &&
-    thread.settledOverride !== "settled"
+    thread.settledOverride !== "settled" &&
+    // Idle is a finished run parked on work it still waits for.
+    thread.runtime?.status !== "idle" &&
+    !thread.remoteWorking &&
+    !(thread.interactionMode === "plan" && thread.hasActionableProposedPlan)
   );
 }
 

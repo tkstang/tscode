@@ -24,6 +24,7 @@ import { isEditableFocused } from "../../lib/editableFocus";
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { registerCommands } from "../../shortcuts/dispatcher";
+import { useThreadWithReplyAsk } from "../../replyAsks/replyAsksStore";
 import { useQuietThreadShell } from "../../state/entities";
 import { useEnvironmentIdentities, useEnvironmentMachines } from "../../state/environments";
 import { environmentThreadShells } from "../../state/threads";
@@ -354,7 +355,8 @@ function RecentThreadRow(props: {
   readonly dispatch: Dispatch;
 }) {
   const { threadKey, index, view, dispatch } = props;
-  const thread = useQuietThreadShell(parseScopedThreadKey(threadKey));
+  // custom: the same status as the sidebar row (tkstang/reply-asks)
+  const thread = useThreadWithReplyAsk(useQuietThreadShell(parseScopedThreadKey(threadKey)));
   const gt = useGT();
   const localLastVisitedAt = useUiStateStore((state) => state.threadLastVisitedAtById[threadKey]);
   if (thread === null || thread.archivedAt !== null) return null;

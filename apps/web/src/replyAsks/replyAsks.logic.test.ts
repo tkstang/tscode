@@ -1,4 +1,4 @@
-import { RunId } from "@t3tools/contracts";
+import { ProviderInstanceId, RunId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { makeThreadFixture } from "../test-fixtures";
@@ -66,7 +66,7 @@ describe("replyAsksUser", () => {
   });
 });
 
-it("drops the mark once the thread is settled or runs again", () => {
+it("gives way to what the thread is known to be doing", () => {
   const latestRun = {
     runId: RunId.make("run-1"),
     status: "completed" as const,
@@ -75,10 +75,23 @@ it("drops the mark once the thread is settled or runs again", () => {
     completedAt: "2026-01-01T00:01:00.000Z",
     assistantMessageId: null,
   };
-  const thread = makeThreadFixture({ latestRun, settledOverride: null });
+  const runtime = {
+    status: "completed" as const,
+    activeRunId: null,
+    providerInstanceId: ProviderInstanceId.make("codex"),
+    providerName: null,
+    lastError: null,
+    updatedAt: latestRun.completedAt,
+  };
+  const thread = makeThreadFixture({ latestRun, runtime, settledOverride: null });
   const record = { runId: latestRun.runId, asks: true };
   expect(markReplyAsk(thread, record).replyAsks).toBe(true);
   // Home lists a waiting thread even when settled, so the mark itself has to go.
   expect(markReplyAsk({ ...thread, settledOverride: "settled" }, record).replyAsks).toBeUndefined();
   expect(markReplyAsk(thread, { ...record, runId: "older-run" }).replyAsks).toBeUndefined();
+  const plan = { interactionMode: "plan", hasActionableProposedPlan: true } as const;
+  expect(markReplyAsk({ ...thread, ...plan }, record).replyAsks).toBeUndefined();
+  // Parked on a subagent or a watched pull request: still Waiting, not blocked.
+  const parked = { ...thread, runtime: { ...runtime, status: "idle" as const } };
+  expect(markReplyAsk(parked, record).replyAsks).toBeUndefined();
 });
