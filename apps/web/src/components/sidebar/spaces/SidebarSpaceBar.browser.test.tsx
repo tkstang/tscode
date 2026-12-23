@@ -186,6 +186,41 @@ it("keeps a dot's options usable after they move the dot, and Undo after a later
   expect(find()).toMatchObject({ temporary: true, groupIds: ["group"] });
 });
 
+it("reorders dots by dragging within their kind, without opening the Space", async () => {
+  using state = setup();
+  await using screen = await render(state.element);
+  await act(() => useSidebarSpacesStore.getState().addSpace("Look", [], ["group"], true));
+  await act(() => useSidebarSpacesStore.getState().setDotSettings({ temporaryDots: "always" }));
+  const names = () => useSidebarSpacesStore.getState().spaces.map((space) => space.name);
+  const dot = (name: string) => screen.getByRole("button", { name, exact: true }).element();
+  const x = (name: string) => {
+    const { left, width } = dot(name).getBoundingClientRect();
+    return left + width / 2;
+  };
+  const fire = (type: string, target: EventTarget, clientX: number) =>
+    act(() => {
+      target.dispatchEvent(
+        new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1, clientX }),
+      );
+    });
+  const work = dot("Work");
+  await fire("pointerdown", work, x("Work"));
+  await fire("pointermove", window, x("Notes") + 12);
+  expect(names()).toEqual(["Notes", "Work", "Look"]);
+  // A permanent Space stops before the temporary ones, and Escape puts it back.
+  await fire("pointermove", window, x("Look") + 40);
+  expect(names()).toEqual(["Notes", "Work", "Look"]);
+  await userEvent.keyboard("{Escape}");
+  expect(names()).toEqual(["Work", "Notes", "Look"]);
+
+  await fire("pointerdown", work, x("Work"));
+  await fire("pointermove", window, x("Notes") + 12);
+  await fire("pointerup", window, x("Notes") + 12);
+  await act(() => (work as HTMLElement).click());
+  expect(names()).toEqual(["Notes", "Work", "Look"]);
+  expect(useSidebarSpacesStore.getState().selection).toBeNull();
+});
+
 it("names a new Space from the + menu, whose options keep the focus", async () => {
   using state = setup();
   await using screen = await render(state.element);
