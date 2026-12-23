@@ -24,6 +24,7 @@ import { CustomSnoozeDialogHost, UseInAnotherAppDialogHost } from "../components
 import { AddProjectToMachineDialogHost } from "../components/AddProjectToMachineDialog";
 import { ThreadHandoffDialogHost } from "../components/chat/ThreadHandoffDialog";
 import { ThreadGroupDialogHost } from "../components/ThreadGroupDialog";
+import { BulkSendDialogHost } from "../components/sidebar/bulk/BulkSendDialog";
 import { ThreadPopoutHost } from "../components/ThreadPopoutHost";
 // custom: a Space in its own window (tkstang/space-window)
 import { SpaceWindowHost } from "../components/SpaceWindowHost";
@@ -220,6 +221,8 @@ function RootRouteBranch() {
       <WorktreeLayoutApprovalDialogHost />
       <CustomSnoozeDialogHost />
       <ThreadGroupDialogHost />
+      {/* custom: one message to several threads (tkstang/bulk-send) */}
+      <BulkSendDialogHost />
       <GuestShareDialogHost />
       <ThreadHandoffDialogHost />
       <ThreadWorkspaceDialogHost />

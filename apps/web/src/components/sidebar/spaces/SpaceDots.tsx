@@ -5,6 +5,7 @@ import { PlusIcon } from "lucide-react";
 import { useRef, type MouseEvent } from "react";
 
 import { openContextMenuFromKeyboard } from "~/contextMenuSource";
+import { useGroupSelectionStore } from "~/groupSelectionStore";
 import { cn } from "~/lib/utils";
 import { useQuietThreadShells } from "~/state/entities";
 import { NEEDS_INPUT_INDIGO } from "../../Sidebar.logic";
@@ -25,7 +26,7 @@ import type { SidebarSpace } from "./sidebarSpaces.logic";
 import { createSpace } from "./spaceActions";
 import type { SpaceDotSettings } from "./spaceDots.logic";
 import { SpaceFace } from "./SpaceFace";
-import { threadGroupChoices } from "./spaceNarrowing.logic";
+import { groupsLabel, threadGroupChoices } from "./spaceNarrowing.logic";
 
 export function needsInputLabel(count: number): string {
   return `${count} ${count === 1 ? "needs" : "need"} input`;
@@ -151,6 +152,8 @@ function NewSpaceMenu(props: {
   const triggerRef = useRef<HTMLButtonElement>(null);
   // The new Space's options take the focus, so the closing menu must not pull it back to the +.
   const naming = useRef(false);
+  // custom: selected groups are named here instead of picked from a list (tkstang/bulk-send)
+  const selected = [...useGroupSelectionStore((state) => state.groups).values()];
   const createEmpty = (temporary: boolean) => {
     naming.current = true;
     const id = createSpace({ temporary });
@@ -176,16 +179,27 @@ function NewSpaceMenu(props: {
           <MenuItemLabel>New temporary Space…</MenuItemLabel>
         </MenuItem>
         <MenuSeparator />
-        {[false, true].map((temporary) => (
-          <MenuSub key={String(temporary)}>
-            <MenuSubTrigger>
-              {temporary ? "New temporary Space from a group" : "New Space from a group"}
-            </MenuSubTrigger>
-            <MenuSubPopup>
-              <GroupItems temporary={temporary} listsThread={props.listsThread} />
-            </MenuSubPopup>
-          </MenuSub>
-        ))}
+        {[false, true].map((temporary) =>
+          selected.length > 0 ? (
+            <MenuItem
+              key={String(temporary)}
+              onClick={() => createSpace({ groups: selected, temporary })}
+            >
+              <MenuItemLabel>
+                {`New ${temporary ? "temporary " : ""}Space from ${groupsLabel(selected)}`}
+              </MenuItemLabel>
+            </MenuItem>
+          ) : (
+            <MenuSub key={String(temporary)}>
+              <MenuSubTrigger>
+                {temporary ? "New temporary Space from a group" : "New Space from a group"}
+              </MenuSubTrigger>
+              <MenuSubPopup>
+                <GroupItems temporary={temporary} listsThread={props.listsThread} />
+              </MenuSubPopup>
+            </MenuSub>
+          ),
+        )}
       </MenuPopup>
     </Menu>
   );

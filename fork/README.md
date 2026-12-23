@@ -27,3 +27,4 @@ Feature docs live in `fork/features/`:
 | Calm and Zen rows, status marks               | [sidebar-calm.md](features/sidebar-calm.md)               |
 | Space dots, temporary Spaces and ownership    | [space-dots.md](features/space-dots.md)                   |
 | Answering from the sidebar                    | [sidebar-answer.md](features/sidebar-answer.md)           |
+| Bulk send and group selection                 | [bulk-send.md](features/bulk-send.md)                     |

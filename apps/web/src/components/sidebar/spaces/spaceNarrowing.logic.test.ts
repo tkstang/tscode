@@ -3,6 +3,8 @@ import { describe, expect, it } from "vite-plus/test";
 import { AUTOMATIONS_SPACE_ID, spaceMembership, type SidebarSpace } from "./sidebarSpaces.logic";
 import {
   buildSpaceScopeMenu,
+  narrowingAfterStoredChange,
+  narrowToGroups,
   nextSpaceNarrowing,
   parseSpaceScopeItemValue,
   pruneSpaceNarrowing,
@@ -10,6 +12,7 @@ import {
   resolveListedScopeKeys,
   resolveSpaceNarrowing,
   resolveSplitScopeSpace,
+  retainHeldNarrowing,
   spaceScopeItemValue,
   type SpaceNarrowing,
 } from "./spaceNarrowing.logic";
@@ -54,6 +57,48 @@ describe("resolveSplitScopeSpace", () => {
         ["other"],
       ),
     ).toBeNull();
+  });
+});
+
+describe("Show only", () => {
+  const groups = [
+    { id: "metas", name: "Metas" },
+    { id: "research", name: "Research" },
+  ];
+  const inGroup = (id: string, projectId: string) => ({
+    environmentId: "env",
+    projectId,
+    group: { id },
+  });
+
+  it("lists just the groups in All, in Unspaced, and where the Space holds them by project", () => {
+    for (const [state, keys] of [
+      [{ spaces, selection: null }, []],
+      [{ spaces, selection: { spaceId: "unspaced", appliedKeys: ["other"] } }, ["other"]],
+      [heldPersonal, ["stoa", "vault"]],
+    ] as const) {
+      const narrowing = narrowToGroups(state, keys, groups);
+      const listed = resolveListedHeldSpace({ ...state, narrowing }, keys)!;
+      const { includes } = spaceMembership(listed.space, spaces, null);
+      expect(includes(inGroup("metas", "anywhere"))).toBe(true);
+      expect(includes(inGroup("other", "stoa"))).toBe(false);
+      expect(listed.narrowing?.shownOnly).toBe("2 groups");
+      expect(retainHeldNarrowing({ ...state, narrowing }, keys)).toBe(narrowing);
+    }
+  });
+
+  it("is not offered in Automations or a Custom filter, and All stays unheld without it", () => {
+    const automations = { spaceId: AUTOMATIONS_SPACE_ID, appliedKeys: [] };
+    expect(narrowToGroups({ spaces, selection: automations }, [], groups)).toBeNull();
+    expect(narrowToGroups({ spaces, selection: null }, ["stoa"], groups)).toBeNull();
+    expect(resolveListedHeldSpace({ spaces, selection: null, narrowing: null }, [])).toBeNull();
+  });
+
+  it("ends when All does", () => {
+    const narrowing = narrowToGroups({ spaces, selection: null }, [], groups);
+    expect(retainHeldNarrowing({ spaces, selection: null, narrowing }, ["stoa"])).toBeNull();
+    expect(narrowingAfterStoredChange(narrowing, { spaces, selection: null })).toBe(narrowing);
+    expect(narrowingAfterStoredChange(narrowing, heldPersonal)).toBeNull();
   });
 });
 

@@ -42,6 +42,7 @@ import { environmentPresentations } from "../state/presentation";
 import { primaryEnvironmentIdAtom } from "../state/primaryEnvironment";
 import { readEnvironmentScope } from "../state/session";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
+import { clearSidebarSelection, useGroupSelectionStore } from "../groupSelectionStore";
 import { useThreadSelectionStore } from "../threadSelectionStore";
 import { resolveThreadRouteTarget } from "../threadRoutes";
 import { useUiStateStore } from "../uiStateStore";
@@ -253,10 +254,13 @@ export function installChatRouteCommands(router: AnyRouter, m: M = mSource): () 
       },
       onKeyDown: (event) => {
         if (event.key !== "Escape") return false;
-        const selection = useThreadSelectionStore.getState();
-        if (selection.selectedThreadKeys.size === 0) return false;
+        // custom: selected groups too (tkstang/bulk-send)
+        const { selectedThreadKeys } = useThreadSelectionStore.getState();
+        if (selectedThreadKeys.size + useGroupSelectionStore.getState().groups.size === 0) {
+          return false;
+        }
         event.preventDefault();
-        selection.clearSelection();
+        clearSidebarSelection();
       },
     },
   );

@@ -2,7 +2,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { ChevronDownIcon, FunnelIcon } from "lucide-react";
+import { ChevronDownIcon, FunnelIcon, XIcon } from "lucide-react";
 import { useEffect, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
@@ -21,6 +21,7 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "../../ui/menu";
+import { Button } from "../../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../../ui/popover";
 import {
   ALL_SPACE_ID,
@@ -40,7 +41,7 @@ import { createSpace } from "./spaceActions";
 import { resolveShownDots } from "./spaceDots.logic";
 import { SpaceDots, type SpaceDotItem } from "./SpaceDots";
 import { SpaceDotsPage, SpaceListPage, SpaceOptionsPage, type SpaceMenuPage } from "./SpaceMenu";
-import { resolveSpaceNarrowing } from "./spaceNarrowing.logic";
+import { resolveListedHeldSpace } from "./spaceNarrowing.logic";
 import { useSpaceSwitchGestures } from "./useSpaceSwitchGestures";
 
 const LIST_PAGE: SpaceMenuPage = { kind: "list" };
@@ -68,6 +69,8 @@ export function SidebarSpaceBar(props: {
   readonly hiddenProjectCount: number;
   readonly hiddenThreadCount: number;
   readonly automationCount: number;
+  /** Folds or unfolds every group heading listed (tkstang/bulk-send). */
+  readonly onSetGroupsCollapsed: (collapsed: boolean) => void;
 }) {
   const navigate = useNavigate();
   const store = useSidebarSpacesStore();
@@ -105,10 +108,8 @@ export function SidebarSpaceBar(props: {
   const held = resolveHeldSelection(store, persistedScopeKeys);
   const activeSpaceIsEmpty = isHeldSpaceEmpty(held);
   // The drop-down's button marks a narrowing made from the header dropdown.
-  const narrowedSpaceId =
-    held !== null && resolveSpaceNarrowing(held.space, store.narrowing) !== null
-      ? held.space.id
-      : null;
+  const narrowing = resolveListedHeldSpace(store, persistedScopeKeys)?.narrowing ?? null;
+  const narrowedSpaceId = narrowing?.spaceId ?? null;
   // An empty Space's placeholder is no project, so it is never saved into a Space.
   const savableScopeKeys = props.projectScopeKeys.filter((key) => !isEmptySpaceKey(key));
 
@@ -326,6 +327,18 @@ export function SidebarSpaceBar(props: {
             {pageContent()}
           </PopoverPopup>
         </Popover>
+        {/* custom: what Show only left, and the way back (tkstang/bulk-send) */}
+        {narrowing?.shownOnly !== undefined ? (
+          <Button
+            size="micro"
+            variant="secondary"
+            aria-label={`Only ${narrowing.shownOnly}, show all`}
+            onClick={() => store.setNarrowing(null)}
+          >
+            <span className="min-w-0 truncate" dir="auto">{`Only ${narrowing.shownOnly}`}</span>
+            <XIcon />
+          </Button>
+        ) : null}
         {activeSpaceIsEmpty ? (
           <span className="shrink-0 px-1 text-2xs text-sidebar-muted-foreground">{`No projects`}</span>
         ) : null}
@@ -369,6 +382,14 @@ export function SidebarSpaceBar(props: {
             {filterSwitch("needsInputEverySpace", `Needs input from all Spaces`)}
             {filterSwitch("workingEverySpace", `Working from all Spaces`)}
           </MenuGroup>
+          <MenuSeparator />
+          {/* custom: fold every group (tkstang/bulk-send) */}
+          <MenuItem onClick={() => props.onSetGroupsCollapsed(true)}>
+            <MenuItemLabel>{`Collapse all groups`}</MenuItemLabel>
+          </MenuItem>
+          <MenuItem onClick={() => props.onSetGroupsCollapsed(false)}>
+            <MenuItemLabel>{`Expand all groups`}</MenuItemLabel>
+          </MenuItem>
           <MenuSeparator />
           <MenuItem
             onClick={() => void navigate({ to: "/settings/sidebar", hash: "hidden-threads" })}

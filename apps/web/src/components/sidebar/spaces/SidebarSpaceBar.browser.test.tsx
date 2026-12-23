@@ -53,6 +53,7 @@ function setup() {
                   hiddenProjectCount={0}
                   hiddenThreadCount={0}
                   automationCount={0}
+                  onSetGroupsCollapsed={() => {}}
                 />
               }
             >
