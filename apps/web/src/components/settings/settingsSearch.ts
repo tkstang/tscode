@@ -413,6 +413,12 @@ const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "sidebar-calm",
+    title: msg("Calm mode"),
+    to: "/settings/sidebar",
+    searchTerms: [msg("zen normal one line rows compact sidebar moon"), CUSTOM_T3_LABEL],
+  },
+  {
     id: "sidebar-every-space",
     title: msg("Every Space"),
     to: "/settings/sidebar",
@@ -422,10 +428,19 @@ const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "space-dots",
+    title: msg("Dots"),
+    to: "/settings/spaces",
+    searchTerms: [
+      msg("space dots sidebar plain icon color temporary always needs input"),
+      CUSTOM_T3_LABEL,
+    ],
+  },
+  {
     id: "automations-space",
     title: msg("Automations Space"),
     to: "/settings/spaces",
-    searchTerms: [msg("automation scheduled tasks pill sidebar spaces"), CUSTOM_T3_LABEL],
+    searchTerms: [msg("automation scheduled tasks dot sidebar spaces"), CUSTOM_T3_LABEL],
   },
   {
     id: "space-switching",

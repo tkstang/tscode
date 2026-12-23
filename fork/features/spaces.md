@@ -24,6 +24,11 @@ casually. Decisions live in the `custom-t3` Meta; each one below carries its ID
 > badges on Space pills. It also removes "Count agent-launched threads". This page
 > describes Spaces as it is on its own branch.
 
+> **The pills and the ⋯ menu are gone.** `fork/features/space-dots.md` replaces them with the open
+> Space's name as a drop-down and a row of dots above the footer; everything they offered has a
+> home there. It also adds temporary Spaces and groups a Space takes. Where this page says "pill",
+> read "dot"; swipes and Ctrl+Alt keys follow the dots shown.
+
 Everything on this page (Spaces, their order and members, the picked Space, the
 automation filter mode, the agent-launched option and the swipe switch) is stored per
 device in localStorage under `t3code:custom:sidebar-spaces:v1`. The project filter a

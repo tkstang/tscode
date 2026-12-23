@@ -19,6 +19,7 @@ import {
   sanitizeSplitPanesState,
   setSplitRoot,
   splitKeepsRoute,
+  splitOfThreads,
   type SplitPanesState,
 } from "./splitPanes.logic";
 import type { PaneNode, Placement } from "./splitTree";
@@ -51,6 +52,8 @@ interface SplitPanesStore extends SplitPanesState {
     dropped: ReadonlyArray<ScopedThreadRef>,
     placement: Placement,
   ) => number;
+  /** Custom (tkstang/open-as-split): shows these threads, 2 to the cap, as one split's grid. */
+  openTogether: (refs: ReadonlyArray<ScopedThreadRef>) => void;
   replacePane: (target: ScopedThreadRef, dropped: ScopedThreadRef) => void;
   removeThread: (ref: ScopedThreadRef) => void;
   /** Saves a resize of `from`; ignored once the split no longer has that layout. */
@@ -99,6 +102,8 @@ export const useSplitPanesStore = create<SplitPanesStore>()(
         if (placed > 0) set({ splits: state.splits, expandedKey: null });
         return placed;
       },
+      openTogether: (refs) =>
+        set({ splits: splitOfThreads(get(), refs, randomUUID).splits, expandedKey: null }),
       replacePane: (target, dropped) =>
         set({ splits: replacePane(get(), target, dropped).splits, expandedKey: null }),
       removeThread: (ref) => {

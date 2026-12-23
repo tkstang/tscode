@@ -2,6 +2,7 @@
 // does, and remembers what was sent. See fork/features/overview-send.md.
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
+  type AtomCommandResult,
   isAtomCommandOutcomeUnknown,
   runAtomCommand,
   squashAtomCommandFailure,
@@ -18,22 +19,32 @@ import { sendModes, threadRefFromCopy } from "./overviewSend.logic";
 
 export type SendOutcome = "sent" | "failed" | "unknown";
 
-/** Queues `text` on the thread as the user, behind any running turn. */
-export async function sendToThread(ref: ScopedThreadRef, text: string): Promise<SendOutcome> {
-  const result = await runAtomCommand(appAtomRegistry, startComposerTurn, {
+/** `text` as the user's message to the thread, queued behind any running turn. */
+export function messageTurn(ref: ScopedThreadRef, text: string) {
+  return {
     environmentId: ref.environmentId,
     input: {
       threadId: ref.threadId,
-      message: { messageId: newMessageId(), role: "user", text, attachments: [] },
+      message: { messageId: newMessageId(), role: "user" as const, text, attachments: [] },
       ...sendModes(readThreadShell(ref)),
-      dispatchMode: "queue",
+      dispatchMode: "queue" as const,
     },
-  });
+  };
+}
+
+export function sendOutcome(result: AtomCommandResult<unknown, unknown>): SendOutcome {
   if (result._tag === "Success") return "sent";
   if (isAtomCommandOutcomeUnknown(result)) return "unknown";
   const error = squashAtomCommandFailure(result);
   const message = error instanceof Error ? error.message : String(error);
   return /did not confirm the message/iu.test(message) ? "unknown" : "failed";
+}
+
+/** Queues `text` on the thread as the user, behind any running turn. */
+export async function sendToThread(ref: ScopedThreadRef, text: string): Promise<SendOutcome> {
+  return sendOutcome(
+    await runAtomCommand(appAtomRegistry, startComposerTurn, messageTurn(ref, text)),
+  );
 }
 
 /** The bold text an item starts with, or "" when it starts with anything else. */

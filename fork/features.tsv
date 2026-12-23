@@ -20,3 +20,11 @@ home-inbox	home-inbox-actions
 home-reader	home-reader-options
 overview-send	overview-send
 reply-asks	tkstang:reply-asks:v1
+sidebar-calm	sidebar-calm-button
+space-dots	sidebar-space-dots
+sidebar-answer	sidebar-answer-popover
+bulk-send	Bulk send can't message threads
+captains-list	sidebar-captains-hat
+sidebar-sort	sidebar-sort-button
+thread-nesting	sidebar-thread-nest
+open-as-split	open-as-split

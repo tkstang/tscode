@@ -52,6 +52,9 @@ Single threads in a Space (`tkstang/space-threads`, see `spaces.md`): the draft'
 sent thread's, so "Lands in" counts a Space that lists the draft directly, and an **Add to Space**
 menu on the "Lands in" line checks the Spaces that list it (Thomas, 2026-12-14).
 
+A temporary Space (`fork/features/space-dots.md`) is never named in "Lands in": it only shows the
+thread. While one is held and lists the thread, the "Not in" hint stays away as for any Space.
+
 ## Key files
 
 All under `apps/web/src/components/`:

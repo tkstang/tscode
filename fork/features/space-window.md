@@ -10,6 +10,9 @@ sidebar and its own open thread.
 > stop and ask Thomas. When they agree, record the new decision in the `custom-t3` Meta and
 > update this page in the same change.
 
+> **The pills are gone** (`fork/features/space-dots.md`): **Open in new window** is in a Space's
+> options, from the drop-down or by right-clicking its dot. A Space window draws no dots.
+
 Nothing new is stored. Which windows are open, and the thread each shows, live only in memory;
 windows are not remembered or restored.
 
@@ -34,8 +37,8 @@ where a nightly can conflict:
 
 Upgrade checks in the desktop app (a browser build never shows the menu item):
 
-- Right-click a Space pill: **Open in new window** is first. User Spaces, Unspaced included,
-  have it; All and Automations don't.
+- Right-click a Space's dot: **Open in new window** is in its options, below the color. User
+  Spaces, Unspaced included, have it; All and Automations don't.
 - The window opens at 1080×800, titled with the Space's name, its sidebar headed by the name
   clear of the traffic lights (and flush in full screen). No Space bar, no project dropdown.
 - The sidebar lists exactly that Space, whatever the main window holds; switching Spaces in the

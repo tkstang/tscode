@@ -25,3 +25,11 @@ Feature docs live in `fork/features/`:
 | Split panes                                   | [splits.md](features/splits.md)                           |
 | New-thread picker                             | [new-thread-picker.md](features/new-thread-picker.md)     |
 | Space windows                                 | [space-window.md](features/space-window.md)               |
+| Calm and Zen rows, status marks               | [sidebar-calm.md](features/sidebar-calm.md)               |
+| Space dots, temporary Spaces and ownership    | [space-dots.md](features/space-dots.md)                   |
+| Answering from the sidebar                    | [sidebar-answer.md](features/sidebar-answer.md)           |
+| Bulk send and group selection                 | [bulk-send.md](features/bulk-send.md)                     |
+| Captains                                      | [captains-list.md](features/captains-list.md)             |
+| Sorting and folding the sidebar               | [sidebar-sort.md](features/sidebar-sort.md)               |
+| Nested threads                                | [thread-nesting.md](features/thread-nesting.md)           |
+| Open as split                                 | [open-as-split.md](features/open-as-split.md)             |

@@ -57,6 +57,12 @@ describe("resolveLandingSpaces", () => {
     expect(landsIn([work, reading, side, unspaced], "notes", "research")).toBe("Reading, Side");
   });
 
+  it("a temporary Space shows the thread but is never where it lands", () => {
+    const temporary: SidebarSpace = { ...reading, id: "temporary:1", temporary: true };
+    expect(landsIn([work, unspaced, temporary], "notes", "research")).toBe("Unspaced");
+    expect(landsIn([work, unspaced, temporary], "app", "research")).toBe("Work");
+  });
+
   it("nothing in any Space lands in Unspaced, by its name, or reads Unspaced without one", () => {
     expect(landsIn([work, { ...unspaced, name: "Inbox" }], "notes", "other")).toBe("Inbox");
     expect(landsIn([work, reading], "notes")).toBe("Unspaced");

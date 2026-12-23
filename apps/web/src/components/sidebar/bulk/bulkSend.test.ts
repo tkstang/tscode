@@ -1,0 +1,217 @@
+import {
+  EnvironmentId,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  type ServerProvider,
+} from "@t3tools/contracts";
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+
+import { knownSkills, sendNotice, skillsNamed, skipReason } from "./bulkSend.logic";
+import {
+  closeBulkSend,
+  editBulkSend,
+  leaveOutOfBulkSend,
+  openBulkSend,
+  runBulkSend,
+  SEND_TIMEOUT_MS,
+  useBulkSendStore,
+} from "./bulkSendStore";
+
+const skill = (name: string, enabled = true) => ({ name, path: `/${name}/SKILL.md`, enabled });
+
+describe("who gets a bulk message", () => {
+  const thread = {
+    archivedAt: null,
+    hasPendingApprovals: false,
+    hasPendingUserInput: false,
+    pendingSubagentRequest: null,
+    pendingGuestMessageCount: 0,
+  };
+  const open = { thread, readOnly: false, skills: [skill("council")], named: [] };
+
+  it.each([
+    ["an open thread", open, null],
+    ["a question", { ...open, thread: { ...thread, hasPendingUserInput: true } }, /input/],
+    ["an approval", { ...open, thread: { ...thread, hasPendingApprovals: true } }, /input/],
+    ["a read-only machine", { ...open, readOnly: true }, /read-only/],
+    ["a deleted thread", { ...open, thread: null }, /no longer/],
+    ["a skill it has", { ...open, named: ["council"] }, null],
+    ["a skill it lacks", { ...open, named: ["council", "monarch"] }, /doesn't have \$monarch/],
+    ["a skill list not known yet", { ...open, skills: null, named: ["monarch"] }, null],
+  ])("%s", (_name, input, reason) => {
+    if (reason === null) expect(skipReason(input)).toBeNull();
+    else expect(skipReason(input)).toMatch(reason);
+  });
+
+  it("knows a skill list only from a finished scan of the thread's folder on a connected machine", () => {
+    const snapshot = {
+      cwd: "/repo",
+      checkedAt: "2026-12-23T00:00:00.000Z",
+      slashCommands: [],
+      skills: [skill("council"), skill("off", false)],
+    };
+    const provider = (workspaceSnapshots: unknown[]) =>
+      ({
+        instanceId: ProviderInstanceId.make("claude"),
+        driver: ProviderDriverKind.make("claudeAgent"),
+        skills: [skill("elsewhere")],
+        workspaceSnapshots,
+      }) as unknown as ServerProvider;
+    const read = (snapshots: unknown[], connected = true) =>
+      knownSkills({ connected, provider: provider(snapshots), cwd: "/repo" })?.map((s) => s.name);
+    expect(read([snapshot])).toEqual(["council"]);
+    expect(read([snapshot], false)).toBeUndefined();
+    expect(read([])).toBeUndefined();
+    expect(read([{ ...snapshot, slashCommandsPending: true }])).toBeUndefined();
+    expect(read([{ ...snapshot, fallbackCwd: "/other" }])).toBeUndefined();
+  });
+
+  it("reads only real skills in the text", () => {
+    expect(skillsNamed("$council costs $5 in $HOME", [skill("council"), skill("other")])).toEqual([
+      "council",
+    ]);
+  });
+});
+
+describe("sending", () => {
+  const env = EnvironmentId.make("env");
+  const [a, b, c] = ["a", "b", "c"].map((id) => `${env}:${id}`) as [string, string, string];
+  const store = () => useBulkSendStore.getState();
+  type Outcome = "sent" | "failed" | "unknown";
+  const setup = (outcomes: Record<string, Outcome | "never"> = {}) => {
+    const skipped = new Set<string>();
+    const working = new Set<string>();
+    const send = vi.fn((key: string, _text: string): Promise<Outcome> => {
+      const outcome = outcomes[key] ?? "sent";
+      return outcome === "never" ? new Promise(() => {}) : Promise.resolve(outcome);
+    });
+    const check = (key: string) => ({ skipped: skipped.has(key), working: working.has(key) });
+    return {
+      outcomes,
+      skipped,
+      working,
+      send,
+      run: () => runBulkSend({ check, send }),
+      sentTo: () => send.mock.calls.map(([key]) => key),
+    };
+  };
+
+  beforeEach(() => {
+    useBulkSendStore.setState(useBulkSendStore.getInitialState(), true);
+    openBulkSend([a, b, c, a]);
+    editBulkSend("hello");
+  });
+
+  it("sends once per thread however often Enter is pressed, then closes and clears", async () => {
+    const { run, sentTo } = setup();
+    const first = run();
+    expect(await run()).toBeNull();
+    await first;
+    expect(await run()).toBeNull();
+    expect(sentTo()).toEqual([a, b, c]);
+    expect(store()).toMatchObject({ openId: null, text: "", results: {}, sending: false });
+  });
+
+  it("checks each thread again at send time and leaves out removed ones", async () => {
+    const { run, sentTo, skipped, working } = setup();
+    leaveOutOfBulkSend(c);
+    skipped.add(a);
+    working.add(b);
+    const results = await run();
+    expect(sentTo()).toEqual([b]);
+    expect(sendNotice(results!)).toBe(
+      "Sent to 1 thread. Queued in 1 that is still working. 1 skipped.",
+    );
+  });
+
+  it("retries only failures, never a sent, unconfirmed or skipped thread", async () => {
+    const d = `${env}:d`;
+    openBulkSend([a, b, c, d]);
+    const { run, send, sentTo, outcomes, skipped } = setup({ [b]: "failed", [c]: "unknown" });
+    skipped.add(d);
+    await run();
+    expect(store()).toMatchObject({ text: "hello", sending: false });
+    expect(store().openId).not.toBeNull();
+    outcomes[b] = "sent";
+    skipped.clear();
+    send.mockClear();
+    await run();
+    expect(sentTo()).toEqual([b]);
+    // The unconfirmed one still has to be said, and there is nothing left to send.
+    expect(store().openId).not.toBeNull();
+    expect(await run()).toBeNull();
+    closeBulkSend();
+    expect(store().text).toBe("");
+  });
+
+  it("keeps a failed message when closed, and skips threads that have it when opened again", async () => {
+    const { run, send, sentTo } = setup({ [b]: "failed" });
+    await run();
+    closeBulkSend();
+    openBulkSend([a, b]);
+    expect(store().text).toBe("hello");
+    send.mockClear();
+    await run();
+    expect(sentTo()).toEqual([b]);
+  });
+
+  it("sends a changed message to every thread it is opened for, and counts only that send", async () => {
+    const { run, send, outcomes } = setup({ [b]: "failed" });
+    await run();
+    closeBulkSend();
+    openBulkSend([a, c]);
+    editBulkSend("something else");
+    outcomes[c] = "failed";
+    send.mockClear();
+    expect(sendNotice((await run())!)).toBe("Sent to 1 thread. 1 failed.");
+    expect(send.mock.calls).toEqual([
+      [a, "something else"],
+      [c, "something else"],
+    ]);
+    // A retry with a typo fixed still goes only to the one that failed, and says only that.
+    editBulkSend("something else!");
+    outcomes[c] = "sent";
+    send.mockClear();
+    expect(sendNotice((await run())!)).toBe("Sent to 1 thread.");
+    expect(send.mock.calls).toEqual([[c, "something else!"]]);
+  });
+
+  it("never repeats a message that was emptied and brought back with Undo", async () => {
+    const { run, send, sentTo } = setup({ [b]: "failed", [c]: "unknown" });
+    await run();
+    editBulkSend("");
+    editBulkSend("hello");
+    send.mockClear();
+    await run();
+    expect(sentTo()).toEqual([b]);
+  });
+
+  it("gives up waiting on a machine that never answers, without holding up the others", async () => {
+    vi.useFakeTimers();
+    try {
+      const { run } = setup({ [a]: "never" });
+      const running = run();
+      await vi.advanceTimersByTimeAsync(SEND_TIMEOUT_MS);
+      expect(await running).toEqual(["unknown", "sent", "sent"]);
+      expect(store().sending).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not change threads or text under a running send", async () => {
+    const { run, sentTo } = setup();
+    const running = run();
+    openBulkSend([`${env}:other`]);
+    editBulkSend("changed");
+    expect(store().threadKeys).toEqual([a, b, c]);
+    await running;
+    expect(sentTo()).toEqual([a, b, c]);
+  });
+
+  it("keeps an unsent draft over an accidental close", () => {
+    closeBulkSend();
+    openBulkSend([b]);
+    expect(store()).toMatchObject({ text: "hello", threadKeys: [b] });
+  });
+});

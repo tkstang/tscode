@@ -14,6 +14,7 @@ import { Button } from "../ui/button";
 import { SidebarInput, SidebarMenuButton } from "../ui/sidebar";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { textDirection } from "~/textDirection";
+import { SidebarCalmButton } from "./calm/SidebarCalmButton";
 import {
   activeSearchResultIndex,
   searchResultElementId,
@@ -93,6 +94,8 @@ export function SidebarThreadHeader({
         ) : null}
       </div>
       <div className="flex shrink-0 items-center">
+        {/* custom: Normal, Calm and Zen rows (tkstang/sidebar-calm) */}
+        <SidebarCalmButton />
         {hasProjects ? projectScope : null}
         <SidebarHeaderIconButton
           label={gt`New thread`}

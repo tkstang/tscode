@@ -133,6 +133,21 @@ function useAreaSize(active: boolean) {
   return [ref, active ? size : null] as const;
 }
 
+/**
+ * The grid fills its area by itself and scrolls only below its minimum. Never size it from the
+ * measured area: that is rounded, so in a zoomed window it can be a part of a pixel too large, and
+ * its scrollbars then appear and vanish on every frame.
+ */
+function gridStyle(root: PaneNode): CSSProperties {
+  const minimum = gridSize(root, { width: 0, height: 0 });
+  return {
+    width: "100%",
+    height: "100%",
+    minWidth: minimum.width,
+    minHeight: minimum.height,
+  };
+}
+
 const percent = (fraction: number) => `${fraction * 100}%`;
 
 /** Places a pane in the grid, and gives a pane away from a window edge none of its titlebar room. */
@@ -259,7 +274,7 @@ function SplitWorkspace(props: {
         <div
           data-split-grid={grid === null ? undefined : true}
           className={grid === null ? "contents" : "relative"}
-          style={grid === null ? undefined : (size ?? { width: "100%", height: "100%" })}
+          style={saved === null ? undefined : gridStyle(saved)}
         >
           <div
             key="route"

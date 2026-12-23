@@ -54,7 +54,8 @@ import {
   moveInboxSelection,
   visibleInboxRows,
 } from "./homeInbox.logic";
-import { HomeInboxPreview, type InboxPreviewKeys } from "./HomeInboxPreview";
+import { HomeInboxPreview } from "./HomeInboxPreview";
+import type { RequestCardKeys } from "./RequestCards";
 import { useHomeReader, useHomeReaderSettings } from "./homeReader";
 import {
   APP_LABEL,
@@ -118,7 +119,7 @@ export function HomeInboxPage() {
   const home = useHome();
   const view = useInboxView();
   const filterRef = useRef<HTMLInputElement>(null);
-  const previewKeys = useRef<InboxPreviewKeys | null>(null);
+  const previewKeys = useRef<RequestCardKeys | null>(null);
 
   const project = (row: InboxRow) => home.projectTitle(row.environmentId, row.projectId);
   const filtering = view.query.trim() !== "";

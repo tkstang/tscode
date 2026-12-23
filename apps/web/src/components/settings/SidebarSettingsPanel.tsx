@@ -9,11 +9,13 @@ import { cn } from "~/lib/utils";
 import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
 import { useQuietThreadShells } from "~/state/entities";
 import { useEnvironmentIdentities } from "~/state/environments";
+import { setNestingEnabled, useThreadNestingStore } from "../sidebar/nesting/threadNestingStore";
 import { compileHiddenRule, type HiddenRule } from "../sidebar/spaces/sidebarSpaces.logic";
 import { setBlockedThreadsShown, useReplyAsksStore } from "../../replyAsks/replyAsksStore";
 import { useSidebarSpacesStore } from "../sidebar/spaces/sidebarSpacesStore";
 import { Button } from "../ui/button";
 import { Switch } from "../ui/switch";
+import { SidebarCalmSection } from "./SidebarCalmSection";
 import { SettingsPageContainer, SettingsSection } from "./settingsLayout";
 
 const inputStyle =
@@ -26,6 +28,8 @@ export function SidebarSettingsPanel() {
   return (
     <SettingsPageContainer>
       <NeedsYouSection />
+      <SidebarCalmSection />
+      <NestingSection />
       <EverySpaceSection />
       <HiddenThreadsSection projectGroups={projectGroups} threads={threads} />
       <EnvironmentNicknamesSection />
@@ -47,6 +51,26 @@ function NeedsYouSection() {
         <Switch
           checked={shown}
           onCheckedChange={(checked) => setBlockedThreadsShown(checked === true)}
+        />
+      </label>
+    </SettingsSection>
+  );
+}
+
+/** Custom (tkstang/thread-nesting): also in the sidebar's Sort and fold menu. */
+function NestingSection() {
+  const enabled = useThreadNestingStore((state) => state.enabled);
+  return (
+    <SettingsSection
+      id="sidebar-nesting"
+      title="Nested threads"
+      description="List threads that another thread started under that thread, folded, when both are in the same section and group. Right-click one to detach it. Off lists every thread by itself."
+    >
+      <label className="flex items-center justify-between gap-3 p-3 text-sm">
+        Nest started threads
+        <Switch
+          checked={enabled}
+          onCheckedChange={(checked) => setNestingEnabled(checked === true)}
         />
       </label>
     </SettingsSection>

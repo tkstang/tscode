@@ -1,27 +1,11 @@
 /* oxlint-disable t3code/no-untranslated-copy -- personal English-only customization; translating would add keys to all 11 locale catalogs, a rebase conflict on every nightly */
-import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import { useNavigate } from "@tanstack/react-router";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { CalendarClockIcon, EllipsisIcon, FunnelIcon } from "lucide-react";
-import { useEffect, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { ChevronDownIcon, ChevronLeftIcon, FunnelIcon, XIcon } from "lucide-react";
+import { lazy, Suspense, useEffect, useState, type RefObject } from "react";
+import { createPortal } from "react-dom";
 
-import { contextMenuSourceOf, openContextMenuFromKeyboard } from "~/contextMenuSource";
-import { readLocalApi } from "~/localApi";
-// custom: a Space in its own window (tkstang/space-window)
-import { openSpaceInWindow } from "~/spaceWindowActions";
-import { threadPopoutsSupported } from "~/threadPopoutStore";
-import { Button } from "../../ui/button";
-import {
-  Dialog,
-  DialogPopup,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-  DialogClose,
-} from "../../ui/dialog";
-import { Input } from "../../ui/input";
-import { SharedTooltipTrigger } from "../../ui/shared-tooltip";
 import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
 import { cn } from "~/lib/utils";
 import { NEEDS_INPUT_INDIGO } from "../../Sidebar.logic";
@@ -34,11 +18,13 @@ import {
   MenuItem,
   MenuItemLabel,
   MenuPopup,
-  MenuRadioGroup,
-  MenuRadioItem,
   MenuSeparator,
   MenuTrigger,
 } from "../../ui/menu";
+import { Button } from "../../ui/button";
+import { Popover, PopoverPopup, PopoverTrigger } from "../../ui/popover";
+import { SidebarSortMenu } from "../sort/SidebarSortMenu";
+import { closeCaptains, useCaptainsStore } from "../captains/captainsStore";
 import {
   ALL_SPACE_ID,
   AUTOMATIONS_SPACE_ID,
@@ -48,18 +34,28 @@ import {
   planSpaceSync,
   resolveActiveSpaceId,
   resolveHeldSelection,
+  resolveSpaceRowMembership,
   spaceSelectionKeys,
-  spaceOrder,
   stepSpace,
 } from "./sidebarSpaces.logic";
 import { setBlockedThreadsShown, useReplyAsksStore } from "~/replyAsks/replyAsksStore";
 import { type SidebarFilterKey, useSidebarSpacesStore } from "./sidebarSpacesStore";
-import { resolveSpaceNarrowing } from "./spaceNarrowing.logic";
+import { createSpace } from "./spaceActions";
+import { resolveShownDots } from "./spaceDots.logic";
+import { SpaceDots, type SpaceDotItem } from "./SpaceDots";
+import { SpaceDotsPage, SpaceListPage, SpaceOptionsPage, type SpaceMenuPage } from "./SpaceMenu";
+import { resolveListedHeldSpace } from "./spaceNarrowing.logic";
 import { useSpaceSwitchGestures } from "./useSpaceSwitchGestures";
 
+const SpaceIconDialog = lazy(() => import("./SpaceIconDialog"));
+
+const LIST_PAGE: SpaceMenuPage = { kind: "list" };
+const SPACE_NAME_CLASS_NAME =
+  "flex h-7 min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-1.5 text-sm font-semibold text-sidebar-foreground outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-popup-open:bg-sidebar-row-hover";
+
 /**
- * Personal customization: a row of Spaces over the project filter, the built-in Automations
- * Space and the Filters button. Selecting a Space writes the project scope through `onSetProjectScopeKeys`,
+ * Personal customization: the open Space's name with its drop-down, the Filters button, and the
+ * row of dots it draws above the footer (tkstang/space-dots). Selecting a Space writes the project scope through `onSetProjectScopeKeys`,
  * the same path the project filter menu uses, and records the selection, which holds until
  * the filter changes by other means.
  */
@@ -68,22 +64,31 @@ export function SidebarSpaceBar(props: {
   readonly projectScopeKeys: ReadonlyArray<string>;
   readonly onSetProjectScopeKeys: (keys: readonly string[]) => void;
   readonly gestureContainerRef: RefObject<HTMLElement | null>;
-  /** Threads in Needs Input across every Space, for each pill's badge. */
+  /** Where the dots go. They are drawn from here so switching, syncing and swipes mount once. */
+  readonly dotsSlot: HTMLElement | null;
+  /** Threads in Needs Input across every Space, for each Space's dot and badge. */
   readonly needsInputThreads: readonly EnvironmentThreadShell[];
   /** Rows the filters leave out of every Space. */
   readonly filteredKeys: ReadonlySet<string>;
-  /** Every automation thread, for the Automations pill's badge. */
+  /** Every automation thread, for the Automations dot. */
   readonly automationKeys: ReadonlySet<string>;
   /** What each Filters toggle would bring back. */
   readonly hiddenProjectCount: number;
   readonly hiddenThreadCount: number;
   readonly automationCount: number;
+  /** Folds or unfolds every group heading listed (tkstang/bulk-send). */
+  readonly onSetGroupsCollapsed: (collapsed: boolean) => void;
 }) {
   const navigate = useNavigate();
   const store = useSidebarSpacesStore();
-  const [naming, setNaming] = useState(false);
-  const [rename, setRename] = useState<{ id: string; name: string } | null>(null);
-  const [draftName, setDraftName] = useState("");
+  const captainsOpen = useCaptainsStore((state) => state.open);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [iconSpaceId, setIconSpaceId] = useState<string | null>(null);
+  const [page, setPage] = useState<SpaceMenuPage>(LIST_PAGE);
+  // The dot or + the drop-down opened from; null is its own button.
+  const [menuAnchor, setMenuAnchor] = useState<{ getBoundingClientRect: () => DOMRect } | null>(
+    null,
+  );
   const persistedScopeKeys = useUiStateStore((ui) => ui.sidebarProjectScopeKeys);
   const setPersistedScopeKeys = useUiStateStore((ui) => ui.setSidebarProjectScopeKeys);
   const pickableKeys = props.scopeGroups.map((group) => group.projectKey);
@@ -111,11 +116,9 @@ export function SidebarSpaceBar(props: {
   const activeSpace = store.spaces.find((space) => space.id === activeId) ?? null;
   const held = resolveHeldSelection(store, persistedScopeKeys);
   const activeSpaceIsEmpty = isHeldSpaceEmpty(held);
-  // The held Space's pill marks a narrowing made from the header dropdown.
-  const narrowedSpaceId =
-    held !== null && resolveSpaceNarrowing(held.space, store.narrowing) !== null
-      ? held.space.id
-      : null;
+  // The drop-down's button marks a narrowing made from the header dropdown.
+  const narrowing = resolveListedHeldSpace(store, persistedScopeKeys)?.narrowing ?? null;
+  const narrowedSpaceId = narrowing?.spaceId ?? null;
   // An empty Space's placeholder is no project, so it is never saved into a Space.
   const savableScopeKeys = props.projectScopeKeys.filter((key) => !isEmptySpaceKey(key));
 
@@ -133,7 +136,7 @@ export function SidebarSpaceBar(props: {
   }, [syncKey, setPersistedScopeKeys]);
 
   const selectSpace = (id: string): boolean => {
-    // Picking any pill, the held one included, lists the whole Space again.
+    // Picking any Space, the held one included, lists the whole Space again.
     if (id !== AUTOMATIONS_SPACE_ID || store.automationsSpaceEnabled) store.setNarrowing(null);
     if (id === ALL_SPACE_ID) {
       store.setSelection(null);
@@ -156,80 +159,61 @@ export function SidebarSpaceBar(props: {
     return true;
   };
 
+  const dots = resolveShownDots({
+    spaces: store.spaces,
+    automations: store.automationsSpaceEnabled,
+    activeId,
+    needsInput: needsInputBySpace,
+    temporaryDots: store.temporaryDots,
+  });
+  const dotOrder = [...dots.permanent, ...dots.temporary];
+
   useSpaceSwitchGestures({
     containerRef: props.gestureContainerRef,
     swipeEnabled: store.swipeEnabled && (store.spaces.length > 0 || store.automationsSpaceEnabled),
-    // Automations comes last, after the Spaces, for swipes and shortcuts alike.
     onStep: (direction) => {
-      const next = stepSpace(store.spaces, activeId, direction, store.automationsSpaceEnabled);
+      const next = stepSpace(dotOrder, activeId, direction);
       return next !== null && selectSpace(next);
     },
     onPick: (index) => {
-      const id = spaceOrder(store.spaces, store.automationsSpaceEnabled)[index];
+      const id = dotOrder[index];
       return id !== undefined && selectSpace(id);
     },
   });
 
-  const commitName = () => {
-    if (!naming) return;
-    const id = store.addSpace(draftName, savableScopeKeys);
-    setNaming(false);
-    setDraftName("");
-    if (id !== null) selectSpace(id);
+  const itemOf = (id: string): SpaceDotItem => {
+    const space = store.spaces.find((candidate) => candidate.id === id);
+    return {
+      id,
+      space,
+      name: space?.name ?? (id === AUTOMATIONS_SPACE_ID ? `Automations` : `All`),
+      needsInput: needsInputBySpace.get(id) ?? 0,
+    };
   };
-
-  // Deleting asks first, as Settings does (Thomas, 2026-12-14).
-  const confirmRemoveSpace = async (space: { readonly id: string; readonly name: string }) => {
-    const api = readLocalApi();
-    if (!api) return;
-    const confirmed = await settlePromise(() =>
-      api.dialogs.confirm(
-        [
-          `Delete ${space.name}?`,
-          "Its projects, thread groups and threads stay; only the Space is removed.",
-        ].join("\n"),
-        { variant: "destructive" },
-      ),
-    );
-    if (confirmed._tag === "Failure" || !confirmed.value) return;
-    useSidebarSpacesStore.getState().removeSpace(space.id);
+  const openMenu = (next: SpaceMenuPage, anchor: Element | null) => {
+    setPage(next);
+    // Where the dot was: its options can move or remove the dot itself, which would hide them.
+    const place = anchor?.getBoundingClientRect();
+    setMenuAnchor(place ? { getBoundingClientRect: () => place } : null);
+    setMenuOpen(true);
   };
-
-  const openSpaceMenu = async (event: MouseEvent<HTMLButtonElement>, id: string) => {
-    event.preventDefault();
-    event.stopPropagation();
-    const api = readLocalApi();
-    if (!api) return;
-    const index = store.spaces.findIndex((space) => space.id === id);
-    const clicked = await settlePromise(() =>
-      api.contextMenu.show(
-        [
-          ...(index < 0
-            ? []
-            : [
-                // custom: desktop only, like thread pop-outs (tkstang/space-window)
-                ...(threadPopoutsSupported
-                  ? [{ id: "new-window", label: "Open in new window" }]
-                  : []),
-                { id: "rename", label: "Rename Space…" },
-                { id: "left", label: "Move left", disabled: index === 0 },
-                { id: "right", label: "Move right", disabled: index === store.spaces.length - 1 },
-              ]),
-          { id: "manage", label: "Manage Spaces…", separatorBefore: index >= 0 },
-        ],
-        { x: event.clientX, y: event.clientY },
-        contextMenuSourceOf(event),
-      ),
-    );
-    if (clicked._tag === "Failure") return;
-    const action = clicked.value;
-    if (action === "manage") return void navigate({ to: "/settings/spaces" });
-    // A native menu can outlive an edit in another window.
-    const current = useSidebarSpacesStore.getState().spaces.find((space) => space.id === id);
-    if (!current) return;
-    if (action === "new-window") return openSpaceInWindow(id);
-    if (action === "rename") setRename({ id, name: current.name });
-    if (action === "left" || action === "right") store.moveSpace(id, action === "left" ? -1 : 1);
+  const activeName = activeId === null ? `Custom` : itemOf(activeId).name;
+  const listsThread = (thread: EnvironmentThreadShell): boolean => {
+    const key = scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
+    if (activeId === AUTOMATIONS_SPACE_ID) return props.automationKeys.has(key);
+    if (props.filteredKeys.has(key)) return false;
+    if (activeId === ALL_SPACE_ID) return true;
+    const memberProjectKeys = (group: string) => membersByGroupKey.get(group) ?? [];
+    if (activeSpace === null) {
+      const project = `${thread.environmentId}:${thread.projectId}`;
+      return props.projectScopeKeys.some((group) => memberProjectKeys(group).includes(project));
+    }
+    return resolveSpaceRowMembership({
+      space: activeSpace,
+      spaces: store.spaces,
+      pickableKeys,
+      memberProjectKeys,
+    })(thread);
   };
 
   // custom: also in Settings and on the Needs you heading, which goes away with its last row
@@ -258,91 +242,141 @@ export function SidebarSpaceBar(props: {
     </MenuCheckboxItem>
   );
 
-  // custom: iconOnly keeps the label for screen readers and the tooltip (tkstang/sidebar-attention)
-  const pill = (id: string, label: string, icon?: ReactNode, iconOnly = false) => {
-    const needsInput = needsInputBySpace.get(id) ?? 0;
-    const button = (
-      <button
-        key={id}
-        type="button"
-        aria-pressed={activeId === id}
-        onClick={() => selectSpace(id)}
-        onContextMenu={(event) => void openSpaceMenu(event, id)}
-        onKeyDown={openContextMenuFromKeyboard}
-        className={cn(
-          "inline-flex h-6 max-w-full shrink-0 cursor-pointer items-center gap-1 rounded-md text-xs font-medium transition-colors",
-          iconOnly ? "px-1.5" : "px-2",
-          activeId === id
-            ? "bg-sidebar-row-active text-sidebar-foreground"
-            : "text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground",
-        )}
-      >
-        {icon}
-        <span className={iconOnly ? "sr-only" : "min-w-0 truncate"}>{label}</span>
-        {narrowedSpaceId === id ? (
-          <span
-            data-custom="sidebar-space-narrowed"
-            className="size-1.5 shrink-0 rounded-full bg-current opacity-60"
-          >
-            <span className="sr-only">{`, narrowed`}</span>
-          </span>
-        ) : null}
-        {needsInput > 0 ? (
-          <span
-            data-custom="sidebar-space-needs-input"
-            className={cn(
-              "inline-flex h-3.5 min-w-3.5 items-center justify-center rounded-full px-1 text-3xs leading-none font-semibold tabular-nums",
-              NEEDS_INPUT_INDIGO.badge,
-            )}
-          >
-            {needsInput}
-            <span className="sr-only">{needsInput === 1 ? ` needs you` : ` need you`}</span>
-          </span>
-        ) : null}
-      </button>
-    );
-    return iconOnly ? (
-      <SharedTooltipTrigger key={id} render={button} label={label} side="bottom" />
-    ) : (
-      button
+  const optionsSpace =
+    page.kind === "space" ? store.spaces.find((space) => space.id === page.id) : undefined;
+  const iconSpace = store.spaces.find((space) => space.id === iconSpaceId);
+  const closeMenu = () => setMenuOpen(false);
+  const pageContent = () => {
+    if (page.kind === "dots") return <SpaceDotsPage key="dots" onBack={() => setPage(LIST_PAGE)} />;
+    if (page.kind === "space" && optionsSpace !== undefined) {
+      return (
+        <SpaceOptionsPage
+          key={optionsSpace.id}
+          space={optionsSpace}
+          naming={page.naming === true}
+          onSaveFilter={
+            activeId === null && !optionsSpace.rest && savableScopeKeys.length > 0
+              ? () => store.updateSpaceKeys(optionsSpace.id, savableScopeKeys)
+              : null
+          }
+          onMoreIcons={() => {
+            closeMenu();
+            setIconSpaceId(optionsSpace.id);
+          }}
+          onBack={() => setPage(LIST_PAGE)}
+          onClose={closeMenu}
+        />
+      );
+    }
+    return (
+      <SpaceListPage
+        key="list"
+        items={[
+          ALL_SPACE_ID,
+          ...store.spaces.filter((space) => !space.temporary).map((space) => space.id),
+          ...(store.automationsSpaceEnabled ? [AUTOMATIONS_SPACE_ID] : []),
+          ...store.spaces.filter((space) => space.temporary).map((space) => space.id),
+        ].map(itemOf)}
+        activeId={activeId}
+        // While narrowed, the filter the sidebar lists is only part of the Space.
+        canSaveFilter={savableScopeKeys.length > 0 && narrowedSpaceId === null}
+        onSelect={(id) => {
+          closeMenu();
+          selectSpace(id);
+        }}
+        onPage={setPage}
+        onNew={() => setPage({ kind: "space", id: createSpace(), naming: true })}
+        onSaveFilter={() =>
+          setPage({
+            kind: "space",
+            id: createSpace({ projectKeys: savableScopeKeys }),
+            naming: true,
+          })
+        }
+        onAddUnspaced={() => {
+          closeMenu();
+          selectSpace(store.addUnspaced());
+        }}
+        onManage={() => {
+          closeMenu();
+          void navigate({ to: "/settings/spaces" });
+        }}
+      />
     );
   };
 
   return (
     <div className="flex items-center gap-1 px-1 pt-1" data-custom="sidebar-space-bar">
-      <div className="flex max-h-20 min-w-0 flex-1 flex-wrap items-center gap-0.5 overflow-x-hidden overflow-y-auto">
-        {pill(ALL_SPACE_ID, `All`)}
-        {store.spaces.map((space) => pill(space.id, space.name))}
-        {store.automationsSpaceEnabled
-          ? pill(
-              AUTOMATIONS_SPACE_ID,
-              `Automations`,
-              <CalendarClockIcon className="size-3.5" />,
-              true,
-            )
-          : null}
-        {activeId === null ? (
-          <span className="shrink-0 px-1 text-2xs text-sidebar-muted-foreground">{`Custom`}</span>
+      <div className="flex min-w-0 flex-1 items-center gap-1">
+        <Popover
+          open={menuOpen}
+          onOpenChange={(open) => (open ? openMenu(LIST_PAGE, null) : closeMenu())}
+        >
+          {/* custom: Captains takes the drop-down's place, and this is its way back (tkstang/captains-list) */}
+          {captainsOpen ? (
+            <button
+              type="button"
+              aria-label="Back to threads from Captains"
+              onClick={closeCaptains}
+              className={SPACE_NAME_CLASS_NAME}
+            >
+              <ChevronLeftIcon aria-hidden className="size-3.5 shrink-0" />
+              Captains
+            </button>
+          ) : (
+            <PopoverTrigger
+              render={
+                <button
+                  type="button"
+                  aria-label={`Spaces, ${activeName}${narrowedSpaceId === null ? "" : `, narrowed`}`}
+                  className={SPACE_NAME_CLASS_NAME}
+                />
+              }
+            >
+              <span className="min-w-0 truncate" dir="auto">
+                {activeName}
+              </span>
+              {narrowedSpaceId !== null ? (
+                <span
+                  aria-hidden
+                  data-custom="sidebar-space-narrowed"
+                  className="size-1.5 shrink-0 rounded-full bg-current opacity-60"
+                />
+              ) : null}
+              <ChevronDownIcon
+                aria-hidden
+                className="size-3.5 shrink-0 text-sidebar-muted-foreground"
+              />
+            </PopoverTrigger>
+          )}
+          <PopoverPopup
+            aria-label="Spaces"
+            align={menuAnchor === null ? "start" : "center"}
+            side={menuAnchor === null ? "bottom" : "top"}
+            anchor={menuAnchor ?? undefined}
+            padding="none"
+          >
+            {pageContent()}
+          </PopoverPopup>
+        </Popover>
+        {/* custom: what Show only left, and the way back (tkstang/bulk-send) */}
+        {narrowing?.shownOnly !== undefined && !captainsOpen ? (
+          <Button
+            size="micro"
+            variant="secondary"
+            aria-label={`Only ${narrowing.shownOnly}, show all`}
+            onClick={() => store.setNarrowing(null)}
+          >
+            <span className="min-w-0 truncate" dir="auto">{`Only ${narrowing.shownOnly}`}</span>
+            <XIcon />
+          </Button>
         ) : null}
-        {activeSpaceIsEmpty ? (
+        {activeSpaceIsEmpty && !captainsOpen ? (
           <span className="shrink-0 px-1 text-2xs text-sidebar-muted-foreground">{`No projects`}</span>
         ) : null}
-        {naming ? (
-          <input
-            autoFocus
-            value={draftName}
-            placeholder="Space name"
-            aria-label={`New Space name`}
-            onChange={(event) => setDraftName(event.currentTarget.value)}
-            onBlur={commitName}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") commitName();
-              if (event.key === "Escape") setNaming(false);
-            }}
-            className="h-6 w-24 min-w-0 rounded-md border border-sidebar-border bg-transparent px-1.5 text-xs outline-none"
-          />
-        ) : null}
       </div>
+      {/* custom: the list's order, and folding every group (tkstang/sidebar-sort) */}
+      <SidebarSortMenu onSetGroupsCollapsed={props.onSetGroupsCollapsed} />
       <Menu>
         <MenuTrigger
           render={
@@ -398,130 +432,36 @@ export function SidebarSpaceBar(props: {
           </MenuItem>
         </MenuPopup>
       </Menu>
-      {rename && (
-        <Dialog
-          open
-          onOpenChange={(open) => {
-            if (!open) setRename(null);
-          }}
-        >
-          <DialogPopup className="max-w-sm">
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (!rename.name.trim()) return;
-                store.renameSpace(rename.id, rename.name);
-                setRename(null);
-              }}
-            >
-              <DialogHeader>
-                <DialogTitle>Rename Space</DialogTitle>
-              </DialogHeader>
-              <div className="px-6 pb-6">
-                <Input
-                  autoFocus
-                  aria-label="Space name"
-                  value={rename.name}
-                  onFocus={(event) => event.currentTarget.select()}
-                  onChange={(event) => setRename({ ...rename, name: event.currentTarget.value })}
-                />
-              </div>
-              <DialogFooter>
-                <DialogClose render={<Button type="button" variant="outline" />}>
-                  Cancel
-                </DialogClose>
-                <Button type="submit" disabled={!rename.name.trim()}>
-                  Save
-                </Button>
-              </DialogFooter>
-            </form>
-          </DialogPopup>
-        </Dialog>
-      )}
-      <Menu>
-        <MenuTrigger
-          // A plain button: Button's coarse-pointer hit area would cover the header's New thread.
-          render={
-            <button
-              type="button"
-              aria-label="Spaces"
-              className="grid size-5 shrink-0 cursor-pointer place-items-center rounded-sm text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
-            />
-          }
-        >
-          <EllipsisIcon className="size-3" />
-        </MenuTrigger>
-        <MenuPopup align="end">
-          {store.spaces.length > 0 || store.automationsSpaceEnabled ? (
-            <>
-              <MenuGroup>
-                <MenuGroupLabel>{`Switch Space`}</MenuGroupLabel>
-                {/* The menu also shows full names for truncated pills. */}
-                <MenuRadioGroup value={activeId ?? ""} onValueChange={(id) => selectSpace(id)}>
-                  <MenuRadioItem value={ALL_SPACE_ID}>{`All`}</MenuRadioItem>
-                  {store.spaces.map((space) => (
-                    <MenuRadioItem key={space.id} value={space.id}>
-                      {space.name}
-                    </MenuRadioItem>
-                  ))}
-                  {store.automationsSpaceEnabled ? (
-                    <MenuRadioItem value={AUTOMATIONS_SPACE_ID}>{`Automations`}</MenuRadioItem>
-                  ) : null}
-                </MenuRadioGroup>
-              </MenuGroup>
-              <MenuSeparator />
-            </>
-          ) : null}
-          <MenuGroup>
-            <MenuGroupLabel>{`Spaces`}</MenuGroupLabel>
-            <MenuItem onClick={() => void navigate({ to: "/settings/spaces" })}>
-              <MenuItemLabel>Manage Spaces…</MenuItemLabel>
-            </MenuItem>
-            <MenuItem
-              // While narrowed, the filter the sidebar lists is only part of the Space.
-              disabled={savableScopeKeys.length === 0 || narrowedSpaceId !== null}
-              onClick={() => setNaming(true)}
-            >
-              <MenuItemLabel>{`Save project filter as Space…`}</MenuItemLabel>
-            </MenuItem>
-            {!store.spaces.some((space) => space.rest) && (
-              <MenuItem onClick={() => selectSpace(store.addUnspaced())}>
-                <MenuItemLabel>Add Unspaced</MenuItemLabel>
-              </MenuItem>
-            )}
-            {activeSpace !== null ? (
-              <>
-                <MenuItem onClick={() => store.moveSpace(activeSpace.id, -1)}>
-                  <MenuItemLabel>{`Move ${activeSpace.name} left`}</MenuItemLabel>
-                </MenuItem>
-                <MenuItem onClick={() => void confirmRemoveSpace(activeSpace)}>
-                  <MenuItemLabel>{`Delete ${activeSpace.name}`}</MenuItemLabel>
-                </MenuItem>
-              </>
-            ) : null}
-            {activeId === null && store.spaces.some((space) => !space.rest) ? (
-              <MenuGroup>
-                {store.spaces
-                  .filter((space) => !space.rest)
-                  .map((space) => (
-                    <MenuItem
-                      key={space.id}
-                      onClick={() => store.updateSpaceKeys(space.id, savableScopeKeys)}
-                    >
-                      <MenuItemLabel>{`Save filter into ${space.name}`}</MenuItemLabel>
-                    </MenuItem>
-                  ))}
-              </MenuGroup>
-            ) : null}
-            <MenuCheckboxItem
-              checked={store.swipeEnabled}
-              onCheckedChange={(checked) => store.setSwipeEnabled(checked === true)}
-            >
-              {`Swipe to switch Spaces`}
-            </MenuCheckboxItem>
-          </MenuGroup>
-        </MenuPopup>
-      </Menu>
+      {iconSpace ? (
+        <Suspense fallback={null}>
+          <SpaceIconDialog
+            space={iconSpace}
+            onPick={(icon) => store.setSpaceLook(iconSpace.id, { ...iconSpace, icon })}
+            onClose={() => setIconSpaceId(null)}
+          />
+        </Suspense>
+      ) : null}
+      {props.dotsSlot === null
+        ? null
+        : createPortal(
+            <SpaceDots
+              permanent={dots.permanent.map(itemOf)}
+              temporary={dots.temporary.map(itemOf)}
+              // Captains is no Space, so no dot reads as open.
+              activeId={captainsOpen ? null : activeId}
+              openDot={store.openDot}
+              onSelect={selectSpace}
+              onOptions={(id, anchor) =>
+                openMenu(
+                  store.spaces.some((space) => space.id === id) ? { kind: "space", id } : LIST_PAGE,
+                  anchor,
+                )
+              }
+              onCreated={(id, anchor) => openMenu({ kind: "space", id, naming: true }, anchor)}
+              listsThread={listsThread}
+            />,
+            props.dotsSlot,
+          )}
     </div>
   );
 }

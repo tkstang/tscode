@@ -21,8 +21,10 @@ export function resolveLandingSpaces(input: {
   return input.spaces.filter((space) => resolveSpaceRowMembership({ ...input, space })(input.row));
 }
 
+/** A temporary Space only shows the thread, so it is never where it lands (tkstang/space-dots). */
 export function formatLandsIn(landing: readonly SidebarSpace[]): string {
-  return landing.length === 0 ? UNSPACED_LABEL : landing.map((space) => space.name).join(", ");
+  const names = landing.filter((space) => !space.temporary).map((space) => space.name);
+  return names.length === 0 ? UNSPACED_LABEL : names.join(", ");
 }
 
 export interface HeldSpaceHint {

@@ -31,7 +31,7 @@ import { isMacPlatform } from "@t3tools/shared/keybindings";
 import { AsyncResult } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { act, fakeTimers, render, stubGlobal } from "../../test/render";
 import { openCommandPalette } from "../commandPaletteBus";
@@ -98,7 +98,7 @@ vi.mock("../commandPaletteBus", () => ({
 }));
 vi.mock("./sidebar/SidebarChrome", () => ({
   SidebarChromeHeader: () => null,
-  SidebarChromeFooter: () => null,
+  SidebarChromeFooter: (props: { captainsHat?: ReactNode }) => props.captainsHat ?? null,
 }));
 
 function project(id: string): Project {
@@ -1843,10 +1843,10 @@ it("keeps even the open thread out of Unspaced while its group or project belong
       <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
     </SidebarProvider>,
   );
-  await screen.getByRole("button", { name: "Spaces", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Add Unspaced" }).click();
+  await screen.getByRole("button", { name: "Spaces, All" }).click();
+  await page.getByRole("button", { name: "Add Unspaced" }).click();
   await expect
-    .element(screen.getByRole("button", { name: "Unspaced" }))
+    .element(screen.getByRole("button", { name: "Unspaced", exact: true }))
     .toHaveAttribute("aria-pressed", "true");
   await expect.element(screen.getByText("Thread 1").first()).toBeInTheDocument();
   await expect.element(screen.getByText("Thread 0")).not.toBeInTheDocument();
@@ -1922,7 +1922,7 @@ it("lists a Space window's fixed Space and opens a row there, leaving the route 
   // Not the main window's open thread, and no Space bar to switch with.
   await expect.element(screen.getByText("Thread 0")).not.toBeInTheDocument();
   await expect
-    .element(screen.getByRole("button", { name: "Spaces", exact: true }))
+    .element(screen.getByRole("button", { name: /^Spaces, |^New Space$/ }))
     .not.toBeInTheDocument();
 
   await screen.getByText("Thread 1").first().click();
@@ -1936,4 +1936,46 @@ it("lists a Space window's fixed Space and opens a row there, leaving the route 
   await userEvent.click(screen.getByRole("button", { name: "New thread", exact: true }));
   expect(newThread).toHaveBeenCalledOnce();
   expect(startThread).not.toHaveBeenCalled();
+});
+
+it("swaps the list for captains and brings it back scrolled where it was, or to a picked Space's top", async () => {
+  using stack = new DisposableStack();
+  const style = document.createElement("style");
+  style.textContent = appCss;
+  document.head.append(style);
+  stack.defer(() => style.remove());
+  const web = project("web");
+  const threads = Array.from({ length: 40 }, (_, index) => threadShell(web.id, index));
+  threads[39] = { ...threads[39]!, title: "[Capt] Fleet" };
+  vi.mocked(useProjects).mockReturnValue([web]);
+  vi.mocked(useQuietThreadShells).mockReturnValue(threads);
+  vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+  await using screen = await render(
+    <SidebarProvider>
+      <div data-app-sidebar="" className="flex h-[400px] w-72 flex-col">
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </div>
+    </SidebarProvider>,
+    { router: "/" },
+  );
+  const rows = () => screen.container.querySelectorAll("[data-thread-item]").length;
+  const viewport = screen.container.querySelector("[data-slot=scroll-area-viewport]")!;
+  const hat = screen.getByRole("button", { name: "Captains", exact: true });
+  await expect.element(hat).toBeVisible();
+  expect(rows()).toBe(40);
+  viewport.scrollTo({ top: 300 });
+
+  await userEvent.click(hat);
+  await expect.element(screen.getByRole("button", { name: "Fleet", exact: true })).toBeVisible();
+  expect(rows()).toBe(0);
+  expect(viewport.scrollTop).toBe(0);
+  await userEvent.keyboard("{Escape}");
+  await vi.waitFor(() => expect(rows()).toBe(40));
+  expect(viewport.scrollTop).toBe(300);
+
+  await userEvent.click(hat);
+  await expect.element(screen.getByRole("button", { name: "Fleet", exact: true })).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "All", exact: true }));
+  await vi.waitFor(() => expect(rows()).toBe(40));
+  expect(viewport.scrollTop).toBe(0);
 });
