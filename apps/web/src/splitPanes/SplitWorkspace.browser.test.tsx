@@ -134,12 +134,14 @@ async function openSplit(
   route: ScopedThreadRef,
   viewport: readonly [number, number] = [1600, 900],
   options?: Parameters<typeof installFakeEnvironment>[1],
+  clientSettings?: Partial<typeof DEFAULT_CLIENT_SETTINGS>,
 ) {
   const environment = installFakeEnvironment(threads, options);
   await page.viewport(viewport[0], viewport[1]);
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+    ...clientSettings,
   });
   if (saved !== null) saveSplit(saved);
   const router = getRouter(
@@ -516,6 +518,28 @@ it("a click in a pane focuses it and keeps both scroll positions; a control or a
   await vi.waitFor(() => expect(routedId(app)).toBe(b.id));
   await vi.waitFor(() => expect(tops()).toEqual(before));
   expect(slotOf(refB).contains(document.activeElement)).toBe(true);
+});
+
+it("a chat stays where it is when its pane gains or loses the focus", async () => {
+  const [a, b] = ["thread-still-a", "thread-still-b"].map((id) => threadWithHistory(id, 1));
+  const refs = [a!, b!].map((thread) => scopeThreadRef(ENVIRONMENT_ID, thread.id));
+  using _style = useAppCss();
+  await using app = await openSplit([a!, b!], rowOf(refs), refs[0]!, [1600, 900], undefined, {
+    persistComposerContextStrip: true,
+  });
+  const strip = (ref: ScopedThreadRef) =>
+    slotOf(ref).querySelector("[data-composer-context-control]");
+  const composerTops = () =>
+    refs.map(
+      (ref) =>
+        slotOf(ref).querySelector('[data-testid="composer-editor"]')?.getBoundingClientRect().top,
+    );
+  await vi.waitFor(() => expect(refs.map(strip)).not.toContain(null));
+  const before = composerTops();
+  expect(before[0]).toBe(before[1]);
+  await app.router.navigate({ to: `/${ENVIRONMENT_ID}/${b!.id}` });
+  await vi.waitFor(() => expect(embeddedPane(a!.id)).not.toBeNull());
+  await vi.waitFor(() => expect(composerTops()).toEqual(before));
 });
 
 it("a click in another pane's composer puts the caret there, and typing goes on in its draft", async () => {
