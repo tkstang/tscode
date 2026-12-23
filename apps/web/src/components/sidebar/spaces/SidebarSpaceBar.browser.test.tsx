@@ -71,6 +71,27 @@ function setup() {
   };
 }
 
+it("opening a Space moves none of the dots", async () => {
+  using state = setup();
+  await using screen = await render(state.element);
+  const dots = () =>
+    [...screen.container.querySelectorAll<HTMLElement>('[aria-label="Spaces"] button')].map(
+      (dot) => {
+        const { left, width } = dot.getBoundingClientRect();
+        return left + width / 2;
+      },
+    );
+  const before = dots();
+  expect(before.length).toBeGreaterThan(2);
+  for (const name of ["Work", "Notes"]) {
+    await userEvent.click(screen.getByRole("button", { name, exact: true }));
+    await expect
+      .element(screen.getByRole("button", { name, exact: true }))
+      .toHaveAttribute("aria-pressed", "true");
+    expect(dots()).toEqual(before);
+  }
+});
+
 it("routes header and list swipes to Spaces, leaving chat and disabled swipes to history", async () => {
   using state = setup();
   using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
