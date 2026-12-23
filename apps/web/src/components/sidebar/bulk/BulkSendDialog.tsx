@@ -194,7 +194,7 @@ function BulkSendDialog() {
               : receiving.length > 0
                 ? `Sending to ${countOf(receiving.length, "thread")}`
                 : hasResults
-                  ? sendNotice(Object.values(results))
+                  ? sendNotice(chips.flatMap((chip) => chip.result ?? []))
                   : "No threads to send to"}
           </DialogTitle>
         </DialogHeader>

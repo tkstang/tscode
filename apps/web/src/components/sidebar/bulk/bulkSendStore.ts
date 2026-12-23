@@ -40,30 +40,35 @@ export const useBulkSendStore = create<BulkSendState>(() => ({
 const { getState: get, setState: set } = useBulkSendStore;
 let lastOpenId = 0;
 
+/** What each thread got, or may have got, and the text it was. */
+function deliveries(state: BulkSendState): BulkSendState["earlier"] {
+  return {
+    ...state.earlier,
+    ...Object.fromEntries(
+      Object.entries(state.results)
+        .filter(([, result]) => result !== "failed" && result !== "skipped")
+        .map(([key, result]) => [key, { text: state.sentTexts[key]!, result }]),
+    ),
+  };
+}
+
 export function openBulkSend(threadKeys: ReadonlyArray<string>) {
   const openId = ++lastOpenId;
   // A send that is still running shows again instead: its threads must not change under it.
   if (get().sending) return set({ openId });
   const keys = [...new Set(threadKeys)];
   if (keys.length === 0) return;
-  set(({ text, results, sentTexts, earlier }) => ({
+  set((state) => ({
     openId,
     openedWith: keys,
     threadKeys: keys,
-    ...(text.trim() === ""
+    ...(state.text.trim() === ""
       ? NO_DRAFT
       : {
           // A kept message skips the threads that have it, or may have it, unless it is changed.
           results: {},
           sentTexts: {},
-          earlier: {
-            ...earlier,
-            ...Object.fromEntries(
-              Object.entries(results)
-                .filter(([, result]) => result !== "failed" && result !== "skipped")
-                .map(([key, result]) => [key, { text: sentTexts[key]!, result }]),
-            ),
-          },
+          earlier: deliveries(state),
         }),
   }));
 }
@@ -81,8 +86,8 @@ export function closeBulkSend() {
 
 export function editBulkSend(text: string) {
   if (get().sending) return;
-  // Emptied, the next text is a new message, which every thread can get.
-  set(text === "" ? NO_DRAFT : { text });
+  // Emptied, the next text is a new message for every thread, unless Undo brings this one back.
+  set(text === "" ? { ...NO_DRAFT, earlier: deliveries(get()) } : { text });
 }
 
 export function pickBulkSkill(name: string, text: string) {
