@@ -24,7 +24,7 @@ import {
   type ScopedThreadRef,
   type ThreadId,
 } from "@t3tools/contracts";
-import { type Ref, useImperativeHandle, useState } from "react";
+import { type Ref, useImperativeHandle } from "react";
 import { create } from "zustand";
 
 import { useEnvironmentScope } from "../../state/session";
@@ -40,10 +40,9 @@ export interface RequestCardKeys {
   readonly key: (event: KeyboardEvent) => boolean;
 }
 
-/** How a send ended. The message is null when there is nothing to tell the user. */
 export type RequestSendOutcome =
   | { readonly ok: true }
-  | { readonly ok: false; readonly message: string | null };
+  | { readonly ok: false; readonly message: string };
 
 /**
  * By `environmentId:threadId:requestId`, so a draft survives moving to another row. A draft whose
@@ -57,7 +56,9 @@ const useRequestDrafts = create<{
    * request can still list as pending for a moment after the server took its answer.
    */
   readonly sends: Record<string, "sending" | "sent">;
-}>(() => ({ drafts: {}, questionIndex: {}, sends: {} }));
+  /** Why the last send failed, kept here so a card opened again meanwhile shows it. */
+  readonly errors: Record<string, string>;
+}>(() => ({ drafts: {}, questionIndex: {}, sends: {}, errors: {} }));
 
 const requestKey = (environmentId: string, threadId: string, requestId: string) =>
   `${environmentId}:${threadId}:${requestId}`;
@@ -65,25 +66,30 @@ const requestKey = (environmentId: string, threadId: string, requestId: string) 
 /** False when the request is already being answered, so no request is answered twice. */
 function claimSend(key: string): boolean {
   if (useRequestDrafts.getState().sends[key] !== undefined) return false;
-  useRequestDrafts.setState(({ sends }) => ({ sends: { ...sends, [key]: "sending" } }));
+  useRequestDrafts.setState(({ sends, errors: { [key]: _error, ...errors } }) => ({
+    sends: { ...sends, [key]: "sending" },
+    errors,
+  }));
   return true;
 }
 
-function endSend(key: string, sent: boolean) {
-  useRequestDrafts.setState(({ sends }) => {
-    const next = { ...sends };
-    if (sent) next[key] = "sent";
-    else delete next[key];
-    return { sends: next };
+/** `error` is null for an answer the server took. */
+function endSend(key: string, error: string | null) {
+  useRequestDrafts.setState(({ sends, errors }) => {
+    if (error === null) return { sends: { ...sends, [key]: "sent" } };
+    const { [key]: _send, ...rest } = sends;
+    return { sends: rest, errors: { ...errors, [key]: error } };
   });
 }
 
-/** Null for an interrupted send, which has nothing to report. */
 function sendFailureMessage(
   result: Extract<AtomCommandResult<unknown, unknown>, { readonly _tag: "Failure" }>,
   fallback: string,
-): string | null {
-  if (isAtomCommandInterrupted(result)) return null;
+): string {
+  // A connection that closes mid-send reads as interrupted, and the answer may have arrived.
+  if (isAtomCommandInterrupted(result)) {
+    return "The connection was lost. Check the thread before you answer again.";
+  }
   const failure = squashAtomCommandFailure(result);
   return failure instanceof Error ? failure.message : fallback;
 }
@@ -183,7 +189,7 @@ export function QuestionCard(props: {
     request.responseCapability !== "not_resumable";
   const respond = useAtomCommand(threadEnvironment.respondToUserInput, { reportFailure: false });
   const sending = useRequestDrafts((store) => store.sends[key] !== undefined);
-  const [error, setError] = useState<string | null>(null);
+  const error = useRequestDrafts((store) => store.errors[key]);
   const setDraft = (next: PendingUserInputDraftAnswer) =>
     useRequestDrafts.setState(({ drafts: all }) => ({
       drafts: { ...all, [key]: { ...all[key], [question.id]: next } },
@@ -200,19 +206,17 @@ export function QuestionCard(props: {
 
   const send = async () => {
     if (!canRespond || answers === null || !claimSend(key)) return;
-    setError(null);
     const result = await respond({
       environmentId: props.environmentId,
       input: { threadId: props.threadId, requestId: request.requestId, answers },
     });
     if (result._tag === "Failure") {
       const message = sendFailureMessage(result, "Couldn’t send the answer.");
-      setError(message);
-      endSend(key, false);
+      endSend(key, message);
       props.onSendEnd?.({ ok: false, message });
       return;
     }
-    endSend(key, true);
+    endSend(key, null);
     props.onSendEnd?.({ ok: true });
   };
   const advance = () => {
@@ -348,7 +352,7 @@ export function ApprovalCard(props: {
   const canRespond = useEnvironmentScope(props.environmentId, AuthOrchestrationOperateScope);
   const respond = useAtomCommand(threadEnvironment.respondToApproval, { reportFailure: false });
   const responding = useRequestDrafts((store) => store.sends[key] !== undefined);
-  const [error, setError] = useState<string | null>(null);
+  const error = useRequestDrafts((store) => store.errors[key]);
   return (
     <section
       className="flex flex-col gap-2 rounded-md border border-warning/40 p-3 text-sm"
@@ -372,19 +376,17 @@ export function ApprovalCard(props: {
           options={approval.options}
           onRespondToApproval={async (requestId, decision) => {
             if (!canRespond || !claimSend(key)) return;
-            setError(null);
             const result = await respond({
               environmentId: props.environmentId,
               input: { threadId: props.threadId, requestId, decision },
             });
             if (result._tag === "Failure") {
               const message = sendFailureMessage(result, "Couldn’t send the decision.");
-              setError(message);
-              endSend(key, false);
+              endSend(key, message);
               props.onSendEnd?.({ ok: false, message });
               return result;
             }
-            endSend(key, true);
+            endSend(key, null);
             props.onSendEnd?.({ ok: true });
             return result;
           }}

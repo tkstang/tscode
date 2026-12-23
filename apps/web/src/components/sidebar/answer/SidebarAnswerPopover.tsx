@@ -160,7 +160,7 @@ function SidebarAnswerBody(props: {
       current.target.view === target.view;
     if (outcome.ok) {
       if (showing) closeSidebarAnswer();
-    } else if (!showing && outcome.message !== null) {
+    } else if (!showing) {
       toastManager.add(
         stackedThreadToast({
           type: "error",
