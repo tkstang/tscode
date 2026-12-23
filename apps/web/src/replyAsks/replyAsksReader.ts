@@ -44,7 +44,7 @@ export function startReplyAskReads(registry: AtomRegistry.AtomRegistry): () => v
         environmentId: thread.environmentId,
         input: {
           threadId: thread.id,
-          fields: ["runs", "messages"],
+          fields: ["runs", "messages", "plans"],
           acceptPrunedOffWindowMessages: true,
         },
       }),
@@ -60,8 +60,12 @@ export function startReplyAskReads(registry: AtomRegistry.AtomRegistry): () => v
     if (current?.latestRun?.runId !== runId) return update();
     skipped.add(readKey);
     const { reply } = result._tag === "Success" ? latestReply(result.value) : { reply: null };
-    if (reply?.runId === runId) {
-      recordReplyRead(replyAskKey(thread), runId, replyAsksUser(reply.text));
+    if (result._tag === "Success" && reply?.runId === runId) {
+      // A plan from this run shows as Plan Ready. Older unused ones stay active and say nothing.
+      const proposesPlan = result.value.plans.some(
+        (plan) => plan.runId === runId && plan.kind === "proposed_plan" && plan.status === "active",
+      );
+      recordReplyRead(replyAskKey(thread), runId, !proposesPlan && replyAsksUser(reply.text));
     } else {
       const attempt = (attempts.get(readKey) ?? 0) + 1;
       attempts.set(readKey, attempt);

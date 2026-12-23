@@ -40,7 +40,7 @@ function NeedsYouSection() {
     <SettingsSection
       id="sidebar-blocked-threads"
       title="Needs you"
-      description="A thread is Blocked when its last reply asks you something without opening a question. When this is off, it keeps its usual place, and Needs you and Home list only open questions, approvals and other requests. Also on the section's right-click menu and in the sidebar's Filters menu."
+      description="A thread is Blocked when its last reply asks you something without opening a question. When this is off, it keeps its usual place and isn't marked Blocked in Needs you or Home. Also on the section's right-click menu and in the sidebar's Filters menu."
     >
       <label className="flex items-center justify-between gap-3 p-3 text-sm">
         Show blocked in Needs you
