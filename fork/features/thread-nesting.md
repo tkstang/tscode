@@ -54,9 +54,10 @@ leaves the ones it started behind.
 - Nested rows are drawn inside their parent's list item and are not items of the sortable list. A
   drop reads its neighbours' order keys, and a nested row's key belongs to another place in the
   list. `pinnedRows` and `activeRows` in `Sidebar.tsx` are the sections as a drag sees them.
-- `nestedDrop.logic.ts` covers what the drop planner can't see. When a thread leaves its group and
-  only rows nested under it are left, the first of those takes its order key, and its pin, so the
-  group stays put. A drop below a row uses that row's own key, not the one it stands in for.
+- `nestedDrop.logic.ts` covers what the drop planner can't see. When a group's only listed row is
+  dragged, the first row nested under it joins the planner's list, hidden. It then keeps the
+  group's place, and its pin, as the next member always has. A drop below a row uses that row's own
+  key, not the one it stands in for.
 - Nothing nests under a filtered thread that lists only because it is open.
 - Stored in localStorage under `t3code:custom:thread-nesting:v1` and
   `t3code:custom:thread-launch-links:v1`.
