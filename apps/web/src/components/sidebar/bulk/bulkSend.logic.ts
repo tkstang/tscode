@@ -65,11 +65,14 @@ export function skipReason(input: {
   return missing === undefined ? null : `doesn't have $${missing}`;
 }
 
+/** A group's message leaves these alone, since it would bring them back. */
+export const isSetAside = (thread: EnvironmentThreadShell, now: string): boolean =>
+  thread.settledOverride === "settled" || effectiveSnoozed(thread, { now });
+
 /** Threads Settle finished takes: done or failed and seen, and not set aside already. */
 export function isFinishedThread(thread: EnvironmentThreadShell, now: string): boolean {
   return (
-    thread.settledOverride !== "settled" &&
-    !effectiveSnoozed(thread, { now }) &&
+    !isSetAside(thread, now) &&
     !isThreadAwaitingUser(thread) &&
     !hasQueuedTurnStart(thread, { now }) &&
     resolveThreadListRowStatus(thread) === "ready"

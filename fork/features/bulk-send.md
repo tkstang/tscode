@@ -25,6 +25,8 @@ shows them (dec_7hct5vpd4a5y).
 
 - A group's threads are the ones this sidebar lists in any section, closed ones included: not rows
   the Space or the Filters leave out, nor a row under Other Spaces.
+- **Send message to N threads** leaves out settled and snoozed ones, which a message would bring
+  back. Selecting such a thread by itself still sends to it.
 - **Show only** works in All, Unspaced and any Space, not in Automations or a Custom filter. A
   button beside the Space's name says what is shown and ends it. It is not stored.
 - **Settle finished** leaves out threads that are working, waiting on the user or on something else,

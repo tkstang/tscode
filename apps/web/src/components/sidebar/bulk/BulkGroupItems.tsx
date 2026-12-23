@@ -31,7 +31,7 @@ import { createSpace, type SpaceGroup } from "../spaces/spaceActions";
 import { GroupSpaceMenu } from "../spaces/SpaceMembershipMenu";
 import { narrowToGroups } from "../spaces/spaceNarrowing.logic";
 import { isUnreadThread, markThreads } from "./bulkRead";
-import { countOf, isFinishedThread } from "./bulkSend.logic";
+import { countOf, isFinishedThread, isSetAside } from "./bulkSend.logic";
 import { sendMessageTo } from "./bulkThreadActions";
 
 /** What the sidebar supplies. All of it is read or run from an open menu, never while drawing rows. */
@@ -53,6 +53,9 @@ export function BulkGroupItems(props: {
   const fixedSpace = !!useSidebarHost()?.fixedSpace;
   const [ids] = useState(() => new Set(groups.map((group) => group.id)));
   const [threads] = useState(() => actions.threadsOf(ids));
+  const [recipients] = useState(() =>
+    threads.filter((thread) => !isSetAside(thread, new Date().toISOString())),
+  );
   const [collapsed] = useState(() => actions.areCollapsed(ids));
   const [unread] = useState(() => threads.filter(isUnreadThread));
   const [finishedCount] = useState(
@@ -93,9 +96,9 @@ export function BulkGroupItems(props: {
         {`${collapsed ? "Expand" : "Collapse"} ${several ? `(${groups.length})` : "group"}`}
       </MenuItem>
       <MenuSeparator />
-      <MenuItem disabled={threads.length === 0} onClick={() => sendMessageTo(threads)}>
+      <MenuItem disabled={recipients.length === 0} onClick={() => sendMessageTo(recipients)}>
         <SendIcon />
-        {`Send message to ${countOf(threads.length, "thread")}…`}
+        {`Send message to ${countOf(recipients.length, "thread")}…`}
       </MenuItem>
       <MenuItem
         disabled={unread.length === 0}
