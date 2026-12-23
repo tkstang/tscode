@@ -297,8 +297,8 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu({
   return (
     // Keep room for undo and updates at the minimum sidebar width.
     // custom: the hat is one more button, so the row narrows its buttons for it too (tkstang/captains-list).
-    // Voice mode is one more again, so both steps start a size sooner (tkstang/one-build)
-    <SidebarMenu className="flex-row items-center @max-[14.5rem]:[&_[data-size=icon]]:max-w-6 @max-[17.5rem]:has-[[data-custom=sidebar-captains-hat]]:[&_[data-size=icon]]:max-w-6 @max-[14.5rem]:has-[[data-custom=sidebar-captains-hat]]:[&_[data-size=icon]]:max-w-5">
+    // Voice mode is one more again, so they narrow sooner, and most beside a warning (tkstang/one-build)
+    <SidebarMenu className="flex-row items-center @max-[16rem]:[&_[data-size=icon]]:max-w-7 @max-[14.5rem]:[&_[data-size=icon]]:max-w-6 @max-[18rem]:has-[[data-host-pressure]]:[&_[data-size=icon]]:max-w-6 @max-[17.5rem]:has-[[data-custom=sidebar-captains-hat]]:[&_[data-size=icon]]:max-w-6 @max-[19.5rem]:has-[[data-custom=sidebar-captains-hat]]:has-[[data-host-pressure]]:[&_[data-size=icon]]:max-w-6 @max-[14.5rem]:has-[[data-custom=sidebar-captains-hat]]:[&_[data-size=icon]]:max-w-5 @max-[15.5rem]:has-[[data-custom=sidebar-captains-hat]]:has-[[data-host-pressure]]:[&_[data-size=icon]]:max-w-5">
       {isOnUtilityPage ? (
         <SidebarMenuItem className="min-w-0 flex-1">
           <SidebarMenuButton onClick={handleBackClick}>

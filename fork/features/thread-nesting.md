@@ -16,11 +16,11 @@ A thread that an agent started from another thread lists under that thread.
 - The starting thread's row gets an arrow and a count. A click shows the threads below it, indented.
   They are folded by default, and the choice is stored per device.
 - **While folded, the count shows the most urgent state** of the threads it started, including those
-  listed in Needs input or Working for now. A state equal to the row's own mark is not repeated.
+  listed in Needs you or Working for now. A state equal to the row's own mark is not repeated.
 - **The link is what the server recorded** (`launchedFrom`), never a guess from titles, groups or
   times. Threads started before 2026-12-22 have none and stay where they are.
 - **Both must be listed in the same section and the same group** of the same Space. Otherwise the
-  started thread keeps its own place, as it does while its parent is in Needs input or Working,
+  started thread keeps its own place, as it does while its parent is in Needs you or Working,
   snoozed or settled.
 - Needs input stays flat, and a working thread follows the Working section, so a thread that waits
   or works leaves its parent and comes back after.
