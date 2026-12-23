@@ -53,6 +53,9 @@ import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { observeResize } from "~/lib/observeResize";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { HomeShortcut } from "../home/HomeShortcut";
+// custom: voice mode (tkstang/voice)
+import { VoiceModeShortcut } from "../voiceMode/VoiceModeShortcut";
+import { VoiceModeSidebarItem } from "../voiceMode/VoiceModeSidebarItem";
 
 export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   isElectron,
@@ -315,6 +318,8 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu({
             }}
           />
           {captainsHat}
+          {/* custom: voice mode beside Home (tkstang/voice) */}
+          <VoiceModeSidebarItem />
           <SidebarUtilityItem
             icon={
               <>
@@ -357,6 +362,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu({
       <SidebarUpdatePill />
       <SidebarHostPressureWarning />
       <HomeShortcut />
+      <VoiceModeShortcut />
     </SidebarMenu>
   );
 });

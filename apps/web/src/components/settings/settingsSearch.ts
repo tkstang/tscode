@@ -28,6 +28,8 @@ export type SettingsPath =
   | "/settings/sidebar"
   // custom: Home (tkstang/home-reader)
   | "/settings/home"
+  // custom: voice mode (tkstang/voice)
+  | "/settings/voice-mode"
   | "/settings/appearance"
   | "/settings/chat"
   | "/settings/diffs"
@@ -116,6 +118,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/spaces": msg("Spaces"),
   "/settings/sidebar": msg("Sidebar"),
   "/settings/home": msg("Home"),
+  "/settings/voice-mode": msg("Voice mode"),
   "/settings/appearance": msg("Appearance"),
   "/settings/chat": msg("Chat"),
   "/settings/diffs": msg("Diffs & pull requests"),
@@ -171,7 +174,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
   },
   {
     heading: CUSTOM_T3_LABEL,
-    paths: ["/settings/spaces", "/settings/sidebar", "/settings/home"],
+    paths: ["/settings/spaces", "/settings/sidebar", "/settings/home", "/settings/voice-mode"],
   },
   {
     heading: msg("Agents"),
@@ -471,6 +474,18 @@ const SETTINGS_SEARCH_ITEMS = [
     title: msg("Open Home on start"),
     to: "/settings/home",
     searchTerms: [msg("home startup launch open"), CUSTOM_T3_LABEL],
+  },
+  {
+    id: "voice-mode-key-endpoint",
+    title: msg("Voice mode key endpoint"),
+    to: "/settings/voice-mode",
+    searchTerms: [msg("voice realtime conversation token endpoint openai"), CUSTOM_T3_LABEL],
+  },
+  {
+    id: "voice-mode-skills",
+    title: msg("Skills voice can launch"),
+    to: "/settings/voice-mode",
+    searchTerms: [msg("voice skills allowlist debrief next steps"), CUSTOM_T3_LABEL],
   },
   {
     id: "sidebar-environment-names",
@@ -1907,6 +1922,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/spaces": null,
   "/settings/sidebar": null,
   "/settings/home": null,
+  "/settings/voice-mode": null,
   "/settings/chat": null,
   "/settings/diffs": null,
   "/settings/snap-shot": null,

@@ -188,6 +188,8 @@ function PlacementSection() {
   );
 }
 
+const VOICE_CONFLICT_KEY = shortcutConflictKey(parseHomeShortcut("mod+shift+space")!);
+
 function ShortcutSection() {
   const keys = useHomeShortcut((state) => state.keys);
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
@@ -208,6 +210,8 @@ function ShortcutSection() {
         )
         .map((binding) => commandLabel(binding.command)),
     ),
+    // custom: voice's start keys are no T3 keybinding (tkstang/voice)
+    ...(conflictKey === VOICE_CONFLICT_KEY ? ["Voice mode"] : []),
   ].join(", ");
 
   const capture = (event: KeyboardEvent<HTMLInputElement>) => {

@@ -28,6 +28,7 @@ import {
   KeyRoundIcon,
   MicIcon,
   LayersIcon,
+  AudioWaveformIcon,
   PanelLeftIcon,
   HouseIcon,
   PaletteIcon,
@@ -111,6 +112,7 @@ const SETTINGS_SECTION_ICONS: Readonly<
   "/settings/spaces": LayersIcon,
   "/settings/sidebar": PanelLeftIcon,
   "/settings/home": HouseIcon, // custom: Home (tkstang/home-reader)
+  "/settings/voice-mode": AudioWaveformIcon, // custom: voice mode (tkstang/voice)
   "/settings/chat": MessageSquareTextIcon,
   "/settings/diffs": FileDiffIcon,
   "/settings/projects": PanelsTopLeftIcon,
