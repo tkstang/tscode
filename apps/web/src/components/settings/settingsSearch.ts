@@ -26,6 +26,8 @@ export type SettingsPath =
   | "/settings/voice"
   | "/settings/spaces"
   | "/settings/sidebar"
+  // custom: Home (tkstang/home-reader)
+  | "/settings/home"
   | "/settings/appearance"
   | "/settings/chat"
   | "/settings/diffs"
@@ -113,6 +115,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/general": msg("General"),
   "/settings/spaces": msg("Spaces"),
   "/settings/sidebar": msg("Sidebar"),
+  "/settings/home": msg("Home"),
   "/settings/appearance": msg("Appearance"),
   "/settings/chat": msg("Chat"),
   "/settings/diffs": msg("Diffs & pull requests"),
@@ -168,7 +171,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
   },
   {
     heading: CUSTOM_T3_LABEL,
-    paths: ["/settings/spaces", "/settings/sidebar"],
+    paths: ["/settings/spaces", "/settings/sidebar", "/settings/home"],
   },
   {
     heading: msg("Agents"),
@@ -420,6 +423,24 @@ const SETTINGS_SEARCH_ITEMS = [
     title: msg("Switching Spaces"),
     to: "/settings/spaces",
     searchTerms: [msg("swipe trackpad gesture switch spaces keyboard"), CUSTOM_T3_LABEL],
+  },
+  {
+    id: "home-reader-endpoint",
+    title: msg("Home: Switchboard endpoint"),
+    to: "/settings/home",
+    searchTerms: [msg("home inbox orca super.engineering reader token endpoint"), CUSTOM_T3_LABEL],
+  },
+  {
+    id: "home-reader-placement",
+    title: msg("Home: Orca and super.engineering"),
+    to: "/settings/home",
+    searchTerms: [msg("home inbox orca super.engineering mixed own group hidden"), CUSTOM_T3_LABEL],
+  },
+  {
+    id: "home-open-on-start",
+    title: msg("Open Home on start"),
+    to: "/settings/home",
+    searchTerms: [msg("home startup launch open"), CUSTOM_T3_LABEL],
   },
   {
     id: "sidebar-environment-names",
@@ -1855,6 +1876,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/appearance": null,
   "/settings/spaces": null,
   "/settings/sidebar": null,
+  "/settings/home": null,
   "/settings/chat": null,
   "/settings/diffs": null,
   "/settings/snap-shot": null,

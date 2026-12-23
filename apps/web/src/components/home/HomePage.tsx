@@ -2,7 +2,6 @@ import { useAtomValue } from "@effect/atom-react";
 import { connectionStatusTitle } from "@t3tools/client-runtime/connection";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { Link, Outlet, useNavigate, useRouter } from "@tanstack/react-router";
-import { EllipsisIcon } from "lucide-react";
 import { AsyncResult } from "effect/reactivity";
 import { msg, T, useGT, useMessages, type Msg } from "gt-react";
 import {
@@ -29,17 +28,6 @@ import { useSidebarFilteredThreadKeys } from "../sidebar/spaces/useSidebarInboxT
 import { isEditableFocused } from "../../lib/editableFocus";
 import { registerCommands } from "../../shortcuts/dispatcher";
 import { Badge } from "../ui/badge";
-import { Button } from "../ui/button";
-import {
-  Menu,
-  MenuCheckboxItem,
-  MenuGroup,
-  MenuGroupLabel,
-  MenuPopup,
-  MenuSeparator,
-  MenuShortcut,
-  MenuTrigger,
-} from "../ui/menu";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { SidebarInset } from "../ui/sidebar";
 import { stackedThreadToast, toastManager } from "../ui/toast";
@@ -63,7 +51,9 @@ import {
   type WaitingReason,
 } from "./homePage.logic";
 import { homeKeysAllowed } from "./homeKeys";
-import { HOME_SHORTCUT_LABEL, readOpenHomeOnStart, writeOpenHomeOnStart } from "./homePreferences";
+import { HomeOptionsMenu } from "./HomeOptionsMenu";
+import { useHomeReader, useHomeReaderPolling, useHomeReaderSettings } from "./homeReader";
+import { deriveReaderRows } from "./homeReader.logic";
 
 const scheduledTasksByEnvironmentAtom = environmentAtomList(
   "home-scheduled-tasks",
@@ -299,8 +289,18 @@ export function HomePage() {
   const gt = useGT();
   const router = useRouter();
   const home = useHomeData();
-  const [openOnStart, setOpenOnStart] = useState(readOpenHomeOnStart);
-  const needsCount = home.waiting.filter((item) => item.reason !== "finished").length;
+  // custom: Orca and super.engineering sessions count unless hidden (tkstang/home-reader)
+  useHomeReaderPolling();
+  const readerAnswer = useHomeReader((state) => state.answer);
+  const readerHidden = useHomeReader((state) => state.hidden);
+  const { placement } = useHomeReaderSettings();
+  const needsCount =
+    home.waiting.filter((item) => item.reason !== "finished").length +
+    deriveReaderRows(readerAnswer, {
+      placement,
+      hidden: readerHidden,
+      unreachable: false,
+    }).filter((row) => row.needsYou).length;
   const pullRequestCount = home.pullRequests.filter((item) =>
     ATTENTION_PULL_REQUESTS.has(item.attention),
   ).length;
@@ -349,35 +349,8 @@ export function HomePage() {
           <HomeTab to="/home/pull-requests" count={pullRequestCount} label={gt`Pull requests`} />
           <HomeTab to="/home/automations" count={automationCount} label={gt`Automations`} />
         </nav>
-        <Menu>
-          <MenuTrigger
-            render={
-              <Button variant="ghost" size="icon-xs" aria-label={gt`Home options`}>
-                <EllipsisIcon />
-              </Button>
-            }
-          />
-          <MenuPopup align="end">
-            <MenuCheckboxItem
-              checked={openOnStart}
-              onCheckedChange={(checked) => {
-                writeOpenHomeOnStart(checked);
-                setOpenOnStart(checked);
-              }}
-            >
-              <T>Open on start</T>
-            </MenuCheckboxItem>
-            <MenuSeparator />
-            <MenuGroup>
-              <MenuGroupLabel>
-                <T>Open Home</T> <MenuShortcut>{HOME_SHORTCUT_LABEL}</MenuShortcut>
-              </MenuGroupLabel>
-              <MenuGroupLabel>
-                <T>Switch pages</T> <MenuShortcut>[ ]</MenuShortcut>
-              </MenuGroupLabel>
-            </MenuGroup>
-          </MenuPopup>
-        </Menu>
+        {/* custom: the options button (tkstang/home-reader) */}
+        <HomeOptionsMenu />
       </WorkspacePageHeader>
       <HomeDataContext.Provider value={home}>
         <Outlet />
