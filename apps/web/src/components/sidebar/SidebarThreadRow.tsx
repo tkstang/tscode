@@ -1831,32 +1831,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   // and so does the top line, where hover controls narrow the title and would make it rewrap.
   const titleGrows = titleWraps && titleLine !== "top" && props.layout.keepLines.length === 0;
   const inFolderVariant = variant !== "card" && variant !== "slim";
-  // Folder and outline rows sit under a heading and draw the title themselves: the title's line
-  // keeps its other items, and every other line joins one line under it.
-  // An outline row ends the line under its title with its pull request and provider icon.
-  const endsOutline = (token: SidebarRowToken) =>
-    variant === "outline" && (token.id === "pullRequest" || token.id === "agents");
-  const withoutFolderItems = (tokens: ReadonlyArray<SidebarRowToken>) =>
-    tokens.filter(
-      // Folder rows show the time in their own slot.
-      (token) =>
-        token.id !== "projectIcon" &&
-        token.id !== "projectName" &&
-        token.id !== "title" &&
-        token.id !== "time" &&
-        !endsOutline(token),
-    );
-  const outlineEnd = (["pullRequest", "agents"] as const).flatMap((id) =>
-    [...props.layout.top, ...props.layout.middle, ...props.layout.bottom].filter(
-      (token) => endsOutline(token) && token.id === id,
-    ),
-  );
-  const joinedLine = withoutStraySpacers(
-    (["top", "middle", "bottom"] as const)
-      .filter((line) => line !== titleLine)
-      .flatMap((line) => withoutFolderItems(props.layout[line]))
-      .concat(outlineEnd),
-  );
   // In the row layout an end sits right after a spacer, or after a title stretching on a line
   // without one. The joined line has no title, and may have lost its spacers, so it adds one back.
   const sitsRight = (token: SidebarRowToken) => {
@@ -1870,7 +1844,36 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       (before.some((item) => item.id === "title") && !line.some((item) => item.id === "spacer"))
     );
   };
-  // The provider icon decides, or the pull request when it is the only end item that draws.
+  // Folder and outline rows sit under a heading and draw the title themselves: the title's line
+  // keeps its other items, and every other line joins one line under it.
+  // custom: an outline row ends that line with its pull request, its provider icon and all else the
+  // layout puts on the right, which lost its spacer with the project name (tkstang/sidebar-calm)
+  const endsOutline = (token: SidebarRowToken) =>
+    variant === "outline" &&
+    (token.id === "pullRequest" ||
+      token.id === "agents" ||
+      (token.id !== "spacer" && !props.layout[titleLine].includes(token) && sitsRight(token)));
+  const withoutFolderItems = (tokens: ReadonlyArray<SidebarRowToken>) =>
+    tokens.filter(
+      // Folder rows show the time in their own slot.
+      (token) =>
+        token.id !== "projectIcon" &&
+        token.id !== "projectName" &&
+        token.id !== "title" &&
+        token.id !== "time" &&
+        !endsOutline(token),
+    );
+  const outlineEnd = [...props.layout.top, ...props.layout.middle, ...props.layout.bottom].filter(
+    (token) =>
+      endsOutline(token) && !["projectIcon", "projectName", "title", "time"].includes(token.id),
+  );
+  const joinedLine = withoutStraySpacers(
+    (["top", "middle", "bottom"] as const)
+      .filter((line) => line !== titleLine)
+      .flatMap((line) => withoutFolderItems(props.layout[line]))
+      .concat(outlineEnd),
+  );
+  // The last end item that draws decides, such as the provider icon.
   const endLead = outlineEnd.filter((token) => nodeFor(token) !== null).at(-1);
   const endSitsRight = endLead !== undefined && sitsRight(endLead);
   const underTitleLine =

@@ -407,10 +407,7 @@ const SETTINGS_SEARCH_ITEMS = [
     id: "sidebar-calm",
     title: msg("Calm mode"),
     to: "/settings/sidebar",
-    searchTerms: [
-      msg("zen normal one line rows compact show machine names icon only sidebar moon"),
-      CUSTOM_T3_LABEL,
-    ],
+    searchTerms: [msg("zen normal one line rows compact sidebar moon"), CUSTOM_T3_LABEL],
   },
   {
     id: "sidebar-every-space",

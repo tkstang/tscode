@@ -1685,7 +1685,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const stayOnRouteThread = (threadKey: string) =>
     setDepartingThreadKey((current) => (current === threadKey ? null : current));
   const showProjectEnvironments = projectGroupsSpanEnvironments(projectGroups);
-  // custom: Calm, Zen and icon-only machines override what is drawn, never what is stored (tkstang/sidebar-calm)
+  // custom: Calm and Zen override what is drawn, never what is stored (tkstang/sidebar-calm)
   const rowLayout = applySidebarCalm(resolveSidebarRowLayout(storedRowLayout), calm);
   const scopedProjectGroups = revealWidensScope ? [] : chosenProjectGroups;
   const scopedProjectRefs = (spaceReveal.folderGroups ?? scopedProjectGroups).flatMap(
