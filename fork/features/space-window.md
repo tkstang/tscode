@@ -10,6 +10,9 @@ sidebar and its own open thread.
 > stop and ask Thomas. When they agree, record the new decision in the `custom-t3` Meta and
 > update this page in the same change.
 
+> **The pills are gone** (`fork/features/space-dots.md`): **Open in new window** is in a Space's
+> options, from the drop-down or by right-clicking its dot. A Space window draws no dots.
+
 Nothing new is stored. Which windows are open, and the thread each shows, live only in memory;
 windows are not remembered or restored.
 

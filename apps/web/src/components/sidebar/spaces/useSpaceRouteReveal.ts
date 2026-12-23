@@ -52,7 +52,21 @@ export function useSpaceRouteReveal(input: {
     };
   }
   const projects = isEmptySpaceScope(held.appliedKeys) ? null : input.scopedProjectKeys;
-  const { includes, hasRowMembers, filtersGroups } = spaceMembership(held.space, spaces, projects);
+  const { includes, hasRowMembers, takenGroupIds, ...membership } = spaceMembership(
+    held.space,
+    spaces,
+    projects,
+  );
+  // custom: also once a taken group reaches another of the Space's projects (tkstang/space-dots)
+  const filtersGroups =
+    membership.filtersGroups ||
+    (takenGroupIds.size > 0 &&
+      input.threads.some(
+        (thread) =>
+          thread.group &&
+          takenGroupIds.has(thread.group.id) &&
+          projects?.has(`${thread.environmentId}:${thread.projectId}`),
+      ));
   // Unspaced stays strictly unassigned, even when a claimed thread is open.
   const revealOpenThread = !held.space.rest;
   // The open thread lists on its own (`resolveSpaceVisitor`), so it adds no project or folder.

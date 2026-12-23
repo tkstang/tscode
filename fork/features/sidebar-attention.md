@@ -9,6 +9,10 @@ casually. Decisions live in the `custom-t3` Meta; each one below carries its ID
 > below, stop and ask Thomas. When he agrees, record the new decision in `custom-t3`
 > with `replaces` and update this page in the same change.
 
+> **Space pills are dots now** (`fork/features/space-dots.md`). A dot turns indigo while its Space
+> needs input, and the count is in its tooltip and in the Space drop-down. Automations is a dot
+> with its clock icon, which replaces the icon pill (dec_gnliojio45ax).
+
 Every setting on this page (nicknames, rules, explicit hides, Filters toggles, the
 Automations switch) is stored per device in localStorage under
 `t3code:custom:sidebar-spaces:v1`, next to the Spaces themselves. Nothing syncs

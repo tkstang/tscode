@@ -25,3 +25,4 @@ Feature docs live in `fork/features/`:
 | New-thread picker                             | [new-thread-picker.md](features/new-thread-picker.md)     |
 | Space windows                                 | [space-window.md](features/space-window.md)               |
 | Calm and Zen rows, status marks               | [sidebar-calm.md](features/sidebar-calm.md)               |
+| Space dots, temporary Spaces and ownership    | [space-dots.md](features/space-dots.md)                   |

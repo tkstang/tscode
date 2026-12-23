@@ -113,20 +113,19 @@ describe("planSpaceSync", () => {
 });
 
 describe("stepSpace", () => {
+  const order = [ALL_SPACE_ID, "work", "personal", AUTOMATIONS_SPACE_ID];
+
   it("moves through All then Spaces and stops at either end", () => {
-    expect(stepSpace(spaces, ALL_SPACE_ID, 1)).toBe("work");
-    expect(stepSpace(spaces, "work", 1)).toBe("personal");
-    expect(stepSpace(spaces, "personal", 1)).toBeNull();
-    expect(stepSpace(spaces, ALL_SPACE_ID, -1)).toBeNull();
+    expect(stepSpace(order, ALL_SPACE_ID, 1)).toBe("work");
+    expect(stepSpace(order, "work", 1)).toBe("personal");
+    expect(stepSpace(order, AUTOMATIONS_SPACE_ID, 1)).toBeNull();
+    expect(stepSpace(order, ALL_SPACE_ID, -1)).toBeNull();
   });
 
-  it("Automations comes last when it is on", () => {
-    expect(stepSpace(spaces, "personal", 1, true)).toBe(AUTOMATIONS_SPACE_ID);
-    expect(stepSpace(spaces, AUTOMATIONS_SPACE_ID, -1, true)).toBe("personal");
-    expect(stepSpace(spaces, AUTOMATIONS_SPACE_ID, 1, true)).toBeNull();
+  it("Automations is active only while it is on and the filter is All", () => {
     const selection = { spaceId: AUTOMATIONS_SPACE_ID, appliedKeys: [] };
     expect(resolveActiveSpaceId({ spaces, selection }, [])).toBe(AUTOMATIONS_SPACE_ID);
-    // Off, or with a project filter picked by hand, it is no longer the active pill.
+    // Off, or with a project filter picked by hand, it is no longer active.
     expect(resolveActiveSpaceId({ spaces, selection, automationsSpaceEnabled: false }, [])).toBe(
       ALL_SPACE_ID,
     );
@@ -134,8 +133,8 @@ describe("stepSpace", () => {
   });
 
   it("a custom filter steps back to All or forward to the first Space", () => {
-    expect(stepSpace(spaces, null, -1)).toBe(ALL_SPACE_ID);
-    expect(stepSpace(spaces, null, 1)).toBe("work");
+    expect(stepSpace(order, null, -1)).toBe(ALL_SPACE_ID);
+    expect(stepSpace(order, null, 1)).toBe("work");
   });
 });
 
