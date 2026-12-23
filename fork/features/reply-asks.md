@@ -18,7 +18,8 @@ them to, so for those this is a safety net.
   question card, **Approval** has an approval, **Blocked** asked in its reply. T3's own **Needs you** label
   (a wait on a manual step) is unchanged.
 - **Blocked is not a pending question.** It never sets `hasPendingUserInput`, so messages send normally and
-  whatever acts on or skips open question cards treats the thread as finished.
+  whatever acts on or skips open question cards ignores it: Bulk send takes a blocked thread. Settle finished
+  leaves it alone, since it isn't finished.
 - Only the user's own threads: not subagents, side chats, workflow steps or delegated threads, which answer
   to the agent that started them.
 - Home's Inbox lists it under Needs you with the same label. It keeps its place in the sidebar list like any
@@ -55,5 +56,6 @@ recent-thread switcher and Home read their threads. `isThreadAwaitingUser` and `
   finished replies often sign off with it.
 - If a background wake starts a run after a question and its reply doesn't repeat the question, the mark
   goes away.
-- Desktop notifications, the command palette and the mobile app don't show it.
+- Desktop notifications, the command palette, the mobile app and voice's "What's waiting on me?" don't
+  include it.
 - Records and dismissals are per device.

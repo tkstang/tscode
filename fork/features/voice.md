@@ -46,10 +46,10 @@ Upgrade checks:
 
 - On a thread, the waveform between the composer's mic and send starts a session about that
   thread: the panel says "About <title>", and only that thread's reads are offered.
-- "What's waiting on me?" lists the threads Home's Waiting for you lists; a thread named alone
+- "What's waiting on me?" lists the threads Home's Waiting for you lists, except those only Blocked on a reply; a thread named alone
   opens in the main pane. Reading a thread by voice doesn't mark it read.
 
-- The waveform sits right of Home. Clicking it, or ⌘⇧Space anywhere including Settings and a
+- The waveform sits right of Home, after the Captains hat when there is one. Clicking it, or ⌘⇧Space anywhere including Settings and a
   Space window, opens the panel at "Connecting…"; again ends it.
 - With no endpoint or token, the panel says "Voice mode isn't set up" with a link to
   Settings › Voice mode. The token field never shows a saved token.

@@ -66,7 +66,8 @@ group's Add to Space submenu, because the item beside it now moves the group.
 
 Icons, colors, taken groups, temporary Spaces and the dot settings are in
 `t3code:custom:space-dots:v1`, by Space id. Older builds drop fields they don't know from
-`t3code:custom:sidebar-spaces:v1` when they next write it, so nothing new goes there.
+`t3code:custom:sidebar-spaces:v1` when they next write it, so nothing new goes there. The one exception is `blockedEverySpace`
+(see every-space.md): an older build only turns that switch off.
 
 Temporary Spaces are stored whole in the new key, not as a flag on a Space in the old one. An older
 build would list a flagged Space as permanent and let it claim its groups; this way it never sees

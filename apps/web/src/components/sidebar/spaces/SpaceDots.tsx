@@ -30,7 +30,7 @@ import { SpaceFace } from "./SpaceFace";
 import { groupsLabel, threadGroupChoices } from "./spaceNarrowing.logic";
 
 export function needsInputLabel(count: number): string {
-  return `${count} ${count === 1 ? "needs" : "need"} input`;
+  return `${count} ${count === 1 ? "needs" : "need"} you`;
 }
 
 export interface SpaceDotItem {

@@ -18,7 +18,7 @@ them with `metas orient custom-t3 --part decisions`.
 | Applies in Space windows too. Not in the folder layout, which has no Needs Input or Working.                                                                                                                                                                                                                                                                                                   | none recorded    |
 | A row from another Space can't be dragged, and the open thread a Space leaves out stays in its own visitor slot instead of listing twice.                                                                                                                                                                                                                                                      | none recorded    |
 
-**Needs input from all Spaces** is also in the Space drop-down, on the same stored value
+**Needs you from all Spaces** and **Blocked from all Spaces** are also in the Space drop-down, on the same stored value
 (`fork/features/space-dots.md`). A temporary Space never ranks a row from another Space.
 
 ## How it works

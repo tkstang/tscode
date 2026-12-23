@@ -37,6 +37,11 @@ describe("who gets a bulk message", () => {
     ["a deleted thread", { ...open, thread: null }, /no longer/],
     ["a skill it has", { ...open, named: ["council"] }, null],
     ["a skill it lacks", { ...open, named: ["council", "monarch"] }, /doesn't have \$monarch/],
+    [
+      "a thread blocked on a reply",
+      { ...open, thread: { ...thread, replyAsks: true as const } },
+      null,
+    ],
     ["a skill list not known yet", { ...open, skills: null, named: ["monarch"] }, null],
   ])("%s", (_name, input, reason) => {
     if (reason === null) expect(skipReason(input)).toBeNull();

@@ -19,6 +19,7 @@ import { DraftInput } from "../../ui/draft-input";
 import { Separator } from "../../ui/separator";
 import { Switch } from "../../ui/switch";
 import type { SidebarSpace } from "./sidebarSpaces.logic";
+import { useReplyAsksStore } from "~/replyAsks/replyAsksStore";
 import { useSidebarSpacesStore } from "./sidebarSpacesStore";
 import { confirmRemoveSpace, makeSpacePermanent } from "./spaceActions";
 import { moveSpaceBy, SPACE_COLORS, SPACE_ICONS } from "./spaceDots.logic";
@@ -114,6 +115,8 @@ export function SpaceListPage(props: {
   readonly onManage: () => void;
 }) {
   const needsInputEverySpace = useSidebarSpacesStore((state) => state.needsInputEverySpace);
+  const blockedEverySpace = useSidebarSpacesStore((state) => state.blockedEverySpace);
+  const blockedShown = useReplyAsksStore((state) => state.shown);
   const setFilter = useSidebarSpacesStore((state) => state.setFilter);
   const row = (item: SpaceDotItem) => {
     const open = item.id === props.activeId;
@@ -136,9 +139,7 @@ export function SpaceListPage(props: {
               )}
             >
               {item.needsInput}
-              <span className="sr-only">
-                {item.needsInput === 1 ? " needs input" : " need input"}
-              </span>
+              <span className="sr-only">{item.needsInput === 1 ? " needs you" : " need you"}</span>
             </span>
           ) : null}
         </Row>
@@ -190,10 +191,17 @@ export function SpaceListPage(props: {
       </Row>
       <Divider />
       <SwitchRow
-        label="Needs input from all Spaces"
+        label="Needs you from all Spaces"
         checked={needsInputEverySpace}
         onChange={(checked) => setFilter("needsInputEverySpace", checked)}
       />
+      {blockedShown ? (
+        <SwitchRow
+          label="Blocked from all Spaces"
+          checked={blockedEverySpace}
+          onChange={(checked) => setFilter("blockedEverySpace", checked)}
+        />
+      ) : null}
       <Row onClick={() => props.onPage({ kind: "dots" })}>
         <span className="flex-1">Dots</span>
         <ChevronRightIcon />

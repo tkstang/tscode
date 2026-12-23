@@ -43,7 +43,7 @@ search results don't; a temporary Space never colors a hat.
   Space bar and `Sidebar.tsx` read it separately. The footer gets the hat as an element made from
   two counts, so it renders again only when a count changes.
 - Captains and their waits come from the sidebar's own sections across every Space
-  (`partitionEverySpace`), so the hat agrees with Needs input and adds no subscriptions.
+  (`partitionEverySpace`), so the hat agrees with Needs you and adds no subscriptions.
 - `home/latestThreadReply.ts` is the request Overview already made, now shared. It runs only while
   a reader is on screen: once per captain, and again when that captain's latest run changes.
 - Escape goes through `shortcuts/dispatcher.ts`, which hears it before the open chat. With a

@@ -41,7 +41,7 @@ export function CaptainsHat(props: {
   const verb = (count: number) => (count === 1 ? "needs" : "need");
   const label = [
     "Captains",
-    ...(needInput > 0 ? [`${needInput} ${verb(needInput)} input`] : []),
+    ...(needInput > 0 ? [`${needInput} ${verb(needInput)} you`] : []),
     ...(needApproval > 0 ? [`${needApproval} ${verb(needApproval)} approval`] : []),
   ];
   return (

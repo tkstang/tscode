@@ -51,7 +51,7 @@ export function SpaceDotChoices() {
         title="Temporary Spaces"
         setting="temporaryDots"
         options={[
-          { value: "needed", label: "Dot when open or needs input" },
+          { value: "needed", label: "Dot when open or needs you" },
           { value: "always", label: "Always a dot" },
         ]}
       />
