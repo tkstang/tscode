@@ -16,7 +16,7 @@ selected threads, or a group's, as one split. Edits in other files are marked
   were left out (dec_yypeppg432fc of the `custom-t3` Meta). "Most recent" is the time the sidebar's
   Recent activity order uses.
 - Up to three threads sit side by side, more in two rows. Panes follow the order the threads were
-  selected in, or the group's order in the sidebar.
+  Cmd-clicked in; a Shift-click range and a group follow the sidebar's order.
 - The thread on screen keeps the focus when it is one of them. Otherwise the first pane gets it.
 
 Agent calls, not decided by Thomas: a group leaves out its settled and snoozed threads, as its
