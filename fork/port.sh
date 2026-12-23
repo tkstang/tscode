@@ -35,7 +35,14 @@ locate() {
   local f=$1 ob=tkstang/$1-$old
   start=$tag base=$oldtag
   if [[ -n $(git rev-list --first-parent --merges $oldtag..$ob) ]]; then
-    base=$(git rev-list --first-parent --merges -1 $ob) start=$combined
+    # Its newest merge made on the combined branch: a feature can also merge others into itself.
+    local m
+    local -A onCombined
+    for m in $(git rev-list --first-parent --merges $oldtag..tkstang/custom-$old); do onCombined[$m]=1; done
+    for m in $(git rev-list --first-parent --merges $oldtag..$ob); do
+      (( ${+onCombined[$m]} )) && { base=$m; break; }
+    done
+    start=$combined
     local e
     for e in $features; do
       [[ $e == $f ]] && break
