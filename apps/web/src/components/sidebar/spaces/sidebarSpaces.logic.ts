@@ -1,3 +1,5 @@
+import type { ProjectIconOverride } from "@t3tools/contracts";
+
 /**
  * Custom (not upstream): a Space is a named set of project filter keys, written through the
  * filter's own setter. The selection is stored apart and holds while the filter still has the
@@ -23,8 +25,8 @@ export interface SidebarSpace {
   /** True: every pickable project that no other Space lists ("everything else"). */
   readonly rest?: boolean;
   // custom: the fields below are stored apart, by Space id (tkstang/space-dots, spaceDots.logic.ts).
-  /** One emoji, drawn in place of the color. */
-  readonly icon?: string;
+  /** Drawn in place of the color. */
+  readonly icon?: ProjectIconOverride;
   readonly color?: string;
   /** Shows groups that stay in their own Space: it never claims what it lists. */
   readonly temporary?: boolean;

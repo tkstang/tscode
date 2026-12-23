@@ -116,7 +116,10 @@ interface SidebarSpacesStore extends SidebarSpacesState, SpaceDotSettings {
   updateSpaceKeys: (id: string, projectKeys: ReadonlyArray<string>) => void;
   renameSpace: (id: string, name: string) => void;
   removeSpace: (id: string) => void;
-  setSpaceLook: (id: string, look: Pick<SidebarSpace, "icon" | "color">) => void;
+  setSpaceLook: (
+    id: string,
+    look: { [Key in "icon" | "color"]?: SidebarSpace[Key] | undefined },
+  ) => void;
   setKeepDot: (id: string, keepDot: boolean) => void;
   setDotSettings: (settings: Partial<SpaceDotSettings>) => void;
   /** Move groups into a permanent Space, out of the others (`takeGroups`). */

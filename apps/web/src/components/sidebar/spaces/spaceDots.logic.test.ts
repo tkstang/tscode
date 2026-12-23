@@ -146,10 +146,10 @@ describe("temporary Spaces", () => {
 describe("the two stored keys", () => {
   const spaces = takeGroups(
     [
-      { ...work, icon: "💼", color: "#4c8dff" },
+      { ...work, icon: { kind: "lucide", name: "rocket", color: "teal" }, color: "#4c8dff" },
       reading,
       launch,
-      { ...temporary, keepDot: true, icon: "⚡" },
+      { ...temporary, keepDot: true, icon: { kind: "emoji", emoji: "⚡" } },
     ],
     "launch",
     taken,
@@ -189,13 +189,17 @@ describe("the two stored keys", () => {
   it("drop a bad entry alone", () => {
     expect(
       decodeSpaceDots({
-        spaces: { a: { icon: 3, color: "url(x)", takes: [{ groupId: "" }, null] }, b: null },
+        spaces: {
+          a: { icon: 3, color: "url(x)", takes: [{ groupId: "" }, null] },
+          b: null,
+          c: { icon: "💼" },
+        },
         temporary: [null, { id: "temporary:1", name: "Look", projectKeys: [], color: "#ffffff" }],
         openDot: "plain",
         temporaryDots: "sometimes",
       }),
     ).toEqual({
-      spaces: { a: {}, b: {} },
+      spaces: { a: {}, b: {}, c: { icon: { kind: "emoji", emoji: "💼" } } },
       temporary: [
         { id: "temporary:1", name: "Look", projectKeys: [], color: "#ffffff", temporary: true },
       ],

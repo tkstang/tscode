@@ -2,6 +2,10 @@
  * Custom (tkstang/space-dots): what a Space looks like, temporary Spaces, the groups a permanent
  * Space took, and which dots show. See fork/features/space-dots.md.
  */
+import { ProjectIconOverride } from "@t3tools/contracts";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+
 import {
   ALL_SPACE_ID,
   AUTOMATIONS_SPACE_ID,
@@ -234,10 +238,16 @@ const record = (value: unknown): Record<string, unknown> =>
     ? (value as Record<string, unknown>)
     : {};
 
+const decodeIcon = Schema.decodeUnknownOption(ProjectIconOverride);
+
 function decodeLook(value: Record<string, unknown>): Pick<SidebarSpace, "icon" | "color"> {
-  const { icon, color } = value;
+  const { color } = value;
+  // The first build stored an emoji by itself.
+  const icon = Option.getOrUndefined(
+    decodeIcon(typeof value.icon === "string" ? { kind: "emoji", emoji: value.icon } : value.icon),
+  );
   return {
-    ...(typeof icon === "string" && icon !== "" && icon.length <= 16 ? { icon } : {}),
+    ...(icon === undefined ? {} : { icon }),
     ...(typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color) ? { color } : {}),
   };
 }

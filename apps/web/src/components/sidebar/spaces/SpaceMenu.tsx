@@ -244,11 +244,15 @@ export function SpaceOptionsPage(props: {
   readonly naming: boolean;
   /** Saves the sidebar's Custom filter into this Space; null when there is none to save. */
   readonly onSaveFilter: (() => void) | null;
+  readonly onMoreIcons: () => void;
   readonly onBack: () => void;
   readonly onClose: () => void;
 }) {
   const { space, onClose } = props;
   const store = useSidebarSpacesStore();
+  const emoji = space.icon?.kind === "emoji" ? space.icon.emoji : null;
+  /** An icon from the picker, which the cells below don't have. */
+  const ownIcon = space.icon !== undefined && !SPACE_ICONS.some((icon) => icon === emoji);
   const move = (direction: -1 | 1, label: string) => (
     <Row
       disabled={moveSpaceBy(store.spaces, space.id, direction) === null}
@@ -274,7 +278,7 @@ export function SpaceOptionsPage(props: {
         <LookCell
           label="No icon"
           picked={space.icon === undefined}
-          onPick={() => store.setSpaceLook(space.id, { ...space, icon: "" })}
+          onPick={() => store.setSpaceLook(space.id, { color: space.color })}
         >
           <XIcon className="size-3.5 text-muted-foreground" />
         </LookCell>
@@ -282,13 +286,19 @@ export function SpaceOptionsPage(props: {
           <LookCell
             key={icon}
             label={icon}
-            picked={space.icon === icon}
-            onPick={() => store.setSpaceLook(space.id, { ...space, icon })}
+            picked={emoji === icon}
+            onPick={() =>
+              store.setSpaceLook(space.id, { ...space, icon: { kind: "emoji", emoji: icon } })
+            }
           >
             <SpaceEmoji icon={icon} />
           </LookCell>
         ))}
       </div>
+      <Row onClick={props.onMoreIcons}>
+        <span className="flex-1">More icons…</span>
+        {ownIcon ? <SpaceFace id={space.id} space={space} /> : null}
+      </Row>
       <Heading>Color, used when there's no icon</Heading>
       <div className="flex flex-wrap px-1">
         {SPACE_COLORS.map(({ name, value }) => (
