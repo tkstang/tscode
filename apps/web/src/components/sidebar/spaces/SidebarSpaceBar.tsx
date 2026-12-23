@@ -74,7 +74,9 @@ export function SidebarSpaceBar(props: {
   const [menuOpen, setMenuOpen] = useState(false);
   const [page, setPage] = useState<SpaceMenuPage>(LIST_PAGE);
   // The dot or + the drop-down opened from; null is its own button.
-  const [menuAnchor, setMenuAnchor] = useState<Element | null>(null);
+  const [menuAnchor, setMenuAnchor] = useState<{ getBoundingClientRect: () => DOMRect } | null>(
+    null,
+  );
   const persistedScopeKeys = useUiStateStore((ui) => ui.sidebarProjectScopeKeys);
   const setPersistedScopeKeys = useUiStateStore((ui) => ui.setSidebarProjectScopeKeys);
   const pickableKeys = props.scopeGroups.map((group) => group.projectKey);
@@ -180,7 +182,9 @@ export function SidebarSpaceBar(props: {
   };
   const openMenu = (next: SpaceMenuPage, anchor: Element | null) => {
     setPage(next);
-    setMenuAnchor(anchor);
+    // Where the dot was: its options can move or remove the dot itself, which would hide them.
+    const place = anchor?.getBoundingClientRect();
+    setMenuAnchor(place ? { getBoundingClientRect: () => place } : null);
     setMenuOpen(true);
   };
   const activeName = activeId === null ? `Custom` : itemOf(activeId).name;

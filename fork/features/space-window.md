@@ -37,8 +37,8 @@ where a nightly can conflict:
 
 Upgrade checks in the desktop app (a browser build never shows the menu item):
 
-- Right-click a Space pill: **Open in new window** is first. User Spaces, Unspaced included,
-  have it; All and Automations don't.
+- Right-click a Space's dot: **Open in new window** is in its options, below the color. User
+  Spaces, Unspaced included, have it; All and Automations don't.
 - The window opens at 1080×800, titled with the Space's name, its sidebar headed by the name
   clear of the traffic lights (and flush in full screen). No Space bar, no project dropdown.
 - The sidebar lists exactly that Space, whatever the main window holds; switching Spaces in the

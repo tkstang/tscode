@@ -251,7 +251,19 @@ export const useSidebarSpacesStore = create<SidebarSpacesStore>((set, get) => ({
         spaces: settleTakes(
           orderSpaces([
             ...state.spaces.filter((candidate) => candidate.id !== id),
-            temporary ? { ...rest, temporary } : rest,
+            // A group it took may list in a later owner by now; a temporary Space shows it anyway.
+            temporary
+              ? {
+                  ...rest,
+                  temporary,
+                  groupIds: [
+                    ...new Set([
+                      ...(rest.groupIds ?? []),
+                      ...(rest.takes ?? []).map((take) => take.groupId),
+                    ]),
+                  ],
+                }
+              : rest,
           ]),
         ),
       };

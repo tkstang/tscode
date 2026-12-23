@@ -13,6 +13,7 @@ import {
   MenuTrigger,
 } from "../../ui/menu";
 import { Button } from "../../ui/button";
+import { useSidebarHost } from "../sidebarHost";
 import { spaceListsThread } from "./sidebarSpaces.logic";
 import { createSpace } from "./spaceActions";
 import { useSidebarSpacesStore } from "./sidebarSpacesStore";
@@ -44,6 +45,7 @@ function MembershipItems(props: Member) {
 
 /** Add to Space only adds. A new Space from the group takes it (tkstang/space-dots). */
 export function GroupSpaceMenu({ id, name }: { id: string; name: string }) {
+  const open = !useSidebarHost()?.fixedSpace;
   const hasSpaces = useSidebarSpacesStore((state) => state.spaces.some((s) => !s.rest));
   return (
     <>
@@ -58,11 +60,11 @@ export function GroupSpaceMenu({ id, name }: { id: string; name: string }) {
           </MenuSubPopup>
         </MenuSub>
       ) : null}
-      <MenuItem onClick={() => createSpace({ groups: [{ id, name }] })}>
+      <MenuItem onClick={() => createSpace({ groups: [{ id, name }], open })}>
         <LayersPlusIcon />
         New Space from this group
       </MenuItem>
-      <MenuItem onClick={() => createSpace({ groups: [{ id, name }], temporary: true })}>
+      <MenuItem onClick={() => createSpace({ groups: [{ id, name }], temporary: true, open })}>
         <LayersPlusIcon />
         New temporary Space from this group
       </MenuItem>

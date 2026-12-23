@@ -59,19 +59,23 @@ function notify(title: string, description: string, undo?: () => void) {
 /**
  * Makes a Space and opens it. Groups given to a permanent Space move into it, with a notice to
  * undo that; a temporary Space only shows them (dec_7hct5vpd4a5y). Takes any number of groups.
+ * `open: false` leaves the main window where it is, for a Space window's sidebar.
  */
 export function createSpace(
   input: {
     readonly groups?: readonly SpaceGroup[];
     readonly projectKeys?: readonly string[];
     readonly temporary?: boolean;
+    readonly open?: boolean;
   } = {},
 ): string {
-  const { groups = [], projectKeys = [], temporary = false } = input;
+  const { groups = [], projectKeys = [], temporary = false, open = true } = input;
   const store = useSidebarSpacesStore.getState();
+  const scopeKeys = useUiStateStore.getState().sidebarProjectScopeKeys;
   const before = {
     selection: store.selection,
-    scopeKeys: useUiStateStore.getState().sidebarProjectScopeKeys,
+    scopeKeys,
+    held: resolveHeldSelection(store, scopeKeys) !== null,
   };
   const first = groups[0]?.name.trim() || "New Space";
   const base = groups.length > 1 ? `${first} + ${groups.length - 1}` : first;
@@ -81,7 +85,7 @@ export function createSpace(
   const groupIds = groups.map((group) => group.id);
   const id = store.addSpace(name, projectKeys, groupIds, temporary)!;
   if (!temporary) store.takeGroups(id, describeGroups(groupIds));
-  openSpace(id);
+  if (open) openSpace(id);
   if (groups.length === 0) return id;
   if (temporary) {
     notify("Temporary Space made", "The threads also stay in their own Space.");
@@ -96,9 +100,7 @@ export function createSpace(
     const { spaces } = useSidebarSpacesStore.getState();
     const { selection, scopeKeys } = before;
     // The Space open before may be gone by now; removing this one already left it for All.
-    if (selection !== null && resolveHeldSelection({ spaces, selection }, scopeKeys) === null) {
-      return;
-    }
+    if (before.held && resolveHeldSelection({ spaces, selection }, scopeKeys) === null) return;
     current.setSelection(selection);
     ui.setSidebarProjectScopeKeys([...scopeKeys]);
   });
