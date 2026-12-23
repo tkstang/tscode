@@ -16,8 +16,10 @@ function SortableSidebarMarker(props: {
   className?: string;
   children?: ReactNode;
   revealOverflow?: boolean;
+  onOpenMenu?: ((position: { x: number; y: number }) => void) | undefined;
   "data-testid"?: string;
 }) {
+  const { onOpenMenu } = props;
   const { node, setNodeRef, transform, transition } = useSortable({
     id: sidebarMarkerId(props.marker),
     disabled: SIDEBAR_SORTABLE_DRAG_DISABLED,
@@ -35,6 +37,23 @@ function SortableSidebarMarker(props: {
       data-thread-selection-safe
       data-testid={props["data-testid"]}
       className={cn("list-none", props.className)}
+      onContextMenu={
+        onOpenMenu &&
+        ((event) => {
+          event.preventDefault();
+          onOpenMenu({ x: event.clientX, y: event.clientY });
+        })
+      }
+      // ⌘-click opens the menu too, before the heading's own click folds the section.
+      onClickCapture={
+        onOpenMenu &&
+        ((event) => {
+          if (!event.metaKey) return;
+          event.preventDefault();
+          event.stopPropagation();
+          onOpenMenu({ x: event.clientX, y: event.clientY });
+        })
+      }
       style={{
         transform: CSS.Translate.toString(transform),
         transition: props.marker.endsWith("-placeholder") ? "none" : transition,
@@ -182,6 +201,8 @@ export function SidebarSectionHeader(props: {
   toggle: { expanded: boolean; onToggle: () => void };
   /** custom: an empty shelf that can still load rows also toggles (tkstang/spaces-poc) */
   canToggle?: boolean;
+  /** custom: right-click or ⌘-click on the heading (tkstang/reply-asks) */
+  onOpenMenu?: (position: { x: number; y: number }) => void;
 }) {
   const canToggle = props.canToggle ?? props.count > 0;
   const shelf =
@@ -197,6 +218,7 @@ export function SidebarSectionHeader(props: {
       marker={props.marker}
       data-testid={`sidebar-${props.marker}`}
       className={cn("relative mx-0.5 h-8", props.className)}
+      onOpenMenu={props.onOpenMenu}
     >
       <CollapsibleSectionHeader
         data-sidebar-row={canToggle ? `shelf:${shelf}` : undefined}
