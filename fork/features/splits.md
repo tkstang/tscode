@@ -143,9 +143,6 @@ Upgrade checks in the combined app:
   new-thread view beside the current thread, set to the same project and machine with that project's
   usual workspace choice, and adds the thread to the current one's group. It was put in a later batch
   (dec_p6kgfrilm4se) and never dropped.
-- **Opening everything in Needs you or in Working as a split** (Thomas, 2026-12-23; dec_vaxzn7x5xl65
-  in the `t3-home-design` Meta) is on its own branch, `tkstang/section-split-<nightly>`, not in this
-  build.
 
 ## Key files
 

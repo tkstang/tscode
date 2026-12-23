@@ -25,7 +25,7 @@ them, and they stay in their usual places in the list (dec_j6h7p3nvhi7g).
 
 - **The hat** sits after Home and says how many captains need you and how many need approval. Its
   mark is indigo when one has a question or is Blocked on a reply, amber when approvals are all that
-  wait. It is hidden while no thread is a captain, and always in a Space window.
+  wait. It is hidden while no thread is a captain, unless the Captains view is open, and always in a Space window.
 - **A click swaps the list for Captains.** A second click, "‹ Captains" in the Space drop-down's
   place, or Escape with the focus in the sidebar brings the list back where it was scrolled. Picking
   a Space or changing the project filter opens that list instead. No dot reads as open meanwhile.

@@ -1,6 +1,6 @@
 # Thomas's custom T3 Code
 
-A personal fork of [T3 Code](https://github.com/pingdotgg/t3code) that changes only the web client. The
+A personal fork of [T3 Code](https://github.com/pingdotgg/t3code) that ships only a web client. The
 official desktop app loads it through **View → Use Custom Frontend…**; the servers, desktop shell and mobile
 apps stay stock. It is rebuilt for each nightly Thomas moves to, and not meant for general use.
 

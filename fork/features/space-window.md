@@ -15,7 +15,7 @@ the desktop app's thread pop-outs (dec_okvytyjffyeu).
 > stop and ask Thomas. When they agree, record the new decision in the `custom-t3` Meta and
 > update this page in the same change.
 
-Nothing new is stored. Which windows are open, and the thread each shows, live only in memory;
+Only the sidebar's width is stored, in `localStorage["t3code:custom:space-window-sidebar-width:v1"]`. Which windows are open, and the thread each shows, live only in memory;
 windows are not remembered or restored.
 
 ## Base and upgrade

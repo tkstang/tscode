@@ -25,7 +25,7 @@ too, from their live tests. The rest carries over from Switchboard or is an agen
 - **About one thread:** the waveform beside the composer's mic (V7). The panel says "About <title>".
 - **End:** the End button, the same waveform, ⌘⇧Space or Esc. Esc never undoes anything. While a session
   runs, voice takes Esc before T3's own "stop the run"; an open dialog, menu or list, or Overview's
-  answer box, keeps it (V3; the precedence is an agent call).
+  answer box, keeps it (dec_f5p464jrlz4w).
 - A session ends by itself after 2 minutes idle or 30 minutes in all. Only one runs at a time.
 
 ## What you can say
@@ -53,28 +53,28 @@ too, from their live tests. The rest carries over from Switchboard or is an agen
   thread with no question, voice sends a message instead, without asking again (2026-12-21).
 - **Notes and summaries:** asked to send them, voice writes them from the conversation. A dictated
   message goes in Thomas's words. It never makes up text, and asks when something is missing.
-- In a session about everything, a thread voice names alone opens in the main window (V6), which marks
-  it read as opening it by hand does. Reading by voice does not in itself mark a thread read.
+- In a session about everything, asking about one thread opens it in the main window (V6), which marks it
+  read as opening it by hand does. A thread in its own pop-out comes to the front there instead. Reading by voice does not in itself mark a thread read.
 - Voice reads T3 only, across every connected environment (V5). It says which environments it couldn't
   reach, except ones that are normally offline.
 - It can't approve permission requests, or see screenshots and other attachments.
 
 ## The panel
 
-- It docks under the thread's side panel, at its width, when there are 200 px of room (Thomas,
-  2026-12-18). Otherwise it floats bottom-right, 9 rem up, clear of the composer's buttons. It shows on
+- It docks under the thread's side panel, at its width, when there are 200 px of room (dec_ln5vz65o7ehe). Otherwise it floats bottom-right, 9 rem up, clear of the composer's buttons. It shows on
   every page and in each Space window (V6).
 - One header row holds state, time, cost, Copy, Mute and End. Captions scroll. A running step shows as
-  one line in plain words ("Reading TS Code…") and goes when done. Error codes and tool names are never
+  one line in plain words ("Reading Release notes…") and goes when done. Error codes and tool names are never
   shown, and voice is told not to say them (2026-12-21: the first live test had a wrapped header, a raw
   tool log, buttons pushed off the panel and a code read aloud).
-- Each act shows its countdown or outcome and an Undo; the latest also shows what it sends, as written.
+- Each act shows its countdown or outcome. An act still waiting has an Undo, and so does the last one done if
+  it can be reversed. The latest shows what it sends, up to four lines; an answer shows only its summary.
 - The panel sits above dialogs, and can't be closed while an act is still waiting, so Undo stays in reach.
 - The transcript (the last 40 captions) stays after End, until the panel closes or a session starts.
 
 ## When voice may act
 
-**There is no card, button or read-back to confirm** (2026-12-21). Asking is enough. This replaced two
+**There is no card, button or read-back to confirm** (dec_xbm6ikjfegbp). Asking is enough. This replaced two
 earlier forms: V3's word-for-word spoken read-back, which failed on long messages, and a card with a Send
 button (dec_qakjlm6ylgx2 of `custom-t3`), which was friction in a conversation. Don't bring either back
 without asking.
@@ -113,8 +113,9 @@ These are instructions to the model, with no check behind them:
 - **Acts outlive the session.** One in its delay still sends after End unless undone.
 - **Settle, unsettle, snooze and the read state** are sent at once and undone with the opposite command.
   Unsnooze can't be undone, since the old wake time is gone.
-- **Saying "undo"** cancels every act of this session still waiting. With none waiting, it reverses the
-  last act, if that was this session's.
+- **Saying "undo"** cancels every act of this session still waiting. With none waiting, it reverses the last
+  act if that was a settle, unsettle, snooze or read state of this session. A message, answer or launch that
+  was sent can't be undone.
 
 The model's call alone never undoes. Spoken undo is refused unless all of these hold:
 
@@ -128,8 +129,9 @@ The model's call alone never undoes. Spoken undo is refused unless all of these 
 
 ### Sending
 
-- **Nothing is sent twice.** If the connection drops, or T3 never confirms, voice says it doesn't know
-  whether the act arrived and never sends it again. An undo with an unknown outcome is never offered again.
+- **Nothing arrives twice.** After a dropped connection T3 resends the same command, up to twice, and the
+  server ignores one it already took. Voice never sends an unconfirmed act again itself: it says it doesn't
+  know whether the act arrived. An undo with an unknown outcome is never offered again.
 - **Text is sent as written or refused.** Over 2,000 characters, or anything that looks like a credential,
   is refused, never cut or masked.
 
@@ -152,8 +154,9 @@ spoken read-back, and still refuse an act:
 - It starts with the target: "<verb> <title>, on <machine>". The title stands alone only if no other
   thread on that machine could sound like it. Otherwise the project is added, and if that is still
   ambiguous the act is refused.
-- It is refused when its words could begin another thread's summary, since the title and the content could
-  then trade places.
+- A message, steer, launch or skill run is refused when its summary begins with the words that name another
+  thread, since the title and the content could then trade places. Answers skip this check: their question is
+  checked instead.
 - Names are compared as heard: case and punctuation dropped, numbers as words, and a leading zero digit by
   digit ("001" isn't "1").
 
@@ -325,5 +328,5 @@ Each of these needs Thomas's say before it changes:
   list them.
 - **Names are clipped to 200 characters in summaries,** and the target isn't checked again before sending.
   Crafted thread, project, machine, provider or model names alike that far could be confused.
-- **A skill's result is read only while the session that launched it is live,** and only for a thread the
-  sidebar's filters show.
+- **A skill's result is read only while the session that launched it is live,** and only for a thread T3 lists; the
+  fork's Filters and Spaces don't matter.

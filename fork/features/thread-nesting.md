@@ -70,7 +70,7 @@ leaves the ones it started behind.
 
 ## Base and upgrade
 
-Port it after `sidebar-sort`. Upstream files it edits: `Sidebar.tsx`, `Sidebar.logic.ts`,
+Port it after `sidebar-sort`. Upstream files it edits: `Sidebar.tsx`, `Sidebar.logic.ts`, `Sidebar.drag.ts`,
 `SidebarThreadRow.tsx` and `SidebarThreadGroup.tsx`. If upstream adds `launchedFrom` to shells, read
 it there and delete `launchLinks.ts`.
 

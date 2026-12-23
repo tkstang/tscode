@@ -38,7 +38,7 @@ them to, so for those this is a safety net.
 - A new run or settling clears it. Snoozing moves the thread out until it wakes.
 - The row menu's **Not blocked on me** clears a wrong guess for that reply (dec_ivd3v4sgkddl).
   **Blocked on me** brings it back.
-- What T3 knows for certain wins over the wording: an open card, an approval, a guest request, work still
+- What T3 knows for certain wins over the wording: an open card, an approval, a guest's message, work still
   running in the background, or a plan the same run proposed.
 - **Show blocked in Needs you**, on by default and per device, turns all of it off, so only real requests
   list: right-click or ⌘-click the Needs you heading, or use Settings › Custom T3 › Sidebar, as Thomas asked,

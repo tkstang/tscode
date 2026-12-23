@@ -24,6 +24,5 @@ Except where a decision is named, these are agent calls.
 
 ## Known gaps
 
-- Esc in the Captains view ends a running voice session instead of closing Captains. Voice takes Esc first by
-  decision (V3); Thomas hasn't chosen between them.
+- Esc in the Captains view ends a running voice session instead of closing Captains. Voice takes Esc first by decision (dec_f5p464jrlz4w); Thomas hasn't said which should win here.
 - At the narrowest sidebar width, a warning and an update button together still run past the footer's edge.
