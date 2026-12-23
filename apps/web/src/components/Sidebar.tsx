@@ -4507,6 +4507,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                   : gt({ context: "sidebar section" })`Settled`
                               }
                               count={settledCount}
+                              canToggle={settledCount > 0 || checkOlder}
                               dragging={from !== null}
                               isDropTarget={dragTargetSection === "settled"}
                               toggle={{

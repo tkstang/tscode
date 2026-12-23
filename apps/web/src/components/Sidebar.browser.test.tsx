@@ -1768,6 +1768,41 @@ describe("sidebar thread project name", () => {
   });
 });
 
+// regression: 6683 upstream #63148 made a Settled header with no rows static, which left "Check older
+// threads" behind a closed shelf in a Space that lists groups.
+it("opens an empty Settled shelf to check older threads in a Space that lists a group", async () => {
+  using stack = new DisposableStack();
+  const original = useSidebarSpacesStore.getState();
+  const scopeKeys = useUiStateStore.getState().sidebarProjectScopeKeys;
+  stack.defer(() => useSidebarSpacesStore.setState(original));
+  stack.defer(() => useUiStateStore.getState().setSidebarProjectScopeKeys(scopeKeys));
+  const loadNext = vi.fn();
+  const originalShelf = vi.mocked(shelfHooks.useOlderSettledShelf).getMockImplementation()!;
+  using _shelf = vi.spyOn(shelfHooks, "useOlderSettledShelf").mockImplementation((input) => ({
+    ...originalShelf(input),
+    hasOlder: true,
+    loadNext,
+  }));
+  const web = project("web");
+  vi.mocked(useProjects).mockReturnValue([web]);
+  vi.mocked(useQuietThreadShells).mockReturnValue([
+    { ...threadShell(web.id, 0), group: { id: "g", name: "Clients" } },
+  ]);
+  useSidebarSpacesStore.setState({
+    spaces: [{ id: "personal", name: "Personal", projectKeys: [], groupIds: ["g"] }],
+    selection: null,
+  });
+  await using screen = await render(
+    <SidebarProvider>
+      <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+    </SidebarProvider>,
+  );
+  await screen.getByRole("button", { name: "Personal", exact: true }).click();
+  await screen.getByRole("button", { name: /^Settled \(loaded\)/ }).click();
+  await screen.getByRole("button", { name: "Check older threads" }).click();
+  expect(loadNext).toHaveBeenCalledOnce();
+});
+
 it("keeps even the open thread out of Unspaced while its group or project belongs to another Space", async () => {
   using stack = new DisposableStack();
   const original = useSidebarSpacesStore.getState();
