@@ -3,7 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { ChevronDownIcon, FunnelIcon, XIcon } from "lucide-react";
-import { useEffect, useState, type RefObject } from "react";
+import { lazy, Suspense, useEffect, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
 import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
@@ -44,6 +44,8 @@ import { SpaceDotsPage, SpaceListPage, SpaceOptionsPage, type SpaceMenuPage } fr
 import { resolveListedHeldSpace } from "./spaceNarrowing.logic";
 import { useSpaceSwitchGestures } from "./useSpaceSwitchGestures";
 
+const SpaceIconDialog = lazy(() => import("./SpaceIconDialog"));
+
 const LIST_PAGE: SpaceMenuPage = { kind: "list" };
 
 /**
@@ -75,6 +77,7 @@ export function SidebarSpaceBar(props: {
   const navigate = useNavigate();
   const store = useSidebarSpacesStore();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [iconSpaceId, setIconSpaceId] = useState<string | null>(null);
   const [page, setPage] = useState<SpaceMenuPage>(LIST_PAGE);
   // The dot or + the drop-down opened from; null is its own button.
   const [menuAnchor, setMenuAnchor] = useState<{ getBoundingClientRect: () => DOMRect } | null>(
@@ -230,6 +233,7 @@ export function SidebarSpaceBar(props: {
 
   const optionsSpace =
     page.kind === "space" ? store.spaces.find((space) => space.id === page.id) : undefined;
+  const iconSpace = store.spaces.find((space) => space.id === iconSpaceId);
   const closeMenu = () => setMenuOpen(false);
   const pageContent = () => {
     if (page.kind === "dots") return <SpaceDotsPage key="dots" onBack={() => setPage(LIST_PAGE)} />;
@@ -244,6 +248,10 @@ export function SidebarSpaceBar(props: {
               ? () => store.updateSpaceKeys(optionsSpace.id, savableScopeKeys)
               : null
           }
+          onMoreIcons={() => {
+            closeMenu();
+            setIconSpaceId(optionsSpace.id);
+          }}
           onBack={() => setPage(LIST_PAGE)}
           onClose={closeMenu}
         />
@@ -398,6 +406,15 @@ export function SidebarSpaceBar(props: {
           </MenuItem>
         </MenuPopup>
       </Menu>
+      {iconSpace ? (
+        <Suspense fallback={null}>
+          <SpaceIconDialog
+            space={iconSpace}
+            onPick={(icon) => store.setSpaceLook(iconSpace.id, { ...iconSpace, icon })}
+            onClose={() => setIconSpaceId(null)}
+          />
+        </Suspense>
+      ) : null}
       {props.dotsSlot === null
         ? null
         : createPortal(

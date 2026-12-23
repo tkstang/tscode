@@ -28,6 +28,9 @@ Shift+F10) opens its options. All and Automations have none, so they open the li
 a dot with its clock icon, which replaces its icon pill (dec_gnliojio45ax). Swipes and Ctrl+Alt keys
 follow the dots shown, so a temporary Space without a dot is skipped.
 
+**Icons.** Eight emoji are one click away. **More icons…** opens T3's project icon picker: every
+Lucide icon, any emoji, or one or two letters (Thomas asked for more than the eight, 2026-12-23).
+
 **Dot settings** (dec_mb35ecij43j5), in the drop-down and Settings → Spaces. The open Space: "Its icon
 or color" (default) or "Plain dot". Temporary Spaces: "Dot when open or needs input" (default) or
 "Always a dot"; **Keep a dot** in a temporary Space's options does the latter for one Space.
@@ -99,7 +102,6 @@ Upgrade checks in the combined app:
 
 ## Known gaps
 
-- The icon choices are a fixed set of eight.
 - The + menu knows only groups with a loaded thread, as the rest of Spaces does.
 
 ## Key files

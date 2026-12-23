@@ -2,6 +2,7 @@
 import { CalendarClockIcon } from "lucide-react";
 
 import { cn } from "~/lib/utils";
+import { ProjectIconGlyph } from "../../ProjectFavicon";
 import { AUTOMATIONS_SPACE_ID, type SidebarSpace } from "./sidebarSpaces.logic";
 import { NEUTRAL_SPACE_COLOR } from "./spaceDots.logic";
 
@@ -10,7 +11,7 @@ export const SpaceEmoji = (props: { readonly icon: string }) => (
   <span className="-me-1 text-base leading-none">{props.icon}</span>
 );
 
-/** Its emoji, or its color as a dot. All has no Space record and reads neutral. */
+/** Its icon, or its color as a dot. All has no Space record and reads neutral. */
 export function SpaceFace(props: {
   readonly id: string;
   readonly space: SidebarSpace | undefined;
@@ -21,8 +22,10 @@ export function SpaceFace(props: {
     <span aria-hidden className={cn("grid place-items-center", props.className)}>
       {id === AUTOMATIONS_SPACE_ID ? (
         <CalendarClockIcon className="size-4 text-sidebar-muted-foreground" />
+      ) : space?.icon?.kind === "emoji" ? (
+        <SpaceEmoji icon={space.icon.emoji} />
       ) : space?.icon ? (
-        <SpaceEmoji icon={space.icon} />
+        <ProjectIconGlyph icon={space.icon} className="size-4" />
       ) : (
         <span
           className="size-[11px] rounded-full"
