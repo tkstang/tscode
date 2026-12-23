@@ -381,6 +381,23 @@ it.each([
   },
 );
 
+it("a split in a zoomed window never outgrows its area, which would flash scrollbars forever", async () => {
+  const [a, b] = ["thread-zoom-a", "thread-zoom-b"].map((id) => threadWithHistory(id, 1));
+  const refs = [a!, b!].map((thread) => scopeThreadRef(ENVIRONMENT_ID, thread.id));
+  await using _app = await openSplit([a!, b!], rowOf(refs), refs[0]!);
+  using _zoom = { [Symbol.dispose]: () => document.documentElement.style.removeProperty("zoom") };
+  // Zoom gives the area a size with a fraction, which clientWidth and clientHeight round.
+  for (const zoom of [0.9, 1.1, 1.3, 1.5]) {
+    document.documentElement.style.zoom = String(zoom);
+    const grid = document.querySelector<HTMLElement>("[data-split-grid]")!;
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const area = grid.parentElement!.getBoundingClientRect();
+    const drawn = grid.getBoundingClientRect();
+    expect(drawn.width - area.width, `width at ${zoom}`).toBeLessThan(0.05);
+    expect(drawn.height - area.height, `height at ${zoom}`).toBeLessThan(0.05);
+  }
+});
+
 it("a resize saves only its own row or column, and not onto a split that changed meanwhile", async () => {
   const [a, b, c] = ["a", "b", "c"].map((id) => threadWithHistory(`thread-branch-${id}`, 1));
   const refs = [a!, b!, c!].map((thread) => scopeThreadRef(ENVIRONMENT_ID, thread.id));
