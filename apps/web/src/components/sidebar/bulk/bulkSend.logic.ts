@@ -75,6 +75,8 @@ export function isFinishedThread(thread: EnvironmentThreadShell, now: string): b
     !isSetAside(thread, now) &&
     !isThreadAwaitingUser(thread) &&
     !hasQueuedTurnStart(thread, { now }) &&
+    // A proposed plan is waiting on the user too, though its row reads as ready.
+    !(thread.interactionMode === "plan" && thread.hasActionableProposedPlan) &&
     resolveThreadListRowStatus(thread) === "ready"
   );
 }

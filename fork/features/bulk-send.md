@@ -29,7 +29,7 @@ shows them (dec_7hct5vpd4a5y).
   back. Selecting such a thread by itself still sends to it.
 - **Show only** works in All, Unspaced and any Space, not in Automations or a Custom filter. A
   button beside the Space's name says what is shown and ends it. It is not stored.
-- **Settle finished** leaves out threads that are working, waiting on the user or on something else,
+- **Settle finished** leaves out threads that are working, have a plan to approve, waiting on the user or on something else,
   failed and unseen, or snoozed.
 
 **Thread menus.** Several selected threads gain Send message (N)… and Mark read (N); one thread
@@ -50,7 +50,9 @@ threads have; ↑ ↓ choose, Enter or Tab inserts. Enter sends, Shift+Enter add
 
 Every thread is sent to at once and keeps its own result. When all went out, the dialog closes with
 one notice. After a failure it stays open with the text, and **Retry** goes to the failed threads
-only. An unconfirmed send is never repeated, since it may have arrived. **New message** starts over.
+only. An unconfirmed send is never repeated, since it may have arrived. **New message** starts over, and so does
+emptying the box. A kept message counts as delivered only while its text is unchanged: opened for
+other threads and rewritten, it goes to all of them.
 
 A message survives closing the dialog until it is sent or emptied, in this window until reload. A
 send goes on if the dialog is closed; a failure then shows a notice that opens it again.

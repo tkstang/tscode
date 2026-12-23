@@ -155,6 +155,27 @@ describe("sending", () => {
     expect(sentTo()).toEqual([b]);
   });
 
+  it("sends a changed message to every thread it is opened for, and counts only that send", async () => {
+    const { run, send, outcomes } = setup({ [b]: "failed" });
+    await run();
+    closeBulkSend();
+    openBulkSend([a, c]);
+    editBulkSend("something else");
+    outcomes[c] = "failed";
+    send.mockClear();
+    expect(sendNotice((await run())!)).toBe("Sent to 1 thread. 1 failed.");
+    expect(send.mock.calls).toEqual([
+      [a, "something else"],
+      [c, "something else"],
+    ]);
+    // A retry with a typo fixed still goes only to the one that failed, and says only that.
+    editBulkSend("something else!");
+    outcomes[c] = "sent";
+    send.mockClear();
+    expect(sendNotice((await run())!)).toBe("Sent to 1 thread.");
+    expect(send.mock.calls).toEqual([[c, "something else!"]]);
+  });
+
   it("gives up waiting on a machine that never answers, without holding up the others", async () => {
     vi.useFakeTimers();
     try {
