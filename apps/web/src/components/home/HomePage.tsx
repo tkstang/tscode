@@ -18,6 +18,7 @@ import { isElectron } from "../../env";
 import { useClientSettings } from "../../hooks/useSettings";
 import { pullRequestLinkPanelTarget } from "../../lib/openPullRequestLink";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
+import { useThreadsWithReplyAsks } from "../../replyAsks/replyAsksStore";
 import { useProjects, useQuietThreadShells, useVisibleThreadShells } from "../../state/entities";
 import { environmentAtomList, environmentIdsKey } from "../../state/environmentAtomList";
 import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
@@ -165,9 +166,12 @@ function useHomeData() {
   const nowMs = Date.parse(now);
   // Home lists what the sidebar's Filters list, across every Space (Thomas, 2026-12-14).
   // The keys come from quiet shells, as in the sidebar; the panels read live ones.
-  const quietShells = useQuietThreadShells();
+  const quietShells = useThreadsWithReplyAsks(useQuietThreadShells());
   const sidebarFilteredKeys = useSidebarFilteredThreadKeys(quietShells);
-  const threads = listedBySidebarFilters(useVisibleThreadShells(), sidebarFilteredKeys);
+  const threads = listedBySidebarFilters(
+    useThreadsWithReplyAsks(useVisibleThreadShells()),
+    sidebarFilteredKeys,
+  );
   const projects = useProjects();
   const { environments } = useEnvironments();
 

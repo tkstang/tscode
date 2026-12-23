@@ -32,6 +32,7 @@ export type HomeThread = Pick<
   | "hasPendingApprovals"
   | "hasPendingUserInput"
   | "pendingUserInputAt"
+  | "replyAsks"
   | "pendingSubagentRequest"
   | "pendingGuestMessageCount"
   | "runtime"

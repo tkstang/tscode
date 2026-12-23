@@ -12,6 +12,7 @@ import { startGuideRunNotifications } from "./components/pullRequest/guide/PullR
 import { installChatRouteCommands } from "./shortcuts/chatRouteCommands";
 import { installCommandPaletteCommands } from "./shortcuts/commandPaletteCommands";
 import { useStableCallback } from "./hooks/useStableCallback";
+import { startReplyAskReads } from "./replyAsks/replyAsksReader";
 import { appAtomRegistry } from "./rpc/atomRegistry";
 
 import { ElectronBrowserHost } from "./browser/ElectronBrowserHost";
@@ -28,6 +29,8 @@ function AppNotifications({ router }: { readonly router: AppRouter }) {
       installChatRouteCommands(router, m),
       installCommandPaletteCommands(router, { messages: m }),
       startBackgroundThreadAnnouncements(appAtomRegistry, router, m),
+      // custom: tkstang/reply-asks
+      startReplyAskReads(appAtomRegistry),
       startHostFreezeToasts(m),
       startLegacyThreadMigrationToast(m),
       startPermissionUpdateNotices(router, m),

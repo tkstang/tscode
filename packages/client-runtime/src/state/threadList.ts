@@ -50,6 +50,7 @@ type AwaitingUserInput = Pick<
   | "hasPendingUserInput"
   | "pendingGuestMessageCount"
   | "pendingSubagentRequest"
+  | "replyAsks"
 >;
 
 /**
@@ -59,7 +60,7 @@ type AwaitingUserInput = Pick<
  */
 export function isThreadAwaitingUser(thread: AwaitingUserInput): boolean {
   if (thread.hasPendingApprovals || thread.hasPendingUserInput) return true;
-  if (thread.pendingSubagentRequest != null) return true;
+  if (thread.pendingSubagentRequest != null || thread.replyAsks) return true;
   return (thread.pendingGuestMessageCount ?? 0) > 0;
 }
 
@@ -215,6 +216,7 @@ export type PartitionableThread = Pick<
   | "pinnedAt"
   | "projectId"
   | "remoteWorking"
+  | "replyAsks"
   | "runtime"
   | "settledAt"
   | "settledOverride"

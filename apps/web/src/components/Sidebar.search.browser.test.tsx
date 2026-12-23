@@ -4,9 +4,14 @@ import { cdp, page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 
+import { MessageId, ORCHESTRATION_V2_WS_METHODS, ProviderInstanceId } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
 import * as primaryAuth from "~/environments/primary/auth";
+import { useReplyAsksStore } from "~/replyAsks/replyAsksStore";
 import { useSearchQueryHistoryStore } from "~/searchQueryHistoryStore";
 import {
+  answerRpc,
+  CODEX_PROVIDER,
   ENVIRONMENT_ID,
   installFakeEnvironment,
   threadWithHistory,
@@ -166,4 +171,58 @@ it("widens the header icon buttons' touch targets without covering each other", 
   expect(hit(box.left + box.width / 2, box.bottom + 8)).toBe(newThread);
   const edge = projects.getBoundingClientRect();
   expect(hit(edge.right - 2, edge.top + edge.height / 2)).toBe(projects);
+});
+
+// Custom (tkstang/reply-asks): guards the seams a nightly port can drop: the reader, the sidebar's list, its row and its menu.
+it("lists a Cursor thread whose last reply asks something, until it is dismissed", async () => {
+  localStorage.clear();
+  useReplyAsksStore.setState({ records: {} });
+  const cursor = { instanceId: ProviderInstanceId.make("cursor"), model: "composer" };
+  const asks = threadWithHistory("asks", 1, cursor);
+  const done = threadWithHistory("done", 1, cursor);
+  const codex = threadWithHistory("codex", 1);
+  const replies: Record<string, string> = {
+    asks: "The PR is green.\n\n**Needs you:** can it merge?",
+    done: "Merged.\n\n**Needs you:** nothing.",
+  };
+  const reads: string[] = [];
+  using _environment = installFakeEnvironment([asks, done, codex], {
+    providers: [CODEX_PROVIDER, { ...CODEX_PROVIDER, instanceId: "cursor", driver: "cursor" }],
+  });
+  using _reads = answerRpc(
+    ORCHESTRATION_V2_WS_METHODS.getThreadProjection,
+    ({ threadId }: { readonly threadId: string }) => {
+      reads.push(threadId);
+      const thread = [asks, done].find((candidate) => candidate.id === threadId)!;
+      return Effect.succeed({
+        runs: thread.runs,
+        messages: [
+          {
+            id: MessageId.make(`${threadId}-reply`),
+            role: "assistant",
+            runId: thread.runs[0]!.id,
+            streaming: false,
+            text: replies[threadId],
+          },
+        ],
+      });
+    },
+  );
+  using _auth = vi
+    .spyOn(primaryAuth, "resolveInitialServerAuthGateState")
+    .mockResolvedValue({ status: "authenticated" });
+  await page.viewport(1400, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/${codex.id}`);
+
+  const heading = page.getByRole("button", { name: /Needs input/ });
+  await expect.element(heading).toBeVisible();
+  await expect.element(page.getByText("Needs you", { exact: true })).toBeVisible();
+  // One read each for the Cursor threads, none for Codex, which can raise a question itself.
+  expect(reads.toSorted()).toEqual(["asks", "done"]);
+
+  const row = page.getByRole("navigation").getByText("Thread asks").first();
+  await row.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Not waiting on me" }).click();
+  await expect.element(heading).not.toBeInTheDocument();
+  await expect.element(row).toBeVisible();
 });
