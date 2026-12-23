@@ -1,5 +1,5 @@
-// Custom (tkstang/reply-asks): Cursor (Grok Build) threads can't raise a T3 question, so one that
-// waits on Thomas looks finished. These rules read its last reply and say whether it asks him.
+// Custom (tkstang/reply-asks): a thread that asks in prose, not with a question card, looks
+// finished. These rules read its last reply and say whether it is blocked on Thomas.
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { isListedThreadLineage } from "@t3tools/contracts";
 
@@ -37,7 +37,7 @@ const ASKS = [
   /\blet me know (?:which|whether|what|how (?:you|to)|when you(?:'re|’re| are) ready)\b/i,
   /\bi(?:'ll|’ll)? need your?\b/i,
   /\bonce you(?:'ve|’ve)? (?:confirm|approve|decide|choose|pick|answer)/i,
-  /(?<!(?:\b(?:nothing|none|not|no longer)|n['’]t)(?: \w+){0,2} )\b(?:waiting|blocked) (?:on|for) (?:your?|thomas)\b/i,
+  /(?<!(?:\b(?:nothing|none|not?|no longer)|n['’]t)(?: \w+){0,2} )\b(?:waiting|blocked) (?:on|for) (?:your?|thomas)\b/i,
   new RegExp(`${LINE_START}D[1-9]\\b[^\\n]*\\?`, "mu"),
   // Early in a reply, a question the agent goes on to answer on the same line isn't an ask.
   new RegExp(OFFER + LINE_END, "im"),

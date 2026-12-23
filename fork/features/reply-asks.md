@@ -1,37 +1,43 @@
-# Questions in Cursor replies
+# Blocked threads
 
 Branch `tkstang/reply-asks-<nightly>`, cut from `tkstang/custom-<nightly>` after overview-send. Code is
 marked `tkstang/reply-asks`.
 
-Cursor (Grok Build) threads can't raise a T3 question: the driver declares
-`supportsStructuredQuestions: false` (`packages/provider-cursor/src/server/capabilities.ts`). A Cursor
-thread that waits on Thomas therefore looks finished. This feature reads each one's last reply and lists
-the thread under Needs input when the reply asks him something (Thomas, 2026-12-23).
+A thread that asks Thomas something in its reply, without T3's question card, looks finished. This feature
+reads each finished thread's last reply and lists the thread under **Needs you** as **Blocked** when the
+reply asks him something. Thomas chose every provider, the section name and the distinction from a card on
+2026-12-23.
 
-**Remove it when T3 adds question support to that driver.** Check the capability on every upgrade.
+Cursor (Grok Build) can't raise a card at all: its driver declares `supportsStructuredQuestions: false`
+(`packages/provider-cursor/src/server/capabilities.ts`). Claude and Codex can, and hooks on the Macs remind
+them to, so for those this is a safety net.
 
 ## Behavior
 
-- Only the user's own Cursor threads: not subagents, side chats, workflow steps or delegated threads,
-  which answer to the agent that started them. Claude and Codex raise real questions.
-- The thread shows **Needs you**, the status T3 uses for a wait with no question card, in the sidebar and
-  in Home's Inbox. It keeps its place in the list like any waiting thread.
+- The section was called Needs input. Its labels say what kind of answer a thread takes: **Input** has a
+  question card, **Approval** has an approval, **Blocked** asked in its reply. T3's own **Needs you** label
+  (a wait on a manual step) is unchanged.
+- **Blocked is not a pending question.** It never sets `hasPendingUserInput`, so messages send normally and
+  whatever acts on or skips open question cards treats the thread as finished.
+- Only the user's own threads: not subagents, side chats, workflow steps or delegated threads, which answer
+  to the agent that started them.
+- Home's Inbox lists it under Needs you with the same label. It keeps its place in the sidebar list like any
+  waiting thread.
 - A new run or settling clears it. Snoozing moves the thread out until it wakes.
-- The row menu's **Not waiting on me** clears a wrong guess for that reply. **Waiting on me** brings it back.
+- The row menu's **Not blocked on me** clears a wrong guess for that reply. **Blocked on me** brings it back.
 - An explicit "Needs you: nothing" wins over any optional follow-up the reply offers.
 
 ## How it works
 
 Thread shells carry no message text (`latestVisibleMessage` is always null), so `replyAsksReader.ts` reads
 `getThreadProjection` with `runs` and `messages`, the bounded read Home's Overview uses: no chat
-subscription and no visit mark. Each window reads once per finished run, three at a time, and the first answer is kept
-in `localStorage["tkstang:reply-asks:v1"]` (the newest 1,000 threads). A read that fails or finds no reply
-is tried three times, 30 seconds apart, and again after a reconnect.
+subscription and no visit mark. Each window reads once per finished run, three at a time, and the first
+answer is kept in `localStorage["tkstang:reply-asks:v1"]` (the newest 1,000 threads). A read that fails or
+finds no reply is tried three times, 30 seconds apart, and again after a reconnect.
 `replyAsks.logic.ts` holds the wording rules.
 
 The mark is `replyAsks` on the client's thread shell, set by `markReplyAsk` where the sidebar, its row and
 Home read their threads. `isThreadAwaitingUser` and `resolveThreadRequest` in client-runtime honor it.
-It is not `hasPendingUserInput`, which would also change snoozing, archiving and the open chat.
 
 ## Known gaps
 

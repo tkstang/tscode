@@ -43,7 +43,7 @@ function EverySpaceSection() {
       description="List threads from other Spaces after the held Space's own, under Other Spaces. The filters still apply. Also in the sidebar's Filters menu."
     >
       <label className="flex items-center justify-between gap-3 p-3 text-sm">
-        Needs input from all Spaces
+        Needs you from all Spaces
         <Switch
           checked={needsInput}
           onCheckedChange={(checked) => setFilter("needsInputEverySpace", checked === true)}

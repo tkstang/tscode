@@ -84,6 +84,7 @@ function useMinuteClock(): string {
 export const WAITING_LABEL: Record<WaitingReason, string | Msg> = {
   approval: msg({ context: "thread status: needs approval" })`Approval`,
   input: msg({ context: "thread status: needs user input" })`Input`,
+  blocked: "Blocked",
   request: msg({ context: "thread status: guest request" })`Request`,
   failed: msg({ context: "thread status" })`Failed`,
   limited: msg({ context: "thread status: usage limited" })`Limited`,
@@ -93,6 +94,7 @@ export const WAITING_LABEL: Record<WaitingReason, string | Msg> = {
 export const WAITING_VARIANT: Record<WaitingReason, "warning" | "error" | "info" | "secondary"> = {
   approval: "warning",
   input: "warning",
+  blocked: "warning",
   request: "warning",
   failed: "error",
   limited: "error",

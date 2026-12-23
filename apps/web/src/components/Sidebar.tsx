@@ -1555,7 +1555,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const isSearchingThreads = threadSearchQuery.trim().length > 0;
   const showRecentSearches = searchFocused && !isSearchingThreads && recentSearches.length > 0;
   const showThreadList = !isSearchingThreads && !showRecentSearches;
-  // custom: threads whose last reply asks something list in Needs input (tkstang/reply-asks)
+  // custom: threads whose last reply asks something list in Needs you (tkstang/reply-asks)
   const allThreads = useThreadsWithReplyAsks(useQuietThreadShells(isSearchingThreads));
   const threads =
     excludedEnvironmentIds.size === 0
@@ -3927,7 +3927,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           environmentId: thread.environmentId,
           threadId: thread.id,
         });
-        // custom: the way out of a wrong Needs you (tkstang/reply-asks)
+        // custom: the way out of a wrong Blocked (tkstang/reply-asks)
         const askActions = replyAskActions(thread);
         const clicked = await settlePromise(() =>
           api.contextMenu.show(
@@ -4952,7 +4952,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             <SidebarSectionHeader
                               key="needs-input-shelf-header"
                               marker="needs-input-header"
-                              label={gt`Needs input`}
+                              label={gt`Needs you`}
                               count={needsInputThreads.length}
                               toggle={{
                                 expanded: needsInputExpanded,

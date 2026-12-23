@@ -19,7 +19,7 @@ Feature docs live in `fork/features/`:
 | Spaces and the automation filter              | [spaces.md](features/spaces.md)                           |
 | Sidebar attention, hidden threads and filters | [sidebar-attention.md](features/sidebar-attention.md)     |
 | Needs Input                                   | [needs-input.md](features/needs-input.md)                 |
-| Questions in Cursor replies                   | [reply-asks.md](features/reply-asks.md)                   |
+| Blocked threads                               | [reply-asks.md](features/reply-asks.md)                   |
 | Working shelf slots                           | [working-shelf-slots.md](features/working-shelf-slots.md) |
 | Home                                          | [home.md](features/home.md)                               |
 | Split panes                                   | [splits.md](features/splits.md)                           |

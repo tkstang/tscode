@@ -1,5 +1,8 @@
 # Needs Input
 
+The section is titled **Needs you** since 2026-12-23 (see [reply-asks.md](reply-asks.md)). This page and the
+code keep the older name.
+
 Branch `tkstang/needs-input-<nightly>`, stacked on `tkstang/working-shelf-slots-<nightly>`.
 Threads that wait on Thomas (an approval, a question, a subagent request or a guest
 message) list in a Needs input section at the very top of the sidebar, above Pinned.
@@ -90,7 +93,7 @@ Upgrade checks in the combined app (standard sidebar, not project folders):
 - English-only strings; the translation catalogs stay untouched and the i18n step of
   `check:changed` is the accepted failure. (dec_a5lwoosesmiv)
 - Needs input counts approvals, questions, subagent requests and guest messages
-  (dec_7tjdxjpzbiox), and a Cursor reply that asks something in prose
+  (dec_7tjdxjpzbiox), and a finished reply that asks something in prose, labelled Blocked
   ([reply-asks.md](reply-asks.md)). A ready plan still doesn't count.
 - The Working shelf patch is kept on every nightly, and this branch stacks on it.
   (dec_gwfufgoovyha)

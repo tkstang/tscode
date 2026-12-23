@@ -72,11 +72,19 @@ export function listedBySidebarFilters<T extends Pick<HomeThread, "environmentId
 }
 
 /** Why a thread is on the "Waiting for you" panel, most urgent first. */
-export type WaitingReason = "approval" | "input" | "request" | "failed" | "limited" | "finished";
+export type WaitingReason =
+  | "approval"
+  | "input"
+  | "blocked"
+  | "request"
+  | "failed"
+  | "limited"
+  | "finished";
 
 const WAITING_RANK: Record<WaitingReason, number> = {
   approval: 0,
   input: 0,
+  blocked: 0,
   request: 1,
   failed: 2,
   limited: 3,
@@ -104,7 +112,7 @@ function isLive(thread: HomeThread): boolean {
 function waitingReason(thread: HomeThread, status: ThreadListStatus): WaitingReason | null {
   if (status === "approval" || status === "input" || status === "request") return status;
   // From 6288 a wait on a manual step (no question card) reads "action"; it was "input" before.
-  if (status === "action") return "input";
+  if (status === "action") return thread.replyAsks ? "blocked" : "input";
   if (status === "failed" || status === "limited") return status;
   if (status === "ready" && hasUnseenCompletion(thread)) return "finished";
   return null;

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { makeThreadFixture } from "../test-fixtures";
 import { markReplyAsk, replyAsksUser } from "./replyAsks.logic";
 
-// Shapes real Cursor replies closed with, reworded.
+// Shapes real replies closed with, reworded.
 describe("replyAsksUser", () => {
   it.each([
     ["a status line", 'All checks pass.\n\n**Needs you:** reply "D1 A" or "D1 B".'],
@@ -45,6 +45,10 @@ describe("replyAsksUser", () => {
     ["a sign-off", "Landed #4.\n\nLet me know if you want any other follow-up."],
     ["a status with its own label", "Merged.\n\n**Needs your input:** none"],
     ["a wait that is over", "Nothing is waiting on you. The docs say `foo` is deprecated."],
+    [
+      "no work held",
+      "No question to raise: it is optional, and no work is waiting on your answer.",
+    ],
     ["a one-word status", "Merged.\n\n**Needs you:** `nothing`"],
     ["a heading that asks", "## Why did it fail?\n\nThe cache was stale. It is fixed."],
     ["a plain result", "Merged as `20583b12`, and the deploy finished."],

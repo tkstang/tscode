@@ -290,7 +290,7 @@ export function SidebarSpaceBar(props: {
             )}
           >
             {needsInput}
-            <span className="sr-only">{needsInput === 1 ? ` needs input` : ` need input`}</span>
+            <span className="sr-only">{needsInput === 1 ? ` needs you` : ` need you`}</span>
           </span>
         ) : null}
       </button>
@@ -373,7 +373,7 @@ export function SidebarSpaceBar(props: {
           {/* custom: rows from other Spaces join the held one (tkstang/every-space) */}
           <MenuGroup>
             <MenuGroupLabel>{`Every Space`}</MenuGroupLabel>
-            {filterSwitch("needsInputEverySpace", `Needs input from all Spaces`)}
+            {filterSwitch("needsInputEverySpace", `Needs you from all Spaces`)}
             {filterSwitch("workingEverySpace", `Working from all Spaces`)}
           </MenuGroup>
           <MenuSeparator />
