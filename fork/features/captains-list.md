@@ -6,6 +6,13 @@ files are marked `custom: … (tkstang/captains-list)`. A hat in the sidebar's f
 threads that coordinate other threads. Web and desktop only. Decisions live in the `t3-home-design`
 Meta.
 
+**Why.** Thomas runs a captain thread that coordinates others, expects to have more of them and wanted
+one place for them. The old list had none: a captain was a row among the others in its Space. Thomas
+first asked to explore a dedicated Space for captains (2026-12-22), then preferred a sidebar view
+opened from the footer like Home (dec_uiz2cztxn3hv). After trying both in the mockup, they found the
+hat sufficient and dropped the Space (2026-12-23, dec_j6h7p3nvhi7g, which replaced
+dec_fxlgnlow7v3j). A strip of captains in every Space was not taken either.
+
 > **Before changing anything here:** if a change would reverse or weaken a decision below, stop
 > and ask Thomas. When they agree, record the new decision with `replaces` and update this page in
 > the same change.
@@ -16,9 +23,9 @@ A captain is a thread whose title starts with `[Capt]`, in any letter case. Capt
 sidebar view, opened from the hat (dec_uiz2cztxn3hv). There is no Captains Space and no section for
 them, and they stay in their usual places in the list (dec_j6h7p3nvhi7g).
 
-- **The hat** sits after Home and says how many captains need input or approval. Its mark is indigo
-  when one needs input, amber when approvals are all that wait. It is hidden while no thread is a
-  captain, and always in a Space window.
+- **The hat** sits after Home and says how many captains need you and how many need approval. Its
+  mark is indigo when one has a question or is Blocked on a reply, amber when approvals are all that
+  wait. It is hidden while no thread is a captain, unless the Captains view is open, and always in a Space window.
 - **A click swaps the list for Captains.** A second click, "‹ Captains" in the Space drop-down's
   place, or Escape with the focus in the sidebar brings the list back where it was scrolled. Picking
   a Space or changing the project filter opens that list instead. No dot reads as open meanwhile.
@@ -51,6 +58,11 @@ search results don't; a temporary Space never colors a hat.
 - The jump and next/previous thread keys do nothing here: the rows they follow are covered.
 - Opening a row here counts as having seen it in the sidebar. Without that, going back would scroll
   to the thread, or widen the project filter to show it.
+
+## Known gaps
+
+- While voice mode runs, Escape ends the voice session instead of closing Captains
+  ([one-build.md](one-build.md)).
 
 ## Base and upgrade
 

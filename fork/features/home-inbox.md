@@ -1,28 +1,50 @@
 # Home Inbox
 
 Branch `tkstang/home-inbox-<nightly>`, stacked on `tkstang/every-space-<nightly>`. Code is
-marked `tkstang/home-inbox`. It turns Home (see [home.md](home.md)) into a multi-page area whose
-first page, Overview, shows one picked thread's latest reply and whose Inbox has a preview you can act from, after the Switchboard desktop app, built
-from T3 parts. Decisions live in the `custom-t3` Meta; read them with
+marked `tkstang/home-inbox`. It turns Home (see [home.md](home.md)) into several pages. The first,
+Overview, shows one picked thread's latest reply. The Inbox lists threads beside a preview you can
+act from. Decisions live in the `custom-t3` Meta; read them with
 `metas orient custom-t3 --part decisions`.
 
+**Why.** On 2026-12-19 (UTC) Thomas picked the list with a preview because it is what the Switchboard
+desktop app was for the most part. They still found the older panels useful, so Home got pages of its
+own instead of losing them. Later that day they asked for Overview: their chief-of-staff captain's
+last message is a bird's-eye view, and it should be the first thing they see when the app opens.
+
 > **Before changing anything here:** if a change would reverse or weaken a decision below, stop
-> and ask Thomas. When he agrees, record the new decision in `custom-t3` with `replaces` and
+> and ask Thomas. When they agree, record the new decision in `custom-t3` with `replaces` and
 > update this page in the same change.
 
 ## Behavior
 
-| Behavior                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Decision                           |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| Home has tabs in its header: **Overview** (`/home`), **Inbox** (`/home/inbox`), **Pull requests** (`/home/pull-requests`) and **Automations** (`/home/automations`), each its own URL so Back works. A tab shows a count when something needs attention: questions and approvals, failing or blocked pull requests, failed or blocked task runs.                                                                                                                                                                            | dec_mv3sqvpkwkof, dec_kya3uj5brwbg |
-| `[` and `]` step between the pages. Open on start and the shortcuts moved into the header's ⋯ menu, which `tkstang/home-reader` turned into an options button ([home-reader.md](home-reader.md)).                                                                                                                                                                                                                                                                                                                           | none recorded                      |
-| The panels became pages, not removed: Pull requests is the old Open pull requests panel, Automations the old scheduled-task runs panel.                                                                                                                                                                                                                                                                                                                                                                                     | dec_zmqcms3or2n3                   |
-| **Overview** shows the latest reply of one thread Thomas picks, his chief-of-staff captain, as Home's bird's-eye view. Any thread's right-click menu offers Show on Home Overview (Remove from Home Overview on the chosen one), and Overview's **Change** menu and empty page list pinned threads on every Mac, whatever the sidebar's Filters hide; the choice is per device. The scheduled briefing left Home; its schedules are left alone. Answering the report from Overview is [overview-send.md](overview-send.md). | dec_kya3uj5brwbg, dec_f6kcf7yvjlqy |
-| Overview shows the last assistant reply of the latest **completed** run, so a mid-run note or a failed or interrupted run never replaces the report; "Updating…" shows while a run works. It reads a bounded window of the thread without subscribing or marking it read, and keeps the last reply in memory if a long run pushes it out of that window.                                                                                                                                                                    | none recorded                      |
-| The Inbox lists **Needs you** (questions, approvals, guest requests, failures, usage limits), **Ready for you** (unread results), **Working** and **Snoozed**. Working and Snoozed start folded; a filter opens every section. A thread lists once. The rows follow the sidebar's Filters, as Home always has.                                                                                                                                                                                                              | dec_zmqcms3or2n3                   |
-| Selecting a row shows its latest assistant reply and its open question or approval, answered in place. A digit picks an option and Enter sends; a click on Answer sends at once; there is no send delay. A draft whose question closes in T3 stays on screen as "Question closed in T3 · your draft wasn't sent".                                                                                                                                                                                                           | dec_mv3sqvpkwkof                   |
-| The preview's action bar opens the thread (⏎), snoozes or wakes it (Z), settles or reopens it (the Settle keybinding, ⇧⌘S by default) and pins or unpins it (the Pin keybinding).                                                                                                                                                                                                                                                                                                                                           | none recorded                      |
-| Keys: ↑/↓ or j/k move, / focuses the filter, Esc clears it. Home's keys yield to text fields, the terminal, a preview, dialogs, menus and keybinding capture.                                                                                                                                                                                                                                                                                                                                                               | none recorded                      |
+| Behavior                                                                                                                                                                                                                                                                                                                                                                                                   | Decision                                                       |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Home has tabs in its header: **Overview** (`/home`), **Inbox** (`/home/inbox`), **Pull requests** (`/home/pull-requests`) and **Automations** (`/home/automations`), each its own URL so Back works. The last three show a count when something needs attention: the Inbox's Needs you rows, failing or blocked pull requests, failed or blocked task runs.                                                | dec_mv3sqvpkwkof, dec_kya3uj5brwbg                             |
+| `[` and `]` step between the pages. Open on start and the shortcut hints are in Home's options button, which replaced the ⋯ menu ([home-reader.md](home-reader.md)).                                                                                                                                                                                                                                       | agent call                                                     |
+| The panels became pages, not removed: Pull requests is the old Open pull requests panel, Automations the old scheduled-task runs panel.                                                                                                                                                                                                                                                                    | dec_zmqcms3or2n3                                               |
+| Home's Pull requests page stays beside T3's own: it lists only the pull requests your threads link, most urgent first. It has no filters or sorting. Thomas's complaint was that T3's page listed upstream's pull requests, so that page now lists the fork's (a setting on the project's checkout, not code here).                                                                                        | dec_77u3uyfq2a73, dec_tuggnelfpd2p                             |
+| **Overview** shows the latest reply of one thread Thomas picks, their chief-of-staff captain. The choice is per device. The scheduled briefing left Home, one-line strip included (dec_bg6stipzkji4), since the captain covers it; its schedules are left alone. Answering the report from Overview is [overview-send.md](overview-send.md).                                                               | dec_kya3uj5brwbg                                               |
+| Any thread's right-click menu offers **Show on Home Overview** (**Remove from Home Overview** on the chosen one). Overview's **Change** menu and empty page list pinned threads on every Mac, whatever the sidebar's Filters hide. The first picker sat in the ⋯ menu and listed only what the Filters let through; Thomas couldn't find it, and their captain wasn't in it.                               | dec_f6kcf7yvjlqy                                               |
+| Overview shows the last assistant reply of the latest **completed** run, so a mid-run note or a failed or interrupted run never replaces the report; "Updating…" shows while a run works and "Waiting for you" while it waits on an answer. It reads a bounded window of the thread without subscribing or marking it read, and keeps the last reply in memory if a long run pushes it out of that window. | agent call                                                     |
+| The Inbox lists **Needs you** (questions, approvals, [Blocked](reply-asks.md) threads, guest requests, failures, usage limits), **Ready for you** (unread results), **Working** and **Snoozed**. Working and Snoozed start folded; a filter opens every section. A thread lists once.                                                                                                                      | dec_zmqcms3or2n3 for the inbox; the sections are an agent call |
+| The rows follow the sidebar's Filters, in every Space. A thread waiting on you always lists.                                                                                                                                                                                                                                                                                                               | dec_qu453jktf3jz, dec_qaklr4zcd3ht                             |
+| Selecting a row shows its latest assistant reply and its open question or approval, answered in place. A digit picks an option and Enter sends; a click on Answer sends at once. There is no send delay: Thomas saw no reason to wait, and picking before sending guards against a wrong key. A draft whose question closes in T3 stays on screen as "Question closed in T3 · your draft wasn't sent".     | dec_mv3sqvpkwkof                                               |
+| The preview's action bar opens the thread (⏎), snoozes or wakes it (Z), settles or reopens it (the Settle keybinding, ⇧⌘S by default) and pins or unpins it (the Pin keybinding).                                                                                                                                                                                                                          | agent call                                                     |
+| Overview, Pull requests and Automations are up to 72rem wide, and a long reply in the preview uses all the height there is before it scrolls. Narrow and cut-off text on a large window bothered Thomas.                                                                                                                                                                                                   | Thomas, 2026-12-22                                             |
+| Keys: ↑/↓ or j/k move, / focuses the filter, Esc clears it. Home's keys yield to text fields, the terminal, a preview, dialogs, menus and keybinding capture.                                                                                                                                                                                                                                              | agent call                                                     |
+
+## Overview and captains
+
+A captain is a thread that coordinates other threads. Overview and the hat in the sidebar's footer
+([captains-list.md](captains-list.md)) both show captains' latest finished replies, from the same
+request, but pick them differently:
+
+- **Overview** shows one thread, picked by hand on each device. Thomas chose picking over matching the
+  title (2026-12-19), so any thread works, with or without `[Capt]` in its title.
+- **The hat** lists every thread whose title starts with `[Capt]`, from every Space and machine. Picking
+  a thread for Overview doesn't add it there, and renaming a captain doesn't change Overview.
+
+Use Overview to read one report in full and answer it, and the hat to see which captain needs you.
 
 ## How it works
 
@@ -37,6 +59,10 @@ with the sidebar ([sidebar-answer.md](sidebar-answer.md)).
 
 ## Known gaps
 
+- A Blocked thread has no card, and the preview has no message box. Open the thread to answer it.
+- Status colors don't match the sidebar's yet: a question's badge is amber here and indigo there.
+  Thomas wants them to match (dec_wmrp3fb5rna7, in the `t3-home-design` Meta) and put the Home and
+  Inbox design off until after the sidebar (dec_lpyzunyb4vzt, same Meta).
 - Drafts live in memory only; a reload drops them.
 - The preview shows the first pending question or approval of a thread, not every one.
 - Overview's Change menu lists pinned threads only (plus the current choice); any other thread is chosen from its right-click menu.
@@ -44,6 +70,7 @@ with the sidebar ([sidebar-answer.md](sidebar-answer.md)).
 ## Key files
 
 - `apps/web/src/components/home/HomePage.tsx`, `HomeOverview.tsx`, `HomeOverviewMenu.tsx`,
+  `latestThreadReply.ts`, `homePreferences.ts` (the Overview choice),
   `HomeInbox.tsx`, `HomeInboxPreview.tsx`, `RequestCards.tsx`, `homeInbox.logic.ts` (tests in
   `homeInbox.logic.test.ts`), `homeKeys.ts`; `latestReply` in `homePage.logic.ts`.
 - `apps/web/src/components/Sidebar.tsx`: the thread menu's Show on Home Overview item (`threadOverviewActions`).

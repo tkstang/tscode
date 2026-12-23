@@ -68,7 +68,7 @@ export type VoiceEndReason =
 export interface VoiceStateView {
   readonly state: VoiceStateName;
   readonly muted: boolean;
-  /** What a running tool is doing, in plain words ("Reading TS Code…"); gone when it's done. */
+  /** What a running tool is doing, in plain words ("Reading Release notes…"); gone when it's done. */
   readonly tool?: string;
   readonly selectedKey?: string;
   /** A fresh thread-targeting tool result, including repeated keys. */

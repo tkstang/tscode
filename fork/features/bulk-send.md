@@ -6,6 +6,10 @@ builds on Spaces, space dots, sidebar calm and Overview send. Edits in upstream 
 message to several threads, and mark several read or unread with Undo. Decisions live in the
 `t3-home-design` Meta (`dec_…` below).
 
+**Why.** T3 could select several threads but not send them anything, and could not select several
+groups at all. Thomas wanted to send the same skill to many threads at once, such as catch me up or
+next steps (2026-12-22), and to act on several groups from one right-click menu (2026-12-23).
+
 > **Before changing anything here:** if a change would reverse or weaken a decision below, stop
 > and ask Thomas. When they agree, record the new decision in `t3-home-design` with `replaces` and
 > update this page in the same change.
@@ -17,11 +21,11 @@ Cmd+Enter on it, to select it or take it out. A plain click still folds the grou
 selection; so do Escape and opening a thread. Threads or groups are selected, never both.
 
 **Their menu.** Right-click a selected heading, or use its ⋯ button: Show only these, Add to Space,
-New Space and New temporary Space from these, Collapse or Expand, Send message to N threads…, Mark
-all as read, Settle N finished threads. One group keeps the menu it had and gains the new items.
-The + menu in the dots row names the selected groups, "New Space from Metas" or "from 3 groups", in
-place of its list of groups (dec_5n5wck3xwlcf). A permanent Space takes the groups; a temporary one
-shows them (dec_7hct5vpd4a5y).
+New Space and New temporary Space from these, Collapse or Expand, Open as split, Send message to N
+threads…, Mark all as read, Settle N finished threads. One group keeps the menu it had and gains the
+new items. The + menu in the dots row names the selected groups, "New Space from Metas" or "from 3
+groups", in place of its list of groups (dec_5n5wck3xwlcf). A permanent Space takes the groups; a
+temporary one shows them (dec_7hct5vpd4a5y).
 
 - A group's threads are the ones this sidebar lists in any section, closed ones included: not rows
   the Space or the Filters leave out, nor a row under Other Spaces.
@@ -29,32 +33,42 @@ shows them (dec_7hct5vpd4a5y).
   back. Selecting such a thread by itself still sends to it.
 - **Show only** works in All, Unspaced and any Space, not in Automations or a Custom filter. A
   button beside the Space's name says what is shown and ends it. It is not stored.
-- **Settle finished** leaves out threads that are working, have a plan to approve, waiting on the user or on something else,
-  failed and unseen, or snoozed.
+- **Settle finished** leaves out threads that are working, have a plan to approve, waiting on the
+  user or on something else, failed and unseen, or snoozed.
 
 Opening the selection or a group as a split is its own feature: [open-as-split.md](open-as-split.md).
 
-**Thread menus.** Several selected threads gain Send message (N)… and Mark read (N); one thread
-gains Send message…. Marking several read or unread shows one Undo in the sidebar's footer.
-Collapse all groups and Expand all groups are in the Sort and fold menu ([sidebar-sort.md](sidebar-sort.md)).
+**Thread menus.** The selection and its highlight are T3's own; Thomas said they need no checkboxes.
+Several selected threads gain Send message (N)… and Mark read (N); one thread gains Send message….
+Marking several read or unread shows one Undo in the sidebar's footer. Collapse all groups and
+Expand all groups are in the Sort and fold menu ([sidebar-sort.md](sidebar-sort.md)).
 
-**The mini composer** (dec_sxjgyi3hce64). One text box and the threads as chips that can be taken
-out. No model picker or attachments: each thread keeps its own model. `$` searches the skills the
-threads have; ↑ ↓ choose, Enter or Tab inserts. Enter sends, Shift+Enter adds a line.
+**The mini composer** (dec_sxjgyi3hce64, which replaced dec_mthwg3blyqoj). One text box and the
+threads as chips that can be taken out. No model picker or attachments: each thread keeps its own
+model. `$` searches the skills the threads have; ↑ ↓ choose, Enter or Tab inserts. Enter sends,
+Shift+Enter adds a line.
 
-| A thread that…                                | What happens                                                        |
-| --------------------------------------------- | ------------------------------------------------------------------- |
-| waits on the user's input or approval         | grayed out and skipped (dec_sxjgyi3hce64), checked again on sending |
-| lacks a skill the message names               | grayed out and skipped, with the reason                             |
-| has a skill list not known yet, or is offline | not treated as lacking the skill                                    |
-| is working                                    | gets the message queued behind its turn                             |
-| is settled                                    | gets it, which reopens the thread; the dialog says so first         |
+| A thread that…                                  | What happens                                                        |
+| ----------------------------------------------- | ------------------------------------------------------------------- |
+| has an open question, approval or other request | grayed out and skipped (dec_sxjgyi3hce64), checked again on sending |
+| is only **Blocked** on a question in its reply  | gets it: a message is what it waits for                             |
+| can't be operated from this device              | grayed out and skipped, with the reason                             |
+| lacks a skill the message names                 | grayed out and skipped, with the reason                             |
+| has a skill list not known yet, or is offline   | not treated as lacking the skill                                    |
+| is working                                      | gets the message queued behind its turn                             |
+| is settled                                      | gets it, which reopens the thread; the dialog says so first         |
+
+Skipping replaced an earlier design that queued the message behind the open question. Queued, it would
+arrive only after the work that follows the answer, and a Codex thread can end its turn with the
+question still open, so the message could go out before the answer. Thomas chose to just not allow it
+(2026-12-23). A Blocked thread has no question card, so none of that applies
+([reply-asks.md](reply-asks.md), [one-build.md](one-build.md)).
 
 Every thread is sent to at once and keeps its own result. When all went out, the dialog closes with
 one notice. After a failure it stays open with the text, and **Retry** goes to the failed threads
-only. An unconfirmed send is never repeated, since it may have arrived. **New message** starts over, and so does
-emptying the box. A kept message counts as delivered only while its text is unchanged: opened for
-other threads and rewritten, it goes to all of them.
+only. An unconfirmed send is never repeated, since it may have arrived. **New message** starts over,
+and so does emptying the box. A kept message counts as delivered only while its text is unchanged:
+opened for other threads and rewritten, it goes to all of them.
 
 A message survives closing the dialog until it is sent or emptied, in this window until reload. A
 send goes on if the dialog is closed; a failure then shows a notice that opens it again.
