@@ -199,6 +199,8 @@ import {
 } from "../threadRoutes";
 import type { SidebarThreadSummary } from "../types";
 import { resolveSidebarRowLayout } from "./sidebar/sidebarRowLayout";
+import { applySidebarCalm } from "@t3tools/client-runtime/thread-row-calm";
+import { useSidebarCalmStore } from "./sidebar/calm/sidebarCalmStore";
 import { cn } from "~/lib/utils";
 import {
   buildDraftActionMenuItems,
@@ -1410,6 +1412,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const folderRowsMultiline = useClientSettings((settings) => settings.boringSidebarMultilineRows);
   const groupTintEnabled = useClientSettings((settings) => settings.sidebarThreadGroupTint);
   const storedRowLayout = useClientSettings((settings) => settings.sidebarRowLayout);
+  const calm = useSidebarCalmStore();
   const newThreadContext = useHandleNewThread();
   // Row callbacks capture only the handler; the rest of the context changes with the route.
   const { handleNewThread } = newThreadContext;
@@ -1682,7 +1685,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const stayOnRouteThread = (threadKey: string) =>
     setDepartingThreadKey((current) => (current === threadKey ? null : current));
   const showProjectEnvironments = projectGroupsSpanEnvironments(projectGroups);
-  const rowLayout = resolveSidebarRowLayout(storedRowLayout);
+  // custom: Calm, Zen and icon-only machines override what is drawn, never what is stored (tkstang/sidebar-calm)
+  const rowLayout = applySidebarCalm(resolveSidebarRowLayout(storedRowLayout), calm);
   const scopedProjectGroups = revealWidensScope ? [] : chosenProjectGroups;
   const scopedProjectRefs = (spaceReveal.folderGroups ?? scopedProjectGroups).flatMap(
     (project) => project.memberProjectRefs,
@@ -4682,6 +4686,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             groupTintEnabled ? groupIconColor(outline?.group.icon) : undefined
                           }
                           layout={rowLayout}
+                          calmMode={calm.mode}
                           section={section}
                           filteredHidden={sidebarFilters.dimmedKeys.has(threadKey)}
                           navigationParent={
@@ -4763,6 +4768,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           onUnsnooze={attemptUnsnooze}
                           onUnpin={attemptUnpin}
                           onAcknowledgeWoke={acknowledgeWoke}
+                          onMarkUnread={markThreadUnread}
                           onFileDropThreads={handleFileDrop}
                         />
                       );
@@ -4781,6 +4787,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         projectDisplayNameByKey={projectDisplayNameByKey}
                         routeDraftId={routeDraftIdForRows}
                         layout={rowLayout}
+                        calmMode={calm.mode}
                         onNavigateToDraft={navigateToDraft}
                         onDraftContextMenu={handleDraftContextMenu}
                         onFileDropDraft={handleFileDrop}

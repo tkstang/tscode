@@ -24,6 +24,7 @@
     "./relative-time": "./src/relativeTime.ts",
     "./weekday-label": "./src/weekdayLabel.ts",
     "./thread-row-layout": "./src/threadRowLayout.ts",
+    "./thread-row-calm": "./src/threadRowCalm.ts",
     "./thread-row-preview-threads": "./src/threadRowPreviewThreads.ts",
     "./saved-views": "./src/savedViews.ts",
     "./composerThreadItems": "./src/composerThreadItems.ts",

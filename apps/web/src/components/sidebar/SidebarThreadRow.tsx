@@ -28,6 +28,7 @@ import { type EnvironmentThreadSearchMatch } from "@t3tools/client-runtime/state
 import {
   formatWorkingDurationLabel,
   resolveThreadProviderStack,
+  threadRuntimeCanArchive,
   workingDurationShownMs,
 } from "@t3tools/client-runtime/state/models";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
@@ -149,6 +150,10 @@ import {
 import { useQuietThreadShell } from "../../state/entities";
 import { ProjectFavicon, type ProjectFaviconProject } from "../ProjectFavicon";
 import { HiddenRowMarker } from "./spaces/HiddenRowMarker";
+import type { SidebarCalmMode } from "@t3tools/client-runtime/thread-row-calm";
+import { SidebarRowMark } from "./calm/SidebarRowMark";
+import { ZEN_PROJECT_ICON_CLASS_NAME } from "./calm/zenProjectIcon";
+import { canMarkLatestRunUnread } from "../threadActionMenu.logic";
 import { ThreadSearchMatchExcerpt } from "../ThreadSearchMatch";
 import { makeWorkspaceFileDropHandlers } from "../chat/workspaceFileDrop";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
@@ -855,6 +860,8 @@ export function ThreadTopStatusLabel(props: {
   topStatus: NonNullable<ReturnType<typeof resolveSidebarThreadStatus>["topStatus"]>;
   status: ThreadListStatus;
   thread: Pick<SidebarThreadSummary, "environmentId" | "latestRun" | "runtime">;
+  /** custom: the row's own mark already shows the icon (tkstang/sidebar-calm) */
+  hideIcon?: boolean | undefined;
 }) {
   const { topStatus, status, thread } = props;
   const durationStart =
@@ -865,7 +872,7 @@ export function ThreadTopStatusLabel(props: {
         : null;
   return (
     <span className={cn("inline-flex items-center gap-1 font-medium", topStatus.className)}>
-      <TopStatusIcon icon={topStatus.icon} />
+      {props.hideIcon ? null : <TopStatusIcon icon={topStatus.icon} />}
       {/* Not a live region: a collapsed sidebar is inert, so
           BackgroundThreadAnnouncer and the open thread's
           timeline speak status changes instead. */}
@@ -896,6 +903,8 @@ type SidebarThreadRowProps = {
   /** Outline rows: the group's color, drawn behind the row. */
   groupTint?: ProjectIconColor | undefined;
   layout: SidebarRowLayout;
+  /** Custom (tkstang/sidebar-calm): Calm and Zen rows take one line and show statuses as marks. */
+  calmMode?: SidebarCalmMode | undefined;
   navigationParent?: string | undefined;
   /** Read by the list motion, which fades a row that moves into or out of Working. */
   section?: SidebarSection | undefined;
@@ -954,6 +963,7 @@ type SidebarThreadRowProps = {
   onUnsnooze: (threadRef: ScopedThreadRef) => void;
   onUnpin: (threadRef: ScopedThreadRef) => void;
   onAcknowledgeWoke: (threadRef: ScopedThreadRef, visitedAt: string) => void;
+  onMarkUnread?: ((threadRef: ScopedThreadRef) => void) | undefined;
   onFileDropThreads?: ((threadRef: ScopedThreadRef, files: File[]) => void) | undefined;
   /** A sample row in the layout editor: no live git, pull request or issue lookups, no hover card. */
   preview?: boolean | undefined;
@@ -1141,6 +1151,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     isSelected,
   });
   const isWokeStatus = topStatus?.icon === "woke";
+  const oneLine = props.calmMode === "calm" || props.calmMode === "zen";
   // custom (tkstang/sidebar-attention): the green check marks an unread row; Needs Input titles
   // take their status color.
   const isUnreadDone = topStatus?.icon === "done";
@@ -1528,7 +1539,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     </SharedTooltipTrigger>
   ) : null;
   const showPin =
-    props.isPinned && (!sortable?.isDragging || (props.dragOverPinned && props.dropVerb === null));
+    props.isPinned &&
+    (!oneLine || sortable?.isDragging) &&
+    (!sortable?.isDragging || (props.dragOverPinned && props.dropVerb === null));
   const pinIndicator = showPin ? (
     props.pinningSupported && canOperateThread && !sortable?.isDragging ? (
       <SharedTooltipTrigger
@@ -1586,6 +1599,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         variant === "outline" &&
           variantAction === "unsettle" &&
           `transition-opacity ${DIMMED_PROJECT_ICON_CLASS_NAME}`,
+        props.calmMode === "zen" && variantAction !== "unsettle" && ZEN_PROJECT_ICON_CLASS_NAME,
       )}
     />
   ) : null;
@@ -1660,11 +1674,47 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       </SharedTooltipTrigger>
     ) : null;
   // The status takes the time's place, wherever the layout puts the time.
-  const statusNode = pendingSync ? (
-    <PendingSyncLabel />
-  ) : topStatus ? (
-    <ThreadTopStatusLabel topStatus={topStatus} status={status} thread={thread} />
-  ) : null;
+  // custom: open threads end with a mark that hover leaves in place, so the label drops its icon,
+  // and Calm and Zen show the mark alone (tkstang/sidebar-calm)
+  const endsWithMark = variantAction === "settle";
+  const statusNode =
+    oneLine && endsWithMark ? null : pendingSync ? (
+      <PendingSyncLabel />
+    ) : topStatus ? (
+      <ThreadTopStatusLabel
+        topStatus={topStatus}
+        status={status}
+        thread={thread}
+        hideIcon={endsWithMark}
+      />
+    ) : null;
+  const markStatus = pendingSync
+    ? { label: gt`Pending`, icon: "connection" as const, className: "text-muted-foreground" }
+    : topStatus;
+  const canToggleRead =
+    !props.preview &&
+    !pendingSync &&
+    canOperateThread &&
+    (isUnreadDone ||
+      (topStatus === null &&
+        props.onMarkUnread !== undefined &&
+        canMarkLatestRunUnread(thread.latestRun, thread.source) &&
+        threadRuntimeCanArchive(thread.runtime)));
+  const toggleRead = () => {
+    if (!isUnreadDone) return props.onMarkUnread?.(threadRef);
+    // The same watermark as the toggle-unread shortcut.
+    const completedAt = thread.latestRun?.completedAt ?? thread.updatedAt;
+    onAcknowledgeWoke(
+      threadRef,
+      Date.parse(thread.updatedAt) > Date.parse(completedAt) ? thread.updatedAt : completedAt,
+    );
+  };
+  const rowMark =
+    endsWithMark && !sortable?.isDragging && props.sweepAction === null ? (
+      <SidebarRowMark status={markStatus} onToggleRead={canToggleRead ? toggleRead : null}>
+        {markStatus ? <TopStatusIcon icon={markStatus.icon} /> : null}
+      </SidebarRowMark>
+    ) : null;
   const itemNode = (token: SidebarRowToken): ReactNode => {
     switch (token.id) {
       case "projectIcon":
@@ -2035,6 +2085,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               </span>
             ) : multiline ? (
               titleLineItems
+            ) : oneLine && shows("environment") ? (
+              compactEnvironment
             ) : null}
             {pinIndicator}
             {hostPressureIcon}
@@ -2051,7 +2103,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               <span
                 className={cn(
                   "relative flex h-6 shrink-0 items-center justify-end",
-                  outline ? "-ml-2.5 *:not-empty:ml-2.5" : "ml-auto min-w-8",
+                  outline
+                    ? "-ml-2.5 *:not-empty:ml-2.5"
+                    : oneLine && endsWithMark
+                      ? "ml-auto"
+                      : "ml-auto min-w-8",
                   props.sweepAction !== null && "hidden",
                   jumpHintLabel && JUMP_HINT_SLOT_CLASS_NAME,
                 )}
@@ -2069,7 +2125,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     snoozeMenuOpen && "pointer-events-none absolute right-0 opacity-0",
                   )}
                 >
-                  {pendingSync ? (
+                  {oneLine && endsWithMark ? null : pendingSync ? (
                     <span className="text-xs">
                       <PendingSyncLabel />
                     </span>
@@ -2082,15 +2138,17 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   ) : (inFolder || isWokeStatus) && topStatus ? (
                     // Folder rows have no status line, so the status takes the time slot.
                     // Outline rows keep the room for the title and show the icon alone.
-                    <span
-                      className={cn(
-                        "inline-flex items-center gap-1 text-xs font-medium",
-                        topStatus.className,
-                      )}
-                    >
-                      <TopStatusIcon icon={topStatus.icon} />
-                      {outline ? null : topStatus.label}
-                    </span>
+                    outline && endsWithMark ? null : (
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-1 text-xs font-medium",
+                          topStatus.className,
+                        )}
+                      >
+                        {endsWithMark ? null : <TopStatusIcon icon={topStatus.icon} />}
+                        {outline ? null : topStatus.label}
+                      </span>
+                    )
                   ) : outline ? null : (
                     <span className="text-xs">
                       <RelativeTimeLabel
@@ -2185,6 +2243,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 {jumpHintLabel ? <JumpHintBadge label={jumpHintLabel} /> : null}
               </span>
             )}
+            {rowMark}
             {props.sweepAction !== null ? dragDestination : null}
           </div>
           {multiline ? metaLine : null}
@@ -2354,7 +2413,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         }
                       >
                         <CheckIcon className="size-3.5" />
-                        <T>Settle</T>
+                        {oneLine ? null : <T>Settle</T>}
                       </SharedTooltipTrigger>
                     ) : null}
                   </span>
@@ -2362,6 +2421,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 {jumpHintLabel ? <JumpHintBadge label={jumpHintLabel} /> : null}
               </span>
             )}
+            {rowMark}
             {props.sweepAction !== null ? dragDestination : null}
           </div>
           {middleFolds ? null : (
