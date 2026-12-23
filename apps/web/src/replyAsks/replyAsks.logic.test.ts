@@ -89,8 +89,6 @@ it("gives way to what the thread is known to be doing", () => {
   // Home lists a waiting thread even when settled, so the mark itself has to go.
   expect(markReplyAsk({ ...thread, settledOverride: "settled" }, record).replyAsks).toBeUndefined();
   expect(markReplyAsk(thread, { ...record, runId: "older-run" }).replyAsks).toBeUndefined();
-  const plan = { interactionMode: "plan", hasActionableProposedPlan: true } as const;
-  expect(markReplyAsk({ ...thread, ...plan }, record).replyAsks).toBeUndefined();
   // Parked on a subagent or a watched pull request: still Waiting, not blocked.
   const parked = { ...thread, runtime: { ...runtime, status: "idle" as const } };
   expect(markReplyAsk(parked, record).replyAsks).toBeUndefined();

@@ -191,6 +191,7 @@ it("lists a thread whose last reply asks something as Blocked, until it is dismi
       const thread = [asks, done].find((candidate) => candidate.id === threadId)!;
       return Effect.succeed({
         runs: thread.runs,
+        plans: [],
         messages: [
           {
             id: MessageId.make(`${threadId}-reply`),

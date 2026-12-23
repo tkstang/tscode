@@ -26,7 +26,8 @@ them to, so for those this is a safety net.
 - A new run or settling clears it. Snoozing moves the thread out until it wakes.
 - The row menu's **Not blocked on me** clears a wrong guess for that reply. **Blocked on me** brings it back.
 - What T3 knows for certain wins over the wording: an open card, an approval, a guest request, work still
-  running in the background, or a plan ready to review.
+  running in the background, or a plan the same run
+  proposed.
 - **Show blocked in Needs you** turns all of it off, on by default and per device: right-click or ⌘-click the
   Needs you heading, the sidebar's Filters menu, or Settings › Custom T3 › Sidebar. Filters has it because
   the heading goes away when only blocked threads were listed. Off also clears Home and stops the reads
@@ -36,7 +37,7 @@ them to, so for those this is a safety net.
 ## How it works
 
 Thread shells carry no message text (`latestVisibleMessage` is always null), so `replyAsksReader.ts` reads
-`getThreadProjection` with `runs` and `messages`, the bounded read Home's Overview uses: no chat
+`getThreadProjection` with `runs`, `messages` and `plans`, the bounded read Home's Overview uses: no chat
 subscription and no visit mark. Each window reads once per finished run, three at a time, and the first
 answer is kept in `localStorage["tkstang:reply-asks:v1"]` (the newest 1,000 threads). A read that fails or
 finds no reply is tried three times, 30 seconds apart, and again after a reconnect.
