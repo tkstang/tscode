@@ -31,3 +31,4 @@ Feature docs live in `fork/features/`:
 | Captains                                      | [captains-list.md](features/captains-list.md)             |
 | Sorting and folding the sidebar               | [sidebar-sort.md](features/sidebar-sort.md)               |
 | Nested threads                                | [thread-nesting.md](features/thread-nesting.md)           |
+| Open as split                                 | [open-as-split.md](features/open-as-split.md)             |

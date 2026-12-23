@@ -16,9 +16,10 @@ import {
   sanitizeSplitPanesState,
   setSplitRoot,
   splitKeepsRoute,
+  splitOfThreads,
   type SplitPanesState,
 } from "./splitPanes.logic";
-import { leaf, type PaneNode, type Placement } from "./splitTree";
+import { leaf, leavesOf, type PaneNode, type Placement } from "./splitTree";
 
 const ref = (id: string) => scopeThreadRef("env-1" as EnvironmentId, ThreadId.make(id));
 const [a, b, c, d, e] = ["a", "b", "c", "d", "e"].map(ref) as [
@@ -51,6 +52,24 @@ describe("split panes", () => {
     const first = placeThreads(EMPTY_SPLIT_PANES_STATE, a, [b], HALF_RIGHT, newId).state;
     const { state } = placeThreads(first, c, [b], HALF_RIGHT, newId);
     expect(state.splits.map(panesOf)).toEqual([[c, b]]);
+  });
+
+  it("opens threads together in reading order, out of the splits they were in", () => {
+    const old = placeThreads(EMPTY_SPLIT_PANES_STATE, a, [e], HALF_RIGHT, newId).state;
+    const { splits } = splitOfThreads(old, [b, a, d, c, e], newId);
+    expect(splits.map(panesOf)).toEqual([[b, a, d, c, e]]);
+    const { root } = splits[0]!;
+    // Two rows, three over two.
+    expect(root).toMatchObject({ kind: "branch", axis: "column" });
+    expect(root.kind === "branch" && root.children.map((row) => leavesOf(row.node).length)).toEqual(
+      [3, 2],
+    );
+  });
+
+  it("keeps the layout of a split that already holds exactly the threads opened together", () => {
+    const state: SplitPanesState = { splits: [{ id: "s", root: row([a, b, c], [0.5, 0.3, 0.2]) }] };
+    expect(splitOfThreads(state, [c, a, b], newId)).toBe(state);
+    expect(splitOfThreads(state, [a, b], newId).splits.map(panesOf)).toEqual([[a, b]]);
   });
 
   it("opens as many dropped threads as the cap allows, and still moves one already open", () => {

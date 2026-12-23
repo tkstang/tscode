@@ -47,7 +47,7 @@ const time = (value: string | null | undefined) => {
  * When a message was last sent, or a run last started or ended. `updatedAt` also moves while an
  * agent writes, which would shuffle the list under the pointer.
  */
-function recentActivityAt({ createdAt, latestRun, ...thread }: SortableThread): number {
+export function recentActivityAt({ createdAt, latestRun, ...thread }: SortableThread): number {
   return Math.max(
     time(createdAt),
     time(thread.latestUserMessageAt),

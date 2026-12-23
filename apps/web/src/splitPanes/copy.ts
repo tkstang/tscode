@@ -31,6 +31,10 @@ export const SPLIT_COPY = {
   /** Says how many dropped threads were not added, and why. */
   droppedPartial: (dropped: number, added: number) =>
     `Opened ${added} of ${dropped} threads. A split shows at most ${MAX_SPLIT_PANES} panes.`,
+  /** Custom (tkstang/open-as-split) */
+  openAsSplit: (count: number) => `Open as split (${count})`,
+  openedMostRecent: (count: number) =>
+    `Opened the ${MAX_SPLIT_PANES} most recent of ${count} threads. ${count - MAX_SPLIT_PANES} ${count - MAX_SPLIT_PANES === 1 ? "was" : "were"} left out.`,
   showHereTakesOne: (count: number) =>
     `Only the first of ${count} threads was shown here; a pane shows one thread.`,
 } as const;

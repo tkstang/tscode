@@ -32,6 +32,8 @@ shows them (dec_7hct5vpd4a5y).
 - **Settle finished** leaves out threads that are working, have a plan to approve, waiting on the user or on something else,
   failed and unseen, or snoozed.
 
+Opening the selection or a group as a split is its own feature: [open-as-split.md](open-as-split.md).
+
 **Thread menus.** Several selected threads gain Send message (N)… and Mark read (N); one thread
 gains Send message…. Marking several read or unread shows one Undo in the sidebar's footer.
 Collapse all groups and Expand all groups are in the Sort and fold menu ([sidebar-sort.md](sidebar-sort.md)).
