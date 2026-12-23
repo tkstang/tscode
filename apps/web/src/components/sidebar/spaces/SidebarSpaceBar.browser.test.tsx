@@ -67,6 +67,7 @@ it("routes header and list swipes to Spaces, leaving chat and disabled swipes to
   using forward = vi.spyOn(window.history, "forward").mockImplementation(() => {});
   const ends = new Set<() => void>();
   using _bridge = stubGlobal("desktopBridge", {
+    getWindowZoomFactor: () => 1,
     onTrackpadScrollBegin: () => () => {},
     onTrackpadScrollEnd: (end: () => void) => {
       ends.add(end);
