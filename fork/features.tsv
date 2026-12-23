@@ -29,4 +29,5 @@ sidebar-sort	sidebar-sort-button
 thread-nesting	sidebar-thread-nest
 open-as-split	open-as-split
 voice	t3code:custom:voice-mode:v1
+section-split	open-section-as-split
 one-build	-

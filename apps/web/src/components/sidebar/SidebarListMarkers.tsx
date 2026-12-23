@@ -202,7 +202,7 @@ export function SidebarSectionHeader(props: {
   /** custom: an empty shelf that can still load rows also toggles (tkstang/spaces-poc) */
   canToggle?: boolean;
   /** custom: right-click or ⌘-click on the heading (tkstang/reply-asks) */
-  onOpenMenu?: (position: { x: number; y: number }) => void;
+  onOpenMenu?: ((position: { x: number; y: number }) => void) | undefined;
 }) {
   const canToggle = props.canToggle ?? props.count > 0;
   const shelf =

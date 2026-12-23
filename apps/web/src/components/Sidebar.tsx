@@ -292,7 +292,7 @@ import { clearSidebarSelection } from "../groupSelectionStore";
 import { bulkThreadActions } from "./sidebar/bulk/bulkThreadActions";
 import { markThreads } from "./sidebar/bulk/bulkRead";
 import type { BulkGroupActions } from "./sidebar/bulk/BulkGroupItems";
-import { openAsSplit } from "./sidebar/bulk/openAsSplit";
+import { openAsSplit, sectionSplitMenu } from "./sidebar/bulk/openAsSplit";
 import { SPLIT_COPY } from "../splitPanes/copy";
 // custom: the thread menu chooses Home Overview's thread (tkstang/home-inbox)
 import { threadOverviewActions } from "./home/HomeOverviewMenu";
@@ -3704,20 +3704,26 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     }
   };
 
+  const openListedAsSplit = useStableCallback((threads: ReadonlyArray<SidebarThreadSummary>) => {
+    // Read again: a thread can be archived or deleted while the menu is open. From the store, since
+    // `threadByKey` leaves out the rows of closed sections.
+    const listed = threads.flatMap((thread) => {
+      const now = readThreadShell(scopeThreadRef(thread.environmentId, thread.id));
+      return now === null || now.archivedAt !== null ? [] : [now];
+    });
+    const shown = openAsSplit(listed, routeThreadKey);
+    if (shown !== null) void navigateToThread(shown);
+  });
   // custom: splits show only in a wide main window (tkstang/open-as-split)
-  const openThreadsAsSplit =
-    sidebarHost || isMobile
-      ? null
-      : (threads: ReadonlyArray<SidebarThreadSummary>) => {
-          // Read again: a thread can be archived or deleted while the menu is open. From the store, since
-          // `threadByKey` leaves out the rows of closed sections.
-          const listed = threads.flatMap((thread) => {
-            const now = readThreadShell(scopeThreadRef(thread.environmentId, thread.id));
-            return now === null || now.archivedAt !== null ? [] : [now];
-          });
-          const shown = openAsSplit(listed, routeThreadKey);
-          if (shown !== null) void navigateToThread(shown);
-        };
+  const openThreadsAsSplit = sidebarHost || isMobile ? null : openListedAsSplit;
+  // custom: the Needs you and Working headings open their threads too (tkstang/section-split)
+  const openNeedsYouHeadingMenu = useStableCallback((position: { x: number; y: number }) =>
+    openNeedsYouMenu(position, sectionSplitMenu(needsInputThreads, openThreadsAsSplit)),
+  );
+  const openWorkingHeadingMenu = useStableCallback(async (position: { x: number; y: number }) => {
+    const menu = sectionSplitMenu(workingThreads, openThreadsAsSplit);
+    menu.handle((await readLocalApi()?.contextMenu.show(menu.items, position)) ?? null);
+  });
   // custom: what a group menu acts on (tkstang/bulk-send). The sections, not `searchableThreads`,
   // which keeps the rows a Space or the filters leave out.
   const bulkGroupActions: BulkGroupActions = {
@@ -5276,7 +5282,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 expanded: needsInputExpanded,
                                 onToggle: toggleNeedsInput,
                               }}
-                              onOpenMenu={openNeedsYouMenu}
+                              onOpenMenu={openNeedsYouHeadingMenu}
                             />,
                           );
                           break;
@@ -5353,6 +5359,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 expanded: workingShelfExpanded,
                                 onToggle: toggleWorkingShelf,
                               }}
+                              onOpenMenu={
+                                openThreadsAsSplit === null ? undefined : openWorkingHeadingMenu
+                              }
                             />,
                           );
                           break;

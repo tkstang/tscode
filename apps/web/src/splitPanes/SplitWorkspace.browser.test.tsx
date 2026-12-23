@@ -948,3 +948,43 @@ it("Option-click opens a sidebar thread in half the pane on screen; a plain clic
   );
   expect(layout()).toBe("(a / c) | b");
 });
+
+// Custom (tkstang/section-split)
+it("the Working heading opens its threads as one split, and no others", async () => {
+  const working = ["thread-works-a", "thread-works-b"].map((id) => {
+    const thread = threadWithHistory(id, 1);
+    return {
+      ...thread,
+      runs: thread.runs.map((run) => ({ ...run, status: "running" as const, completedAt: null })),
+    };
+  });
+  const idle = threadWithHistory("thread-idle", 1);
+  const [refA, refB, refIdle] = [...working, idle].map((thread) =>
+    scopeThreadRef(ENVIRONMENT_ID, thread.id),
+  );
+  using _style = useAppCss();
+  await using app = await openSplit([...working, idle], null, refIdle!, [1600, 1000]);
+  const heading = page.getByTestId("sidebar-working-shelf-toggle");
+  await expect.element(heading).toBeVisible();
+  const item = page.getByRole("menuitem", { name: "Open 2 threads as split" });
+  // The sidebar ignores presses on a row it just moved.
+  await vi.waitFor(
+    async () => {
+      await heading.click({ button: "right" });
+      expect(item.query()).not.toBeNull();
+    },
+    { timeout: 5_000 },
+  );
+  await item.click();
+  await vi.waitFor(() => {
+    expect(paneIdsOf(useSplitPanesStore.getState().splits)).toEqual([
+      refA!.threadId,
+      refB!.threadId,
+    ]);
+    expect(working.map((thread) => thread.id)).toContain(routedId(app));
+  });
+  await expect.poll(() => document.querySelectorAll("[data-split-slot]").length).toBe(2);
+});
+
+const paneIdsOf = (splits: ReadonlyArray<Parameters<typeof panesOf>[0]>) =>
+  splits.flatMap((split) => panesOf(split).map((pane) => pane.threadId)).toSorted();

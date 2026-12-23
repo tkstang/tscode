@@ -2,7 +2,7 @@
 // fork/features/open-as-split.md.
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ContextMenuItem, ScopedThreadRef } from "@t3tools/contracts";
 
 import { SPLIT_COPY } from "~/splitPanes/copy";
 import { MAX_SPLIT_PANES } from "~/splitPanes/splitPanes.logic";
@@ -19,6 +19,32 @@ export function threadsForSplit<T extends Parameters<typeof recentActivityAt>[0]
     threads.toSorted((a, b) => recentActivityAt(b) - recentActivityAt(a)).slice(0, MAX_SPLIT_PANES),
   );
   return threads.filter((thread) => recent.has(thread));
+}
+
+/** Custom (tkstang/section-split): what the Needs you and Working headings' menus share. */
+export interface SectionMenu {
+  readonly items: ReadonlyArray<ContextMenuItem<string>>;
+  readonly handle: (id: string | null) => void;
+}
+
+/** Opens a section's threads as a split. Without `open`, where splits don't show, it is empty. */
+export function sectionSplitMenu(
+  threads: ReadonlyArray<EnvironmentThreadShell>,
+  open: ((threads: ReadonlyArray<EnvironmentThreadShell>) => void) | null,
+): SectionMenu {
+  if (open === null) return { items: [], handle: () => {} };
+  return {
+    items: [
+      {
+        id: "open-section-as-split",
+        label: SPLIT_COPY.openAsSplit(threads.length),
+        disabled: threads.length < 2,
+      },
+    ],
+    handle: (id) => {
+      if (id === "open-section-as-split") open(threads);
+    },
+  };
 }
 
 /** Opens the split, and returns the thread to show: the open one if it is in there, or the first. */
