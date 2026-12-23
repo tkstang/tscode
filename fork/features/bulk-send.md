@@ -34,7 +34,7 @@ shows them (dec_7hct5vpd4a5y).
 
 **Thread menus.** Several selected threads gain Send message (N)… and Mark read (N); one thread
 gains Send message…. Marking several read or unread shows one Undo in the sidebar's footer.
-Collapse all groups and Expand all groups are in the Filters menu.
+Collapse all groups and Expand all groups are in the Sort and fold menu ([sidebar-sort.md](sidebar-sort.md)).
 
 **The mini composer** (dec_sxjgyi3hce64). One text box and the threads as chips that can be taken
 out. No model picker or attachments: each thread keeps its own model. `$` searches the skills the
@@ -95,7 +95,7 @@ Upgrade checks in the combined app:
 
 ## Known gaps
 
-- A Space window has no Filters menu, so no Collapse all there, and no Show only. Escape clears a
+- A Space window has no Sort and fold menu, so no Collapse all there, and no Show only. Escape clears a
   selection only in the main window.
 - Collapse all covers the headings listed at the time, not those in a closed section.
 - A provider that never scans folders has no known skill list, so its threads are never skipped for

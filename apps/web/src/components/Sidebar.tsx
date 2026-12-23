@@ -344,6 +344,9 @@ import { SidebarAnswerPopover } from "./sidebar/answer/SidebarAnswerPopover";
 import { CaptainsHat } from "./sidebar/captains/CaptainsHat";
 import { resolveCaptains } from "./sidebar/captains/captains.logic";
 import { leaveCaptains } from "./sidebar/captains/captainsStore";
+// custom: other orders for the main list (tkstang/sidebar-sort)
+import { isOwnOrder, sortSidebarThreads } from "./sidebar/sort/sidebarSort.logic";
+import { useSidebarSortStore } from "./sidebar/sort/sidebarSortStore";
 import { SidebarCaptains } from "./sidebar/captains/SidebarCaptains";
 import { useCaptainsView } from "./sidebar/captains/useCaptainsView";
 import {
@@ -677,6 +680,8 @@ function useSidebarThreads(input: {
     folderGroups,
     keepEmptyFolders: keepEmpty,
   } = input;
+  // custom: the main list's order (tkstang/sidebar-sort)
+  const sort = useSidebarSortStore();
   const shelfRouteThreadKey = routeRowThreadKey === departingThreadKey ? null : routeRowThreadKey;
   // Folders already separate the work, so boring mode has no Working shelf.
   const workingShelfEnabled =
@@ -788,6 +793,10 @@ function useSidebarThreads(input: {
     ...scopedPartition,
     needsInputThreads: needsInputAcross.rows,
     workingThreads: workingAcross.rows,
+    activeThreads: sortSidebarThreads(scopedPartition.activeThreads, sort, {
+      places: scopedPartition.activePlaces,
+      flat: folderGroups !== null,
+    }),
     // A row from another Space never takes a place or a pin in this one.
     draggableThreadKeys:
       elsewhereCount === 0
@@ -1427,6 +1436,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const groupTintEnabled = useClientSettings((settings) => settings.sidebarThreadGroupTint);
   const storedRowLayout = useClientSettings((settings) => settings.sidebarRowLayout);
   const calm = useSidebarCalmStore();
+  const inOwnOrder = useSidebarSortStore(isOwnOrder);
   const newThreadContext = useHandleNewThread();
   // Row callbacks capture only the handler; the rest of the context changes with the route.
   const { handleNewThread } = newThreadContext;
@@ -2524,8 +2534,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
 
   // Folder rows drag out to the composer or onto another project's folder. Folders own their
   // order, so nothing sorts in the list.
+  // custom: nor does it in an order the user did not make, whose drops would write synced order
+  // keys from places that are not theirs (tkstang/sidebar-sort)
+  const reordersRows = inOwnOrder && projectFolders === null;
   const isContextDrag =
-    projectFolders !== null ||
+    !reordersRows ||
     dragState?.contextDrag === true ||
     dragState?.activeSection === "working" ||
     dragState?.activeSection === "needsInput";
@@ -2841,7 +2854,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     // dnd-kit compensates for the headers above the lifted row once, on pickup.
     dragScrollRef.current =
       viewport &&
-      projectFolders === null &&
+      reordersRows &&
       activeSection !== "working" &&
       activeSection !== "needsInput" &&
       !draggedGroup
@@ -3309,7 +3322,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           activationY: dragActivationY ?? null,
         });
   const handleThreadDragEnd = (event: DragEndEvent) => {
-    if (projectFolders !== null) return;
+    if (!reordersRows) return;
     // dnd-kit publishes `over` in an effect, one commit behind the measured collisions.
     const overId = event.collisions?.[0]?.id ?? event.over?.id;
     const planned = overId === undefined ? null : planDrop(String(event.active.id), String(overId));

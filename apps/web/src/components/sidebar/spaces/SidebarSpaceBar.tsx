@@ -23,6 +23,7 @@ import {
 } from "../../ui/menu";
 import { Button } from "../../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../../ui/popover";
+import { SidebarSortMenu } from "../sort/SidebarSortMenu";
 import { closeCaptains, useCaptainsStore } from "../captains/captainsStore";
 import {
   ALL_SPACE_ID,
@@ -368,6 +369,8 @@ export function SidebarSpaceBar(props: {
           <span className="shrink-0 px-1 text-2xs text-sidebar-muted-foreground">{`No projects`}</span>
         ) : null}
       </div>
+      {/* custom: the list's order, and folding every group (tkstang/sidebar-sort) */}
+      <SidebarSortMenu onSetGroupsCollapsed={props.onSetGroupsCollapsed} />
       <Menu>
         <MenuTrigger
           render={
@@ -407,14 +410,6 @@ export function SidebarSpaceBar(props: {
             {filterSwitch("needsInputEverySpace", `Needs input from all Spaces`)}
             {filterSwitch("workingEverySpace", `Working from all Spaces`)}
           </MenuGroup>
-          <MenuSeparator />
-          {/* custom: fold every group (tkstang/bulk-send) */}
-          <MenuItem onClick={() => props.onSetGroupsCollapsed(true)}>
-            <MenuItemLabel>{`Collapse all groups`}</MenuItemLabel>
-          </MenuItem>
-          <MenuItem onClick={() => props.onSetGroupsCollapsed(false)}>
-            <MenuItemLabel>{`Expand all groups`}</MenuItemLabel>
-          </MenuItem>
           <MenuSeparator />
           <MenuItem
             onClick={() => void navigate({ to: "/settings/sidebar", hash: "hidden-threads" })}

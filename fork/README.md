@@ -29,3 +29,4 @@ Feature docs live in `fork/features/`:
 | Answering from the sidebar                    | [sidebar-answer.md](features/sidebar-answer.md)           |
 | Bulk send and group selection                 | [bulk-send.md](features/bulk-send.md)                     |
 | Captains                                      | [captains-list.md](features/captains-list.md)             |
+| Sorting and folding the sidebar               | [sidebar-sort.md](features/sidebar-sort.md)               |
