@@ -6,13 +6,20 @@ it draws on sidebar-calm's row marks and Home Inbox's cards. Code is marked
 beside the row, so it can be answered without opening the thread or switching Spaces. Web and
 desktop only. Decisions live in the `t3-home-design` Meta.
 
+**Why.** To clear a quick question without leaving the thread you're in. It was an idea from the
+design review's options page; Thomas marked it Yes on 2026-12-22 and called it good after trying the
+mockup on 2026-12-23. Thomas gave no reason of their own, but said the same day, about
+Needs you from all Spaces, that the point is to handle everything that waits without switching Spaces
+(dec_onktgfl3kqpn).
+
 > **Before changing anything here:** if a change would reverse or weaken a decision below, stop
 > and ask Thomas. When they agree, record the new decision with `replaces` and update this page in
 > the same change.
 
 ## Behavior
 
-Thomas approved building sidebar version 2, which this is part of, in dec_lpyzunyb4vzt.
+Thomas approved building sidebar version 2, which this is part of, in dec_lpyzunyb4vzt. The details
+below are agent calls.
 
 - The mark is a button in Normal, Calm and Zen: "Needs input. Answer here" or "Needs approval.
   Answer here". Enter and Space work. A click with ⌘, Ctrl or Shift still selects the row.
@@ -21,8 +28,9 @@ Thomas approved building sidebar version 2, which this is part of, in dec_lpyzun
   work as they do there, and a draft started in one place is there in the other.
 - A wait with nothing to answer in place opens the thread instead, and its tooltip says so: a step
   outside the thread, a guest's message, a secret or link card, and a subagent's request, which
-  shows on its parent's row. A question that loads with nothing to pick or type opens the thread
-  once it has loaded.
+  shows on its parent's row. So does a thread that is only **Blocked** on a question in its reply
+  ([reply-asks.md](reply-asks.md)): it has no card, and its answer is an ordinary message. A
+  question that loads with nothing to pick or type opens the thread once it has loaded.
 - The popover stays where it opened while its row changes, moves or leaves the list. It closes on
   Esc, a click elsewhere or a second click on the mark, never because the app moved the focus. The
   draft is kept.

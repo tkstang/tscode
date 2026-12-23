@@ -2,8 +2,13 @@
 
 Branch `tkstang/thread-nesting-<nightly>`, cut from the finished `sidebar-sort`: it nests the list that
 branch sorts, and its switch sits in that menu. Edits in upstream files are marked
-`custom: … (tkstang/thread-nesting)`. Decided in dec_w37jibdi7tak of the `t3-home-design`
-Meta.
+`custom: … (tkstang/thread-nesting)`. Decided in dec_w37jibdi7tak and
+dec_wa25hzu35hw2 of the `t3-home-design` Meta.
+
+**Why.** Threads that agents start used to list beside every other thread. Thomas really liked the
+design review's idea of folding them under the thread that started them, as long as a nest can be
+undone: some started threads are closely related, others were only started there because that thread
+had the context (2026-12-22).
 
 > **Before changing anything here:** if a change would reverse or weaken a rule below, stop and ask
 > Thomas. When they agree, record the decision in `t3-home-design` and update this page in the same
@@ -22,13 +27,14 @@ A thread that an agent started from another thread lists under that thread.
 - **Both must be listed in the same section and the same group** of the same Space. Otherwise the
   started thread keeps its own place, as it does while its parent is in Needs you or Working,
   snoozed or settled.
-- Needs input stays flat, and a working thread follows the Working section, so a thread that waits
+- Needs you stays flat, and a working thread follows the Working section, so a thread that waits
   or works leaves its parent and comes back after.
 - **One level deep.** A thread started by a nested one lists under the topmost ancestor in its place.
 - **The open thread always shows.** Its parent unfolds for it. Folding that parent, or collapsing the
   group, leaves the open thread's row and its parent.
-- **Detach from …** in a nested thread's menu lists it by itself on this device, with Undo. **Put back
-  under …** reverses it.
+- **Detach from …** (dec_wa25hzu35hw2) in a nested thread's menu lists it by itself on this device,
+  with Undo. **Put back under …** reverses it. Moving the thread to another group takes it out of
+  the nest too.
 - A group's count still counts every thread in it. Settling a thread leaves the ones it started.
 - Dragging a thread takes the rows shown under it along but orders only that thread. A nested row
   can be dragged out to the composer, not to another place.

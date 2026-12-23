@@ -4,6 +4,11 @@ Branch `tkstang/sidebar-sort-<nightly>`, cut from the combined `tkstang/custom-<
 button sits in the Space bar and takes two items from bulk send. Edits in upstream files are marked
 `custom: … (tkstang/sidebar-sort)`. Decisions live in the `t3-home-design` Meta (`dec_…` below).
 
+**Why.** The sidebar had one order, arranged by hand, and groups folded one at a time. Thomas saw
+sorting and expand or collapse all in super.engineering and wanted both, with our groups in place of
+its projects (2026-12-23). Which orders to offer was the agent's design; Thomas approved it in the
+mockup the same day.
+
 > **Before changing anything here:** if a change would reverse or weaken a decision below, stop
 > and ask Thomas. When they agree, record the new decision in `t3-home-design` with `replaces` and
 > update this page in the same change.
@@ -14,17 +19,18 @@ The **Sort and fold** button sits beside Filters (dec_j4uqo5idpwng).
 
 - **Sort threads by** Recent activity, Your last message, Name or Your own order.
 - **Sort groups by** Recent activity, Name or Your own order.
-- **Collapse all groups** and **Expand all groups**, which were in the Filters menu.
+- **Collapse all groups** and **Expand all groups**. Bulk send first put them in the Filters menu.
+- **Nest started threads** is in this menu too ([thread-nesting.md](thread-nesting.md)).
 
 Your own order is the default for both and is exactly the order the sidebar had before.
 
 - The choice orders the main list, which is every open thread not in another section, and the
   threads inside its groups. Groups stay above ungrouped threads.
-- **Other sections keep their order.** Needs input and Working list the latest send first
-  (dec_okkmikt65lmi). Pinned is arranged by hand, Snoozed lists the next to wake and Settled pages
-  by when a thread settled.
+- **Other sections keep their order.** Needs you and Working list the latest send first (for
+  Working, dec_okkmikt65lmi of the `custom-t3` Meta). Pinned is arranged by hand, Snoozed lists the
+  next to wake and Settled pages by when a thread settled.
 - **Recent activity** moves a thread when a message is sent or a run starts or ends, not while an
-  agent writes. A group counts its threads that are away in Working or Needs input, so it keeps its
+  agent writes. A group counts its threads that are away in Working or Needs you, so it keeps its
   place while one of them works.
 - **Your last message** puts threads you never wrote in last.
 - **Dragging to reorder is off** in every section unless both are Your own order, and the menu says

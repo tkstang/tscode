@@ -2,18 +2,23 @@
 
 Branch `tkstang/one-build-<nightly>`, cut from `tkstang/custom-<nightly>` after voice, so it always merges last.
 
-Since 2026-12-23 everything ships in one build, `custom-<nightly>`. The new sidebar and voice had been builds
-of their own, and Thomas had too many to test. New work starts from `tkstang/custom-<nightly>` on its own
-feature branch and merges back; no feature gets a build of its own.
+Since 2026-12-23 everything ships in one build, `custom-<nightly>` (dec_zpxah5cgdcwh, in the `custom-t3`
+Meta). Blocked threads, the new sidebar and voice each had a build of their own, and Thomas had too many to
+work through and test at once. They asked for everything in one build, to iterate from there. New work starts
+from `tkstang/custom-<nightly>` on its own feature branch and merges back; no feature gets a build of its own.
+This replaced the 2026-12-20 decision to keep voice in a separate build while Thomas tested it.
 
 This branch holds the edits that make features fit each other and belong to none of them. Keep them here, not
 in a merge commit: `fork/port.sh` carries feature commits to the next nightly and drops anything else.
+Except where a decision is named, these are agent calls.
 
-- **Bulk send** takes a thread blocked on a reply, since a message is what it waits for.
-- **The Space menu** has Blocked from all Spaces beside Needs you from all Spaces, and dots, hat, nests and
-  Spaces settings say "needs you".
+- **Bulk send** takes a thread blocked on a reply, since a message is what it waits for
+  (dec_ivd3v4sgkddl, [reply-asks.md](reply-asks.md)).
+- **The Space menu** has Blocked from all Spaces beside Needs you from all Spaces (dec_yaygzmsxodlc,
+  [every-space.md](every-space.md)), and dots, hat, nests and Spaces settings say "needs you".
 - **A Blocked row's mark** says it is blocked on a reply, not that something has to be done.
-- **Voice's "What's waiting on me?"** leaves out threads that are only Blocked.
+- **Voice's "What's waiting on me?"** leaves out threads that are only Blocked, since voice names
+  open requests only.
 - **The sidebar footer** narrows its buttons sooner, since the Captains hat and the waveform are both there, and
   most when a warning shows beside them.
 

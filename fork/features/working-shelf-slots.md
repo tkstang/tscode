@@ -1,17 +1,22 @@
 # Working shelf slots
 
-Branch `tkstang/working-shelf-slots-<nightly>`. Code is marked with a `Fork:` comment
-on `WORKING_INCLUDES_PINNED_AND_GROUPED` in `Sidebar.tsx`; the rest of the change has
-plain comments.
 With the Working section on, every working thread waits in Working, pinned threads
 and thread-group members too. Only the working thread moves. Its group and the rows
 around it keep their places, and when it stops working it returns to the exact place
-it left in Pinned or in its group. Decisions live in the `custom-t3` Meta; each one
-below carries its ID (`dec_…`). Read them there with
-`metas orient custom-t3 --part decisions`.
+it left in Pinned or in its group.
+
+This was the first fork feature. On 2026-12-09 Thomas found groups useful, but the
+sidebar's order seemed to move around, and a working thread stayed in its group while
+other working threads went to Working. They wanted every working thread in one place
+whatever its pin or group, and then back exactly where it was.
+
+Branch `tkstang/working-shelf-slots-<nightly>`. Code is marked with a `Fork:` comment
+on `WORKING_INCLUDES_PINNED_AND_GROUPED` in `Sidebar.tsx`; the rest of the change has
+plain comments. Decisions live in the `custom-t3` Meta; each one below carries its ID
+(`dec_…`). Read them there with `metas orient custom-t3 --part decisions`.
 
 > **Before changing anything here:** if a change would reverse or weaken a decision
-> below, stop and ask Thomas. When he agrees, record the new decision in `custom-t3`
+> below, stop and ask Thomas. When they agree, record the new decision in `custom-t3`
 > with `replaces` and update this page in the same change.
 
 Nothing on this page is a setting. The behavior is a constant in the web sidebar
@@ -47,24 +52,25 @@ Upgrade checks in the combined app:
   group moves, and reordering still works afterwards.
 - Drop a row just above or below a group whose first member is working. It lands
   next to where the group shows, not elsewhere.
-- Mobile keeps stock behavior: pinned and grouped threads stay in place there.
+- Mobile keeps stock behavior: pinned and grouped threads stay in place there. The fork
+  ships no mobile build.
 
 ## Behavior
 
-| Behavior                                                                                                                                                                                                    | Why                                                                                                                          | Decision             |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | -------------------- |
-| With the Working section on, a pinned thread or a group member that is working lists in Working, one thread at a time. Snoozed and settled threads never move to Working.                                   | Not recorded beyond the decision to keep the patch.                                                                          | dec_gwfufgoovyha     |
-| A thread in Working keeps its place in the section it left. It is sorted with that section, then left out, so the rows around it and the rest of its group do not move, and it returns to that exact place. | Not recorded beyond the decision to keep the patch.                                                                          | dec_gwfufgoovyha     |
-| A pinned member that is working still keeps its group in Pinned. An unpinned member of a pinned group that is working holds its place in that group, even when every pinned member is away.                 | Keeps the group in place while members work (commit message and code comments).                                              | dec_gwfufgoovyha     |
-| Ungrouped, unpinned threads behave as stock: they move to Working and come back in upstream's return order.                                                                                                 | Stock behavior, not part of this feature.                                                                                    | none recorded        |
-| Working lists threads by latest send. Groups are not moved first there, but a group's members sit together at its newest member's place. Active and Snoozed list groups first, as upstream does.            | Thomas likes Working's order as it is and agreed to let the other two follow upstream.                                       | dec_okkmikt65lmi     |
-| A pinned thread that stops working gets the same short exit grace (2 seconds) as other Working threads before it leaves Working.                                                                            | Pinned threads now also wait in Working, so their return needs the same grace (code comment).                                | agent call           |
-| A group heading in Working offers no Pin group or Unpin group. Pin those members one by one.                                                                                                                | The heading there lists only the members that are away working (code comment).                                               | agent call           |
-| A drop beside a group whose first member is away in Working lands where the group shows. The first listed member stands in for the away member's key.                                                       | Drop bounds read the first listed member, which otherwise has the wrong key (code comment).                                  | agent call           |
-| Dragging a row out of a group whose place is held by a member in Working gives no key to the next member.                                                                                                   | The away member keeps the group's place, so no heir has to inherit the dragged row's key (code comment).                     | agent call           |
-| Dragging a group moves its members that are away in Working too, and writes their keys even while the Working shelf is closed.                                                                              | Otherwise the move was a no-op or the drop waited for keys that never landed, leaving reordering disabled (commit messages). | agent call (bug fix) |
-| During a drop, a dropped thread that is working shows in Working; otherwise it shows in the section it was dropped into. A drop into Settled always shows in Settled.                                       | Not recorded.                                                                                                                | agent call           |
-| Mobile and the shared thread list V2 keep stock behavior; only the web sidebar turns this on.                                                                                                               | Not recorded.                                                                                                                | none recorded        |
+| Behavior                                                                                                                                                                                                                                                | Why                                                                                                                          | Decision                             |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| With the Working section on, a pinned thread or a group member that is working lists in Working, one thread at a time. Snoozed and settled threads never move to Working.                                                                               | Grouped and pinned working threads used to stay put, so Working did not show everything that was working.                    | Thomas, 2026-12-09; dec_gwfufgoovyha |
+| A thread in Working keeps its place in the section it left. It is sorted with that section, then left out, so the rows around it and the rest of its group do not move, and it returns to that exact place.                                             | The order must not appear to move around while threads work.                                                                 | Thomas, 2026-12-09; dec_gwfufgoovyha |
+| A pinned member that is working still keeps its group in Pinned. An unpinned member of a pinned group that is working holds its place in that group, even when every pinned member is away.                                                             | Keeps the group in place while members work. Thomas left open what a pinned group does when all its threads work.            | agent call                           |
+| Ungrouped, unpinned threads behave as stock: they move to Working and come back in upstream's return order.                                                                                                                                             | Stock behavior, not part of this feature.                                                                                    | none recorded                        |
+| Working lists threads by latest send, as flat rows in the combined build (see below). Active and Snoozed list groups first, as upstream does. The Sort and fold menu can reorder Active ([sidebar-sort.md](sidebar-sort.md)); Working keeps this order. | Thomas likes Working's order as it is and agreed to let the other two follow upstream.                                       | dec_okkmikt65lmi                     |
+| A pinned thread that stops working gets the same short exit grace (2 seconds) as other Working threads before it leaves Working.                                                                                                                        | Pinned threads now also wait in Working, so their return needs the same grace (code comment).                                | agent call                           |
+| On this branch alone, a group heading in Working offers no Pin group or Unpin group. Pin those members one by one.                                                                                                                                      | The heading there lists only the members that are away working (code comment).                                               | agent call                           |
+| A drop beside a group whose first member is away in Working lands where the group shows. The first listed member stands in for the away member's key.                                                                                                   | Drop bounds read the first listed member, which otherwise has the wrong key (code comment).                                  | agent call                           |
+| Dragging a row out of a group whose place is held by a member in Working gives no key to the next member.                                                                                                                                               | The away member keeps the group's place, so no heir has to inherit the dragged row's key (code comment).                     | agent call                           |
+| Dragging a group moves its members that are away in Working too, and writes their keys even while the Working shelf is closed.                                                                                                                          | Otherwise the move was a no-op or the drop waited for keys that never landed, leaving reordering disabled (commit messages). | agent call (bug fix)                 |
+| During a drop, a dropped thread that is working shows in Working; otherwise it shows in the section it was dropped into. A drop into Settled always shows in Settled.                                                                                   | Not recorded.                                                                                                                | agent call                           |
+| Mobile keeps stock behavior; only the web sidebar turns this on.                                                                                                                                                                                        | Not recorded.                                                                                                                | none recorded                        |
 
 ## Key files
 
@@ -91,6 +97,10 @@ Upgrade checks in the combined app:
 - Sidebar attention makes Working a flat list without group headings
   (dec_k3ivfqodqers). In the combined app no group heading shows in Working, so the
   missing Pin group there only matters when this branch runs alone.
+- With a Space open, Working lists that Space's threads. **Working from all Spaces** adds
+  the rest ([every-space.md](every-space.md)).
+- A thread listed under the one that started it leaves it while it works
+  ([thread-nesting.md](thread-nesting.md)).
 
 ## Constraints shared with the rest of the fork
 
