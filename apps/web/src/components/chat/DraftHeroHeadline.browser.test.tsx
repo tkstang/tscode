@@ -1,5 +1,6 @@
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { ProjectId, WS_METHODS } from "@t3tools/contracts";
+import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vite-plus/test";
@@ -8,6 +9,10 @@ import { page, userEvent } from "vite-plus/test/browser";
 // The draft route loads ChatView lazily; importing it here keeps its first transform out of the test's timeout.
 import "~/components/ChatView";
 import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
+import { useUiStateStore } from "~/uiStateStore";
+import { deriveLogicalProjectKeyFromSettings } from "@t3tools/client-runtime/state/project-grouping";
+import { DEFAULT_SIDEBAR_SPACES_STATE } from "../sidebar/spaces/sidebarSpaces.logic";
+import { useSidebarSpacesStore } from "../sidebar/spaces/sidebarSpacesStore";
 import {
   ENVIRONMENT_ID,
   PROJECT_ID,
@@ -86,4 +91,87 @@ it("lays a right-to-left project name out right to left in the project tooltip",
     expect(tooltip.element().closest("[data-slot='tooltip-popup']")).not.toBeNull();
   });
   expect(tooltip.element().closest("[dir]")?.getAttribute("dir")).toBe("rtl");
+});
+
+// custom: tkstang/new-thread-picker
+it("a held Space scopes the project picker and offers to add a project outside it", async () => {
+  const alphaId = ProjectId.make("project-alpha");
+  using _environment = installFakeEnvironment([], {
+    extraProjects: [
+      { id: alphaId, title: "alpha" },
+      { id: ProjectId.make("project-beta"), title: "beta" },
+    ],
+  });
+  const alphaKey = deriveLogicalProjectKeyFromSettings(
+    {
+      environmentId: ENVIRONMENT_ID,
+      id: alphaId,
+      workspaceRoot: "/workspace/alpha",
+      repositoryIdentity: null,
+    },
+    DEFAULT_CLIENT_SETTINGS,
+  );
+  useSidebarSpacesStore.setState({
+    spaces: [{ id: "work", name: "Work", projectKeys: [alphaKey] }],
+    selection: { spaceId: "work", appliedKeys: [alphaKey] },
+  });
+  useUiStateStore.getState().setSidebarProjectScopeKeys([alphaKey]);
+  using _reset = {
+    [Symbol.dispose]: () => {
+      useSidebarSpacesStore.setState({ ...DEFAULT_SIDEBAR_SPACES_STATE, narrowing: null });
+      useUiStateStore.getState().setSidebarProjectScopeKeys([]);
+    },
+  };
+
+  const draftId = DraftId.make("draft-held-space-scope");
+  useComposerDraftStore
+    .getState()
+    .setProjectDraftThreadId(scopeProjectRef(ENVIRONMENT_ID, PROJECT_ID), draftId);
+  await using _app = await openApp(`/draft/${draftId}`);
+
+  await expect.element(page.getByText("Lands in: Unspaced")).toBeVisible();
+  await page.getByRole("combobox", { name: "render" }).click();
+  await expect.element(page.getByRole("option", { name: "alpha" })).toBeVisible();
+  await expect.element(page.getByRole("option", { name: "render" })).toBeVisible();
+  await expect.element(page.getByRole("option", { name: "beta" })).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Show all projects" }).click();
+  await expect.element(page.getByRole("option", { name: "beta" })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+
+  await page.getByRole("button", { name: "Add render to Work" }).click();
+  await expect.element(page.getByText("Lands in: Work")).toBeVisible();
+  await expect
+    .element(page.getByRole("button", { name: "Add render to Work" }))
+    .not.toBeInTheDocument();
+});
+
+// custom: tkstang/new-thread-picker
+it("changing the new thread's group in the composer strip moves where it lands", async () => {
+  using _environment = installFakeEnvironment([], { settings: { threadGroupsEnabled: true } });
+  useSidebarSpacesStore.setState({
+    spaces: [{ id: "reading", name: "Reading", projectKeys: [], groupIds: ["research"] }],
+  });
+  using _reset = {
+    [Symbol.dispose]: () =>
+      useSidebarSpacesStore.setState({ ...DEFAULT_SIDEBAR_SPACES_STATE, narrowing: null }),
+  };
+
+  const draftId = DraftId.make("draft-group-picker");
+  const projectRef = scopeProjectRef(ENVIRONMENT_ID, PROJECT_ID);
+  useComposerDraftStore.getState().setProjectDraftThreadId(projectRef, draftId);
+  const session = useComposerDraftStore.getState().getDraftSession(draftId)!;
+  useComposerDraftStore
+    .getState()
+    .setLogicalProjectDraftThreadId(session.logicalProjectKey, projectRef, draftId, {
+      group: { id: "research", name: "Research" },
+    });
+  await using _app = await openApp(`/draft/${draftId}`);
+
+  await expect.element(page.getByText("Lands in: Reading")).toBeVisible();
+  await page.getByRole("button", { name: "Group: Research" }).click();
+  await page.getByRole("menuitemradio", { name: "No group" }).click();
+
+  await expect.element(page.getByText("Lands in: Unspaced")).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Group: No group" })).toBeVisible();
+  expect(useComposerDraftStore.getState().getDraftSession(draftId)?.group).toBeUndefined();
 });
