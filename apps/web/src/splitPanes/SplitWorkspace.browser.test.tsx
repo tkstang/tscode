@@ -389,12 +389,13 @@ it("a split in a zoomed window never outgrows its area, which would flash scroll
   // Zoom gives the area a size with a fraction, which clientWidth and clientHeight round.
   for (const zoom of [0.9, 1.1, 1.3, 1.5]) {
     document.documentElement.style.zoom = String(zoom);
-    const grid = document.querySelector<HTMLElement>("[data-split-grid]")!;
-    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-    const area = grid.parentElement!.getBoundingClientRect();
-    const drawn = grid.getBoundingClientRect();
-    expect(drawn.width - area.width, `width at ${zoom}`).toBeLessThan(0.05);
-    expect(drawn.height - area.height, `height at ${zoom}`).toBeLessThan(0.05);
+    await vi.waitFor(() => {
+      const grid = document.querySelector<HTMLElement>("[data-split-grid]")!;
+      const area = grid.parentElement!.getBoundingClientRect();
+      const drawn = grid.getBoundingClientRect();
+      expect(drawn.width - area.width, `width at ${zoom}`).toBeLessThan(0.05);
+      expect(drawn.height - area.height, `height at ${zoom}`).toBeLessThan(0.05);
+    });
   }
 });
 
