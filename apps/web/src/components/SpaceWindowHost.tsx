@@ -16,6 +16,7 @@ import {
   setLocalStorageItem,
 } from "../hooks/useLocalStorage";
 import { createNewThreadHandler } from "../hooks/useHandleNewThread";
+import { readNewThreadProjectRef } from "../lib/newThreadProject";
 import { useResizeDrag } from "../hooks/useResizeDrag";
 import { useSidebarProjectGroups } from "../hooks/useSidebarProjectGroups";
 import { useStableCallback } from "../hooks/useStableCallback";
@@ -249,7 +250,7 @@ function SpaceWindowView({ entry }: { readonly entry: SpaceWindow }) {
       fixed.scopeKeys.includes(group.projectKey),
     );
     const projectRef = resolveNewThreadProjectRef(groups, draft.session ?? shell);
-    if (projectRef !== null) void handleNewThread(projectRef);
+    if (projectRef !== null) void handleNewThread(readNewThreadProjectRef(projectRef));
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts the window's key scopes and area focus, and stops them when it closes
   useEffect(() => {
