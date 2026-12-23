@@ -32,7 +32,10 @@ export const SPLIT_COPY = {
   droppedPartial: (dropped: number, added: number) =>
     `Opened ${added} of ${dropped} threads. A split shows at most ${MAX_SPLIT_PANES} panes.`,
   /** Custom (tkstang/open-as-split) */
-  openAsSplit: (count: number) => `Open as split (${count})`,
+  openAsSplit: (count: number) =>
+    count > MAX_SPLIT_PANES
+      ? `Open ${MAX_SPLIT_PANES} most recent as split`
+      : `Open ${count} ${count === 1 ? "thread" : "threads"} as split`,
   openedMostRecent: (count: number) =>
     `Opened the ${MAX_SPLIT_PANES} most recent of ${count} threads. ${count - MAX_SPLIT_PANES} ${count - MAX_SPLIT_PANES === 1 ? "was" : "were"} left out.`,
   showHereTakesOne: (count: number) =>

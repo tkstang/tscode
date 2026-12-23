@@ -15,6 +15,7 @@ import {
 import { useState } from "react";
 
 import { clearSidebarSelection } from "~/groupSelectionStore";
+import { SPLIT_COPY } from "~/splitPanes/copy";
 import { useUiStateStore } from "~/uiStateStore";
 import {
   Menu,
@@ -105,7 +106,7 @@ export function BulkGroupItems(props: {
           onClick={() => actions.openAsSplit?.(recipients)}
         >
           <Columns2Icon />
-          {`Open ${countOf(recipients.length, "thread")} as split`}
+          {SPLIT_COPY.openAsSplit(recipients.length)}
         </MenuItem>
       )}
       <MenuItem disabled={recipients.length === 0} onClick={() => sendMessageTo(recipients)}>
