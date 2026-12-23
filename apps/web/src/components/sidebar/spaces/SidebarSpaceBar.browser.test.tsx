@@ -162,6 +162,29 @@ it("marks a narrowed Space and re-picking its dot lists the whole Space again", 
     .toBeVisible();
 });
 
+it("keeps a dot's options usable after they move the dot, and Undo after a later take", async () => {
+  using state = setup();
+  await using screen = await render(state.element);
+  const store = useSidebarSpacesStore.getState();
+  let id = "";
+  await act(() => {
+    id = store.addSpace("Launch", [], ["group"], true)!;
+    store.setKeepDot(id, true);
+  });
+  await screen.getByRole("button", { name: "Launch", exact: true }).click({ button: "right" });
+  await page.getByRole("button", { name: "Make permanent" }).click();
+  // Fails if the popup went transparent with the dot it opened from.
+  await page.getByRole("button", { name: "Pink" }).click();
+  const find = () => useSidebarSpacesStore.getState().spaces.find((space) => space.id === id)!;
+  expect(find()).toMatchObject({ color: "#e0569b", groupIds: ["group"] });
+  await act(() => {
+    const later = store.addSpace("Later", [], [], false)!;
+    store.takeGroups(later, [{ groupId: "group", projectRefs: [] }]);
+    store.setTemporary(id, true);
+  });
+  expect(find()).toMatchObject({ temporary: true, groupIds: ["group"] });
+});
+
 it("names a new Space from the + menu, whose options keep the focus", async () => {
   using state = setup();
   await using screen = await render(state.element);
