@@ -63,6 +63,9 @@ const useRequestDrafts = create<{
 const requestKey = (environmentId: string, threadId: string, requestId: string) =>
   `${environmentId}:${threadId}:${requestId}`;
 
+/** The answer may have arrived, so nothing may claim that it was not sent. */
+const CONNECTION_LOST = "The connection was lost. Check the thread before you answer again.";
+
 /** False when the request is already being answered, so no request is answered twice. */
 function claimSend(key: string): boolean {
   if (useRequestDrafts.getState().sends[key] !== undefined) return false;
@@ -88,7 +91,7 @@ function sendFailureMessage(
 ): string {
   // A connection that closes mid-send reads as interrupted, and the answer may have arrived.
   if (isAtomCommandInterrupted(result)) {
-    return "The connection was lost. Check the thread before you answer again.";
+    return CONNECTION_LOST;
   }
   const failure = squashAtomCommandFailure(result);
   return failure instanceof Error ? failure.message : fallback;
@@ -100,6 +103,14 @@ export function useRequestSend(ref: ScopedThreadRef, requestId: string | null) {
     requestId === null
       ? undefined
       : store.sends[requestKey(ref.environmentId, ref.threadId, requestId)],
+  );
+}
+
+/** Whether the last answer went out on a connection that was lost before the server confirmed it. */
+export function useRequestUnconfirmed(ref: ScopedThreadRef, requestId: string) {
+  return useRequestDrafts(
+    (store) =>
+      store.errors[requestKey(ref.environmentId, ref.threadId, requestId)] === CONNECTION_LOST,
   );
 }
 
@@ -142,12 +153,17 @@ export function UnsentDraft(props: {
       sends[key] === undefined &&
       draftText(allDrafts[key]) !== "",
   );
+  const unconfirmed = useRequestDrafts(
+    (store) => droppedKey !== undefined && store.errors[droppedKey] === CONNECTION_LOST,
+  );
   if (droppedKey === undefined) return null;
   return (
     <div role="status" className="rounded-md border border-warning/40 p-2 text-xs">
       <div className="mb-1 flex items-center gap-2">
         <span className="flex-1 font-medium text-warning">
-          Question closed in T3 · your draft wasn’t sent
+          {unconfirmed
+            ? "Question closed in T3 · your answer may have arrived"
+            : "Question closed in T3 · your draft wasn’t sent"}
         </span>
         <button
           type="button"

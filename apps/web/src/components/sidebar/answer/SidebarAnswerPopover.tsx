@@ -20,6 +20,7 @@ import {
   type RequestSendOutcome,
   UnsentDraft,
   useRequestSend,
+  useRequestUnconfirmed,
 } from "../../home/RequestCards";
 import { Button } from "../../ui/button";
 import { Popover, PopoverPopup } from "../../ui/popover";
@@ -138,6 +139,7 @@ function SidebarAnswerBody(props: {
   if (current !== null && current !== lastSeen && current.request !== lastSeen?.request)
     setLastSeen(current);
   const send = useRequestSend(target.threadRef, requestId);
+  const unconfirmed = useRequestUnconfirmed(target.threadRef, requestId);
   const record = projection?.runtimeRequests.find((request) => request.id === requestId);
   const closed = record ? record.status !== "pending" : state.status === "deleted";
   // While its answer is on its way the card stays, though the request may already have closed.
@@ -210,13 +212,15 @@ function SidebarAnswerBody(props: {
         <p role="status" className="text-sm text-muted-foreground">
           {send === "sent"
             ? "Answered."
-            : closed
-              ? record?.status === "resolved"
-                ? "Already answered somewhere else. Nothing was sent from here."
-                : "No longer waiting for this answer. Nothing was sent from here."
-              : Option.isSome(state.error)
-                ? "Couldn’t load this thread."
-                : "Loading…"}
+            : closed && unconfirmed
+              ? "This request is closed. Your answer may have arrived before the connection was lost."
+              : closed
+                ? record?.status === "resolved"
+                  ? "Already answered somewhere else. Nothing was sent from here."
+                  : "No longer waiting for this answer. Nothing was sent from here."
+                : Option.isSome(state.error)
+                  ? "Couldn’t load this thread."
+                  : "Loading…"}
         </p>
       )}
       {closed ? (
