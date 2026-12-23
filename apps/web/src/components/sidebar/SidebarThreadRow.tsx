@@ -28,7 +28,6 @@ import { type EnvironmentThreadSearchMatch } from "@t3tools/client-runtime/state
 import {
   formatWorkingDurationLabel,
   resolveThreadProviderStack,
-  threadRuntimeCanArchive,
   workingDurationShownMs,
 } from "@t3tools/client-runtime/state/models";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
@@ -151,11 +150,11 @@ import { useQuietThreadShell } from "../../state/entities";
 import { ProjectFavicon, type ProjectFaviconProject } from "../ProjectFavicon";
 import { HiddenRowMarker } from "./spaces/HiddenRowMarker";
 import type { SidebarCalmMode } from "@t3tools/client-runtime/thread-row-calm";
+import { readWatermark, resolveReadToggle } from "./calm/rowRead";
 import { SidebarRowMark } from "./calm/SidebarRowMark";
 import { resolveSidebarRowWait } from "./answer/sidebarAnswer.logic";
 import { useSidebarAnswerOpen } from "./answer/sidebarAnswerStore";
 import { ZEN_PROJECT_ICON_CLASS_NAME } from "./calm/zenProjectIcon";
-import { canMarkLatestRunUnread } from "../threadActionMenu.logic";
 import { ThreadSearchMatchExcerpt } from "../ThreadSearchMatch";
 import { makeWorkspaceFileDropHandlers } from "../chat/workspaceFileDrop";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
@@ -1695,24 +1694,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const markStatus = pendingSync
     ? { label: gt`Pending`, icon: "connection" as const, className: "text-muted-foreground" }
     : topStatus;
+  const readToggle = resolveReadToggle(thread, topStatus?.icon ?? null);
   const canToggleRead =
     !props.preview &&
     !pendingSync &&
     canOperateThread &&
-    (isUnreadDone ||
-      (topStatus === null &&
-        props.onMarkUnread !== undefined &&
-        canMarkLatestRunUnread(thread.latestRun, thread.source) &&
-        threadRuntimeCanArchive(thread.runtime)));
-  const toggleRead = () => {
-    if (!isUnreadDone) return props.onMarkUnread?.(threadRef);
-    // The same watermark as the toggle-unread shortcut.
-    const completedAt = thread.latestRun?.completedAt ?? thread.updatedAt;
-    onAcknowledgeWoke(
-      threadRef,
-      Date.parse(thread.updatedAt) > Date.parse(completedAt) ? thread.updatedAt : completedAt,
-    );
-  };
+    (readToggle === "read" || (readToggle === "unread" && props.onMarkUnread !== undefined));
+  const toggleRead = () =>
+    readToggle === "read"
+      ? onAcknowledgeWoke(threadRef, readWatermark(thread))
+      : props.onMarkUnread?.(threadRef);
   const rowMark =
     endsWithMark && !sortable?.isDragging && props.sweepAction === null ? (
       <SidebarRowMark

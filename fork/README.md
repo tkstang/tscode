@@ -28,3 +28,4 @@ Feature docs live in `fork/features/`:
 | Space dots, temporary Spaces and ownership    | [space-dots.md](features/space-dots.md)                   |
 | Answering from the sidebar                    | [sidebar-answer.md](features/sidebar-answer.md)           |
 | Bulk send and group selection                 | [bulk-send.md](features/bulk-send.md)                     |
+| Captains                                      | [captains-list.md](features/captains-list.md)             |
