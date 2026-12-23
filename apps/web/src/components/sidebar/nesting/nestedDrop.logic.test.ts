@@ -51,10 +51,11 @@ function drop(section: "pinned" | "active", rows: readonly Row[], movedKey: stri
     movedId: movedKey,
   });
   const keys = keysInsideGroup(drag.keysById, ownKeys, target.above);
+  const { heir: _heir, ...targetWithoutHeir } = target;
   const plan = planSidebarThreadDrop({
     activeKey: movedKey,
     activeSection: section,
-    target,
+    target: drag.anchorAway ? targetWithoutHeir : target,
     pinnedOrder: section === "pinned" ? rowKeys : [],
     pinnedKeysById: section === "pinned" ? keys : new Map(),
     activeOrder: section === "active" ? rowKeys : [],
