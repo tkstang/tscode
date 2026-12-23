@@ -33,6 +33,8 @@ export function nestThreads<T extends NestableThread>(input: {
   readonly sections: ReadonlyArray<readonly T[]>;
   /** The same Space's rows in Needs input and Working. */
   readonly away: readonly T[];
+  /** Listed threads that others never nest under, by key. */
+  readonly holdsNoRows?: ReadonlySet<string>;
   readonly keyOf: (thread: T) => string;
   /** The thread that started this one, by key. Null when none did, or the user detached it. */
   readonly startedBy: (key: string) => string | null;
@@ -60,7 +62,7 @@ export function nestThreads<T extends NestableThread>(input: {
       }
       seen.add(next);
       const ancestor = listed.get(next);
-      if (ancestor?.place !== place) continue;
+      if (ancestor?.place !== place || input.holdsNoRows?.has(next)) continue;
       parent = next;
       if (ancestor.pinned) break;
     }

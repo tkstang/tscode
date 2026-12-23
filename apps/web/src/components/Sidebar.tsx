@@ -349,6 +349,11 @@ import { isOwnOrder, sortSidebarThreads } from "./sidebar/sort/sidebarSort.logic
 import { useSidebarSortStore } from "./sidebar/sort/sidebarSortStore";
 // custom: threads another thread started list under it (tkstang/thread-nesting)
 import { threadNestActions } from "./sidebar/nesting/nestMenuActions";
+import {
+  keysInsideGroup,
+  withNestedHeir,
+  withRowsLeftBehind,
+} from "./sidebar/nesting/nestedDrop.logic";
 import { NestedRows } from "./sidebar/nesting/NestedRows";
 import { useShownThreads, useThreadNesting } from "./sidebar/nesting/useThreadNesting";
 import { SidebarCaptains } from "./sidebar/captains/SidebarCaptains";
@@ -657,6 +662,8 @@ function useSidebarThreads(input: {
   readonly threads: readonly EnvironmentThreadShell[];
   // custom: rows the Spaces automation filter leaves out of the sections (tkstang/spaces-poc)
   readonly inboxHiding: SidebarInboxHiding | null;
+  /** Custom (tkstang/thread-nesting): filtered rows that list only while they are open. */
+  readonly dimmedKeys: ReadonlySet<string>;
   readonly filtersGroups: boolean;
   /** Custom (tkstang/space-visitor): the open thread the held Space leaves out, listed alone. */
   readonly spaceVisitorThread: EnvironmentThreadShell | undefined;
@@ -796,6 +803,7 @@ function useSidebarThreads(input: {
   // custom: started threads right after the one they list under (tkstang/thread-nesting)
   const nesting = useThreadNesting({
     enabled: folderGroups === null,
+    dimmedKeys: input.dimmedKeys,
     pinned: scopedPartition.pinnedThreads,
     active: sortSidebarThreads(scopedPartition.activeThreads, sort, {
       places: scopedPartition.activePlaces,
@@ -1952,6 +1960,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     optimisticDrop,
     threads: listedThreads,
     inboxHiding,
+    dimmedKeys: sidebarFilters.dimmedKeys,
     filtersGroups: spaceReveal.filtersGroups,
     acrossProjects: spaceReveal.acrossProjects,
     spaceVisitorThread,
@@ -2004,7 +2013,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     openThreadKey: routeRowThreadKey,
   });
   const toggleThreadNest = useStableCallback((key: string) => {
-    clearSelection();
+    // Only rows that go out of sight leave the selection.
+    if (unfoldedKeys.has(key)) removeFromSelection(shownNested.get(key) ?? []);
     toggleNest(key);
   });
   const pinnedByGroup = pinnedThreadsByGroup(threads);
@@ -2941,7 +2951,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const cardGrowth =
       activeSection === "settled" || activeSection === "snoozed"
         ? (list
-            ?.querySelector('[data-testid="sidebar-row-card"]')
+            ?.querySelector(
+              // custom: not a row whose nested ones add to its height (tkstang/thread-nesting)
+              'li:not(:has([data-nested-rows])) > * [data-testid="sidebar-row-card"], li:not(:has([data-nested-rows])) > [data-testid="sidebar-row-card"]',
+            )
             ?.closest("li")
             ?.getBoundingClientRect().height ?? 82 * scale) -
           36 * scale
@@ -3240,12 +3253,22 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // custom: the order a drop works with leaves nested rows out (tkstang/thread-nesting)
   const pinnedRowKeys = pinnedRows.map(threadShellKey);
   const activeRowKeys = activeRows.map(threadShellKey);
+  const nestedKeysOf = (key: string) => (nesting.nests.get(key)?.nested ?? []).map(threadShellKey);
   const draggedKey = dragState?.activeKey;
   const dragActivationY = dragState?.activationY;
   // What dropping the dragged row on `overId` does. Null when the drop changes nothing.
   const planDrop = (activeKey: string, overId: string) => {
-    const target = resolveSidebarDropTarget(sidebarListItems, activeKey, overId);
-    if (target === null) return null;
+    const listedTarget = resolveSidebarDropTarget(sidebarListItems, activeKey, overId);
+    if (listedTarget === null) return null;
+    // custom: rows nested under the dragged one keep its group's place (tkstang/thread-nesting)
+    const target = withNestedHeir(listedTarget, {
+      movedKey: activeKey,
+      section: sectionByThreadKey.get(activeKey) ?? "",
+      group: threadByKey.get(activeKey)?.group?.id ?? null,
+      rowKeys: listedTarget.section === "pinned" ? pinnedRowKeys : activeRowKeys,
+      nested: nestedKeysOf(activeKey),
+      groupOf: (key) => threadByKey.get(key)?.group?.id ?? null,
+    });
     const outline = groupOutlines.get(activeKey);
     if (outline) {
       const pinned = target.section === "pinned";
@@ -3317,10 +3340,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ? targetWithoutHeir
           : target,
       pinnedOrder: pinnedRowKeys,
-      pinnedKeysById: dragPinned.keysById,
+      pinnedKeysById: keysInsideGroup(dragPinned.keysById, pinnedStoredKeysById, target.above),
       reorderableKeys,
       activeOrder: activeRowKeys,
-      activeKeysById: dragActive.keysById,
+      activeKeysById: keysInsideGroup(dragActive.keysById, activeBaseKeysById, target.above),
     });
     // A pin with no key goes to the top of Pinned, and the thread's group would go with it.
     if (
@@ -3394,15 +3417,24 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     )
       return;
     // custom: the held order names nested rows again, or the drop would read as already changed.
-    // Those of a row that leaves the section stay behind (tkstang/thread-nesting).
+    // Those of a row that leaves its section or group stay behind (tkstang/thread-nesting).
     const leavesSection = sectionByThreadKey.get(activeKey) !== target.section;
-    const withNested = (order: readonly string[]) =>
-      order.flatMap((key) => [
+    const leavesNested = leavesSection || target.group !== (activeThread.group?.id ?? null);
+    const withNested = (order: readonly string[]) => {
+      const rows = order.filter((key) => !nesting.parentKeys.has(key));
+      const placed =
+        leavesNested && !leavesSection
+          ? withRowsLeftBehind(rows, {
+              rowKeys: target.section === "pinned" ? pinnedRowKeys : activeRowKeys,
+              movedKey: activeKey,
+              nested: nestedKeysOf(activeKey),
+            })
+          : rows;
+      return placed.flatMap((key) => [
         key,
-        ...(key === activeKey && leavesSection
-          ? []
-          : (nesting.nests.get(key)?.nested ?? []).map(threadShellKey)),
+        ...(key === activeKey && leavesNested ? [] : nestedKeysOf(key)),
       ]);
+    };
     const drop = {
       key: activeKey,
       sourceSection: planned.source,

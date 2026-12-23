@@ -16,6 +16,8 @@ const NO_LINKS = {};
 export function useThreadNesting(input: {
   /** Project folders list flat rows. */
   readonly enabled: boolean;
+  /** Filtered rows that list only while they are open. Rows nested there would go with them. */
+  readonly dimmedKeys: ReadonlySet<string>;
   readonly pinned: readonly Thread[];
   readonly active: readonly Thread[];
   /** The same Space's rows in Needs input and Working. */
@@ -48,6 +50,7 @@ export function useThreadNesting(input: {
   return nestThreads<Thread>({
     sections: [input.pinned, input.active],
     away: input.away,
+    holdsNoRows: input.dimmedKeys,
     keyOf,
     startedBy: (key) =>
       detached.has(key) ? null : ((links as Readonly<Record<string, string | null>>)[key] ?? null),
