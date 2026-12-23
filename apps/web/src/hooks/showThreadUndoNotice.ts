@@ -20,7 +20,7 @@ type UndoResult =
   | { readonly _tag: "Refused"; readonly message: string };
 
 type UndoOptions = {
-  action: "Settled" | "Snoozed" | "Unpinned" | "Archived" | "Discarded";
+  action: "Settled" | "Snoozed" | "Unpinned" | "Archived" | "Discarded" | "Read" | "Unread";
   undo: () => Promise<UndoResult>;
   failureTitle: string;
   claim: ReturnType<typeof ThreadUndo.begin>;
@@ -76,6 +76,11 @@ const SUMMARY = {
         other: part`${{ count }} drafts`,
       },
     )}`,
+  // custom: English only, like the fork's other copy (tkstang/bulk-send)
+  Read: ({ count }: { count: number }) =>
+    `Marked ${count} ${count === 1 ? "thread" : "threads"} read`,
+  Unread: ({ count }: { count: number }) =>
+    `Marked ${count} ${count === 1 ? "thread" : "threads"} unread`,
 } satisfies Record<UndoOptions["action"], (values: { count: number }) => string | Msg>;
 
 const UNDONE = {
@@ -119,6 +124,10 @@ const UNDONE = {
         other: part`${{ count }} drafts`,
       },
     )}`,
+  Read: ({ count }: { count: number }) =>
+    `${count} ${count === 1 ? "thread is" : "threads are"} unread again`,
+  Unread: ({ count }: { count: number }) =>
+    `${count} ${count === 1 ? "thread is" : "threads are"} read again`,
 } satisfies Record<UndoOptions["action"], (values: { count: number }) => string | Msg>;
 
 function threadUndoNoticeSummary(

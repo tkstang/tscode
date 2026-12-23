@@ -7,6 +7,7 @@
  */
 
 import {
+  ALL_SPACE_ID,
   resolveHeldSelection,
   spaceSelectionKeys,
   type SidebarSpace,
@@ -20,6 +21,11 @@ export interface SpaceNarrowing {
   readonly spaceId: string;
   readonly projectKeys: ReadonlyArray<string>;
   readonly groupIds: ReadonlyArray<string>;
+  /**
+   * Custom (tkstang/bulk-send): set by Show only, with what it says is shown. Its groups are ones
+   * the list showed, which the Space needn't hold by id, and it also works in All and Unspaced.
+   */
+  readonly shownOnly?: string;
 }
 
 type HeldState = Pick<SidebarSpacesState, "spaces" | "selection">;
@@ -49,7 +55,9 @@ export function resolveSpaceNarrowing(
   space: SidebarSpace,
   narrowing: SpaceNarrowing | null,
 ): SpaceNarrowing | null {
-  if (narrowing === null || narrowing.spaceId !== space.id || space.rest) return null;
+  if (narrowing === null || narrowing.spaceId !== space.id) return null;
+  if (narrowing.shownOnly !== undefined) return narrowing;
+  if (space.rest) return null;
   const projects = new Set(space.projectKeys);
   const groups = new Set(space.groupIds ?? []);
   const resolved = {
@@ -81,7 +89,10 @@ export function nextSpaceNarrowing(
       groupIds: field === "groupIds" ? [key] : [],
     };
   }
-  const base = current ?? { spaceId: space.id, projectKeys: [], groupIds: [] };
+  const base =
+    current === null || current.shownOnly !== undefined
+      ? { spaceId: space.id, projectKeys: [], groupIds: [] }
+      : current;
   const keys = base[field];
   const next = {
     ...base,
@@ -98,7 +109,7 @@ export function pruneSpaceNarrowing(
   narrowing: SpaceNarrowing | null,
   spaces: ReadonlyArray<SidebarSpace>,
 ): SpaceNarrowing | null {
-  if (narrowing === null) return null;
+  if (narrowing === null || narrowing.spaceId === ALL_SPACE_ID) return narrowing;
   const space = spaces.find((candidate) => candidate.id === narrowing.spaceId);
   const pruned = space === undefined ? null : resolveSpaceNarrowing(space, narrowing);
   return pruned !== null && memberCount(pruned) === memberCount(narrowing) ? narrowing : pruned;
@@ -113,7 +124,7 @@ export function retainHeldNarrowing(
   persistedScopeKeys: ReadonlyArray<string>,
 ): SpaceNarrowing | null {
   if (state.narrowing === null) return null;
-  const held = resolveHeldSelection(state, persistedScopeKeys);
+  const held = narrowableSpace(state, persistedScopeKeys);
   return held?.space.id === state.narrowing.spaceId ? state.narrowing : null;
 }
 
@@ -125,8 +136,38 @@ export function narrowingAfterStoredChange(
   narrowing: SpaceNarrowing | null,
   next: HeldState,
 ): SpaceNarrowing | null {
-  if (narrowing === null || next.selection?.spaceId !== narrowing.spaceId) return null;
+  if (narrowing === null) return null;
+  if ((next.selection?.spaceId ?? ALL_SPACE_ID) !== narrowing.spaceId) return null;
   return pruneSpaceNarrowing(narrowing, next.spaces);
+}
+
+const ALL_AS_SPACE: SidebarSpace = { id: ALL_SPACE_ID, name: "All", projectKeys: [] };
+
+/** The Space a narrowing can apply to: the held one, or All. Null for Automations and Custom. */
+function narrowableSpace(state: HeldState, persistedScopeKeys: ReadonlyArray<string>) {
+  const held = resolveHeldSelection(state, persistedScopeKeys);
+  if (held !== null || state.selection !== null || persistedScopeKeys.length > 0) return held;
+  return { space: ALL_AS_SPACE, appliedKeys: [] };
+}
+
+/** Custom (tkstang/bulk-send): the narrowing that shows only these groups, or null where none can. */
+export function narrowToGroups(
+  state: HeldState,
+  persistedScopeKeys: ReadonlyArray<string>,
+  groups: ReadonlyArray<{ readonly id: string; readonly name: string }>,
+): SpaceNarrowing | null {
+  const held = narrowableSpace(state, persistedScopeKeys);
+  if (held === null || groups.length === 0) return null;
+  return {
+    spaceId: held.space.id,
+    projectKeys: [],
+    groupIds: groups.map((group) => group.id),
+    shownOnly: groupsLabel(groups),
+  };
+}
+
+export function groupsLabel(groups: ReadonlyArray<{ readonly name: string }>): string {
+  return groups.length === 1 ? groups[0]!.name : `${groups.length} groups`;
 }
 
 /** The groups of loaded, unarchived threads, by name, for the dropdown's group rows. */
@@ -148,9 +189,10 @@ export function threadGroupChoices(
 /** The Space limited to its narrowed members, which the sidebar lists in its place. */
 export function narrowedSpace(space: SidebarSpace, narrowing: SpaceNarrowing): SidebarSpace {
   // Narrowing names projects and groups only, so a narrowed Space lists no single threads.
-  const { groupIds: _groupIds, threadKeys: _threadKeys, ...rest } = space;
+  // Unspaced is computed without the groups others hold, so narrowed to some it lists as itself no more.
+  const { groupIds: _groupIds, threadKeys: _threadKeys, rest: _rest, ...kept } = space;
   return {
-    ...rest,
+    ...kept,
     projectKeys: [...narrowing.projectKeys],
     ...(narrowing.groupIds.length > 0 ? { groupIds: [...narrowing.groupIds] } : {}),
   };
@@ -169,10 +211,11 @@ export function resolveListedHeldSpace(
   readonly appliedKeys: ReadonlyArray<string>;
   readonly narrowing: SpaceNarrowing | null;
 } | null {
-  const held = resolveHeldSelection(state, persistedScopeKeys);
+  const held = narrowableSpace(state, persistedScopeKeys);
   if (held === null) return null;
   const narrowing = resolveSpaceNarrowing(held.space, state.narrowing);
-  if (narrowing === null) return { ...held, narrowing: null };
+  // All is held by nothing until Show only narrows it.
+  if (narrowing === null) return held.space === ALL_AS_SPACE ? null : { ...held, narrowing: null };
   const space = narrowedSpace(held.space, narrowing);
   // A listed Space's keys don't depend on what has loaded, so no pickable keys are needed.
   return { space, appliedKeys: spaceSelectionKeys(space, state.spaces, []), narrowing };

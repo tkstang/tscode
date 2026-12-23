@@ -26,3 +26,4 @@ Feature docs live in `fork/features/`:
 | Space windows                                 | [space-window.md](features/space-window.md)               |
 | Calm and Zen rows, status marks               | [sidebar-calm.md](features/sidebar-calm.md)               |
 | Space dots, temporary Spaces and ownership    | [space-dots.md](features/space-dots.md)                   |
+| Bulk send and group selection                 | [bulk-send.md](features/bulk-send.md)                     |

@@ -1,4 +1,15 @@
-import { GroupSpaceMenu } from "./spaces/SpaceMembershipMenu";
+// custom: select several groups and act on them (tkstang/bulk-send)
+import {
+  clearSidebarSelection,
+  toggleGroupSelection,
+  useGroupSelectionStore,
+} from "~/groupSelectionStore";
+import {
+  type BulkGroupActions,
+  BulkGroupItems,
+  SeveralGroupsMenu,
+  type SeveralGroupsMenuRequest,
+} from "./bulk/BulkGroupItems";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
@@ -42,7 +53,7 @@ import {
   Undo2Icon,
   UngroupIcon,
 } from "lucide-react";
-import { cn } from "~/lib/utils";
+import { cn, isMacPlatform } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { ThreadGroupIcon } from "../ProjectFavicon";
 import { projectIconTintClassName } from "../../projectIconColors";
@@ -124,6 +135,9 @@ function resolveHeadingStatus(
   }
   return best;
 }
+
+const isSelectModifier = (event: { readonly metaKey: boolean; readonly ctrlKey: boolean }) =>
+  isMacPlatform(navigator.platform) ? event.metaKey : event.ctrlKey;
 
 /** The group of a heading's row id. Undefined for a thread row. */
 export const outlineGroupId = (rowId: string) => /^group:[a-z]+:(.+)$/.exec(rowId)?.[1];
@@ -228,7 +242,23 @@ export function useSidebarOutlines(input: {
     input.settledThreads,
     input.loadedThreads,
   );
+  // custom: folds or unfolds the listed headings of these groups, or of every group (tkstang/bulk-send)
+  const setGroupsCollapsed = (groupIds: ReadonlySet<string> | null, collapsed: boolean) => {
+    const keys = new Set(
+      [...outlines.values()]
+        .filter((outline) => groupIds === null || groupIds.has(outline.group.id))
+        .filter((outline) => outline.collapsed !== collapsed)
+        .map((outline) => collapseKey(outline.section, outline.group.id)),
+    );
+    setStored((ids) =>
+      [
+        ...ids.filter((id) => !keys.has(id)),
+        ...[...keys].filter((key) => !ids.includes(key)),
+      ].slice(-MAX_COLLAPSED_GROUPS),
+    );
+  };
   return {
+    setGroupsCollapsed,
     /** By thread key. */
     outlines,
     /** By heading row id. */
@@ -262,6 +292,7 @@ export function SidebarThreadGroup(props: {
   onSnooze: (choice: Pick<SnoozePreset, "snoozedUntil">) => void;
   onWake: () => void;
   onEdit: (action: "rename" | "dissolve") => void;
+  bulk: BulkGroupActions;
   /** Read when the menu opens: the projects and machines a new thread in the group can start in. */
   newThreadDestinations: () => readonly ThreadGroupDestination[];
   onNewThread: (projectRef: ScopedProjectRef) => void;
@@ -278,6 +309,15 @@ export function SidebarThreadGroup(props: {
   const [menuOpen, setMenuOpen] = useState(false);
   // Right click opens the menu at the pointer; the ⋯ button opens it under the button.
   const [menuPoint, setMenuPoint] = useState<{ x: number; y: number } | null>(null);
+  // custom: a selected heading opens the selection's menu instead (tkstang/bulk-send)
+  const selected = useGroupSelectionStore((state) => state.groups.has(group.id));
+  const [severalMenu, setSeveralMenu] = useState<SeveralGroupsMenuRequest | null>(null);
+  const opensSeveralMenu = (x: number, y: number) => {
+    const groups = [...useGroupSelectionStore.getState().groups.values()];
+    if (!selected || groups.length < 2) return false;
+    setSeveralMenu({ x, y, groups });
+    return true;
+  };
   // Read when the menu opens and advanced only at the edges of a member's
   // queued-turn grace, the one clock input to whether the group may snooze. The
   // grace spans both sides of the message time, so a message dated ahead by
@@ -375,11 +415,12 @@ export function SidebarThreadGroup(props: {
         if (!event.currentTarget.contains(event.target as Node)) return;
         const bounds = event.currentTarget.getBoundingClientRect();
         // The keyboard menu key reports no pointer position.
-        setMenuPoint(
+        const point =
           event.clientX === 0 && event.clientY === 0
             ? { x: bounds.left, y: bounds.bottom }
-            : { x: event.clientX, y: event.clientY },
-        );
+            : { x: event.clientX, y: event.clientY };
+        if (opensSeveralMenu(point.x, point.y)) return;
+        setMenuPoint(point);
         prepareMenu();
         setMenuOpen(true);
       }}
@@ -395,13 +436,25 @@ export function SidebarThreadGroup(props: {
               : `shelf:${section}`
         }
         aria-expanded={!collapsed}
-        onClick={props.onToggle}
+        onClick={(event) => {
+          if (isSelectModifier(event)) return toggleGroupSelection(group);
+          clearSidebarSelection();
+          props.onToggle();
+        }}
+        // Browsers don't click a button on ⌘Enter.
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" || !isSelectModifier(event)) return;
+          event.preventDefault();
+          if (!event.repeat) toggleGroupSelection(group);
+        }}
         className={cn(
           // The count ends where the rows' status icons end. A touch screen shows the menu button beside it.
           "flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md ps-1.5 pe-2.5 any-pointer-coarse:pe-9 text-left text-sm font-medium outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-          active
+          active || selected
             ? "text-sidebar-foreground"
             : "text-sidebar-foreground/75 hover:text-sidebar-foreground",
+          selected &&
+            "bg-sidebar-row-selected hover:bg-sidebar-row-selected light:ring-1 light:ring-inset light:ring-sidebar-border/70",
         )}
       >
         <ChevronDownIcon
@@ -427,6 +480,8 @@ export function SidebarThreadGroup(props: {
         >
           {group.name}
         </SharedTooltipTrigger>
+        {/* oxlint-disable-next-line t3code/no-untranslated-copy -- English-only fork */}
+        {selected ? <span className="sr-only">Selected</span> : null}
         {sharedWake ? (
           <span className="flex shrink-0 items-center gap-1 text-xs font-normal text-info-foreground">
             <ClockIcon className="size-3" />
@@ -464,7 +519,11 @@ export function SidebarThreadGroup(props: {
       </button>
       <Menu
         open={menuOpen}
-        onOpenChange={(open) => {
+        onOpenChange={(open, { event }) => {
+          if (open) {
+            const { left, bottom } = (event.target as Element).getBoundingClientRect();
+            if (opensSeveralMenu(left, bottom)) return;
+          }
           if (open) {
             setMenuPoint(null);
             prepareMenu();
@@ -534,7 +593,7 @@ export function SidebarThreadGroup(props: {
               <T>New thread in group</T>
             </MenuItem>
           )}
-          <GroupSpaceMenu id={group.id} name={group.name} />
+          <BulkGroupItems groups={[group]} actions={props.bulk} />
           <MenuSeparator />
           {/* Headings in Working and Needs Input list only some members; pin those one by one. */}
           {threadGroupPinnable(section) && section !== "working" && section !== "needsInput" ? (
@@ -604,6 +663,11 @@ export function SidebarThreadGroup(props: {
           </MenuItem>
         </MenuPopup>
       </Menu>
+      <SeveralGroupsMenu
+        request={severalMenu}
+        onClose={() => setSeveralMenu(null)}
+        actions={props.bulk}
+      />
     </li>
   );
 }

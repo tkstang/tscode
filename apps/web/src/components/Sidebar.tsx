@@ -288,6 +288,11 @@ import { restoreFocusOnThreadReenter } from "../lib/terminalFocus";
 import { SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 // custom: Spaces + automation filter (tkstang/spaces-poc)
 import { projectSpaceActions, threadSpaceActions } from "./sidebar/spaces/SpaceMembershipMenu";
+// custom: select groups, message and mark several threads (tkstang/bulk-send)
+import { clearSidebarSelection } from "../groupSelectionStore";
+import { bulkThreadActions } from "./sidebar/bulk/bulkThreadActions";
+import { markThreads } from "./sidebar/bulk/bulkRead";
+import type { BulkGroupActions } from "./sidebar/bulk/BulkGroupItems";
 // custom: the thread menu chooses Home Overview's thread (tkstang/home-inbox)
 import { threadOverviewActions } from "./home/HomeOverviewMenu";
 import { projectHideActions, threadHideActions } from "./sidebar/spaces/hideMenuActions";
@@ -1417,7 +1422,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // Row callbacks capture only the handler; the rest of the context changes with the route.
   const { handleNewThread } = newThreadContext;
   const primaryEnvironmentId = usePrimaryEnvironmentId();
-  const clearSelection = useThreadSelectionStore((s) => s.clearSelection);
+  // custom: selected groups too (tkstang/bulk-send)
+  const clearSelection = clearSidebarSelection;
   const toggleThreadSelection = useThreadSelectionStore((s) => s.toggleThread);
   const rangeSelectTo = useThreadSelectionStore((s) => s.rangeSelectTo);
   const acknowledgeWoke = useMarkThreadVisited();
@@ -1677,7 +1683,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (!revealWidensScope) return;
     clearSelection();
     setPersistedProjectScopeKeys([]);
-  }, [clearSelection, revealWidensScope, setPersistedProjectScopeKeys]);
+  }, [revealWidensScope, setPersistedProjectScopeKeys]);
   const revealActiveRow = useActiveRowReveal(routeReveal, routeRevealKey, routeKeyInPlace);
   const [departingThreadKey, setDepartingThreadKey] = useState<string | null>(null);
   if (departingThreadKey !== null && departingThreadKey !== routeThreadKey) {
@@ -1918,21 +1924,27 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   });
 
   const setThreadGroups = useSetThreadGroups();
-  const { outlines, groupOutlines, groupOutlinesByGroup, toggleGroup, orderedThreadKeys } =
-    useSidebarOutlines({
-      sections: [
-        ["needsInput", needsInputExpanded ? visibleNeedsInputThreads : []],
-        ["pinned", pinnedThreads],
-        ["active", projectFolders === null ? activeThreads : []],
-        ["working", workingShelfExpanded ? visibleWorkingThreads : []],
-        ["snoozed", snoozedShelfExpanded ? visibleSnoozedThreads : []],
-        ["settled", settledShelfExpanded ? renderedSettledThreads : []],
-      ],
-      routeKey: routeRowThreadKey,
-      threadKeys: allOrderedThreadKeys,
-      settledThreads,
-      loadedThreads: threads,
-    });
+  const {
+    outlines,
+    groupOutlines,
+    groupOutlinesByGroup,
+    toggleGroup,
+    setGroupsCollapsed,
+    orderedThreadKeys,
+  } = useSidebarOutlines({
+    sections: [
+      ["needsInput", needsInputExpanded ? visibleNeedsInputThreads : []],
+      ["pinned", pinnedThreads],
+      ["active", projectFolders === null ? activeThreads : []],
+      ["working", workingShelfExpanded ? visibleWorkingThreads : []],
+      ["snoozed", snoozedShelfExpanded ? visibleSnoozedThreads : []],
+      ["settled", settledShelfExpanded ? renderedSettledThreads : []],
+    ],
+    routeKey: routeRowThreadKey,
+    threadKeys: allOrderedThreadKeys,
+    settledThreads,
+    loadedThreads: threads,
+  });
   const pinnedByGroup = pinnedThreadsByGroup(threads);
   const groupPinTargets = (outline: Parameters<typeof SidebarThreadGroup>[0]["outline"]) =>
     threadGroupPinTargets(
@@ -2095,9 +2107,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   })();
 
   const navigateToThread = (threadRef: ScopedThreadRef, state?: HistoryState) => {
-    if (useThreadSelectionStore.getState().selectedThreadKeys.size > 0) {
-      clearSelection();
-    }
+    clearSelection();
     if (isMobile) {
       setOpenMobile(false);
     }
@@ -3533,6 +3543,29 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     }
   };
 
+  // custom: what a group menu acts on (tkstang/bulk-send). The sections, not `searchableThreads`,
+  // which keeps the rows a Space or the filters leave out.
+  const bulkGroupActions: BulkGroupActions = {
+    threadsOf: (groupIds) =>
+      [
+        ...needsInputThreads.filter((t) => !needsInputElsewhereKeys.has(threadShellKey(t))),
+        ...pinnedThreads,
+        ...activeThreads,
+        ...workingThreads.filter((t) => !workingElsewhereKeys.has(threadShellKey(t))),
+        ...snoozedThreads,
+        ...settledThreads,
+      ].filter((t) => t.group && groupIds.has(t.group.id)),
+    settle: (members) => {
+      if (!checkThreadOperations(members, true, messages)) return;
+      const coSettlingKeys = new Set(members.map(threadShellKey));
+      for (const t of members)
+        attemptSettle(scopeThreadRef(t.environmentId, t.id), { coSettlingKeys });
+    },
+    areCollapsed: (groupIds) =>
+      [...groupOutlines.values()].every((o) => !groupIds.has(o.group.id) || o.collapsed),
+    setCollapsed: setGroupsCollapsed,
+  };
+
   const handleMultiSelectContextMenu = useStableCallback(
     async (position: { x: number; y: number }, source: ContextMenuSource) => {
       const api = readLocalApi();
@@ -3593,10 +3626,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         messages,
       );
       const groups = joinableGroups(selectedThreads);
+      const bulkActions = bulkThreadActions(selectedThreads);
       const clicked = await settlePromise(() =>
         api.contextMenu.show(
           // Same groups as the single-thread menu: status, edit and organize, remove.
-          joinMenuGroups([
+          joinMenuGroups<string>([
+            [bulkActions.sendItem],
             [
               ...(unpinMenuItem
                 ? [{ ...unpinMenuItem, disabled: !canOperateThreads(pinnedSelectedThreads) }]
@@ -3637,6 +3672,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     },
                   ]
                 : []),
+              ...bulkActions.readItems,
             ],
             [
               ...(titleRegenerationMenuItem
@@ -3674,6 +3710,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ),
       );
       if (clicked._tag === "Failure" || clicked.value === null) return;
+      if (bulkActions.handle(clicked.value)) return;
       const actionTargets =
         clicked.value === "unpin"
           ? pinnedSelectedThreads
@@ -3759,9 +3796,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         return;
       }
       if (clicked.value === "mark-unread") {
-        for (const thread of markUnreadThreads) {
-          markThreadUnread(scopeThreadRef(thread.environmentId, thread.id));
-        }
+        void markThreads(markUnreadThreads, "Unread");
         clearSelection();
         return;
       }
@@ -3931,10 +3966,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           environmentId: thread.environmentId,
           threadId: thread.id,
         });
+        // custom: Send message, in the group above Archive (tkstang/bulk-send)
+        const bulkActions = bulkThreadActions([thread]);
         const clicked = await settlePromise(() =>
           api.contextMenu.show(
             insertBeforeArchive(
               [
+                bulkActions.sendItem,
                 overviewActions.item,
                 ...(spaceActions.item ? [spaceActions.item] : []),
                 hideActions.item,
@@ -3990,6 +4028,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ),
         );
         if (clicked._tag === "Failure" || clicked.value === null) return;
+        if (bulkActions.handle(clicked.value)) return;
         if (hideActions.handle(clicked.value)) return;
         if (spaceActions.handle(clicked.value)) return;
         if (overviewActions.handle(clicked.value)) return;
@@ -4427,6 +4466,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 automationKeys={sidebarFilters.automationKeys}
                 hiddenThreadCount={sidebarFilters.hiddenThreadCount}
                 automationCount={sidebarFilters.automationCount}
+                onSetGroupsCollapsed={(collapsed) => setGroupsCollapsed(null, collapsed)}
                 hiddenProjectCount={
                   scopeGroups.filter((group) =>
                     sidebarFilters.projectHidden({
@@ -4829,6 +4869,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 attemptUnsnooze(scopeThreadRef(member.environmentId, member.id));
                             }}
                             onToggle={() => toggleGroup(outline.section, outline.group.id)}
+                            bulk={bulkGroupActions}
                             onSettle={() => {
                               if (!checkThreadOperations(outline.members, true, messages)) return;
                               if (outline.section === "settled") {

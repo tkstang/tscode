@@ -31,9 +31,9 @@ export function useNarrowedSpace(persistedScopeKeys: ReadonlyArray<string>) {
   const { selection, narrowing } = useSidebarSpaceScope();
   const listed = resolveListedHeldSpace({ spaces, selection, narrowing }, persistedScopeKeys);
   if (listed?.narrowing == null) return null;
-  const name = spaces.find((space) => space.id === listed.space.id)?.name ?? listed.space.name;
+  const name = spaces.find((space) => space.id === listed.space.id)?.name;
   return {
-    showAllLabel: `Show all of ${name}`,
+    showAllLabel: name === undefined ? "Show all threads" : `Show all of ${name}`,
     clear: () => useSidebarSpacesStore.getState().setNarrowing(null),
   };
 }

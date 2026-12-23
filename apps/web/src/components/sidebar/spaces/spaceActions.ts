@@ -2,9 +2,9 @@
 // Custom (tkstang/space-dots): making, opening and removing Spaces from anywhere in the app.
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 
+import { clearSidebarSelection } from "~/groupSelectionStore";
 import { readLocalApi } from "~/localApi";
 import { readThreadShells } from "~/state/entities";
-import { useThreadSelectionStore } from "~/threadSelectionStore";
 import { useUiStateStore } from "~/uiStateStore";
 import { toastManager } from "../../ui/toast";
 import { resolveHeldSelection, spaceSelectionKeys } from "./sidebarSpaces.logic";
@@ -20,7 +20,7 @@ function openSpace(id: string) {
   const store = useSidebarSpacesStore.getState();
   const space = store.spaces.find((candidate) => candidate.id === id);
   if (!space) return;
-  useThreadSelectionStore.getState().clearSelection();
+  clearSidebarSelection();
   const keys = spaceSelectionKeys(space, store.spaces, []);
   store.setSelection({ spaceId: id, appliedKeys: keys });
   useUiStateStore.getState().setSidebarProjectScopeKeys(keys);
