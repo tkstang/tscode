@@ -1930,8 +1930,12 @@ const ConversationTimeline = memo(function ConversationTimeline({
               onLayout={pinEndOnViewportResize}
               // A restore owns the scroll position until it lands. Anchoring would
               // move it for the previous thread's header as the list swaps threads.
+              // Fork: split panes. A list that opened on this thread has no previous one, and
+              // without anchoring a new size estimate above shifts the chat for a frame.
               maintainVisibleContentPosition={
-                findActive || citationPositioning || restoringThreadPosition
+                findActive ||
+                citationPositioning ||
+                (restoringThreadPosition && listOpenedOn !== listIdentityKey)
                   ? false
                   : maintainVisibleContentPosition
               }
