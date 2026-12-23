@@ -1,7 +1,7 @@
 import "~/index.css";
-import { createRef } from "react";
+import { createRef, useState, type ReactElement } from "react";
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 import { act, render, stubGlobal } from "../../../../test/render";
 import { useUiStateStore } from "~/uiStateStore";
 import { ConfirmDialogHost } from "../../ConfirmDialogHost";
@@ -10,6 +10,16 @@ import { SidebarContent } from "../../ui/sidebar";
 import { SidebarSpaceBar } from "./SidebarSpaceBar";
 import { useSidebarSpacesStore } from "./sidebarSpacesStore";
 import { DEFAULT_SIDEBAR_SPACES_STATE } from "./sidebarSpaces.logic";
+
+function Harness(props: { readonly children: (dotsSlot: HTMLElement | null) => ReactElement }) {
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  return (
+    <div data-app-sidebar="">
+      {props.children(slot)}
+      <div ref={setSlot} />
+    </div>
+  );
+}
 
 function setup() {
   const initial = useSidebarSpacesStore.getState();
@@ -26,27 +36,30 @@ function setup() {
   return {
     element: (
       <>
-        <div data-app-sidebar="">
-          <SidebarContent
-            ref={ref}
-            fixedHeader={
-              <SidebarSpaceBar
-                scopeGroups={[]}
-                projectScopeKeys={[]}
-                onSetProjectScopeKeys={(keys) => ui.setSidebarProjectScopeKeys([...keys])}
-                gestureContainerRef={ref}
-                needsInputThreads={[]}
-                filteredKeys={new Set()}
-                automationKeys={new Set()}
-                hiddenProjectCount={0}
-                hiddenThreadCount={0}
-                automationCount={0}
-              />
-            }
-          >
-            <span>Thread row</span>
-          </SidebarContent>
-        </div>
+        <Harness>
+          {(dotsSlot) => (
+            <SidebarContent
+              ref={ref}
+              fixedHeader={
+                <SidebarSpaceBar
+                  scopeGroups={[]}
+                  projectScopeKeys={[]}
+                  onSetProjectScopeKeys={(keys) => ui.setSidebarProjectScopeKeys([...keys])}
+                  gestureContainerRef={ref}
+                  dotsSlot={dotsSlot}
+                  needsInputThreads={[]}
+                  filteredKeys={new Set()}
+                  automationKeys={new Set()}
+                  hiddenProjectCount={0}
+                  hiddenThreadCount={0}
+                  automationCount={0}
+                />
+              }
+            >
+              <span>Thread row</span>
+            </SidebarContent>
+          )}
+        </Harness>
         <main>Chat pane</main>
         <HistorySwipeNavigation />
       </>
@@ -82,24 +95,24 @@ it("routes header and list swipes to Spaces, leaving chat and disabled swipes to
       for (const end of ends) end();
     });
   const row = screen.getByText("Thread row").element();
-  await swipe(screen.getByRole("button", { name: "All" }).element(), 170);
+  await swipe(screen.getByRole("button", { name: "All", exact: true }).element(), 170);
   await expect
-    .element(screen.getByRole("button", { name: "Work" }))
+    .element(screen.getByRole("button", { name: "Work", exact: true }))
     .toHaveAttribute("aria-pressed", "true");
   await swipe(row, 170);
   await expect
-    .element(screen.getByRole("button", { name: "Notes" }))
+    .element(screen.getByRole("button", { name: "Notes", exact: true }))
     .toHaveAttribute("aria-pressed", "true");
   // The Automations Space comes last (custom, tkstang/sidebar-attention).
   await swipe(row, 170);
   await expect
-    .element(screen.getByRole("button", { name: "Automations" }))
+    .element(screen.getByRole("button", { name: "Automations", exact: true }))
     .toHaveAttribute("aria-pressed", "true");
   await swipe(row, 170);
   expect(forward).not.toHaveBeenCalled();
   await swipe(row, -170);
   await expect
-    .element(screen.getByRole("button", { name: "Notes" }))
+    .element(screen.getByRole("button", { name: "Notes", exact: true }))
     .toHaveAttribute("aria-pressed", "true");
   expect(back).not.toHaveBeenCalled();
   await swipe(screen.getByText("Chat pane").element(), -170);
@@ -109,17 +122,16 @@ it("routes header and list swipes to Spaces, leaving chat and disabled swipes to
   expect(back).toHaveBeenCalledTimes(2);
 });
 
-it("renames the right-clicked Space without activating it or losing membership", async () => {
+it("renames the right-clicked dot's Space without opening it or losing membership", async () => {
   using state = setup();
   await using screen = await render(state.element);
-  await screen.getByRole("button", { name: "Work" }).click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Rename Space…" }).click();
+  await screen.getByRole("button", { name: "Work", exact: true }).click({ button: "right" });
   const name = page.getByRole("textbox", { name: "Space name" });
   await expect.element(name).toHaveValue("Work");
   await name.fill("  Client  ");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await userEvent.keyboard("{Enter}");
   await expect
-    .element(screen.getByRole("button", { name: "Client" }))
+    .element(screen.getByRole("button", { name: "Client", exact: true }))
     .toHaveAttribute("aria-pressed", "false");
   expect(useSidebarSpacesStore.getState().spaces[0]).toEqual({
     id: "work",
@@ -130,25 +142,47 @@ it("renames the right-clicked Space without activating it or losing membership",
   expect(useSidebarSpacesStore.getState().selection).toBeNull();
 });
 
-it("marks a narrowed Space and re-picking its pill lists the whole Space again", async () => {
+it("marks a narrowed Space and re-picking its dot lists the whole Space again", async () => {
   using state = setup();
   await using screen = await render(state.element);
-  await screen.getByRole("button", { name: "Work" }).click();
+  const work = screen.getByRole("button", { name: "Work", exact: true });
+  await work.click();
   await act(() =>
     useSidebarSpacesStore
       .getState()
       .setNarrowing({ spaceId: "work", projectKeys: ["one"], groupIds: [] }),
   );
-  const narrowedPill = screen.getByRole("button", { name: /^Work.*narrowed$/ });
-  await expect.element(narrowedPill).toHaveAttribute("aria-pressed", "true");
-  await narrowedPill.click();
+  await expect
+    .element(screen.getByRole("button", { name: "Spaces, Work, narrowed" }))
+    .toBeVisible();
+  await work.click();
   expect(useSidebarSpacesStore.getState().narrowing).toBeNull();
   await expect
-    .element(screen.getByRole("button", { name: "Work", exact: true }))
-    .toHaveAttribute("aria-pressed", "true");
+    .element(screen.getByRole("button", { name: "Spaces, Work", exact: true }))
+    .toBeVisible();
 });
 
-it("deletes the active Space from the ⋯ menu only after confirming", async () => {
+it("names a new Space from the + menu, whose options keep the focus", async () => {
+  using state = setup();
+  await using screen = await render(state.element);
+  await screen.getByRole("button", { name: "New Space", exact: true }).click();
+  await page.getByRole("menuitem", { name: "New temporary Space…" }).click();
+  const name = page.getByRole("textbox", { name: "Space name" });
+  await expect.element(name).toHaveFocus();
+  await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+  await expect.element(name).toHaveFocus();
+  // Typing replaces the selected name.
+  await userEvent.keyboard("Launch{Enter}");
+  await expect
+    .element(screen.getByRole("button", { name: "Launch", exact: true }))
+    .toHaveAttribute("aria-pressed", "true");
+  expect(useSidebarSpacesStore.getState().spaces.at(-1)).toMatchObject({
+    name: "Launch",
+    temporary: true,
+  });
+});
+
+it("removes a Space from its options only after confirming", async () => {
   using state = setup();
   await using screen = await render(
     <>
@@ -156,10 +190,11 @@ it("deletes the active Space from the ⋯ menu only after confirming", async () 
       <ConfirmDialogHost />
     </>,
   );
-  await screen.getByRole("button", { name: "Work" }).click();
+  await screen.getByRole("button", { name: "Work", exact: true }).click();
   const deleteWork = async () => {
-    await screen.getByRole("button", { name: "Spaces", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Delete Work" }).click();
+    await screen.getByRole("button", { name: "Spaces, Work", exact: true }).click();
+    await page.getByRole("button", { name: "Work options" }).click();
+    await page.getByRole("button", { name: "Remove Space…" }).click();
     const dialog = page.getByRole("alertdialog");
     await expect.element(dialog.getByText("Delete Work?", { exact: true })).toBeVisible();
     await expect
@@ -190,9 +225,9 @@ it("deletes the active Space from the ⋯ menu only after confirming", async () 
 it("offers no Space window outside the desktop app", async () => {
   using state = setup();
   await using screen = await render(state.element);
-  await screen.getByRole("button", { name: "Work" }).click({ button: "right" });
-  await expect.element(page.getByRole("menuitem", { name: "Rename Space…" })).toBeVisible();
+  await screen.getByRole("button", { name: "Work", exact: true }).click({ button: "right" });
+  await expect.element(page.getByRole("button", { name: "Remove Space…" })).toBeVisible();
   await expect
-    .element(page.getByRole("menuitem", { name: "Open in new window" }))
+    .element(page.getByRole("button", { name: "Open in new window" }))
     .not.toBeInTheDocument();
 });

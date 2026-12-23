@@ -1843,10 +1843,10 @@ it("keeps even the open thread out of Unspaced while its group or project belong
       <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
     </SidebarProvider>,
   );
-  await screen.getByRole("button", { name: "Spaces", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Add Unspaced" }).click();
+  await screen.getByRole("button", { name: "Spaces, All" }).click();
+  await page.getByRole("button", { name: "Add Unspaced" }).click();
   await expect
-    .element(screen.getByRole("button", { name: "Unspaced" }))
+    .element(screen.getByRole("button", { name: "Unspaced", exact: true }))
     .toHaveAttribute("aria-pressed", "true");
   await expect.element(screen.getByText("Thread 1").first()).toBeInTheDocument();
   await expect.element(screen.getByText("Thread 0")).not.toBeInTheDocument();
@@ -1922,7 +1922,7 @@ it("lists a Space window's fixed Space and opens a row there, leaving the route 
   // Not the main window's open thread, and no Space bar to switch with.
   await expect.element(screen.getByText("Thread 0")).not.toBeInTheDocument();
   await expect
-    .element(screen.getByRole("button", { name: "Spaces", exact: true }))
+    .element(screen.getByRole("button", { name: /^Spaces, |^New Space$/ }))
     .not.toBeInTheDocument();
 
   await screen.getByText("Thread 1").first().click();

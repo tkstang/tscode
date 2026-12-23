@@ -1,6 +1,6 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 import type { ContextMenuItem } from "@t3tools/contracts";
-import { LayersIcon } from "lucide-react";
+import { LayersIcon, LayersPlusIcon } from "lucide-react";
 import {
   Menu,
   MenuCheckboxItem,
@@ -14,56 +14,59 @@ import {
 } from "../../ui/menu";
 import { Button } from "../../ui/button";
 import { spaceListsThread } from "./sidebarSpaces.logic";
+import { createSpace } from "./spaceActions";
 import { useSidebarSpacesStore } from "./sidebarSpacesStore";
 
-type Member = { field: "groupIds" | "projectKeys"; memberKey: string; name: string };
+type Member = { field: "groupIds" | "projectKeys"; memberKey: string };
 
-function createWithMember({ field, memberKey, name }: Member) {
+function createFromProject(projectKey: string, name: string) {
   const store = useSidebarSpacesStore.getState();
   const names = new Set(store.spaces.map((s) => s.name));
   let label = name;
   for (let n = 2; names.has(label); n++) label = `${name} ${n}`;
-  store.addSpace(
-    label,
-    field === "projectKeys" ? [memberKey] : [],
-    field === "groupIds" ? [memberKey] : [],
-  );
+  store.addSpace(label, [projectKey]);
 }
 
 function MembershipItems(props: Member) {
   const spaces = useSidebarSpacesStore((state) => state.spaces).filter((s) => !s.rest);
-  return (
-    <>
-      {spaces.map((space) => (
-        <MenuCheckboxItem
-          key={space.id}
-          checked={space[props.field]?.includes(props.memberKey) ?? false}
-          onCheckedChange={() =>
-            useSidebarSpacesStore.getState().toggleMember(space.id, props.field, props.memberKey)
-          }
-        >
-          {space.name}
-        </MenuCheckboxItem>
-      ))}
-      {spaces.length > 0 && <MenuSeparator />}
-      <MenuItem onClick={() => createWithMember(props)}>
-        New Space from {props.field === "groupIds" ? "group" : "project"}
-      </MenuItem>
-    </>
-  );
+  return spaces.map((space) => (
+    <MenuCheckboxItem
+      key={space.id}
+      checked={space[props.field]?.includes(props.memberKey) ?? false}
+      onCheckedChange={() =>
+        useSidebarSpacesStore.getState().toggleMember(space.id, props.field, props.memberKey)
+      }
+    >
+      {space.name}
+    </MenuCheckboxItem>
+  ));
 }
 
+/** Add to Space only adds. A new Space from the group takes it (tkstang/space-dots). */
 export function GroupSpaceMenu({ id, name }: { id: string; name: string }) {
+  const hasSpaces = useSidebarSpacesStore((state) => state.spaces.some((s) => !s.rest));
   return (
-    <MenuSub>
-      <MenuSubTrigger>
-        <LayersIcon />
-        Add to Space
-      </MenuSubTrigger>
-      <MenuSubPopup>
-        <MembershipItems field="groupIds" memberKey={id} name={name} />
-      </MenuSubPopup>
-    </MenuSub>
+    <>
+      {hasSpaces ? (
+        <MenuSub>
+          <MenuSubTrigger>
+            <LayersIcon />
+            Add to Space
+          </MenuSubTrigger>
+          <MenuSubPopup>
+            <MembershipItems field="groupIds" memberKey={id} />
+          </MenuSubPopup>
+        </MenuSub>
+      ) : null}
+      <MenuItem onClick={() => createSpace({ groups: [{ id, name }] })}>
+        <LayersPlusIcon />
+        New Space from this group
+      </MenuItem>
+      <MenuItem onClick={() => createSpace({ groups: [{ id, name }], temporary: true })}>
+        <LayersPlusIcon />
+        New temporary Space from this group
+      </MenuItem>
+    </>
   );
 }
 
@@ -74,11 +77,16 @@ export function ProjectSpaceMenu({
   projectKey: string;
   displayName: string;
 }) {
+  const hasSpaces = useSidebarSpacesStore((state) => state.spaces.some((s) => !s.rest));
   return (
     <Menu>
       <MenuTrigger render={<Button variant="outline" size="sm" />}>Add to Space</MenuTrigger>
       <MenuPopup align="end">
-        <MembershipItems field="projectKeys" memberKey={projectKey} name={displayName} />
+        <MembershipItems field="projectKeys" memberKey={projectKey} />
+        {hasSpaces ? <MenuSeparator /> : null}
+        <MenuItem onClick={() => createFromProject(projectKey, displayName)}>
+          New Space from project
+        </MenuItem>
       </MenuPopup>
     </Menu>
   );
@@ -100,12 +108,7 @@ export function projectSpaceActions(project: { projectKey: string; displayName: 
       ],
     },
     handle(id: string | null) {
-      if (id === "new-space")
-        createWithMember({
-          field: "projectKeys",
-          memberKey: project.projectKey,
-          name: project.displayName,
-        });
+      if (id === "new-space") createFromProject(project.projectKey, project.displayName);
       else if (id?.startsWith("space:"))
         useSidebarSpacesStore
           .getState()

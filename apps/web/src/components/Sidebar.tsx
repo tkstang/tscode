@@ -1479,6 +1479,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const threadListRef = useRef<HTMLUListElement | null>(null);
   const searchResultsListRef = useRef<HTMLUListElement | null>(null);
   const sidebarContentRef = useRef<HTMLDivElement | null>(null);
+  // custom: where the Space bar draws its dots, above the footer (tkstang/space-dots)
+  const [spaceDotsSlot, setSpaceDotsSlot] = useState<HTMLElement | null>(null);
   const dragLabelOffsetRef = useRef(0);
   const dragCarriedRef = useRef<{ height: number; contentHeight: number } | null>(null);
   const listMotionRef = useRef<ReturnType<typeof createSidebarListMotion> | null>(null);
@@ -1534,7 +1536,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // loaded. The stored keys are left alone, so the scope returns with its project.
   // An archived project's scope reads as all projects, matching the menu.
   const scopeGroups = pickableProjectGroups(projectGroups);
-  // custom: a held Space names the filter in its own pill (tkstang/spaces-poc)
+  // custom: a held Space names the filter in the Space bar (tkstang/spaces-poc)
   const spaceHeld = useSidebarSpacesStore(
     (state) => resolveHeldSelection(state, persistedProjectScopeKeys) !== null,
   );
@@ -4415,6 +4417,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 projectScopeKeys={projectScopeKeys}
                 onSetProjectScopeKeys={setProjectScopeKeys}
                 gestureContainerRef={sidebarContentRef}
+                dotsSlot={spaceDotsSlot}
                 needsInputThreads={everySpace.needsInputThreads}
                 filteredKeys={sidebarFilters.filteredKeys}
                 automationKeys={sidebarFilters.automationKeys}
@@ -5139,6 +5142,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ) : null}
         </SidebarGroup>
       </SidebarContent>
+      {/* custom: not in a Space window, which shows one Space (tkstang/space-dots) */}
+      {sidebarHost?.fixedSpace ? null : <div ref={setSpaceDotsSlot} className="shrink-0" />}
       <SidebarChromeFooter isElectron={isElectron} />
     </SidebarFolderDrop>
   );

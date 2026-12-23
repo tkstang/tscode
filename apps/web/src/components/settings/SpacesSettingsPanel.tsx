@@ -6,6 +6,8 @@ import { useSidebarProjectGroups } from "~/hooks/useSidebarProjectGroups";
 import { useQuietThreadShells } from "~/state/entities";
 import { threadIdOfKey } from "../sidebar/spaces/sidebarSpaces.logic";
 import { useSidebarSpacesStore } from "../sidebar/spaces/sidebarSpacesStore";
+import { moveSpaceBy } from "../sidebar/spaces/spaceDots.logic";
+import { SpaceDotChoices } from "../sidebar/spaces/SpaceDotSettings";
 import { Button } from "../ui/button";
 import { Switch } from "../ui/switch";
 import { SettingsPageContainer, SettingsSection } from "./settingsLayout";
@@ -31,6 +33,7 @@ export function SpacesSettingsPanel() {
         groups={groups}
         threadTitles={threadTitles}
       />
+      <SpaceDotsSection />
       <AutomationsSpaceSection />
       <SpaceSwitchingSection />
     </SettingsPageContainer>
@@ -55,10 +58,10 @@ function SpacesEditor({
       <SettingsSection
         id="spaces"
         title="Spaces"
-        description="Choose what appears in the sidebar on this device. Swipe and keyboard shortcuts follow this order. All stays first."
+        description="Choose what appears in the sidebar on this device. Dots, swipes and keyboard shortcuts follow this order. All stays first and temporary Spaces last."
       >
         <div className="flex flex-col gap-1 p-2">
-          {store.spaces.map((space, index) => (
+          {store.spaces.map((space) => (
             <div
               key={space.id}
               className={`flex items-center gap-1 rounded-md px-1 ${active === space ? "bg-accent" : "hover:bg-muted"}`}
@@ -71,6 +74,7 @@ function SpacesEditor({
               >
                 <span className="truncate font-medium">{space.name}</span>
                 <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+                  {space.temporary ? "Temporary · " : ""}
                   {space.rest
                     ? "Everything else"
                     : `${space.projectKeys.length} ${space.projectKeys.length === 1 ? "project" : "projects"} · ${space.groupIds?.length ?? 0} ${space.groupIds?.length === 1 ? "group" : "groups"}${space.threadKeys?.length ? ` · ${space.threadKeys.length} ${space.threadKeys.length === 1 ? "thread" : "threads"}` : ""}`}
@@ -79,7 +83,7 @@ function SpacesEditor({
               <Button
                 variant="ghost-muted"
                 size="icon-sm"
-                disabled={index === 0}
+                disabled={moveSpaceBy(store.spaces, space.id, -1) === null}
                 aria-label={`Move ${space.name} up`}
                 onClick={() => {
                   setSelected(space.id);
@@ -91,7 +95,7 @@ function SpacesEditor({
               <Button
                 variant="ghost-muted"
                 size="icon-sm"
-                disabled={index === store.spaces.length - 1}
+                disabled={moveSpaceBy(store.spaces, space.id, 1) === null}
                 aria-label={`Move ${space.name} down`}
                 onClick={() => {
                   setSelected(space.id);
@@ -320,6 +324,21 @@ function ThreadMembers(props: {
   );
 }
 
+/** Custom (tkstang/space-dots): also under Dots in the sidebar's Space drop-down. */
+function SpaceDotsSection() {
+  return (
+    <SettingsSection
+      id="space-dots"
+      title="Dots"
+      description="The row of dots at the bottom of the sidebar, one for each Space. Indigo means something there needs input."
+    >
+      <div className="p-3">
+        <SpaceDotChoices />
+      </div>
+    </SettingsSection>
+  );
+}
+
 function AutomationsSpaceSection() {
   const enabled = useSidebarSpacesStore((state) => state.automationsSpaceEnabled);
   const setEnabled = useSidebarSpacesStore((state) => state.setAutomationsSpaceEnabled);
@@ -327,10 +346,10 @@ function AutomationsSpaceSection() {
     <SettingsSection
       id="automations-space"
       title="Automations Space"
-      description="A pill at the end of the Space bar that lists every automation, whatever the Filters and hidden rules say."
+      description="A dot after your permanent Spaces that lists every automation, whatever the Filters and hidden rules say."
     >
       <label className="flex items-center justify-between gap-3 p-3 text-sm">
-        Show the Automations pill
+        Show the Automations Space
         <Switch checked={enabled} onCheckedChange={(checked) => setEnabled(checked === true)} />
       </label>
     </SettingsSection>

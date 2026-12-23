@@ -5,7 +5,7 @@
  */
 
 export const ALL_SPACE_ID = "all";
-/** The built-in Automations pill. Its colon keeps it apart from any id `makeSpaceId` makes. */
+/** The built-in Automations Space. Its colon keeps it apart from any id `makeSpaceId` makes. */
 export const AUTOMATIONS_SPACE_ID = "builtin:automations";
 
 export interface SidebarSpace {
@@ -22,6 +22,25 @@ export interface SidebarSpace {
   readonly threadKeys?: readonly string[];
   /** True: every pickable project that no other Space lists ("everything else"). */
   readonly rest?: boolean;
+  // custom: the fields below are stored apart, by Space id (tkstang/space-dots, spaceDots.logic.ts).
+  /** One emoji, drawn in place of the color. */
+  readonly icon?: string;
+  readonly color?: string;
+  /** Shows groups that stay in their own Space: it never claims what it lists. */
+  readonly temporary?: boolean;
+  /** A temporary Space whose dot always shows. */
+  readonly keepDot?: boolean;
+  /** Thread groups this Space took from the other permanent Spaces. */
+  readonly takes?: ReadonlyArray<GroupTake>;
+}
+
+/** Custom (tkstang/space-dots): a thread group moved into a permanent Space (dec_7hct5vpd4a5y). */
+export interface GroupTake {
+  readonly groupId: string;
+  /** The Spaces that listed the group itself, which list it again when the owner lets it go. */
+  readonly from: readonly string[];
+  /** `${environmentId}:${projectId}` of the projects that held its threads when it was taken. */
+  readonly projectRefs: readonly string[];
 }
 
 export type HiddenRuleTarget = "project" | "thread";
@@ -60,7 +79,7 @@ export interface SidebarSpacesState {
   /** Filters: list rows waiting on the user, or working, from every Space in the held one. */
   readonly needsInputEverySpace: boolean;
   readonly workingEverySpace: boolean;
-  /** The built-in Automations pill at the end of the Space bar. */
+  /** The built-in Automations Space, a dot after the permanent Spaces. */
   readonly automationsSpaceEnabled: boolean;
   /** Sidebar-only environment names, by environment id. Pickers and settings keep the real name. */
   readonly environmentNicknames: Readonly<Record<string, string>>;
@@ -90,7 +109,11 @@ function sanitizeKeys(value: unknown): string[] {
 }
 
 /** Read stored state leniently: a bad entry drops alone instead of resetting everything. */
-export function sanitizeSidebarSpacesState(value: unknown): SidebarSpacesState {
+export function sanitizeSidebarSpacesState(
+  value: unknown,
+  /** Ids of Spaces stored elsewhere (temporary ones), which the selection may name. */
+  otherSpaceIds: readonly string[] = [],
+): SidebarSpacesState {
   if (!value || typeof value !== "object") return DEFAULT_SIDEBAR_SPACES_STATE;
   const raw = value as Record<string, unknown>;
   const seen = new Set<string>();
@@ -120,7 +143,9 @@ export function sanitizeSidebarSpacesState(value: unknown): SidebarSpacesState {
   const selection =
     rawSelection !== null &&
     typeof rawSelection.spaceId === "string" &&
-    (seen.has(rawSelection.spaceId) || rawSelection.spaceId === AUTOMATIONS_SPACE_ID)
+    (seen.has(rawSelection.spaceId) ||
+      otherSpaceIds.includes(rawSelection.spaceId) ||
+      rawSelection.spaceId === AUTOMATIONS_SPACE_ID)
       ? { spaceId: rawSelection.spaceId, appliedKeys: sanitizeKeys(rawSelection.appliedKeys) }
       : null;
   return {
@@ -197,7 +222,9 @@ export function resolveSpaceScopeKeys(
 ): string[] {
   if (!space.rest) return [...space.projectKeys];
   const claimed = new Set(
-    spaces.filter((other) => other.id !== space.id && !other.rest).flatMap((o) => o.projectKeys),
+    spaces
+      .filter((other) => other.id !== space.id && !other.rest && !other.temporary)
+      .flatMap((o) => o.projectKeys),
   );
   return pickableKeys.filter((key) => !claimed.has(key));
 }
@@ -365,34 +392,18 @@ export function planSpaceSync(
 }
 
 /**
- * The Space a swipe or shortcut moves to. Order is All, then Spaces in list order, then the
- * Automations pill when it is on. Like Arc it stops at either end. A custom filter (null) steps
- * to All going back and to the first Space going forward.
+ * The Space a swipe or shortcut moves to, along the dots shown (`resolveShownDots`). Like Arc it
+ * stops at either end. A custom filter (null) steps to All going back and to the first Space
+ * going forward.
  */
 export function stepSpace(
-  spaces: ReadonlyArray<SidebarSpace>,
+  order: ReadonlyArray<string>,
   activeId: string | null,
   direction: -1 | 1,
-  includeAutomations = false,
 ): string | null {
-  const order = spaceOrder(spaces, includeAutomations);
   if (activeId === null) return direction < 0 ? ALL_SPACE_ID : (order[1] ?? null);
   const index = order.indexOf(activeId);
-  if (index < 0) return ALL_SPACE_ID;
-  const next = order[index + direction];
-  return next === undefined || next === activeId ? null : next;
-}
-
-/** Pill order for swipes and shortcuts: All, the Spaces, then Automations when it is on. */
-export function spaceOrder(
-  spaces: ReadonlyArray<SidebarSpace>,
-  includeAutomations: boolean,
-): string[] {
-  return [
-    ALL_SPACE_ID,
-    ...spaces.map((space) => space.id),
-    ...(includeAutomations ? [AUTOMATIONS_SPACE_ID] : []),
-  ];
+  return index < 0 ? ALL_SPACE_ID : (order[index + direction] ?? null);
 }
 
 export function makeSpaceId(name: string, existing: ReadonlyArray<SidebarSpace>): string {
@@ -520,19 +531,35 @@ export function spaceMembership(
   spaces: readonly SidebarSpace[],
   projects: ReadonlySet<string> | null,
 ) {
-  const claimers = space.rest ? spaces : [space];
+  const claimers = space.rest ? spaces.filter((other) => !other.temporary) : [space];
   const groups = new Set(claimers.flatMap((s) => s.groupIds ?? []));
   const threads = new Set(claimers.flatMap((s) => s.threadKeys ?? []).map(threadIdOfKey));
+  // custom: a group another Space took no longer lists here through its project; the group or a
+  // thread added to this Space by itself still does (tkstang/space-dots).
+  const takes =
+    space.rest || space.temporary
+      ? []
+      : spaces
+          .flatMap((other) => (other.id === space.id ? [] : (other.takes ?? [])))
+          .filter((take) => !groups.has(take.groupId));
+  const takenGroupIds = new Set(takes.map((take) => take.groupId));
   const includes = (row: SpaceRow) => {
     const id = row.id ?? row.threadId;
     const claimed =
       (!!row.group && groups.has(row.group.id)) || (id !== undefined && threads.has(id));
     const project = projects?.has(`${row.environmentId}:${row.projectId}`) ?? false;
-    return space.rest ? project && !claimed : project || claimed;
+    if (space.rest) return project && !claimed;
+    return claimed || (project && !(row.group && takenGroupIds.has(row.group.id)));
   };
   const rowMembers = groups.size + threads.size > 0;
+  const losesGroup = takes.some((take) => take.projectRefs.some((ref) => projects?.has(ref)));
   // filtersGroups: rows are checked one by one, so server Settled totals per project don't apply.
-  return { includes, hasRowMembers: !space.rest && rowMembers, filtersGroups: rowMembers };
+  return {
+    includes,
+    hasRowMembers: !space.rest && rowMembers,
+    filtersGroups: rowMembers || losesGroup,
+    takenGroupIds,
+  };
 }
 
 /**
@@ -627,7 +654,10 @@ export function resolveSpaceRowMembership(input: {
   return spaceMembership(input.space, input.spaces, projects).includes;
 }
 
-/** Each Space's row membership, in Space order, from the project groups that have loaded. */
+/**
+ * Each Space's row membership, in Space order, from the project groups that have loaded. A
+ * temporary Space is left out: a thread ranks by the Space it stays in.
+ */
 export function resolveSpaceMemberships(
   spaces: readonly SidebarSpace[],
   groups: ReadonlyArray<{
@@ -645,14 +675,16 @@ export function resolveSpaceMemberships(
       group.memberProjectRefs.map((ref) => `${ref.environmentId}:${ref.projectId}`),
     ]),
   );
-  return spaces.map((space) =>
-    resolveSpaceRowMembership({
-      space,
-      spaces,
-      pickableKeys,
-      memberProjectKeys: (key) => members.get(key) ?? [],
-    }),
-  );
+  return spaces
+    .filter((space) => !space.temporary)
+    .map((space) =>
+      resolveSpaceRowMembership({
+        space,
+        spaces,
+        pickableKeys,
+        memberProjectKeys: (key) => members.get(key) ?? [],
+      }),
+    );
 }
 
 /**

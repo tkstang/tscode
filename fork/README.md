@@ -24,3 +24,4 @@ Feature docs live in `fork/features/`:
 | Split panes                                   | [splits.md](features/splits.md)                           |
 | New-thread picker                             | [new-thread-picker.md](features/new-thread-picker.md)     |
 | Space windows                                 | [space-window.md](features/space-window.md)               |
+| Space dots, temporary Spaces and ownership    | [space-dots.md](features/space-dots.md)                   |

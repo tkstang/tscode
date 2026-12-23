@@ -4,7 +4,6 @@ import { create } from "zustand";
 
 import {
   AUTOMATIONS_SPACE_ID,
-  DEFAULT_SIDEBAR_SPACES_STATE,
   makeSpaceId,
   resolveHeldSelection,
   toggleThreadKey,
@@ -14,6 +13,20 @@ import {
   type SidebarSpaceSelection,
   type SidebarSpacesState,
 } from "./sidebarSpaces.logic";
+import {
+  decodeSpaceDots,
+  joinStoredSpaces,
+  moveSpaceBy,
+  orderSpaces,
+  settleTakes,
+  splitStoredSpaces,
+  takeGroups,
+  withoutSpace,
+  withSpaceColors,
+  type SpaceDotSettings,
+  type StoredSpaceDots,
+  type TakenGroup,
+} from "./spaceDots.logic";
 import {
   narrowingAfterStoredChange,
   pruneSpaceNarrowing,
@@ -27,24 +40,38 @@ import {
  * schema, which would drop fields a custom frontend adds.
  */
 const SIDEBAR_SPACES_STORAGE_KEY = "t3code:custom:sidebar-spaces:v1";
+/**
+ * Custom (tkstang/space-dots): what older builds don't know, apart because they drop unknown
+ * fields from the key above whenever they write it.
+ */
+const SPACE_DOTS_STORAGE_KEY = "t3code:custom:space-dots:v1";
 
-function read(): SidebarSpacesState {
-  if (typeof window === "undefined") return DEFAULT_SIDEBAR_SPACES_STATE;
+function readKey(key: string): unknown {
+  if (typeof window === "undefined") return null;
   try {
-    const raw = window.localStorage.getItem(SIDEBAR_SPACES_STORAGE_KEY);
-    return raw ? sanitizeSidebarSpacesState(JSON.parse(raw)) : DEFAULT_SIDEBAR_SPACES_STATE;
+    return JSON.parse(window.localStorage.getItem(key) ?? "null");
   } catch {
-    return DEFAULT_SIDEBAR_SPACES_STATE;
+    return null;
   }
 }
 
-function write(state: SidebarSpacesState) {
+function read(): SidebarSpacesState & SpaceDotSettings {
+  const { openDot, temporaryDots, ...dots } = decodeSpaceDots(readKey(SPACE_DOTS_STORAGE_KEY));
+  const state = sanitizeSidebarSpacesState(
+    readKey(SIDEBAR_SPACES_STORAGE_KEY),
+    dots.temporary.map((space) => space.id),
+  );
+  return { ...state, spaces: joinStoredSpaces(state.spaces, dots), openDot, temporaryDots };
+}
+
+function write(state: SidebarSpacesState & SpaceDotSettings) {
   if (typeof window === "undefined") return;
+  const { permanent, dots } = splitStoredSpaces(state.spaces);
   try {
     window.localStorage.setItem(
       SIDEBAR_SPACES_STORAGE_KEY,
       JSON.stringify({
-        spaces: state.spaces,
+        spaces: permanent,
         selection: state.selection,
         swipeEnabled: state.swipeEnabled,
         environmentNicknames: state.environmentNicknames,
@@ -59,6 +86,14 @@ function write(state: SidebarSpacesState) {
         automationsSpaceEnabled: state.automationsSpaceEnabled,
       } satisfies SidebarSpacesState),
     );
+    window.localStorage.setItem(
+      SPACE_DOTS_STORAGE_KEY,
+      JSON.stringify({
+        ...dots,
+        openDot: state.openDot,
+        temporaryDots: state.temporaryDots,
+      } satisfies StoredSpaceDots),
+    );
   } catch {}
 }
 
@@ -69,17 +104,25 @@ export type SidebarFilterKey =
   | "needsInputEverySpace"
   | "workingEverySpace";
 
-interface SidebarSpacesStore extends SidebarSpacesState {
+interface SidebarSpacesStore extends SidebarSpacesState, SpaceDotSettings {
   addSpace: (
     name: string,
     projectKeys: ReadonlyArray<string>,
     groupIds?: readonly string[],
+    temporary?: boolean,
   ) => string | null;
   addUnspaced: () => string;
   toggleMember: (id: string, field: "groupIds" | "projectKeys" | "threadKeys", key: string) => void;
   updateSpaceKeys: (id: string, projectKeys: ReadonlyArray<string>) => void;
   renameSpace: (id: string, name: string) => void;
   removeSpace: (id: string) => void;
+  setSpaceLook: (id: string, look: Pick<SidebarSpace, "icon" | "color">) => void;
+  setKeepDot: (id: string, keepDot: boolean) => void;
+  setDotSettings: (settings: Partial<SpaceDotSettings>) => void;
+  /** Move groups into a permanent Space, out of the others (`takeGroups`). */
+  takeGroups: (id: string, groups: ReadonlyArray<TakenGroup>) => void;
+  /** Make a temporary Space permanent, or undo that; its groups then stay in their own Space. */
+  setTemporary: (id: string, temporary: boolean) => void;
   /** Record the picked Space and the scope keys written for it; null for All or a manual filter. */
   setSelection: (selection: SidebarSpaceSelection | null) => void;
   moveSpace: (id: string, direction: -1 | 1) => void;
@@ -108,17 +151,19 @@ interface SidebarSpacesStore extends SidebarSpacesState {
 
 export const useSidebarSpacesStore = create<SidebarSpacesStore>((set, get) => ({
   ...read(),
-  addSpace: (name, projectKeys, groupIds) => {
+  addSpace: (name, projectKeys, groupIds, temporary) => {
     const trimmed = name.trim();
     if (trimmed === "") return null;
-    const id = makeSpaceId(trimmed, get().spaces);
+    // A temporary Space's id is never one an older build could make from a name.
+    const id = temporary ? `temporary:${randomUUID()}` : makeSpaceId(trimmed, get().spaces);
     const space: SidebarSpace = {
       id,
       name: trimmed,
       projectKeys: [...projectKeys],
       ...(groupIds?.length ? { groupIds } : {}),
+      ...(temporary ? { temporary } : {}),
     };
-    set((state) => ({ spaces: [...state.spaces, space] }));
+    set((state) => ({ spaces: withSpaceColors(orderSpaces([...state.spaces, space])) }));
     return id;
   },
   addUnspaced: () => {
@@ -135,7 +180,7 @@ export const useSidebarSpacesStore = create<SidebarSpacesStore>((set, get) => ({
   },
   toggleMember: (id, field, key) =>
     set((state) => {
-      const spaces = state.spaces.map((space) => {
+      const toggled = state.spaces.map((space) => {
         if (space.id !== id || space.rest) return space;
         const keys = space[field] ?? [];
         return {
@@ -148,6 +193,8 @@ export const useSidebarSpacesStore = create<SidebarSpacesStore>((set, get) => ({
                 : [...keys, key],
         };
       });
+      // A group its owner lets go of lists again where it was (tkstang/space-dots).
+      const spaces = settleTakes(toggled);
       // A member taken out of the Space leaves the narrowing too, so re-adding it doesn't narrow.
       return { spaces, narrowing: pruneSpaceNarrowing(state.narrowing, spaces) };
     }),
@@ -170,11 +217,45 @@ export const useSidebarSpacesStore = create<SidebarSpacesStore>((set, get) => ({
       ui.setSidebarProjectScopeKeys([]);
     }
     set((state) => ({
-      spaces: state.spaces.filter((s) => s.id !== id),
+      spaces: withoutSpace(state.spaces, id),
       selection: state.selection?.spaceId === id ? null : state.selection,
       narrowing: state.narrowing?.spaceId === id ? null : state.narrowing,
     }));
   },
+  setSpaceLook: (id, { icon, color }) =>
+    set((state) => ({
+      spaces: state.spaces.map((space) => {
+        if (space.id !== id) return space;
+        const { icon: _icon, color: _color, ...rest } = space;
+        return { ...rest, ...(icon ? { icon } : {}), ...(color ? { color } : {}) };
+      }),
+    })),
+  setKeepDot: (id, keepDot) =>
+    set((state) => ({
+      spaces: state.spaces.map((space) =>
+        space.id === id && space.temporary ? { ...space, keepDot } : space,
+      ),
+    })),
+  setDotSettings: (settings) => set(settings),
+  takeGroups: (id, groups) =>
+    set((state) => {
+      const spaces = takeGroups(state.spaces, id, groups);
+      return { spaces, narrowing: pruneSpaceNarrowing(state.narrowing, spaces) };
+    }),
+  setTemporary: (id, temporary) =>
+    set((state) => {
+      const space = state.spaces.find((candidate) => candidate.id === id);
+      if (!space || space.rest || !!space.temporary === temporary) return state;
+      const { temporary: _temporary, keepDot: _keepDot, ...rest } = space;
+      return {
+        spaces: settleTakes(
+          orderSpaces([
+            ...state.spaces.filter((candidate) => candidate.id !== id),
+            temporary ? { ...rest, temporary } : rest,
+          ]),
+        ),
+      };
+    }),
   // A sync of the held Space's keys keeps its narrowing; a different Space (or none) drops it.
   setSelection: (selection) =>
     set((state) => ({
@@ -183,12 +264,8 @@ export const useSidebarSpacesStore = create<SidebarSpacesStore>((set, get) => ({
     })),
   moveSpace: (id, direction) =>
     set((state) => {
-      const index = state.spaces.findIndex((space) => space.id === id);
-      const target = index + direction;
-      if (index < 0 || target < 0 || target >= state.spaces.length) return state;
-      const spaces = [...state.spaces];
-      [spaces[index], spaces[target]] = [spaces[target]!, spaces[index]!];
-      return { spaces };
+      const spaces = moveSpaceBy(state.spaces, id, direction);
+      return spaces === null ? state : { spaces };
     }),
   setSwipeEnabled: (swipeEnabled) => set({ swipeEnabled }),
   setFilter: (filter, value) => set({ [filter]: value }),
@@ -253,7 +330,12 @@ export const useSidebarSpacesStore = create<SidebarSpacesStore>((set, get) => ({
     }),
 }));
 
-useSidebarSpacesStore.subscribe((state) => write(state));
+// Set while taking over another window's change, which is stored already. Writing it back between
+// the two keys' events would store half of that change.
+let adoptingStored = false;
+useSidebarSpacesStore.subscribe((state) => {
+  if (!adoptingStored) write(state);
+});
 
 // Leaving the held Space by any path (Show all projects, a filter change, another window) ends
 // its narrowing. Checked on filter writes only: a held Space's sync records the new keys first.
@@ -267,11 +349,13 @@ useUiStateStore.subscribe((ui, previous) => {
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
   // Another window (a pop-out) changed Spaces.
   window.addEventListener("storage", (event) => {
-    if (event.key !== SIDEBAR_SPACES_STORAGE_KEY) return;
+    if (event.key !== SIDEBAR_SPACES_STORAGE_KEY && event.key !== SPACE_DOTS_STORAGE_KEY) return;
     const next = read();
+    adoptingStored = true;
     useSidebarSpacesStore.setState((state) => ({
       ...next,
       narrowing: narrowingAfterStoredChange(state.narrowing, next),
     }));
+    adoptingStored = false;
   });
 }

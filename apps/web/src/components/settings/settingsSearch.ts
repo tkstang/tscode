@@ -413,10 +413,19 @@ const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "space-dots",
+    title: msg("Dots"),
+    to: "/settings/spaces",
+    searchTerms: [
+      msg("space dots sidebar plain icon color temporary always needs input"),
+      CUSTOM_T3_LABEL,
+    ],
+  },
+  {
     id: "automations-space",
     title: msg("Automations Space"),
     to: "/settings/spaces",
-    searchTerms: [msg("automation scheduled tasks pill sidebar spaces"), CUSTOM_T3_LABEL],
+    searchTerms: [msg("automation scheduled tasks dot sidebar spaces"), CUSTOM_T3_LABEL],
   },
   {
     id: "space-switching",
