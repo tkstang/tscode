@@ -179,10 +179,6 @@ it("changing the new thread's group in the composer strip moves where it lands",
 // custom: tkstang/space-threads
 it("lists the new thread itself in a Space from the hint or the Add to Space menu", async () => {
   using _environment = installFakeEnvironment([]);
-  __setClientSettingsForTests({
-    ...DEFAULT_CLIENT_SETTINGS,
-    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
-  });
   useSidebarSpacesStore.setState({
     spaces: [{ id: "personal", name: "Personal", projectKeys: [] }],
     selection: { spaceId: "personal", appliedKeys: ["space-empty:personal"] },
@@ -200,9 +196,7 @@ it("lists the new thread itself in a Space from the hint or the Add to Space men
     .getState()
     .setProjectDraftThreadId(scopeProjectRef(ENVIRONMENT_ID, PROJECT_ID), draftId);
   const threadId = useComposerDraftStore.getState().getDraftSession(draftId)!.threadId;
-  const router = getRouter(createMemoryHistory({ initialEntries: [`/draft/${draftId}`] }));
-  await router.load();
-  await using _app = await render(<AppRoot router={router} />, { router: false });
+  await using _app = await openApp(`/draft/${draftId}`);
 
   await expect.element(page.getByText("Lands in: Unspaced")).toBeVisible();
   await page.getByRole("button", { name: "Add this thread" }).click();
