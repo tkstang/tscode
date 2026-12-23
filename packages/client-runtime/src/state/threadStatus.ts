@@ -26,6 +26,7 @@ export type ThreadListStatusInput = Pick<
   | "blockedOnThreadWait"
   | "connectionPhase"
   | "remoteWorking"
+  | "replyAsks"
 > & {
   readonly pendingBackgroundTasks?: EnvironmentThreadShell["pendingBackgroundTasks"] | undefined;
   readonly source?: Pick<EnvironmentThreadShell["source"], "pendingRuntimeRequest"> | undefined;
@@ -75,6 +76,8 @@ export function resolveThreadRequest(thread: ThreadListStatusInput) {
   if (thread.hasPendingUserInput || thread.pendingSubagentRequest === "user_input") {
     return waitsOnlyOnUserAction(thread) ? "action" : "input";
   }
+  // custom: no card to answer, like a wait on a manual step (tkstang/reply-asks)
+  if (thread.replyAsks) return "action";
   // A guest is waiting on the owner; the agent's own requests come first.
   if ((thread.pendingGuestMessageCount ?? 0) > 0) {
     return "request";

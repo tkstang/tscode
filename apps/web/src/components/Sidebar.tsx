@@ -289,6 +289,7 @@ import { projectSpaceActions, threadSpaceActions } from "./sidebar/spaces/SpaceM
 // custom: the thread menu chooses Home Overview's thread (tkstang/home-inbox)
 import { threadOverviewActions } from "./home/HomeOverviewMenu";
 import { projectHideActions, threadHideActions } from "./sidebar/spaces/hideMenuActions";
+import { replyAskActions, useThreadsWithReplyAsks } from "../replyAsks/replyAsksStore";
 import { SidebarSpaceBar } from "./sidebar/spaces/SidebarSpaceBar";
 import { SidebarStatusStrip } from "./sidebar/SidebarStatusStrip";
 import { hideSidebarInboxRows } from "./sidebar/spaces/automationThreads.logic";
@@ -1554,7 +1555,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const isSearchingThreads = threadSearchQuery.trim().length > 0;
   const showRecentSearches = searchFocused && !isSearchingThreads && recentSearches.length > 0;
   const showThreadList = !isSearchingThreads && !showRecentSearches;
-  const allThreads = useQuietThreadShells(isSearchingThreads);
+  // custom: threads whose last reply asks something list in Needs input (tkstang/reply-asks)
+  const allThreads = useThreadsWithReplyAsks(useQuietThreadShells(isSearchingThreads));
   const threads =
     excludedEnvironmentIds.size === 0
       ? allThreads
@@ -3925,10 +3927,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           environmentId: thread.environmentId,
           threadId: thread.id,
         });
+        // custom: the way out of a wrong Needs you (tkstang/reply-asks)
+        const askActions = replyAskActions(thread);
         const clicked = await settlePromise(() =>
           api.contextMenu.show(
             insertBeforeArchive(
               [
+                ...(askActions.item ? [askActions.item] : []),
                 overviewActions.item,
                 ...(spaceActions.item ? [spaceActions.item] : []),
                 hideActions.item,
@@ -3984,6 +3989,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ),
         );
         if (clicked._tag === "Failure" || clicked.value === null) return;
+        if (askActions.handle(clicked.value)) return;
         if (hideActions.handle(clicked.value)) return;
         if (spaceActions.handle(clicked.value)) return;
         if (overviewActions.handle(clicked.value)) return;

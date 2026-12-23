@@ -89,8 +89,9 @@ Upgrade checks in the combined app (standard sidebar, not project folders):
 
 - English-only strings; the translation catalogs stay untouched and the i18n step of
   `check:changed` is the accepted failure. (dec_a5lwoosesmiv)
-- Needs input counts approvals, questions, subagent requests and guest messages only.
-  (dec_7tjdxjpzbiox)
+- Needs input counts approvals, questions, subagent requests and guest messages
+  (dec_7tjdxjpzbiox), and a Cursor reply that asks something in prose
+  ([reply-asks.md](reply-asks.md)). A ready plan still doesn't count.
 - The Working shelf patch is kept on every nightly, and this branch stacks on it.
   (dec_gwfufgoovyha)
 
