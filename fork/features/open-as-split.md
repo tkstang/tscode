@@ -41,16 +41,6 @@ splits don't show.
 `openAsSplit.ts` under `components/sidebar/bulk/` picks the threads and shows the notice. The route
 then goes to one of the threads, which is what puts a split on screen.
 
-## Known gaps
-
-- **A group's threads in a closed section are left out.** With Working folded, opening a group skips
-  its working threads: the menu counts them, but `openThreadsAsSplit` in `Sidebar.tsx` looks each
-  thread up among the rows on screen. Fixed on `tkstang/open-as-split-6683` (ba71c3b971), not merged
-  here yet.
-- Thomas asked on 2026-12-23 for the same item on the **Needs you** and **Working** headings, to watch
-  all working threads at once (dec_vaxzn7x5xl65). It is built on `tkstang/section-split-6683`, not
-  merged here yet.
-
 ## Base and upgrade
 
 Port it last: it needs `splits`, `bulk-send` and the activity time of `sidebar-sort`.

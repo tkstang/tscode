@@ -1,6 +1,6 @@
 # One build
 
-Branch `tkstang/one-build-<nightly>`, cut from `tkstang/custom-<nightly>` after voice, so it always merges last.
+Branch `tkstang/one-build-<nightly>`, cut from `tkstang/custom-<nightly>` after voice, so it merges after every feature. `tkstang/fork-docs-<nightly>`, which carries these pages, comes after it.
 
 Since 2026-12-23 everything ships in one build, `custom-<nightly>` (dec_zpxah5cgdcwh, in the `custom-t3`
 Meta). Blocked threads, the new sidebar and voice each had a build of their own, and Thomas had too many to
