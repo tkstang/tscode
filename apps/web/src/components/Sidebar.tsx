@@ -3697,7 +3697,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     sidebarHost || isMobile
       ? null
       : (threads: ReadonlyArray<SidebarThreadSummary>) => {
-          const shown = openAsSplit(threads, routeThreadKey);
+          // Read again: a thread can be archived or deleted while the menu is open.
+          const listed = threads.flatMap(
+            (thread) => threadByKeyRef.current.get(threadShellKey(thread)) ?? [],
+          );
+          const shown = openAsSplit(listed, routeThreadKey);
           if (shown !== null) void navigateToThread(shown);
         };
   // custom: what a group menu acts on (tkstang/bulk-send). The sections, not `searchableThreads`,
