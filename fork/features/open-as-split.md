@@ -10,9 +10,9 @@ selected threads, or a group's, as one split. Edits in other files are marked
 
 ## Behavior
 
-- **Open as split (N)** in the menu of several selected threads, and **Open N threads as split** in
-  the menu of one thread group or several selected ones.
-- With more than 6 threads (`MAX_SPLIT_PANES`) the 6 most recent open, and a notice says how many
+- **Open N threads as split** in the menu of several selected threads, of a thread group, and of
+  several selected groups. With more than 6 it reads **Open 6 most recent as split**.
+- Six is the most a split holds (`MAX_SPLIT_PANES`), and a notice says how many
   were left out (dec_yypeppg432fc of the `custom-t3` Meta). "Most recent" is the time the sidebar's
   Recent activity order uses.
 - Up to three threads sit side by side, more in two rows. Panes follow the order the threads were
