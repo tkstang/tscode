@@ -40,12 +40,14 @@ import {
 } from "./SidebarThreadRow";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { resolveSidebarRowLines, type SidebarRowLayout } from "./sidebarRowLayout";
+import type { SidebarCalmMode } from "@t3tools/client-runtime/thread-row-calm";
+import { ZEN_PROJECT_ICON_CLASS_NAME } from "./calm/zenProjectIcon";
 
 /**
  * As tall as a thread card with something for every item on the layout, but never shorter than the
- * draft's own two lines (header and preview).
+ * draft's own two lines (header and preview), which Calm and Zen join into one.
  */
-function draftCardHeightRem(layout: SidebarRowLayout): number {
+function draftCardHeightRem(layout: SidebarRowLayout, oneLine: boolean): number {
   const titleLine =
     (["top", "middle", "bottom"] as const).find((line) =>
       layout[line].some((token) => token.id === "title"),
@@ -65,7 +67,7 @@ function draftCardHeightRem(layout: SidebarRowLayout): number {
     titleLine,
     reservesWrappedTitle: titleWraps && (titleLine === "top" || layout.keepLines.length > 0),
   });
-  return Math.max(threadCardHeight, 60 / 16);
+  return oneLine ? threadCardHeight : Math.max(threadCardHeight, 60 / 16);
 }
 
 const EMPTY_COMPOSER_PARTS = {
@@ -134,6 +136,7 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
   isActive: boolean;
   jumpLabel: string | null;
   cardHeight: string;
+  calmMode: SidebarCalmMode;
   onNavigate: (draftId: DraftId) => void;
   onDiscard: (draftId: DraftId) => void;
   onContextMenu: (
@@ -145,6 +148,7 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
 }) {
   const { draftId, onContextMenu, onDiscard, onFileDrop, onNavigate } = props;
   const composer = props.composer ?? EMPTY_COMPOSER_PARTS;
+  const oneLine = props.calmMode !== "normal";
   const gt = useGT();
   const resolve = useMessages();
   const terminalLabels = terminalContextDisplayLabels(composer.terminalContexts, resolve);
@@ -249,15 +253,27 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
               <ProjectFavicon
                 project={props.project}
                 fallbackProjects={props.projectIconFallbacks}
-                className="size-4 shrink-0"
+                className={cn(
+                  "size-4 shrink-0",
+                  props.calmMode === "zen" && ZEN_PROJECT_ICON_CLASS_NAME,
+                )}
               />
             ) : null}
-            <span
-              className="min-w-0 flex-1 truncate text-xs font-medium text-secondary-label"
-              dir={props.projectDisplayName ? textDirection(props.projectDisplayName) : undefined}
-            >
-              {props.projectDisplayName}
-            </span>
+            {oneLine ? (
+              <span
+                className="min-w-0 flex-1 truncate text-start text-sm font-medium text-foreground/90"
+                dir={markdownProseDirection(preview)}
+              >
+                {preview}
+              </span>
+            ) : (
+              <span
+                className="min-w-0 flex-1 truncate text-xs font-medium text-secondary-label"
+                dir={props.projectDisplayName ? textDirection(props.projectDisplayName) : undefined}
+              >
+                {props.projectDisplayName}
+              </span>
+            )}
             <span
               className={cn(
                 "ml-auto flex h-5 min-w-5 shrink-0 items-center justify-end",
@@ -284,12 +300,14 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
               {props.jumpLabel ? <JumpHintBadge label={props.jumpLabel} /> : null}
             </span>
           </div>
-          <div
-            className="mt-0.5 truncate text-start text-sm font-medium text-foreground/90"
-            dir={markdownProseDirection(preview)}
-          >
-            {preview}
-          </div>
+          {oneLine ? null : (
+            <div
+              className="mt-0.5 truncate text-start text-sm font-medium text-foreground/90"
+              dir={markdownProseDirection(preview)}
+            >
+              {preview}
+            </div>
+          )}
         </div>
       </div>
     </li>
@@ -367,6 +385,7 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
   projectDisplayNameByKey: ReadonlyMap<string, string>;
   routeDraftId: string | null;
   layout: SidebarRowLayout;
+  calmMode?: SidebarCalmMode;
   onNavigateToDraft: (draftId: DraftId) => void;
   onDraftContextMenu: (
     draftId: DraftId,
@@ -401,7 +420,8 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
   if (drafts.length === 0) {
     return null;
   }
-  const cardHeight = `${draftCardHeightRem(props.layout)}rem`;
+  const calmMode = props.calmMode ?? "normal";
+  const cardHeight = `${draftCardHeightRem(props.layout, calmMode !== "normal")}rem`;
   return (
     <>
       {drafts.map(({ composer, draftId, session }) => {
@@ -423,6 +443,7 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
             isActive={draftId === props.routeDraftId}
             jumpLabel={props.jumpLabelByDraftId?.get(draftId) ?? null}
             cardHeight={cardHeight}
+            calmMode={calmMode}
             onNavigate={props.onNavigateToDraft}
             onDiscard={discardComposerDraft}
             onContextMenu={props.onDraftContextMenu}

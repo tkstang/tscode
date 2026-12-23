@@ -13,6 +13,7 @@ import { compileHiddenRule, type HiddenRule } from "../sidebar/spaces/sidebarSpa
 import { useSidebarSpacesStore } from "../sidebar/spaces/sidebarSpacesStore";
 import { Button } from "../ui/button";
 import { Switch } from "../ui/switch";
+import { SidebarCalmSection } from "./SidebarCalmSection";
 import { SettingsPageContainer, SettingsSection } from "./settingsLayout";
 
 const inputStyle =
@@ -24,6 +25,7 @@ export function SidebarSettingsPanel() {
   const threads = useQuietThreadShells();
   return (
     <SettingsPageContainer>
+      <SidebarCalmSection />
       <EverySpaceSection />
       <HiddenThreadsSection projectGroups={projectGroups} threads={threads} />
       <EnvironmentNicknamesSection />
