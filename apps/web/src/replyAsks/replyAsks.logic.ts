@@ -15,57 +15,72 @@ export type ReplyAskRecords = Readonly<Record<string, ReplyAskRecord>>;
 
 // Asks sit at the end of a reply.
 const TAIL_LENGTH = 32_000;
-const LINE_START = String.raw`^[ \t>*_#\d.-]*`;
-// A status line or heading: "**Needs you:** …", "Needs your go-ahead on:", "## Waiting on Thomas".
+// Bullets, numbers, checkboxes, emoji, table bars and quote marks before a line's first word.
+const LINE_START = String.raw`^[^\p{L}\n]*`;
+const LINE_END = String.raw`[ \t*_)"”]*$`;
+// A status line or heading: "**Needs you:** …", "Waiting on your approval", "## Waiting on Thomas".
 const STATUS_LINE = new RegExp(
-  `${LINE_START}(?:needs you(?:r [a-z-]+)?|waiting (?:on|for) (?:you|thomas))\\b(.*)$`,
-  "gim",
+  `${LINE_START}(?:needs (?<needs>your?)|(?:waiting|blocked) (?:on|for) (?:(?<on>your?)|thomas)|` +
+    String.raw`(?:what i need|needed) from you|decisions? needed|your call)\b(?<value>.*)$`,
+  "gimu",
 );
-const NOTHING = /^(?:nothing|none|no action|n\/?a)\b|^[-—–.]*$/i;
-const OPTION_LINE = new RegExp(`${LINE_START}\\(?([A-D])[*_]*(?:[):.]| \\()`, "gm");
-const ASKS_ANYWHERE = [
+// "Nothing merges until you approve" is an ask, "Nothing required" isn't.
+const NOTHING =
+  /^(?:(?:nothing|none|no|not (?:right )?now|n\/?a)\b(?!.*\b(?:until|unless) you\b)|[-—–.]*$)/i;
+const OPTION_LINE = new RegExp(`${LINE_START}([A-D])[*_]*(?:[):.]| \\()`, "gmu");
+const ASKS = [
   /\breply (?:with\b|["“`])/i,
-  /\bwhich (?:option|one|approach)s? (?:do|would|should) you\b/i,
+  /\bsay ["“`]/i,
+  /\bplease (?:confirm|approve|decide|choose|pick|answer|advise)\b/i,
+  // Not "let me know if you want…", the usual sign-off of a finished reply.
+  /\blet me know (?:which|whether|what|how|when)\b/i,
+  /\bi(?:'ll|’ll)? need your?\b/i,
   /\bonce you(?:'ve|’ve)? (?:confirm|approve|decide|choose|pick|answer)/i,
-  new RegExp(`${LINE_START}D[1-9]\\b[^\\n]*\\?`, "m"),
+  new RegExp(`${LINE_START}D[1-9]\\b[^\\n]*\\?`, "mu"),
+  // A question that ends its line; one the agent goes on to answer doesn't.
+  new RegExp(
+    String.raw`\b(?:want me to|would you like|do you want|should (?:i|we)|shall (?:i|we)|which (?:option|one|approach)s?|(?:can|could|will|would) you)\b[^\n?]*\?` +
+      LINE_END,
+    "im",
+  ),
 ];
-// Offers and approvals count only where a reply closes; earlier ones are usually rhetorical.
-const ASKS_AT_THE_END = [
-  /\b(?:want me to|should i|shall i|do you want)\b[^\n?]*\?/i,
-  /\b(?:can|could|will|would|do) you (?:please )?(?:approve|confirm|merge|authori[sz]e)\b[^\n?]*\?/i,
-];
+const CLOSING_QUESTION = new RegExp(String.raw`^(?![ \t]*#)[^\n]*\?${LINE_END}`, "m");
 
 /** Whether a finished reply leaves something only the user can answer. */
 export function replyAsksUser(reply: string): boolean {
-  const text = reply
-    .slice(-TAIL_LENGTH)
-    .replace(/```[\s\S]*?(?:```|$)/g, "")
-    .replace(/^[ \t]*>.*$/gm, "");
+  const text = reply.replace(/```[\s\S]*?(?:```|$)/g, "").slice(-TAIL_LENGTH);
 
   let sawStatus = false;
   for (const match of text.matchAll(STATUS_LINE)) {
-    // Under a heading, the value is the next line with text.
-    const inline = bareText(match[1] ?? "");
-    const value = inline || bareText(text.slice(match.index + match[0].length).trimStart());
-    if (!NOTHING.test(value)) return true;
+    const { needs, on, value = "" } = match.groups ?? {};
+    let status = bareText(value);
+    // "Waiting on your approval" says it all; under a heading, the next line with text does.
+    if (/^[.\s]*$/.test(status)) {
+      if ((needs ?? on)?.toLowerCase() === "your") return true;
+      status = bareText(text.slice(match.index + match[0].length).trimStart());
+    }
+    if (!NOTHING.test(status)) return true;
     sawStatus = true;
   }
   // "Needs you: nothing" settles it, whatever optional follow-ups the reply also offers.
   if (sawStatus) return false;
 
-  if (ASKS_ANYWHERE.some((pattern) => pattern.test(text))) return true;
-  const options = new Set(Array.from(text.matchAll(OPTION_LINE), (match) => match[1]));
-  if (options.size > 1 && /\brecommend/i.test(text)) return true;
-  const closing = text
-    .trim()
-    .split(/\n\s*\n/)
-    .slice(-2)
-    .join("\n");
-  return ASKS_AT_THE_END.some((pattern) => pattern.test(closing));
+  // Past the status lines, a quote is someone else's words.
+  const own = text.replace(/^[ \t]*>.*$/gm, "");
+  if (ASKS.some((pattern) => pattern.test(own))) return true;
+  const options = new Set(Array.from(own.matchAll(OPTION_LINE), (match) => match[1]));
+  if (options.size > 1 && /\brecommend/i.test(own)) return true;
+  return CLOSING_QUESTION.test(
+    own
+      .trim()
+      .split(/\n\s*\n/)
+      .slice(-3)
+      .join("\n"),
+  );
 }
 
 function bareText(value: string): string {
-  return (value.split("\n", 1)[0] ?? "").replace(/^[\s:*_#—–-]+/, "").trim();
+  return (value.split("\n", 1)[0] ?? "").replace(/^[\s:*_#`>|—–-]+/, "").trim();
 }
 
 type RepliedThread = Pick<
@@ -94,12 +109,16 @@ export function needsReplyRead(thread: RepliedThread, record: ReplyAskRecord | u
   );
 }
 
-/** Whether `record` still describes the thread's latest reply. */
+/** Whether `record` is about the thread's latest reply. Settling answers it: nothing more is due. */
 export function isCurrentRecord(
-  thread: Pick<EnvironmentThreadShell, "latestRun">,
+  thread: Pick<EnvironmentThreadShell, "latestRun" | "settledOverride">,
   record: ReplyAskRecord | undefined,
 ): record is ReplyAskRecord {
-  return thread.latestRun?.status === "completed" && record?.runId === thread.latestRun.runId;
+  return (
+    thread.latestRun?.status === "completed" &&
+    record?.runId === thread.latestRun.runId &&
+    thread.settledOverride !== "settled"
+  );
 }
 
 const markedThreads = new WeakMap<EnvironmentThreadShell, EnvironmentThreadShell>();

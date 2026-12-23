@@ -16,7 +16,7 @@ the thread under Needs input when the reply asks him something (Thomas, 2026-12-
   which answer to the agent that started them. Claude and Codex raise real questions.
 - The thread shows **Needs you**, the status T3 uses for a wait with no question card, in the sidebar and
   in Home's Inbox. It keeps its place in the list like any waiting thread.
-- A new run clears it. Settling or snoozing the thread moves it out as usual.
+- A new run or settling clears it. Snoozing moves the thread out until it wakes.
 - The row menu's **Not waiting on me** clears a wrong guess for that reply. **Waiting on me** brings it back.
 - An explicit "Needs you: nothing" wins over any optional follow-up the reply offers.
 
@@ -24,8 +24,9 @@ the thread under Needs input when the reply asks him something (Thomas, 2026-12-
 
 Thread shells carry no message text (`latestVisibleMessage` is always null), so `replyAsksReader.ts` reads
 `getThreadProjection` with `runs` and `messages`, the bounded read Home's Overview uses: no chat
-subscription and no visit mark. It reads once per finished run, three at a time, and keeps the answer in
-`localStorage["tkstang:reply-asks:v1"]`. A failed read waits for the connected environments to change.
+subscription and no visit mark. Each window reads once per finished run, three at a time, and the first answer is kept
+in `localStorage["tkstang:reply-asks:v1"]` (the newest 1,000 threads). A read that fails or finds no reply
+is tried three times, 30 seconds apart, and again after a reconnect.
 `replyAsks.logic.ts` holds the wording rules.
 
 The mark is `replyAsks` on the client's thread shell, set by `markReplyAsk` where the sidebar, its row and
@@ -34,7 +35,9 @@ It is not `hasPendingUserInput`, which would also change snoozing, archiving and
 
 ## Known gaps
 
-- The rules match English wording, so they will sometimes be wrong both ways.
+- The rules match English wording, so they will sometimes be wrong both ways. When unsure they ask: a
+  missed question costs more than a false alarm. "Let me know if you want…" is left out on purpose, since
+  finished replies often sign off with it.
 - If a background wake starts a run after a question and its reply doesn't repeat the question, the mark
   goes away.
 - Desktop notifications, the command palette and the mobile app don't show it.

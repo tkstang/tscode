@@ -12,7 +12,7 @@ import {
 } from "./replyAsks.logic";
 
 const STORAGE_KEY = "tkstang:reply-asks:v1";
-const MAX_RECORDS = 300;
+const MAX_RECORDS = 1000;
 
 function read(): ReplyAskRecords {
   try {
@@ -41,9 +41,15 @@ if (typeof window !== "undefined") {
   });
 }
 
-export function recordReplyAsk(threadKey: string, record: ReplyAskRecord): void {
+/** Every window reads replies, so start from what the others saved, dismissals included. */
+const latestRecords = (): ReplyAskRecords => ({
+  ...useReplyAsksStore.getState().records,
+  ...read(),
+});
+
+function save(threadKey: string, record: ReplyAskRecord): void {
   // Re-inserted last, so the cap drops the threads read longest ago.
-  const { [threadKey]: _previous, ...others } = useReplyAsksStore.getState().records;
+  const { [threadKey]: _previous, ...others } = latestRecords();
   const records = Object.fromEntries(
     [...Object.entries(others), [threadKey, record] as const].slice(-MAX_RECORDS),
   );
@@ -53,6 +59,11 @@ export function recordReplyAsk(threadKey: string, record: ReplyAskRecord): void 
   } catch {
     // The marks still work until reload.
   }
+}
+
+/** Saves what a run's reply said, unless another window already did. */
+export function recordReplyRead(threadKey: string, runId: string, asks: boolean): void {
+  if (latestRecords()[threadKey]?.runId !== runId) save(threadKey, { runId, asks });
 }
 
 export const replyAskKey = (thread: Pick<EnvironmentThreadShell, "environmentId" | "id">) =>
@@ -90,7 +101,7 @@ export function replyAskActions(thread: EnvironmentThreadShell) {
       if (record === undefined || (id !== "reply-ask-dismiss" && id !== "reply-ask-restore")) {
         return false;
       }
-      recordReplyAsk(key, { ...record, dismissed: id === "reply-ask-dismiss" });
+      save(key, { ...record, dismissed: id === "reply-ask-dismiss" });
       return true;
     },
   };

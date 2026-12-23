@@ -1,6 +1,8 @@
+import { RunId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { replyAsksUser } from "./replyAsks.logic";
+import { makeThreadFixture } from "../test-fixtures";
+import { markReplyAsk, replyAsksUser } from "./replyAsks.logic";
 
 // Shapes real Cursor replies closed with, reworded.
 describe("replyAsksUser", () => {
@@ -13,7 +15,21 @@ describe("replyAsksUser", () => {
     ["an invitation to reply", 'Either works.\n\nReply "A" or "B".'],
     ["options with a recommendation", "Still open:\n- **A (recommended):** merge.\n- **B:** wait."],
     ["work held for a confirmation", "I'd use both.\n\nOnce you confirm, I can remap the list."],
-    ["a closing offer", "The tests pass.\n\nShould I open the PR?"],
+    ["a closing offer", "The tests pass.\n\nWould you like me to open the PR?"],
+    ["a short closing question", "It is green.\n\n**Ready to merge?**"],
+    [
+      "an offer with evidence after it",
+      "Want me to merge it?\n\nCI passed.\n\nNo comments.\n\n`a1b2`",
+    ],
+    ["a request", "The script is ready.\n\nPlease confirm before I run the migration."],
+    ["a word to say", "It is ready. Say `go` and I'll merge it."],
+    ["a choice to send back", "Both work. Let me know which you'd like."],
+    ["a status naming what is missing", "- [ ] Waiting on your approval."],
+    ["a callout", "> ⏳ **Blocked on you:** the API key."],
+    [
+      "a block described as nothing until then",
+      "**Needs you:** nothing merges until you approve #4.",
+    ],
     [
       "one open decision, even if nothing is urgent",
       "**Waiting on you:**\n\nD1: Close it now.\n\n**Needs you:** Nothing urgent.",
@@ -23,6 +39,9 @@ describe("replyAsksUser", () => {
   });
 
   it.each([
+    ["a sign-off", "Landed #4.\n\nLet me know if you want any other follow-up."],
+    ["a one-word status", "Merged.\n\n**Needs you:** `nothing`"],
+    ["a heading that asks", "## Why did it fail?\n\nThe cache was stale. It is fixed."],
     ["a plain result", "Merged as `20583b12`, and the deploy finished."],
     ["nothing needed", "**Waiting on you:** nothing.\n\n**Needs you:** nothing."],
     [
@@ -36,4 +55,21 @@ describe("replyAsksUser", () => {
   ])("doesn't ask: %s", (_, reply) => {
     expect(replyAsksUser(reply)).toBe(false);
   });
+});
+
+it("drops the mark once the thread is settled or runs again", () => {
+  const latestRun = {
+    runId: RunId.make("run-1"),
+    status: "completed" as const,
+    requestedAt: "2026-01-01T00:00:00.000Z",
+    startedAt: "2026-01-01T00:00:00.000Z",
+    completedAt: "2026-01-01T00:01:00.000Z",
+    assistantMessageId: null,
+  };
+  const thread = makeThreadFixture({ latestRun, settledOverride: null });
+  const record = { runId: latestRun.runId, asks: true };
+  expect(markReplyAsk(thread, record).replyAsks).toBe(true);
+  // Home lists a waiting thread even when settled, so the mark itself has to go.
+  expect(markReplyAsk({ ...thread, settledOverride: "settled" }, record).replyAsks).toBeUndefined();
+  expect(markReplyAsk(thread, { ...record, runId: "older-run" }).replyAsks).toBeUndefined();
 });
