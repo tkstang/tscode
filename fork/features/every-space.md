@@ -10,13 +10,13 @@ them with `metas orient custom-t3 --part decisions`.
 
 ## Behavior
 
-| Behavior                                                                                                                                                                                                                                                                                                                | Decision         |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
-| Two switches, **Needs you from all Spaces** and **Working from all Spaces**, both off by default. They sit in the sidebar's Filters menu under **Every Space** and in Settings → Custom T3 → Sidebar. Either one lights the Filters dot.                                                                                | dec_6yiyupqd5vd2 |
-| With a switch on, that section lists the held Space's rows first, then the rows other Spaces list in the same section, under an **Other Spaces** label. Those rows are grouped by the first Space (in Space order) that lists them, rows in no Space last, newest send first within each. Rows look like any other row. | dec_dhgvtqylbfpd |
-| The filters still apply: hidden rules, hidden projects and threads, and the Automations Space (it still lists only automations). Search is unchanged.                                                                                                                                                                   | dec_6yiyupqd5vd2 |
-| Applies in Space windows too. Not in the folder layout, which has no Needs Input or Working.                                                                                                                                                                                                                            | none recorded    |
-| A row from another Space can't be dragged, and the open thread a Space leaves out stays in its own visitor slot instead of listing twice.                                                                                                                                                                               | none recorded    |
+| Behavior                                                                                                                                                                                                                                                                                                                                                                                       | Decision         |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| Three switches, **Needs you from all Spaces**, **Blocked from all Spaces** and **Working from all Spaces**, all off by default. Blocked has its own because it can hold many old threads while real requests are few ([reply-asks.md](reply-asks.md)). They sit in the sidebar's Filters menu under **Every Space** and in Settings → Custom T3 → Sidebar. Any of them lights the Filters dot. | dec_6yiyupqd5vd2 |
+| With a switch on, that section lists the held Space's rows first, then the rows other Spaces list in the same section, under an **Other Spaces** label. Those rows are grouped by the first Space (in Space order) that lists them, rows in no Space last, newest send first within each. Rows look like any other row.                                                                        | dec_dhgvtqylbfpd |
+| The filters still apply: hidden rules, hidden projects and threads, and the Automations Space (it still lists only automations). Search is unchanged.                                                                                                                                                                                                                                          | dec_6yiyupqd5vd2 |
+| Applies in Space windows too. Not in the folder layout, which has no Needs Input or Working.                                                                                                                                                                                                                                                                                                   | none recorded    |
+| A row from another Space can't be dragged, and the open thread a Space leaves out stays in its own visitor slot instead of listing twice.                                                                                                                                                                                                                                                      | none recorded    |
 
 ## How it works
 
@@ -24,7 +24,7 @@ them with `metas orient custom-t3 --part decisions`.
 from the every-Space partition the status strip already computes (`appendEverySpaceRows` in
 `sidebarSpaces.logic.ts`). It skips rows the held Space lists in any section and rows the
 filters hide (`filteredInSpace` from `useSidebarInboxThreads`). The list puts the
-`needs-input-elsewhere` or `working-elsewhere` marker before the first such row. Both
+`needs-input-elsewhere` or `working-elsewhere` marker before the first such row. The
 switches are stored with the other filters under `t3code:custom:sidebar-spaces:v1`.
 
 ## Known gaps

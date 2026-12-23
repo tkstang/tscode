@@ -55,6 +55,7 @@ function write(state: SidebarSpacesState) {
         showHiddenProjects: state.showHiddenProjects,
         showAutomations: state.showAutomations,
         needsInputEverySpace: state.needsInputEverySpace,
+        blockedEverySpace: state.blockedEverySpace,
         workingEverySpace: state.workingEverySpace,
         automationsSpaceEnabled: state.automationsSpaceEnabled,
       } satisfies SidebarSpacesState),
@@ -67,6 +68,7 @@ export type SidebarFilterKey =
   | "showHiddenProjects"
   | "showAutomations"
   | "needsInputEverySpace"
+  | "blockedEverySpace"
   | "workingEverySpace";
 
 interface SidebarSpacesStore extends SidebarSpacesState {

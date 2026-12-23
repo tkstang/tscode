@@ -59,6 +59,8 @@ export interface SidebarSpacesState {
   readonly showAutomations: boolean;
   /** Filters: list rows waiting on the user, or working, from every Space in the held one. */
   readonly needsInputEverySpace: boolean;
+  /** Threads blocked on a reply, apart from real requests (tkstang/reply-asks). */
+  readonly blockedEverySpace: boolean;
   readonly workingEverySpace: boolean;
   /** The built-in Automations pill at the end of the Space bar. */
   readonly automationsSpaceEnabled: boolean;
@@ -77,6 +79,7 @@ export const DEFAULT_SIDEBAR_SPACES_STATE: SidebarSpacesState = {
   showHiddenProjects: false,
   showAutomations: false,
   needsInputEverySpace: false,
+  blockedEverySpace: false,
   workingEverySpace: false,
   automationsSpaceEnabled: true,
   environmentNicknames: {},
@@ -138,6 +141,7 @@ export function sanitizeSidebarSpacesState(value: unknown): SidebarSpacesState {
         ? raw.showAutomations
         : raw.automationFilter === "show",
     needsInputEverySpace: raw.needsInputEverySpace === true,
+    blockedEverySpace: raw.blockedEverySpace === true,
     workingEverySpace: raw.workingEverySpace === true,
     automationsSpaceEnabled: raw.automationsSpaceEnabled !== false,
     environmentNicknames: sanitizeEnvironmentNicknames(raw.environmentNicknames),

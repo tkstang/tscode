@@ -240,6 +240,7 @@ export function SidebarSpaceBar(props: {
     store.showHiddenThreads ||
     store.showAutomations ||
     store.needsInputEverySpace ||
+    store.blockedEverySpace ||
     store.workingEverySpace ||
     !blockedShown;
   const filterSwitch = (filter: SidebarFilterKey, label: string, count?: number) => (
@@ -386,6 +387,7 @@ export function SidebarSpaceBar(props: {
           <MenuGroup>
             <MenuGroupLabel>{`Every Space`}</MenuGroupLabel>
             {filterSwitch("needsInputEverySpace", `Needs you from all Spaces`)}
+            {blockedShown ? filterSwitch("blockedEverySpace", `Blocked from all Spaces`) : null}
             {filterSwitch("workingEverySpace", `Working from all Spaces`)}
           </MenuGroup>
           <MenuSeparator />

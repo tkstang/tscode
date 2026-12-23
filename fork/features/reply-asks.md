@@ -32,6 +32,8 @@ them to, so for those this is a safety net.
   Needs you heading, the sidebar's Filters menu, or Settings › Custom T3 › Sidebar. Filters has it because
   the heading goes away when only blocked threads were listed. Off also clears Home and stops the reads
   (`localStorage["tkstang:reply-asks:shown"]`).
+- **Needs you from all Spaces** brings in other Spaces' real requests only. **Blocked from all Spaces** is its
+  own switch, off by default, in the same places ([every-space.md](every-space.md)).
 - An explicit "Needs you: nothing" wins over any optional follow-up the reply offers.
 
 ## How it works

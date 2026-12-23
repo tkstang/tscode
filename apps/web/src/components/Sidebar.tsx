@@ -466,6 +466,7 @@ const EMPTY_KEYS: ReadonlySet<string> = new Set();
 /** Custom (tkstang/every-space): which sections list rows from every Space, and how. */
 interface EverySpaceRows {
   readonly needsInput: boolean;
+  readonly blocked: boolean;
   readonly working: boolean;
   /** Rows the filters leave out, which stay out in every Space. */
   readonly filteredKeys: ReadonlySet<string>;
@@ -765,9 +766,12 @@ function useSidebarThreads(input: {
           memberships: across.memberships,
         });
   const needsInputAcross = widen(
-    needsInputEnabled && across?.needsInput === true,
+    needsInputEnabled && (across?.needsInput === true || across?.blocked === true),
     scopedPartition.needsInputThreads,
-    everySpace.needsInputThreads,
+    // custom: requests and blocked threads each have their own switch (tkstang/reply-asks)
+    everySpace.needsInputThreads.filter((thread) =>
+      thread.replyAsks ? across?.blocked === true : across?.needsInput === true,
+    ),
   );
   const workingAcross = widen(
     workingShelfEnabled && across?.working === true,
@@ -1829,12 +1833,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   });
   const inboxHiding = sidebarFilters.hiding;
   const needsInputEverySpace = useSidebarSpacesStore((state) => state.needsInputEverySpace);
+  const blockedEverySpace = useSidebarSpacesStore((state) => state.blockedEverySpace);
   const workingEverySpace = useSidebarSpacesStore((state) => state.workingEverySpace);
   const sidebarSpaces = useSidebarSpacesStore((state) => state.spaces);
   const everySpaceRows: EverySpaceRows | null =
-    (needsInputEverySpace || workingEverySpace) && !isSearchingThreads
+    (needsInputEverySpace || blockedEverySpace || workingEverySpace) && !isSearchingThreads
       ? {
           needsInput: needsInputEverySpace,
+          blocked: blockedEverySpace,
           working: workingEverySpace,
           filteredKeys: sidebarFilters.filteredInSpace,
           memberships: resolveSpaceMemberships(sidebarSpaces, scopeGroups),
