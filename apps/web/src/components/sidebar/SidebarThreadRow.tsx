@@ -1910,7 +1910,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   // The last end item that draws decides, such as the provider icon.
   const endLead = outlineEnd.filter((token) => nodeFor(token) !== null).at(-1);
   const endSitsRight = endLead !== undefined && sitsRight(endLead);
-  const underTitleLine =
+  const spacedLine =
     endSitsRight && !joinedLine.some((token) => token.id === "spacer")
       ? [
           ...joinedLine.slice(0, -outlineEnd.length),
@@ -1918,6 +1918,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           ...outlineEnd,
         ]
       : joinedLine;
+  // custom: with nothing else on the left, the pull request goes there, where a card has its
+  // project name, so not everything crowds the right (tkstang/sidebar-calm)
+  const lineSpacer = spacedLine.findIndex((token) => token.id === "spacer");
+  const outlinePullRequest = outlineEnd.find((token) => token.id === "pullRequest");
+  const underTitleLine =
+    outlinePullRequest !== undefined &&
+    lineSpacer !== -1 &&
+    !spacedLine.slice(0, lineSpacer).some((token) => nodeFor(token) !== null)
+      ? [outlinePullRequest, ...spacedLine.filter((token) => token !== outlinePullRequest)]
+      : spacedLine;
   const resolvedLines = resolveSidebarRowLines(
     inFolderVariant
       ? {
