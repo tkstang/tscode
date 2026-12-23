@@ -21,7 +21,9 @@ export interface SidebarRowWait {
  * secret or link card, a step outside the thread and a guest's message have no question here.
  */
 export function resolveSidebarRowWait(
-  thread: { readonly source: Pick<EnvironmentThreadShell["source"], "pendingRuntimeRequest"> },
+  thread: Pick<EnvironmentThreadShell, "replyAsks"> & {
+    readonly source: Pick<EnvironmentThreadShell["source"], "pendingRuntimeRequest">;
+  },
   status: ThreadListStatus,
 ): SidebarRowWait | null {
   const request = thread.source.pendingRuntimeRequest;
@@ -38,7 +40,12 @@ export function resolveSidebarRowWait(
         ? { requestId: request.id, hint: "Needs input. Answer here" }
         : { requestId: null, hint: "Needs input. Opens the thread" };
     case "action":
-      return { requestId: null, hint: "Needs you to do something. Opens the thread" };
+      return {
+        requestId: null,
+        hint: thread.replyAsks
+          ? "Blocked on your reply. Opens the thread"
+          : "Needs you to do something. Opens the thread",
+      };
     case "request":
       return { requestId: null, hint: "Guest request. Opens the thread" };
     default:

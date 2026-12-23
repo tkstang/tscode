@@ -34,3 +34,4 @@ Feature docs live in `fork/features/`:
 | Nested threads                                | [thread-nesting.md](features/thread-nesting.md)           |
 | Open as split                                 | [open-as-split.md](features/open-as-split.md)             |
 | Voice mode                                    | [voice.md](features/voice.md)                             |
+| What makes the features fit together          | [one-build.md](features/one-build.md)                     |

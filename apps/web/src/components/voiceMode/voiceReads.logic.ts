@@ -145,7 +145,8 @@ export function voiceThreadItems(
       const wait = waiting.get(key);
       const status = resolveThreadListRowStatus(shell);
       const kind: VoiceThreadKind =
-        wait?.reason ??
+        // Voice names open requests only, so its shells carry no Blocked mark (tkstang/reply-asks).
+        (wait?.reason === "blocked" ? "finished" : wait?.reason) ??
         (status === "preparing" || status === "working" || status === "waiting"
           ? "working"
           : "quiet");

@@ -223,7 +223,7 @@ it("lists a thread whose last reply asks something as Blocked, until it is dismi
   await page.viewport(1400, 900);
   await using _app = await openApp(`/${ENVIRONMENT_ID}/${done.id}`);
 
-  const heading = page.getByRole("button", { name: /Needs you/ });
+  const heading = page.getByTestId("sidebar-needs-input-shelf-toggle");
   await expect.element(heading).toBeVisible();
   await expect.element(page.getByText("Blocked", { exact: true })).toBeVisible();
   // Each finished run is read once.

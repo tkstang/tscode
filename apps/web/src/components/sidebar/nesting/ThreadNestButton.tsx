@@ -35,7 +35,7 @@ export function ThreadNestButton(props: {
   const status = urgent ? resolveThreadStatusPresentation(gt, { ...urgent, woke: false }) : null;
   const label = [
     `${count(nested.length)} it started`,
-    ...(away.length > 0 ? [`${away.length} more in Needs input or Working`] : []),
+    ...(away.length > 0 ? [`${away.length} more in Needs you or Working`] : []),
     ...(status ? [`most urgent: ${status.label}`] : []),
   ].join(", ");
   return (

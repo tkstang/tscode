@@ -330,7 +330,7 @@ function SpaceDotsSection() {
     <SettingsSection
       id="space-dots"
       title="Dots"
-      description="The row of dots at the bottom of the sidebar, one for each Space. Indigo means something there needs input."
+      description="The row of dots at the bottom of the sidebar, one for each Space. Indigo means something there needs you."
     >
       <div className="p-3">
         <SpaceDotChoices />

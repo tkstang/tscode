@@ -58,7 +58,9 @@ export function skipReason(input: {
 }): string | null {
   const { thread, skills } = input;
   if (thread === null || thread.archivedAt !== null) return "no longer listed";
-  if (isThreadAwaitingUser(thread)) return "waiting on your input";
+  // Blocked on a reply has no open card, so a message is what it waits for (tkstang/reply-asks).
+  const { replyAsks: _replyAsks, ...requests } = thread;
+  if (isThreadAwaitingUser(requests)) return "waiting on your input";
   if (input.readOnly) return "read-only here";
   if (skills === null) return null;
   const missing = input.named.find((name) => !skills.some((skill) => skill.name === name));
