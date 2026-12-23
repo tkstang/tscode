@@ -1777,6 +1777,8 @@ it("opens an empty Settled shelf to check older threads in a Space that lists a 
   const scopeKeys = useUiStateStore.getState().sidebarProjectScopeKeys;
   stack.defer(() => useSidebarSpacesStore.setState(original));
   stack.defer(() => useUiStateStore.getState().setSidebarProjectScopeKeys(scopeKeys));
+  // Other tests here leave the shelf open.
+  localStorage.setItem("t3code:sidebar:settled-expanded", "false");
   const loadNext = vi.fn();
   const originalShelf = vi.mocked(shelfHooks.useOlderSettledShelf).getMockImplementation()!;
   using _shelf = vi.spyOn(shelfHooks, "useOlderSettledShelf").mockImplementation((input) => ({
