@@ -14,8 +14,13 @@ export interface ThreadNest<T> {
 }
 
 export interface ThreadNesting<T> {
-  /** The sections as given, with every nested thread right after the one it lists under. */
+  /**
+   * The sections as given, with every nested thread right after the one it lists under. Those that
+   * list in another section are left out.
+   */
   readonly sections: ReadonlyArray<readonly T[]>;
+  /** By the key of the thread they list under: nested threads that left their own section for it. */
+  readonly carried: ReadonlyMap<string, readonly T[]>;
   /** By the key of the thread they list under. Only threads with something nested have one. */
   readonly nests: ReadonlyMap<string, ThreadNest<T>>;
   /** The key of the thread each nested one lists under. */
@@ -25,14 +30,17 @@ export interface ThreadNesting<T> {
 const NO_NESTS: ReadonlyMap<string, never> = new Map<string, never>();
 
 /**
- * Nests each thread under the topmost ancestor listed in the same section and group, so nests are
- * one level deep. A pinned thread keeps the place the user gave it. Every thread of a section
- * comes back in that section exactly once.
+ * Nests each thread under the topmost ancestor of its group, in whichever section that one lists,
+ * so nests are one level deep. A pinned thread keeps the place the user gave it, and a waiting or
+ * working one its row in that section, so neither is nested. Every thread of a section comes back
+ * exactly once, there or in `carried`.
  */
 export function nestThreads<T extends NestableThread>(input: {
   readonly sections: ReadonlyArray<readonly T[]>;
   /** The same Space's rows in Needs input and Working. */
   readonly away: readonly T[];
+  /** Those of them whose section is open. Only these hold nested threads. */
+  readonly hosts: readonly T[];
   /** Listed threads that others never nest under, by key. */
   readonly holdsNoRows?: ReadonlySet<string>;
   readonly keyOf: (thread: T) => string;
@@ -40,18 +48,25 @@ export function nestThreads<T extends NestableThread>(input: {
   readonly startedBy: (key: string) => string | null;
 }): ThreadNesting<T> {
   const { sections, keyOf, startedBy } = input;
-  const listed = new Map<string, { readonly place: string; readonly pinned: boolean }>();
-  for (const [index, section] of sections.entries()) {
-    for (const thread of section) {
+  const HOSTS = -1;
+  const listed = new Map<
+    string,
+    { readonly section: number; readonly group: string | null; readonly keepsPlace: boolean }
+  >();
+  const list = (threads: readonly T[], section: number) => {
+    for (const thread of threads) {
       listed.set(keyOf(thread), {
-        place: `${index}:${thread.group?.id ?? ""}`,
-        pinned: thread.pinnedAt != null,
+        section,
+        group: thread.group?.id ?? null,
+        keepsPlace: section === HOSTS || thread.pinnedAt != null,
       });
     }
-  }
+  };
+  for (const [index, section] of sections.entries()) list(section, index);
+  list(input.hosts, HOSTS);
   const parentKeys = new Map<string, string>();
-  for (const [key, { place, pinned }] of listed) {
-    if (pinned) continue;
+  for (const [key, { group, keepsPlace }] of listed) {
+    if (keepsPlace) continue;
     const seen = new Set<string>();
     let parent: string | null = null;
     for (let next = startedBy(key); next !== null && !seen.has(next); next = startedBy(next)) {
@@ -62,13 +77,15 @@ export function nestThreads<T extends NestableThread>(input: {
       }
       seen.add(next);
       const ancestor = listed.get(next);
-      if (ancestor?.place !== place || input.holdsNoRows?.has(next)) continue;
+      if (ancestor?.group !== group || input.holdsNoRows?.has(next)) continue;
       parent = next;
-      if (ancestor.pinned) break;
+      if (ancestor.keepsPlace) break;
     }
     if (parent !== null) parentKeys.set(key, parent);
   }
-  if (parentKeys.size === 0) return { sections, nests: NO_NESTS, parentKeys: NO_NESTS };
+  if (parentKeys.size === 0) {
+    return { sections, carried: NO_NESTS, nests: NO_NESTS, parentKeys: NO_NESTS };
+  }
   const nests = new Map<string, { nested: T[]; away: T[] }>();
   for (const thread of sections.flat()) {
     const parent = parentKeys.get(keyOf(thread));
@@ -80,19 +97,31 @@ export function nestThreads<T extends NestableThread>(input: {
   for (const thread of input.away) {
     const seen = new Set<string>();
     let next = startedBy(keyOf(thread));
-    while (next !== null && !seen.has(next) && !listed.has(next)) {
+    // Past a waiting or working one that shows no count, to one that does.
+    const isPassed = (key: string) =>
+      !listed.has(key) || (listed.get(key)?.section === HOSTS && !nests.has(key));
+    while (next !== null && !seen.has(next) && isPassed(next)) {
       seen.add(next);
       next = startedBy(next);
     }
     if (next !== null) nests.get(parentKeys.get(next) ?? next)?.away.push(thread);
   }
+  const sectionOf = (key: string) => listed.get(key)?.section;
+  const carried = new Map<string, readonly T[]>();
+  for (const [key, { nested }] of nests) {
+    const fromElsewhere = nested.filter((thread) => sectionOf(keyOf(thread)) !== sectionOf(key));
+    if (fromElsewhere.length > 0) carried.set(key, fromElsewhere);
+  }
   return {
-    sections: sections.map((section) =>
+    sections: sections.map((section, index) =>
       section.flatMap((thread) => {
         const key = keyOf(thread);
-        return parentKeys.has(key) ? [] : [thread, ...(nests.get(key)?.nested ?? [])];
+        if (parentKeys.has(key)) return [];
+        const nested = nests.get(key)?.nested ?? [];
+        return [thread, ...nested.filter((row) => sectionOf(keyOf(row)) === index)];
       }),
     ),
+    carried,
     nests,
     parentKeys,
   };
