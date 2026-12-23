@@ -1695,6 +1695,77 @@ describe("sidebar thread group rows", () => {
 
     expect(groupedRow()!.querySelector('[data-slot="project-monogram"]')).toBeNull();
   });
+
+  // Custom (tkstang/sidebar-calm)
+  it("puts a grouped row's pull request under its title and leaves the machine on the right", async () => {
+    using stack = new DisposableStack();
+    const style = document.createElement("style");
+    style.textContent = appCss;
+    document.head.append(style);
+    stack.defer(() => style.remove());
+    const previousSettings = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(previousSettings));
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      sidebarRowLayout: {
+        top: ["projectIcon", "title:truncate", "spacer", "time"],
+        bottom: ["projectName", "spacer", "pullRequest", "environment:compact"],
+        hidden: ["branch", "agents", "issues", "terminals", "subagents"],
+      },
+    });
+    const activeProject = project("active");
+    const url = "https://github.com/example-org/demo-repo/pull/42";
+    // A machine icon shows only once there is another machine.
+    vi.mocked(useEnvironmentIdentities).mockReturnValue([
+      { environmentId: activeProject.environmentId, label: "Studio" },
+      { environmentId: EnvironmentId.make("remote"), label: "Laptop" },
+    ]);
+    stack.defer(() => vi.mocked(useEnvironmentIdentities).mockRestore());
+    vi.mocked(useProjects).mockReturnValue([activeProject]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([
+      makeThreadFixture({
+        environmentId: activeProject.environmentId,
+        projectId: activeProject.id,
+        id: ThreadId.make("grouped-thread"),
+        title: "Grouped thread",
+        group: { id: "pr-group", name: "PR group" },
+        pullRequests: [
+          {
+            host: "github.com",
+            repository: "example-org/demo-repo",
+            number: 42,
+            url,
+            source: "manual",
+            linkedAt: "2026-01-01T00:00:00.000Z",
+            stack: null,
+            snapshot: null,
+          },
+        ],
+      }),
+    ]);
+    vi.mocked(useServerConfigEnvironmentIds).mockReturnValue(
+      new Set([activeProject.environmentId]),
+    );
+    await using screen = await render(
+      <SidebarProvider>
+        <div className="flex w-64 min-w-0 flex-col overflow-hidden">
+          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+        </div>
+      </SidebarProvider>,
+    );
+    const row = () =>
+      screen.container.querySelector<HTMLElement>('[data-testid="sidebar-row-outline"]');
+    await expect.poll(() => row()?.textContent).toContain("42");
+    const leftOf = (text: string) =>
+      [...row()!.querySelectorAll("*")]
+        .findLast((element) => element.textContent?.includes(text))!
+        .getBoundingClientRect().left;
+    const box = row()!.getBoundingClientRect();
+    // The number follows its icon, which lines up with the title.
+    expect(leftOf("42") - leftOf("Grouped thread")).toBeLessThan(30);
+    const machine = [...row()!.querySelectorAll("svg")].at(-1)!.getBoundingClientRect();
+    expect(box.right - machine.right).toBeLessThan(30);
+  });
 });
 
 describe("sidebar thread hover card", () => {
