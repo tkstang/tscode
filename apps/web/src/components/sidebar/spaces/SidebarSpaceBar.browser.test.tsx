@@ -197,10 +197,11 @@ it("reorders dots by dragging within their kind, without opening the Space", asy
     const { left, width } = dot(name).getBoundingClientRect();
     return left + width / 2;
   };
+  const clientY = dot("Work").getBoundingClientRect().top + 5;
   const fire = (type: string, target: EventTarget, clientX: number) =>
     act(() => {
       target.dispatchEvent(
-        new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1, clientX }),
+        new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1, clientX, clientY }),
       );
     });
   const work = dot("Work");
@@ -216,7 +217,9 @@ it("reorders dots by dragging within their kind, without opening the Space", asy
   await fire("pointerdown", work, x("Work"));
   await fire("pointermove", window, x("Notes") + 12);
   await fire("pointerup", window, x("Notes") + 12);
-  await act(() => (work as HTMLElement).click());
+  await act(() => {
+    work.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+  });
   expect(names()).toEqual(["Notes", "Work", "Look"]);
   expect(useSidebarSpacesStore.getState().selection).toBeNull();
 });
