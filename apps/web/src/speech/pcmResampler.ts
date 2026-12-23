@@ -22,13 +22,14 @@ export class PcmResampler {
   private readonly ratio: number;
   private readonly passthrough: boolean;
 
-  constructor(sampleRate: number) {
+  // custom: a target rate, for voice mode's 24 kHz (tkstang/voice)
+  constructor(sampleRate: number, targetRate = TARGET_RATE) {
     if (!(sampleRate > 0)) throw new Error("Invalid microphone sample rate.");
-    this.ratio = sampleRate / TARGET_RATE;
-    this.passthrough = sampleRate === TARGET_RATE;
+    this.ratio = sampleRate / targetRate;
+    this.passthrough = sampleRate === targetRate;
     // The first interpolated sample lands on the first input sample.
     if (this.ratio < 1) this.phase = 1;
-    const downsampling = sampleRate > TARGET_RATE;
+    const downsampling = sampleRate > targetRate;
     this.history = new Float32Array(downsampling ? HISTORY_SIZE : 1);
     // Windowed-sinc low-pass sampled at PHASES fractional delays, so each output is filtered at
     // its exact position between input samples. Every row spans all 64 history slots: shifting
@@ -36,7 +37,7 @@ export class PcmResampler {
     this.phases = new Float32Array(downsampling ? (PHASES + 1) * HISTORY_SIZE : 0);
     if (!downsampling) return;
     const middle = (FIR_TAPS - 1) / 2;
-    const cutoff = 7_200 / sampleRate;
+    const cutoff = (0.45 * targetRate) / sampleRate;
     for (let phase = 0; phase <= PHASES; phase++) {
       const row = phase * HISTORY_SIZE;
       let sum = 0;
