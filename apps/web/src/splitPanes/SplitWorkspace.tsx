@@ -169,11 +169,12 @@ function paneStyle(rect: FracRect): CSSProperties {
   } as CSSProperties;
 }
 
-// Layout containment makes the routed ChatView's fixed titlebar controls sit in its own pane.
-// Upstream sizes its inset to the window; here it fills the pane. A header below the top row must
-// not drag the window (`initial`, as `.drag-region` in index.css explains).
+// Layout containment keeps the routed ChatView's fixed titlebar controls in its own pane, whose inset
+// fills it. A header below the top row must not drag the window (see `.drag-region` in index.css).
+// The lines between panes lie over them: a border would make a chat a pixel smaller in some panes,
+// and lay it out again whenever the focus moves.
 const PANE_CLASS =
-  "absolute flex min-h-0 min-w-0 flex-col overflow-hidden border-border [contain:layout] data-[split-inner-x=true]:border-l data-[split-inner-y=true]:border-t data-[split-inner-y=true]:[&_.drag-region]:[-webkit-app-region:initial]! [&>[data-slot=sidebar-inset]]:h-full!";
+  "absolute flex min-h-0 min-w-0 flex-col overflow-hidden [contain:layout] data-[split-inner-x=true]:before:absolute data-[split-inner-x=true]:before:inset-y-0 data-[split-inner-x=true]:before:left-0 data-[split-inner-x=true]:before:z-40 data-[split-inner-x=true]:before:w-px data-[split-inner-x=true]:before:bg-border data-[split-inner-y=true]:after:absolute data-[split-inner-y=true]:after:inset-x-0 data-[split-inner-y=true]:after:top-0 data-[split-inner-y=true]:after:z-40 data-[split-inner-y=true]:after:h-px data-[split-inner-y=true]:after:bg-border data-[split-inner-y=true]:[&_.drag-region]:[-webkit-app-region:initial]! [&>[data-slot=sidebar-inset]]:h-full!";
 
 // Makes room for the split's controls at the end of upstream's header, or of its right panel's tabs.
 const PANE_CONTROLS_CLASS =
@@ -182,6 +183,8 @@ const PANE_CONTROLS_CLASS =
 // each chat. Upstream then opens it from its header button, as in any narrow chat.
 const NO_DETAILS_CARD_CLASS =
   "[&_[data-chat-canvas]>[aria-hidden]]:[--thread-details-panel-width:200vw]";
+// Centers the message minimap as in the other panes, so it doesn't jump when the focus moves.
+const MINIMAP_CLASS = "[&_[data-chat-column]]:[--chat-header-height:0px]!";
 
 /**
  * The routed thread alone, or with the other panes of its split around it. Both are one element
@@ -284,7 +287,7 @@ function SplitWorkspace(props: {
               routeKey,
               split === null
                 ? undefined
-                : cn(PANE_CONTROLS_CLASS, !expanded && NO_DETAILS_CARD_CLASS),
+                : cn(PANE_CONTROLS_CLASS, !expanded && [NO_DETAILS_CARD_CLASS, MINIMAP_CLASS]),
             )}
           >
             {grid === null ? null : (

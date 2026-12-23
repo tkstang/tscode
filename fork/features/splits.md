@@ -40,6 +40,8 @@ Upstream files it edits, each by a few lines:
 - `components/chat/useComposerStash.ts`, `components/chat/ChatComposer.tsx`,
   `components/chat/useChatShortcuts.ts`: each embedded composer claims only the keys pressed in
   its own pane.
+- `components/chat/MessagesTimeline.tsx`: a chat that was just built, as a pane is when it loses the
+  focus, holds its scrolled position while the list re-estimates the rows above.
 - `components/ChatView.tsx` and `lib/sideChatPane.ts`: `showsComposerStrip` keeps the strip under
   the composer in an embedded chat that asks for it.
 - `components/CommandPalette.tsx`: focus goes back to an opener inside a side chat pane.
@@ -65,6 +67,8 @@ Upgrade checks in the combined app:
   navigates.
 - Click inside another pane: it takes the focus, with the caret where you clicked in its
   composer.
+- In two long threads scrolled partway up, click from one pane to the other and back. Neither chat
+  may jump, not even for a frame; no test covers that.
 - Expand a pane, then use Back to grid. Expand again and use Close other panes.
 - Drag a divider. Arrow keys and a double-click on a divider also work.
 - Drag a thread onto a project folder in the sidebar. It moves without a split preview, and an

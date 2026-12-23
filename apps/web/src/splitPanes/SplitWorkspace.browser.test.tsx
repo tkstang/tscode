@@ -537,6 +537,11 @@ it("a chat stays where it is when its pane gains or loses the focus", async () =
   await vi.waitFor(() => expect(refs.map(strip)).not.toContain(null));
   const before = composerTops();
   expect(before[0]).toBe(before[1]);
+  // Equal panes give their chats equal room: the line between them takes none.
+  const [columnA, columnB] = refs.map(
+    (ref) => slotOf(ref).querySelector("[data-chat-column]")!.getBoundingClientRect().width,
+  );
+  expect(columnA).toBe(columnB);
   await app.router.navigate({ to: `/${ENVIRONMENT_ID}/${b!.id}` });
   await vi.waitFor(() => expect(embeddedPane(a!.id)).not.toBeNull());
   await vi.waitFor(() => expect(composerTops()).toEqual(before));
