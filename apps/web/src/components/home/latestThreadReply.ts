@@ -42,7 +42,7 @@ const latestReplyQuery = createEnvironmentRpcQueryAtomFamily(connectionAtomRunti
     // waiting for an end would miss the reply that just came.
     return Atom.make((get) => {
       const run = get(shell)?.latestRun;
-      return run ? JSON.stringify([run.runId, run.status, run.completedAt]) : null;
+      return run ? JSON.stringify([run.runId, run.completedAt]) : null;
     });
   },
 });
