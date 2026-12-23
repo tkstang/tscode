@@ -83,9 +83,15 @@ export function useThreadsWithReplyAsks(
   return marked.some((thread, index) => thread !== threads[index]) ? marked : threads;
 }
 
-export function useThreadWithReplyAsk(thread: EnvironmentThreadShell): EnvironmentThreadShell {
-  const record = useReplyAsksStore((state) => state.records[replyAskKey(thread)]);
-  return markReplyAsk(thread, record);
+export function useThreadWithReplyAsk(thread: EnvironmentThreadShell): EnvironmentThreadShell;
+export function useThreadWithReplyAsk(
+  thread: EnvironmentThreadShell | null,
+): EnvironmentThreadShell | null;
+export function useThreadWithReplyAsk(thread: EnvironmentThreadShell | null) {
+  const record = useReplyAsksStore((state) =>
+    thread === null ? undefined : state.records[replyAskKey(thread)],
+  );
+  return thread === null ? null : markReplyAsk(thread, record);
 }
 
 type ReplyAskActionId = "reply-ask-dismiss" | "reply-ask-restore";

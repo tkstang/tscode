@@ -25,6 +25,8 @@ them to, so for those this is a safety net.
   waiting thread.
 - A new run or settling clears it. Snoozing moves the thread out until it wakes.
 - The row menu's **Not blocked on me** clears a wrong guess for that reply. **Blocked on me** brings it back.
+- What T3 knows for certain wins over the wording: an open card, an approval, a guest request, work still
+  running in the background, or a plan ready to review.
 - An explicit "Needs you: nothing" wins over any optional follow-up the reply offers.
 
 ## How it works
@@ -36,8 +38,8 @@ answer is kept in `localStorage["tkstang:reply-asks:v1"]` (the newest 1,000 thre
 finds no reply is tried three times, 30 seconds apart, and again after a reconnect.
 `replyAsks.logic.ts` holds the wording rules.
 
-The mark is `replyAsks` on the client's thread shell, set by `markReplyAsk` where the sidebar, its row and
-Home read their threads. `isThreadAwaitingUser` and `resolveThreadRequest` in client-runtime honor it.
+The mark is `replyAsks` on the client's thread shell, set by `markReplyAsk` where the sidebar, its row, the
+recent-thread switcher and Home read their threads. `isThreadAwaitingUser` and `resolveThreadRequest` in client-runtime honor it.
 
 ## Known gaps
 
