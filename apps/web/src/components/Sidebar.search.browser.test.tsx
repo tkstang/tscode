@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect";
 import * as primaryAuth from "~/environments/primary/auth";
 import { useReplyAsksStore } from "~/replyAsks/replyAsksStore";
 import { useSearchQueryHistoryStore } from "~/searchQueryHistoryStore";
+import { useSidebarSpacesStore } from "./sidebar/spaces/sidebarSpacesStore";
 import {
   answerRpc,
   ENVIRONMENT_ID,
@@ -178,6 +179,18 @@ it("lists a thread whose last reply asks something as Blocked, until it is dismi
   useReplyAsksStore.setState({ records: {}, shown: true });
   const asks = threadWithHistory("asks", 1);
   const done = threadWithHistory("done", 1);
+  const spaces = useSidebarSpacesStore.getState();
+  using _spaces = { [Symbol.dispose]: () => useSidebarSpacesStore.setState(spaces) };
+  useSidebarSpacesStore.setState({
+    spaces: [
+      {
+        id: "done",
+        name: "Just done",
+        projectKeys: [],
+        threadKeys: [`${ENVIRONMENT_ID}:${done.id}`],
+      },
+    ],
+  });
   const replies: Record<string, string> = {
     asks: "The PR is green.\n\n**Needs you:** can it merge?",
     done: "Merged.\n\n**Needs you:** nothing.",
@@ -230,9 +243,18 @@ it("lists a thread whose last reply asks something as Blocked, until it is dismi
   await userEvent.keyboard("{Escape}");
   await expect.element(heading).toBeVisible();
 
+  // From a Space that leaves it out, only its own switch brings it in.
+  await page.getByRole("button", { name: "Just done" }).click();
+  await expect.element(heading).not.toBeInTheDocument();
+  await page.getByRole("button", { name: /^Filters/ }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Needs you from all Spaces" }).click();
+  await expect.element(heading).not.toBeInTheDocument();
+  await page.getByRole("menuitemcheckbox", { name: "Blocked from all Spaces" }).click();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(heading).toBeVisible();
+
   const row = page.getByRole("navigation").getByText("Thread asks").first();
   await row.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Not blocked on me" }).click();
   await expect.element(heading).not.toBeInTheDocument();
-  await expect.element(row).toBeVisible();
 });

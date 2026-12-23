@@ -56,6 +56,8 @@ function NeedsYouSection() {
 /** Custom (tkstang/every-space): the Filters menu's Every Space switches. */
 function EverySpaceSection() {
   const needsInput = useSidebarSpacesStore((state) => state.needsInputEverySpace);
+  const blocked = useSidebarSpacesStore((state) => state.blockedEverySpace);
+  const blockedShown = useReplyAsksStore((state) => state.shown);
   const working = useSidebarSpacesStore((state) => state.workingEverySpace);
   const setFilter = useSidebarSpacesStore((state) => state.setFilter);
   return (
@@ -69,6 +71,14 @@ function EverySpaceSection() {
         <Switch
           checked={needsInput}
           onCheckedChange={(checked) => setFilter("needsInputEverySpace", checked === true)}
+        />
+      </label>
+      <label className="flex items-center justify-between gap-3 border-t p-3 text-sm">
+        Blocked from all Spaces
+        <Switch
+          checked={blocked && blockedShown}
+          disabled={!blockedShown}
+          onCheckedChange={(checked) => setFilter("blockedEverySpace", checked === true)}
         />
       </label>
       <label className="flex items-center justify-between gap-3 border-t p-3 text-sm">
