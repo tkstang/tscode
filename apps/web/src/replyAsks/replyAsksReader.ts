@@ -1,23 +1,20 @@
-// Custom (tkstang/reply-asks): reads a Cursor thread's last reply once per finished run. Thread
+// Custom (tkstang/reply-asks): reads a thread's last reply once per finished run. Thread
 // shells carry no message text, so only the reply itself tells a question from a result.
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
   createEnvironmentRpcQueryAtomFamily,
   executeAtomQuery,
 } from "@t3tools/client-runtime/state/runtime";
-import { ORCHESTRATION_V2_WS_METHODS, ProviderDriverKind } from "@t3tools/contracts";
+import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts";
 import type { AtomRegistry } from "effect/reactivity";
 
 import { latestReply } from "../components/home/homePage.logic";
 import { connectionAtomRuntime } from "../connection/runtime";
-import { environmentPresentations } from "../state/presentation";
 import { liveShellEnvironmentIdsAtom } from "../state/shell";
 import { environmentThreadShells } from "../state/threads";
 import { needsReplyRead, replyAsksUser } from "./replyAsks.logic";
 import { recordReplyRead, replyAskKey, useReplyAsksStore } from "./replyAsksStore";
 
-/** The driver T3 marks `supportsStructuredQuestions: false`. Every other one can ask. */
-const CURSOR = ProviderDriverKind.make("cursor");
 const MAX_READS_AT_ONCE = 3;
 const MAX_ATTEMPTS = 3;
 const RETRY_DELAY_MS = 30_000;
@@ -32,22 +29,12 @@ const lastReplyQuery = createEnvironmentRpcQueryAtomFamily(connectionAtomRuntime
 
 export function startReplyAskReads(registry: AtomRegistry.AtomRegistry): () => void {
   const { quietThreadShellsAtom } = environmentThreadShells;
-  const { providersByEnvironmentAtom } = environmentPresentations;
   const reading = new Set<string>();
   // Runs this window won't read now: read already, or failed and waiting to retry.
   const skipped = new Set<string>();
   const attempts = new Map<string, number>();
   const retries = new Set<ReturnType<typeof setTimeout>>();
   let stopped = false;
-
-  const isCursor = (thread: EnvironmentThreadShell) =>
-    registry
-      .get(providersByEnvironmentAtom)
-      .get(thread.environmentId)
-      ?.some(
-        (provider) =>
-          provider.instanceId === thread.providerInstanceId && provider.driver === CURSOR,
-      ) === true;
 
   const read = async (thread: EnvironmentThreadShell, runId: string, readKey: string) => {
     reading.add(readKey);
@@ -97,7 +84,7 @@ export function startReplyAskReads(registry: AtomRegistry.AtomRegistry): () => v
       if (reading.size >= MAX_READS_AT_ONCE) return;
       if (!live.has(thread.environmentId)) continue;
       const key = replyAskKey(thread);
-      if (!needsReplyRead(thread, records[key]) || !isCursor(thread)) continue;
+      if (!needsReplyRead(thread, records[key])) continue;
       const runId = thread.latestRun!.runId;
       const readKey = `${key}:${runId}`;
       if (reading.has(readKey) || skipped.has(readKey)) continue;
@@ -107,7 +94,6 @@ export function startReplyAskReads(registry: AtomRegistry.AtomRegistry): () => v
 
   const unsubscribes = [
     registry.subscribe(quietThreadShellsAtom, update),
-    registry.subscribe(providersByEnvironmentAtom, update),
     registry.subscribe(liveShellEnvironmentIdsAtom, () => {
       // A reconnect gives runs that ran out of attempts another go.
       for (const readKey of attempts.keys()) skipped.delete(readKey);

@@ -26,7 +26,7 @@ export function SidebarStatusStrip(props: {
       {needsInputCount > 0 ? (
         <span className="inline-flex items-center gap-1">
           <span aria-hidden className={cn("size-1.5 rounded-full", NEEDS_INPUT_INDIGO.dot)} />
-          {`${needsInputCount} ${needsInputCount === 1 ? "needs" : "need"} input`}
+          {`${needsInputCount} ${needsInputCount === 1 ? "needs" : "need"} you`}
         </span>
       ) : null}
     </div>

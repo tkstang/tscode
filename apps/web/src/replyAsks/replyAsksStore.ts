@@ -1,5 +1,5 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
-// Custom (tkstang/reply-asks): what each Cursor thread's last reply said, per device.
+// Custom (tkstang/reply-asks): what each thread's last reply said, per device.
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { create } from "zustand";
@@ -98,8 +98,8 @@ export function replyAskActions(thread: EnvironmentThreadShell) {
     !isCurrentRecord(thread, record) || !record.asks
       ? null
       : record.dismissed
-        ? { id: "reply-ask-restore", label: "Waiting on me" }
-        : { id: "reply-ask-dismiss", label: "Not waiting on me" };
+        ? { id: "reply-ask-restore", label: "Blocked on me" }
+        : { id: "reply-ask-dismiss", label: "Not blocked on me" };
   return {
     item,
     handle(id: string | null): id is ReplyAskActionId {

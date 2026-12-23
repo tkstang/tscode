@@ -833,7 +833,7 @@ export function resolveSidebarThreadStatus(
     wokeAtDate !== null &&
     (lastVisitedDate === null || lastVisitedDate < wokeAtDate) &&
     thread.settledOverride !== "settled";
-  const topStatus =
+  const presented =
     status === "connecting" || status === "reconnecting" || status === "offline"
       ? {
           label:
@@ -851,6 +851,11 @@ export function resolveSidebarThreadStatus(
           woke: isWoke,
           unread: isUnread,
         });
+  // custom: the reply asks something and has no card to answer (tkstang/reply-asks)
+  const topStatus =
+    presented && status === "action" && thread.replyAsks
+      ? { ...presented, label: gt`Blocked` }
+      : presented;
   return { status, topStatus, isWoke, isUnread };
 }
 
