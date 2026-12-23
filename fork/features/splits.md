@@ -128,9 +128,6 @@ Upgrade checks in the combined app:
 
 ## Not built yet
 
-- Opening a thread group or a multi-selection as a split. With more than 6 threads it opens the
-  6 most recent and shows a toast, in T3's usual style, saying how many were left out.
-  (dec_yypeppg432fc)
 - A hotkey that opens a new-thread pane prefilled from the current thread and adds it to that
   thread's group. No decision recorded. An earlier rollup (rol_egmf2ymda27g) describes it;
   the current one (rol_xrhrpdxptmkf) lists a "new-thread split hotkey" under later batches, and

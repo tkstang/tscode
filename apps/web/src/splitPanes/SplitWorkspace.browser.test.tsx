@@ -337,7 +337,8 @@ it("resizing keeps a pane drawn at its floor from a narrower saved ratio, and re
   await vi.waitFor(() =>
     expect(grid().parentElement!.getBoundingClientRect().width).toBeLessThan(960),
   );
-  await vi.waitFor(() => expect(grid().getBoundingClientRect().width).toBe(960));
+  // The panes at their floor, not the grid's width, which CSS gives before React has the new size.
+  await vi.waitFor(() => expect(paneC().width).toBeCloseTo(320, -1));
   const before = savedWeights();
   // React handles the event, and the store write it would make, synchronously.
   separators()[0]!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
