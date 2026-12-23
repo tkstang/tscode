@@ -135,3 +135,9 @@ All under `apps/web/src/`:
 
 - English-only strings; the translation catalogs stay untouched. (dec_a5lwoosesmiv)
 - Spaces stay device-local; this feature reads them and writes nothing to the Spaces store.
+
+## Ports
+
+Conflicts that needed judgment when the feature moved to a new nightly (`fork/dry-run.sh` prints these).
+
+- **6683** (2026-12-23): upstream #62732 opens a new thread on a machine with a usable provider (`readNewThreadProjectRef`); the window's own New thread does too. `Sidebar.tsx`: upstream's project filter chip is not drawn in a Space window. `workspaceFocus.ts`: kept `threadWindowFor` beside upstream's `isShadowRootOfAnyWindow` import.
