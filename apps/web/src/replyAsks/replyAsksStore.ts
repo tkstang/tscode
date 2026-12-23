@@ -4,6 +4,7 @@ import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environ
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { create } from "zustand";
 
+import type { SectionMenu } from "../components/sidebar/bulk/openAsSplit";
 import { readLocalApi } from "../localApi";
 import {
   isCurrentRecord,
@@ -151,12 +152,19 @@ export function replyAskActions(thread: EnvironmentThreadShell) {
   };
 }
 
-/** The Needs you heading's menu. */
-export async function openNeedsYouMenu(position: { readonly x: number; readonly y: number }) {
+/** The Needs you heading's menu, after the items every such heading has (tkstang/section-split). */
+export async function openNeedsYouMenu(
+  position: { readonly x: number; readonly y: number },
+  section?: SectionMenu,
+) {
   const { shown } = useReplyAsksStore.getState();
-  const clicked = await readLocalApi()?.contextMenu.show(
-    [{ id: "show-blocked", label: "Show blocked in Needs you", checked: shown }],
+  const clicked = await readLocalApi()?.contextMenu.show<string>(
+    [
+      ...(section?.items ?? []),
+      { id: "show-blocked", label: "Show blocked in Needs you", checked: shown },
+    ],
     position,
   );
   if (clicked === "show-blocked") setBlockedThreadsShown(!shown);
+  else section?.handle(clicked ?? null);
 }

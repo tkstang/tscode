@@ -12,6 +12,11 @@ selected threads, or a group's, as one split. Edits in other files are marked
 
 - **Open N threads as split** in the menu of several selected threads, of a thread group, and of
   several selected groups. With more than 6 it reads **Open 6 most recent as split**.
+- The same item in the menu of the **Needs you** and **Working** headings (right-click or ⌘-click),
+  for the threads that section lists, also with the section closed. Thomas asked for it to watch all
+  working threads at once (2026-12-23). The split keeps its threads: one that finishes stays in it,
+  and one that starts later does not join. Branch `tkstang/section-split-<nightly>`, cut from the
+  combined build after `reply-asks`, whose heading menu it extends.
 - Six is the most a split holds (`MAX_SPLIT_PANES`), and a notice says how many
   were left out (dec_yypeppg432fc of the `custom-t3` Meta). "Most recent" is the time the sidebar's
   Recent activity order uses.
