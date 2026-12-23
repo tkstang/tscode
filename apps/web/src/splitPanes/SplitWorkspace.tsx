@@ -293,7 +293,7 @@ function SplitWorkspace(props: {
             {grid === null ? null : (
               <div
                 aria-hidden
-                className="pointer-events-none absolute inset-x-0 top-0 z-40 h-0.5 bg-primary"
+                className="pointer-events-none absolute inset-x-0 top-0 z-41 h-0.5 bg-primary"
               />
             )}
             {/* Under a modal the route stays put; the forward runs when the thread's route returns. */}
