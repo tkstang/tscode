@@ -233,7 +233,7 @@ export function createSidebarSortingStrategy(input: {
       }
       if (item.kind === "thread" && item.hidden) continue;
       // Rows under a group heading have their own height.
-      if (item.kind === "thread" && item.group === undefined) {
+      if (item.kind === "thread" && item.group === undefined && !item.nested) {
         if (isCardSection(item.section)) cardHeight ??= rects[index]?.height;
         else slimHeight ??= rects[index]?.height;
       }

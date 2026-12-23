@@ -12,6 +12,7 @@ export function NestedRows(props: { readonly inGroup: boolean; readonly children
   return (
     <ul
       role="presentation"
+      data-nested-rows=""
       onPointerDown={stopPropagation}
       onDragEnter={stopPropagation}
       onDragOver={stopPropagation}

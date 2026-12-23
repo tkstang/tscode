@@ -2,8 +2,8 @@
 
 Branch `tkstang/thread-nesting-<nightly>`, cut from the finished `sidebar-sort`: it nests the list that
 branch sorts, and its switch sits in that menu. Edits in upstream files are marked
-`custom: … (tkstang/thread-nesting)`. The design is in the `t3-home-design` Meta. No decision
-record covers nesting yet; Thomas approved it when reviewing version 1 of the prototype.
+`custom: … (tkstang/thread-nesting)`. Decided in dec_w37jibdi7tak of the `t3-home-design`
+Meta.
 
 > **Before changing anything here:** if a change would reverse or weaken a rule below, stop and ask
 > Thomas. When they agree, record the decision in `t3-home-design` and update this page in the same
@@ -54,6 +54,10 @@ leaves the ones it started behind.
 - Nested rows are drawn inside their parent's list item and are not items of the sortable list. A
   drop reads its neighbours' order keys, and a nested row's key belongs to another place in the
   list. `pinnedRows` and `activeRows` in `Sidebar.tsx` are the sections as a drag sees them.
+- `nestedDrop.logic.ts` covers what the drop planner can't see. When a thread leaves its group and
+  only rows nested under it are left, the first of those takes its order key, and its pin, so the
+  group stays put. A drop below a row uses that row's own key, not the one it stands in for.
+- Nothing nests under a filtered thread that lists only because it is open.
 - Stored in localStorage under `t3code:custom:thread-nesting:v1` and
   `t3code:custom:thread-launch-links:v1`.
 
