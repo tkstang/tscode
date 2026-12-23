@@ -7,6 +7,7 @@ import { readLocalApi } from "~/localApi";
 import { readThreadShells } from "~/state/entities";
 import { useUiStateStore } from "~/uiStateStore";
 import { toastManager } from "../../ui/toast";
+import { leaveCaptains } from "../captains/captainsStore";
 import { resolveHeldSelection, spaceSelectionKeys } from "./sidebarSpaces.logic";
 import { useSidebarSpacesStore } from "./sidebarSpacesStore";
 import type { TakenGroup } from "./spaceDots.logic";
@@ -21,6 +22,7 @@ function openSpace(id: string) {
   const space = store.spaces.find((candidate) => candidate.id === id);
   if (!space) return;
   clearSidebarSelection();
+  leaveCaptains();
   const keys = spaceSelectionKeys(space, store.spaces, []);
   store.setSelection({ spaceId: id, appliedKeys: keys });
   useUiStateStore.getState().setSidebarProjectScopeKeys(keys);

@@ -242,7 +242,11 @@ function SidebarUtilityItem({
   );
 }
 
-const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
+const SidebarUtilityMenu = memo(function SidebarUtilityMenu({
+  captainsHat,
+}: {
+  captainsHat: ReactNode;
+}) {
   const navigate = useNavigate();
   const navigateToMainApp = useNavigateToMainApp();
   const gt = useGT();
@@ -289,7 +293,8 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
 
   return (
     // Keep room for undo and updates at the minimum sidebar width.
-    <SidebarMenu className="flex-row items-center @max-[14.5rem]:has-[[data-host-pressure]]:[&_[data-size=icon]]:max-w-6">
+    // custom: the hat is one more button, so the row narrows its buttons for it too (tkstang/captains-list)
+    <SidebarMenu className="flex-row items-center @max-[14.5rem]:has-[[data-host-pressure]]:[&_[data-size=icon]]:max-w-6 @max-[17rem]:has-[[data-custom=sidebar-captains-hat]]:[&_[data-size=icon]]:max-w-7 @max-[14.5rem]:has-[[data-custom=sidebar-captains-hat]]:[&_[data-size=icon]]:max-w-6">
       {isOnUtilityPage ? (
         <SidebarMenuItem className="min-w-0 flex-1">
           <SidebarMenuButton onClick={handleBackClick}>
@@ -309,6 +314,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
               void navigate({ to: "/home" });
             }}
           />
+          {captainsHat}
           <SidebarUtilityItem
             icon={
               <>
@@ -357,8 +363,11 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
 
 export const SidebarChromeFooter = memo(function SidebarChromeFooter({
   isElectron,
+  captainsHat = null,
 }: {
   isElectron: boolean;
+  /** custom: lists captains; null when no thread is one (tkstang/captains-list) */
+  captainsHat?: ReactNode;
 }) {
   return (
     <SidebarFooter className="@container">
@@ -368,7 +377,7 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter({
         <SidebarUpdateArchitectureWarning />
       </div>
       <div className={cn(isElectron && "drag-region")}>
-        <SidebarUtilityMenu />
+        <SidebarUtilityMenu captainsHat={captainsHat} />
       </div>
     </SidebarFooter>
   );

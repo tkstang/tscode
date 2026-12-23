@@ -2,7 +2,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { ChevronDownIcon, FunnelIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronLeftIcon, FunnelIcon, XIcon } from "lucide-react";
 import { useEffect, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
@@ -23,6 +23,7 @@ import {
 } from "../../ui/menu";
 import { Button } from "../../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../../ui/popover";
+import { closeCaptains, useCaptainsStore } from "../captains/captainsStore";
 import {
   ALL_SPACE_ID,
   AUTOMATIONS_SPACE_ID,
@@ -45,6 +46,8 @@ import { resolveListedHeldSpace } from "./spaceNarrowing.logic";
 import { useSpaceSwitchGestures } from "./useSpaceSwitchGestures";
 
 const LIST_PAGE: SpaceMenuPage = { kind: "list" };
+const SPACE_NAME_CLASS_NAME =
+  "flex h-7 min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-1.5 text-sm font-semibold text-sidebar-foreground outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-popup-open:bg-sidebar-row-hover";
 
 /**
  * Personal customization: the open Space's name with its drop-down, the Filters button, and the
@@ -74,6 +77,7 @@ export function SidebarSpaceBar(props: {
 }) {
   const navigate = useNavigate();
   const store = useSidebarSpacesStore();
+  const captainsOpen = useCaptainsStore((state) => state.open);
   const [menuOpen, setMenuOpen] = useState(false);
   const [page, setPage] = useState<SpaceMenuPage>(LIST_PAGE);
   // The dot or + the drop-down opened from; null is its own button.
@@ -293,30 +297,43 @@ export function SidebarSpaceBar(props: {
           open={menuOpen}
           onOpenChange={(open) => (open ? openMenu(LIST_PAGE, null) : closeMenu())}
         >
-          <PopoverTrigger
-            render={
-              <button
-                type="button"
-                aria-label={`Spaces, ${activeName}${narrowedSpaceId === null ? "" : `, narrowed`}`}
-                className="flex h-7 min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-1.5 text-sm font-semibold text-sidebar-foreground outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-popup-open:bg-sidebar-row-hover"
-              />
-            }
-          >
-            <span className="min-w-0 truncate" dir="auto">
-              {activeName}
-            </span>
-            {narrowedSpaceId !== null ? (
-              <span
+          {/* custom: Captains takes the drop-down's place, and this is its way back (tkstang/captains-list) */}
+          {captainsOpen ? (
+            <button
+              type="button"
+              aria-label="Back to threads from Captains"
+              onClick={closeCaptains}
+              className={SPACE_NAME_CLASS_NAME}
+            >
+              <ChevronLeftIcon aria-hidden className="size-3.5 shrink-0" />
+              Captains
+            </button>
+          ) : (
+            <PopoverTrigger
+              render={
+                <button
+                  type="button"
+                  aria-label={`Spaces, ${activeName}${narrowedSpaceId === null ? "" : `, narrowed`}`}
+                  className={SPACE_NAME_CLASS_NAME}
+                />
+              }
+            >
+              <span className="min-w-0 truncate" dir="auto">
+                {activeName}
+              </span>
+              {narrowedSpaceId !== null ? (
+                <span
+                  aria-hidden
+                  data-custom="sidebar-space-narrowed"
+                  className="size-1.5 shrink-0 rounded-full bg-current opacity-60"
+                />
+              ) : null}
+              <ChevronDownIcon
                 aria-hidden
-                data-custom="sidebar-space-narrowed"
-                className="size-1.5 shrink-0 rounded-full bg-current opacity-60"
+                className="size-3.5 shrink-0 text-sidebar-muted-foreground"
               />
-            ) : null}
-            <ChevronDownIcon
-              aria-hidden
-              className="size-3.5 shrink-0 text-sidebar-muted-foreground"
-            />
-          </PopoverTrigger>
+            </PopoverTrigger>
+          )}
           <PopoverPopup
             aria-label="Spaces"
             align={menuAnchor === null ? "start" : "center"}
@@ -328,7 +345,7 @@ export function SidebarSpaceBar(props: {
           </PopoverPopup>
         </Popover>
         {/* custom: what Show only left, and the way back (tkstang/bulk-send) */}
-        {narrowing?.shownOnly !== undefined ? (
+        {narrowing?.shownOnly !== undefined && !captainsOpen ? (
           <Button
             size="micro"
             variant="secondary"
@@ -339,7 +356,7 @@ export function SidebarSpaceBar(props: {
             <XIcon />
           </Button>
         ) : null}
-        {activeSpaceIsEmpty ? (
+        {activeSpaceIsEmpty && !captainsOpen ? (
           <span className="shrink-0 px-1 text-2xs text-sidebar-muted-foreground">{`No projects`}</span>
         ) : null}
       </div>
@@ -404,7 +421,8 @@ export function SidebarSpaceBar(props: {
             <SpaceDots
               permanent={dots.permanent.map(itemOf)}
               temporary={dots.temporary.map(itemOf)}
-              activeId={activeId}
+              // Captains is no Space, so no dot reads as open.
+              activeId={captainsOpen ? null : activeId}
               openDot={store.openDot}
               onSelect={selectSpace}
               onOptions={(id, anchor) =>

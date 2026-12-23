@@ -27,7 +27,7 @@ from T3 parts. Decisions live in the `custom-t3` Meta; read them with
 ## How it works
 
 `HomePage.tsx` is the `/home` layout: it computes Home's data once (`useHomeData`), shares it
-through `useHome()`, and renders the tabs and an `<Outlet />`. `HomeOverview.tsx` is the index page and `HomeOverviewMenu.tsx` its Change menu and the sidebar thread menu's item. `HomeInbox.tsx` is
+through `useHome()`, and renders the tabs and an `<Outlet />`. `HomeOverview.tsx` is the index page, its request is in `latestThreadReply.ts` (shared with [Captains](captains-list.md)), and `HomeOverviewMenu.tsx` its Change menu and the sidebar thread menu's item. `HomeInbox.tsx` is
 the `/home/inbox` page; `homeInbox.logic.ts` holds the sections, filter and selection, which is derived in render
 from the last selected key and index, so a row that leaves keeps its place. The Inbox's view
 state (selection, folds, filter) is a module store, so switching pages keeps it.

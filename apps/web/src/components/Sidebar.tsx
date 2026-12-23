@@ -340,6 +340,12 @@ import {
   SidebarThreadSearchResults,
 } from "./sidebar/SidebarSearchResults";
 import { SidebarAnswerPopover } from "./sidebar/answer/SidebarAnswerPopover";
+// custom: the hat lists captains in place of the threads (tkstang/captains-list)
+import { CaptainsHat } from "./sidebar/captains/CaptainsHat";
+import { resolveCaptains } from "./sidebar/captains/captains.logic";
+import { leaveCaptains } from "./sidebar/captains/captainsStore";
+import { SidebarCaptains } from "./sidebar/captains/SidebarCaptains";
+import { useCaptainsView } from "./sidebar/captains/useCaptainsView";
 import {
   SortableThreadRow,
   type SidebarProviderEntry,
@@ -1093,6 +1099,8 @@ function partitionEverySpace(input: {
   return {
     needsInputThreads: partition.needsInputThreads,
     workingThreads: partition.workingThreads,
+    // custom: what captains are picked from (tkstang/captains-list)
+    openThreads: partition.visibleThreads.filter((thread) => thread.settledOverride !== "settled"),
   };
 }
 
@@ -1539,6 +1547,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     // custom: a Space window's Space is fixed; the stored filter is the main window's (tkstang/space-window)
     if (sidebarHost?.fixedSpace) return;
     clearSelection();
+    leaveCaptains();
     setPersistedProjectScopeKeys(keys);
     scrollSidebarToTop(sidebarContentRef.current);
   });
@@ -1565,7 +1574,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   });
   const isSearchingThreads = threadSearchQuery.trim().length > 0;
   const showRecentSearches = searchFocused && !isSearchingThreads && recentSearches.length > 0;
-  const showThreadList = !isSearchingThreads && !showRecentSearches;
+  // custom: captains take the list's place, as search results do (tkstang/captains-list)
+  const captainsView = useCaptainsView({
+    contentRef: sidebarContentRef,
+    enabled: !sidebarHost?.fixedSpace,
+    isSearching: isSearchingThreads,
+    onEndSearch: () => changeThreadSearch(""),
+  });
+  const showCaptains = captainsView.open && !isSearchingThreads && !showRecentSearches;
+  const showThreadList = !isSearchingThreads && !showRecentSearches && !captainsView.open;
   const allThreads = useQuietThreadShells(isSearchingThreads);
   const threads =
     excludedEnvironmentIds.size === 0
@@ -1924,6 +1941,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       (scopedProjectGroups.length > 0 || (group.pinned && !group.archived)),
   });
 
+  const captains = resolveCaptains({
+    listed: everySpace.openThreads,
+    waiting: everySpace.needsInputThreads,
+    filteredKeys: sidebarFilters.filteredKeys,
+    keyOf: threadShellKey,
+  });
   const setThreadGroups = useSetThreadGroups();
   const {
     outlines,
@@ -3939,7 +3962,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         // Search results also reach threads in collapsed shelves, which are not rendered rows.
         const thread =
           threadByKeyRef.current.get(threadKey) ??
-          searchableThreads.find((candidate) => threadShellKey(candidate) === threadKey);
+          searchableThreads.find((candidate) => threadShellKey(candidate) === threadKey) ??
+          // custom: a captain's threads can be in any Space (tkstang/captains-list)
+          threads.find((candidate) => threadShellKey(candidate) === threadKey);
         if (!thread) return;
         const threadWorkspacePath =
           thread.worktreePath ??
@@ -3947,8 +3972,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           null;
         const configLoaded = serverConfigs.has(thread.environmentId);
         const isRegeneratingTitle = thread.titleRegeneration != null;
-        const isSettled = settledThreadKeysRef.current.has(threadKey);
-        const isSnoozed = snoozedThreadKeysRef.current.has(threadKey);
+        const isSettled =
+          settledThreadKeysRef.current.has(threadKey) ||
+          (fromSearch === true && thread.settledOverride === "settled");
+        const isSnoozed =
+          snoozedThreadKeysRef.current.has(threadKey) ||
+          (fromSearch === true &&
+            !isSettled &&
+            effectiveSnoozed(thread, { now: new Date().toISOString() }));
         const isPinned = thread.pinnedAt != null;
         const snoozePresets = resolveSnoozePresets(
           new Date(),
@@ -4572,6 +4603,39 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               </p>
             )
           ) : null}
+          {/* custom: the captains, in place of the list (tkstang/captains-list) */}
+          {showCaptains ? (
+            <SidebarCaptains
+              captains={captains.threads}
+              scopeGroups={scopeGroups}
+              threads={threads}
+              now={snoozeNow}
+              routeRowThreadKey={routeRowThreadKey}
+              routeThreadKey={routeThreadKey}
+              revealRef={revealActiveRow}
+              serverConfigs={serverConfigs}
+              projectByKey={projectByKey}
+              projectIconFallbacksByKey={projectIconFallbacksByKey}
+              projectDisplayNameByKey={projectDisplayNameByKey}
+              environmentLabelById={environmentLabelById}
+              environmentMachineById={environmentMachineById}
+              providerEntriesByEnvironment={providerEntriesByEnvironment}
+              actions={{
+                readOpensPullRequestsInRightPanel,
+                timestampFormat,
+                onThreadActivate: navigateToThread,
+                onContextMenu: handleSearchResultContextMenu,
+                onSettle: attemptSettleStable,
+                onUnsettle: attemptUnsettle,
+                onSnooze: attemptSnooze,
+                onUnsnooze: attemptUnsnooze,
+                onUnpin: attemptUnpin,
+                onAcknowledgeWoke: acknowledgeWoke,
+                onMarkUnread: markThreadUnread,
+                onFileDropThreads: handleFileDrop,
+              }}
+            />
+          ) : null}
           {/* A scope can hide every active thread; say so even when its project still has settled ones. */}
           {showEmptyState ? (
             <div className="flex flex-col items-center gap-2 px-2 py-6 text-center text-xs text-muted-foreground/60">
@@ -5193,7 +5257,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       </SidebarContent>
       {/* custom: not in a Space window, which shows one Space (tkstang/space-dots) */}
       {sidebarHost?.fixedSpace ? null : <div ref={setSpaceDotsSlot} className="shrink-0" />}
-      <SidebarChromeFooter isElectron={isElectron} />
+      <SidebarChromeFooter
+        isElectron={isElectron}
+        // custom: not in a Space window, which shows one Space (tkstang/captains-list)
+        captainsHat={
+          !sidebarHost?.fixedSpace && (captains.threads.length > 0 || captainsView.open) ? (
+            <CaptainsHat
+              needInput={captains.needInput}
+              needApproval={captains.needApproval}
+              onToggle={captainsView.toggle}
+            />
+          ) : null
+        }
+      />
       {/* custom: outside the list, so a row that goes leaves it open (tkstang/sidebar-answer) */}
       <SidebarAnswerPopover onOpenThread={navigateToThread} />
     </SidebarFolderDrop>
