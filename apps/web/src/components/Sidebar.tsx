@@ -3697,10 +3697,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     sidebarHost || isMobile
       ? null
       : (threads: ReadonlyArray<SidebarThreadSummary>) => {
-          // Read again: a thread can be archived or deleted while the menu is open.
-          const listed = threads.flatMap(
-            (thread) => threadByKeyRef.current.get(threadShellKey(thread)) ?? [],
-          );
+          // Read again: a thread can be archived or deleted while the menu is open. From the store, since
+          // `threadByKey` leaves out the rows of closed sections.
+          const listed = threads.flatMap((thread) => {
+            const now = readThreadShell(scopeThreadRef(thread.environmentId, thread.id));
+            return now === null || now.archivedAt !== null ? [] : [now];
+          });
           const shown = openAsSplit(listed, routeThreadKey);
           if (shown !== null) void navigateToThread(shown);
         };
