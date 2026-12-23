@@ -1,0 +1,42 @@
+# Open as split
+
+Branch `tkstang/open-as-split-<nightly>`, cut from the finished `thread-nesting`. It opens the
+selected threads, or a group's, as one split. Edits in other files are marked
+`(tkstang/open-as-split)`.
+
+> **Before changing anything here:** if a change would reverse or weaken a decision below, stop and
+> ask Thomas. When they agree, record the new decision with `replaces` and update this page in the
+> same change.
+
+## Behavior
+
+- **Open as split (N)** in the menu of several selected threads, and **Open N threads as split** in
+  the menu of one thread group or several selected ones.
+- With more than 6 threads (`MAX_SPLIT_PANES`) the 6 most recent open, and a notice says how many
+  were left out (dec_yypeppg432fc of the `custom-t3` Meta). "Most recent" is the time the sidebar's
+  Recent activity order uses.
+- Up to three threads sit side by side, more in two rows. Panes follow the order the threads were
+  selected in, or the group's order in the sidebar.
+- The thread on screen keeps the focus when it is one of them. Otherwise the first pane gets it.
+
+Agent calls, not decided by Thomas: a group leaves out its settled and snoozed threads, as its
+message does, while a thread selected by itself always opens; a split that already holds exactly
+these threads comes back as it was laid out; opening takes a thread out of any other split, since a
+thread belongs to one at most; the items are missing in a Space window and a narrow window, where
+splits don't show.
+
+## How it works
+
+`splitOfThreads` in `splitPanes.logic.ts` builds the split, `openTogether` in the store saves it, and
+`openAsSplit.ts` under `components/sidebar/bulk/` picks the threads and shows the notice. The route
+then goes to one of the threads, which is what puts a split on screen.
+
+## Base and upgrade
+
+Port it last: it needs `splits`, `bulk-send` and the activity time of `sidebar-sort`.
+
+Upgrade checks in the combined app:
+
+- Select four threads and open them: two rows of two. Resize them, open another thread, then open
+  the same four again: the sizes are kept.
+- Open a group of more than six: six panes and one notice.

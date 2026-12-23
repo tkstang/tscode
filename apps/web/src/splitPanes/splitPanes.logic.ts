@@ -2,6 +2,7 @@ import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environ
 import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 
 import {
+  type Axis,
   leaf,
   leavesOf,
   mapLeaves,
@@ -62,6 +63,39 @@ function withoutThreads(state: SplitPanesState, keys: ReadonlySet<string>): Spli
     return root?.kind === "branch" ? [{ ...split, root }] : [];
   });
   return changed ? { splits } : state;
+}
+
+/** Equal panes in reading order: up to three side by side, more in two rows. */
+function gridOf(refs: ReadonlyArray<ScopedThreadRef>): PaneNode {
+  const even = (axis: Axis, nodes: ReadonlyArray<PaneNode>): PaneNode => ({
+    kind: "branch",
+    axis,
+    children: nodes.map((node) => ({ weight: 1 / nodes.length, node })),
+  });
+  const row = (part: ReadonlyArray<ScopedThreadRef>) => even("row", part.map(leaf));
+  if (refs.length <= 3) return row(refs);
+  const half = Math.ceil(refs.length / 2);
+  return even("column", [row(refs.slice(0, half)), row(refs.slice(half))]);
+}
+
+/**
+ * Custom (tkstang/open-as-split): `refs` as one split, out of any other they were in. A split that
+ * already holds exactly these threads stays as the user laid it out. Takes 2 to MAX_SPLIT_PANES.
+ */
+export function splitOfThreads(
+  state: SplitPanesState,
+  refs: ReadonlyArray<ScopedThreadRef>,
+  newSplitId: () => string,
+): SplitPanesState {
+  const keys = new Set(refs.map(scopedThreadKey));
+  const same = state.splits.some((split) => {
+    const panes = panesOf(split);
+    return panes.length === keys.size && panes.every((pane) => keys.has(scopedThreadKey(pane)));
+  });
+  if (same) return state;
+  return {
+    splits: [...withoutThreads(state, keys).splits, { id: newSplitId(), root: gridOf(refs) }],
+  };
 }
 
 export function removeThreadFromSplits(

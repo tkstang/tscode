@@ -292,6 +292,8 @@ import { clearSidebarSelection } from "../groupSelectionStore";
 import { bulkThreadActions } from "./sidebar/bulk/bulkThreadActions";
 import { markThreads } from "./sidebar/bulk/bulkRead";
 import type { BulkGroupActions } from "./sidebar/bulk/BulkGroupItems";
+import { openAsSplit } from "./sidebar/bulk/openAsSplit";
+import { SPLIT_COPY } from "../splitPanes/copy";
 // custom: the thread menu chooses Home Overview's thread (tkstang/home-inbox)
 import { threadOverviewActions } from "./home/HomeOverviewMenu";
 import { projectHideActions, threadHideActions } from "./sidebar/spaces/hideMenuActions";
@@ -3690,6 +3692,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     }
   };
 
+  // custom: splits show only in a wide main window (tkstang/open-as-split)
+  const openThreadsAsSplit =
+    sidebarHost || isMobile
+      ? null
+      : (threads: ReadonlyArray<SidebarThreadSummary>) => {
+          const shown = openAsSplit(threads, routeThreadKey);
+          if (shown !== null) void navigateToThread(shown);
+        };
   // custom: what a group menu acts on (tkstang/bulk-send). The sections, not `searchableThreads`,
   // which keeps the rows a Space or the filters leave out.
   const bulkGroupActions: BulkGroupActions = {
@@ -3702,6 +3712,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ...snoozedThreads,
         ...settledThreads,
       ].filter((t) => t.group && groupIds.has(t.group.id)),
+    openAsSplit: openThreadsAsSplit,
     settle: (members) => {
       if (!checkThreadOperations(members, true, messages)) return;
       const coSettlingKeys = new Set(members.map(threadShellKey));
@@ -3778,7 +3789,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         api.contextMenu.show(
           // Same groups as the single-thread menu: status, edit and organize, remove.
           joinMenuGroups<string>([
-            [bulkActions.sendItem],
+            [
+              ...(openThreadsAsSplit !== null && count > 1
+                ? [{ id: "open-as-split", label: SPLIT_COPY.openAsSplit(count) }]
+                : []),
+              bulkActions.sendItem,
+            ],
             [
               ...(unpinMenuItem
                 ? [{ ...unpinMenuItem, disabled: !canOperateThreads(pinnedSelectedThreads) }]
@@ -3857,6 +3873,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ),
       );
       if (clicked._tag === "Failure" || clicked.value === null) return;
+      if (clicked.value === "open-as-split") {
+        openThreadsAsSplit?.(selectedThreads);
+        return;
+      }
       if (bulkActions.handle(clicked.value)) return;
       const actionTargets =
         clicked.value === "unpin"

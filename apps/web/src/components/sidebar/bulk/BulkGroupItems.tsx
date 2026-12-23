@@ -5,6 +5,7 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import {
   CheckCheckIcon,
   CircleCheckIcon,
+  Columns2Icon,
   FoldVerticalIcon,
   FunnelIcon,
   LayersIcon,
@@ -38,6 +39,8 @@ import { sendMessageTo } from "./bulkThreadActions";
 export interface BulkGroupActions {
   /** The groups' threads this sidebar lists, in any section, closed ones included. */
   readonly threadsOf: (groupIds: ReadonlySet<string>) => ReadonlyArray<EnvironmentThreadShell>;
+  /** Null where splits don't show: a Space window, or a narrow one (tkstang/open-as-split). */
+  readonly openAsSplit: ((threads: ReadonlyArray<EnvironmentThreadShell>) => void) | null;
   readonly settle: (threads: ReadonlyArray<EnvironmentThreadShell>) => void;
   /** Whether every listed heading of the groups is folded. */
   readonly areCollapsed: (groupIds: ReadonlySet<string>) => boolean;
@@ -96,6 +99,15 @@ export function BulkGroupItems(props: {
         {`${collapsed ? "Expand" : "Collapse"} ${several ? `(${groups.length})` : "group"}`}
       </MenuItem>
       <MenuSeparator />
+      {actions.openAsSplit === null ? null : (
+        <MenuItem
+          disabled={recipients.length < 2}
+          onClick={() => actions.openAsSplit?.(recipients)}
+        >
+          <Columns2Icon />
+          {`Open ${countOf(recipients.length, "thread")} as split`}
+        </MenuItem>
+      )}
       <MenuItem disabled={recipients.length === 0} onClick={() => sendMessageTo(recipients)}>
         <SendIcon />
         {`Send message to ${countOf(recipients.length, "thread")}…`}
