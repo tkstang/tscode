@@ -2177,8 +2177,9 @@ export default function ChatView(props: ChatViewProps) {
           providerSubagentModels,
           reportedModelSelection,
         );
+  // Fork: split panes. Only the routed pane having the strip would move a chat as it gains or loses focus.
   const showComposerContextStrip =
-    !embedded &&
+    (!embedded || parentPanel?.showsComposerStrip === true) &&
     shouldShowComposerContextStrip({
       isDraftHeroState,
       persistInActiveThreads: settings.persistComposerContextStrip,

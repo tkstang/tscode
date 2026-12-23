@@ -34,6 +34,8 @@ export interface SideChatParentPanel {
   readonly hostRef: ScopedThreadRef;
   readonly openToolDiff: (target: ToolCallDiffTarget) => void;
   readonly runShellCommand: (command: string) => void;
+  /** Fork: split panes. Shows the strip under the composer, as the routed chat does. */
+  readonly showsComposerStrip?: true;
 }
 
 /**

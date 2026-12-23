@@ -130,6 +130,7 @@ export function SplitSecondaryPane(props: {
 
   const panel: SideChatParentPanel = {
     hostRef: threadRef,
+    showsComposerStrip: true,
     openToolDiff: (target) => {
       useDiffPanelStore.getState().selectToolCall(threadRef, target);
       useRightPanelStore.getState().open(threadRef, "diff");
