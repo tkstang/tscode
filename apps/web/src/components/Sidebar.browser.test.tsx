@@ -1697,7 +1697,7 @@ describe("sidebar thread group rows", () => {
   });
 
   // Custom (tkstang/sidebar-calm)
-  it("puts a grouped row's pull request under its title and leaves the machine on the right", async () => {
+  it("keeps a machine icon that leads the layout under a grouped row's project icon", async () => {
     using stack = new DisposableStack();
     const style = document.createElement("style");
     style.textContent = appCss;
@@ -1709,7 +1709,7 @@ describe("sidebar thread group rows", () => {
       ...DEFAULT_CLIENT_SETTINGS,
       sidebarRowLayout: {
         top: ["projectIcon", "title:truncate", "spacer", "time"],
-        bottom: ["projectName", "spacer", "pullRequest", "environment:compact"],
+        bottom: ["environment:compact", "projectName", "spacer", "pullRequest"],
         hidden: ["branch", "agents", "issues", "terminals", "subagents"],
       },
     });
@@ -1761,10 +1761,15 @@ describe("sidebar thread group rows", () => {
         .findLast((element) => element.textContent?.includes(text))!
         .getBoundingClientRect().left;
     const box = row()!.getBoundingClientRect();
-    // The number follows its icon, which lines up with the title.
-    expect(leftOf("42") - leftOf("Grouped thread")).toBeLessThan(30);
-    const machine = [...row()!.querySelectorAll("svg")].at(-1)!.getBoundingClientRect();
-    expect(box.right - machine.right).toBeLessThan(30);
+    const icons = [...row()!.querySelectorAll("svg")].map((svg) => svg.getBoundingClientRect());
+    const projectIcon = row()!
+      .querySelector('[data-slot="project-monogram"]')!
+      .getBoundingClientRect();
+    // The machine lines up under the project icon, and the pull request ends the line.
+    expect(
+      icons.some((r) => r.top > projectIcon.bottom && Math.abs(r.left - projectIcon.left) < 3),
+    ).toBe(true);
+    expect(leftOf("42") - projectIcon.left).toBeGreaterThan(box.width / 2);
   });
 });
 
