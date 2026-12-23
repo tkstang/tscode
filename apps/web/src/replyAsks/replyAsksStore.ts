@@ -4,6 +4,7 @@ import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environ
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { create } from "zustand";
 
+import { readLocalApi } from "../localApi";
 import {
   isCurrentRecord,
   markReplyAsk,
@@ -12,6 +13,7 @@ import {
 } from "./replyAsks.logic";
 
 const STORAGE_KEY = "tkstang:reply-asks:v1";
+const SHOWN_KEY = "tkstang:reply-asks:shown";
 const MAX_RECORDS = 1000;
 
 function read(): ReplyAskRecords {
@@ -28,15 +30,43 @@ function read(): ReplyAskRecords {
   }
 }
 
-export const useReplyAsksStore = create<{ readonly records: ReplyAskRecords }>(() => ({
+function readShown(): boolean {
+  try {
+    return localStorage.getItem(SHOWN_KEY) !== "false";
+  } catch {
+    return true;
+  }
+}
+
+interface ReplyAsksState {
+  readonly records: ReplyAskRecords;
+  /** Off leaves only real requests in Needs you, and stops reading replies. */
+  readonly shown: boolean;
+}
+
+export const useReplyAsksStore = create<ReplyAsksState>(() => ({
   records: read(),
+  shown: readShown(),
 }));
 
+export function setBlockedThreadsShown(shown: boolean): void {
+  useReplyAsksStore.setState({ shown });
+  try {
+    if (shown) localStorage.removeItem(SHOWN_KEY);
+    else localStorage.setItem(SHOWN_KEY, "false");
+  } catch {
+    // The choice still holds until reload.
+  }
+}
+
 if (typeof window !== "undefined") {
-  // Space and pop-out windows share the records.
+  // Space and pop-out windows share the records and the choice to show them.
   window.addEventListener("storage", (event) => {
     if (event.key === STORAGE_KEY || event.key === null) {
       useReplyAsksStore.setState({ records: read() });
+    }
+    if (event.key === SHOWN_KEY || event.key === null) {
+      useReplyAsksStore.setState({ shown: readShown() });
     }
   });
 }
@@ -74,11 +104,13 @@ export function recordReplyRead(threadKey: string, runId: string, asks: boolean)
 export const replyAskKey = (thread: Pick<EnvironmentThreadShell, "environmentId" | "id">) =>
   scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
 
+const NO_RECORDS: ReplyAskRecords = {};
+
 /** The threads, with those whose last reply waits on the user marked. */
 export function useThreadsWithReplyAsks(
   threads: ReadonlyArray<EnvironmentThreadShell>,
 ): ReadonlyArray<EnvironmentThreadShell> {
-  const records = useReplyAsksStore((state) => state.records);
+  const records = useReplyAsksStore((state) => (state.shown ? state.records : NO_RECORDS));
   const marked = threads.map((thread) => markReplyAsk(thread, records[replyAskKey(thread)]));
   return marked.some((thread, index) => thread !== threads[index]) ? marked : threads;
 }
@@ -89,7 +121,7 @@ export function useThreadWithReplyAsk(
 ): EnvironmentThreadShell | null;
 export function useThreadWithReplyAsk(thread: EnvironmentThreadShell | null) {
   const record = useReplyAsksStore((state) =>
-    thread === null ? undefined : state.records[replyAskKey(thread)],
+    thread === null || !state.shown ? undefined : state.records[replyAskKey(thread)],
   );
   return thread === null ? null : markReplyAsk(thread, record);
 }
@@ -99,9 +131,10 @@ type ReplyAskActionId = "reply-ask-dismiss" | "reply-ask-restore";
 /** The row menu's way out of a wrong guess, and back. No item when the reply asks nothing. */
 export function replyAskActions(thread: EnvironmentThreadShell) {
   const key = replyAskKey(thread);
-  const record = useReplyAsksStore.getState().records[key];
+  const { records, shown } = useReplyAsksStore.getState();
+  const record = records[key];
   const item: { id: ReplyAskActionId; label: string } | null =
-    !isCurrentRecord(thread, record) || !record.asks
+    !shown || !isCurrentRecord(thread, record) || !record.asks
       ? null
       : record.dismissed
         ? { id: "reply-ask-restore", label: "Blocked on me" }
@@ -116,4 +149,14 @@ export function replyAskActions(thread: EnvironmentThreadShell) {
       return true;
     },
   };
+}
+
+/** The Needs you heading's menu. */
+export async function openNeedsYouMenu(position: { readonly x: number; readonly y: number }) {
+  const { shown } = useReplyAsksStore.getState();
+  const clicked = await readLocalApi()?.contextMenu.show(
+    [{ id: "show-blocked", label: "Show blocked in Needs you", checked: shown }],
+    position,
+  );
+  if (clicked === "show-blocked") setBlockedThreadsShown(!shown);
 }

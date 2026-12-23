@@ -404,11 +404,20 @@ const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "sidebar-blocked-threads",
+    title: msg("Needs you"),
+    to: "/settings/sidebar",
+    searchTerms: [
+      msg("show hide blocked threads needs input question reply sidebar filters"),
+      CUSTOM_T3_LABEL,
+    ],
+  },
+  {
     id: "sidebar-every-space",
     title: msg("Every Space"),
     to: "/settings/sidebar",
     searchTerms: [
-      msg("needs you input blocked working other spaces all spaces sidebar filters"),
+      msg("needs you input working other spaces all spaces sidebar filters"),
       CUSTOM_T3_LABEL,
     ],
   },

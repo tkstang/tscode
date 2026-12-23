@@ -175,7 +175,7 @@ it("widens the header icon buttons' touch targets without covering each other", 
 // Custom (tkstang/reply-asks): guards the seams a nightly port can drop: the reader, the sidebar's list, its row and its menu.
 it("lists a thread whose last reply asks something as Blocked, until it is dismissed", async () => {
   localStorage.clear();
-  useReplyAsksStore.setState({ records: {} });
+  useReplyAsksStore.setState({ records: {}, shown: true });
   const asks = threadWithHistory("asks", 1);
   const done = threadWithHistory("done", 1);
   const replies: Record<string, string> = {
@@ -214,6 +214,20 @@ it("lists a thread whose last reply asks something as Blocked, until it is dismi
   await expect.element(page.getByText("Blocked", { exact: true })).toBeVisible();
   // Each finished run is read once.
   expect(reads.toSorted()).toEqual(["asks", "done"]);
+
+  // Hidden from the heading, shown again from Filters: the heading left with its last row.
+  const choice = page.getByRole("menuitemradio", { name: "Show blocked in Needs you" });
+  // The sidebar ignores presses on a row it just moved.
+  await vi.waitFor(async () => {
+    await heading.click({ button: "right" });
+    expect(choice.query()).not.toBeNull();
+  });
+  await choice.click();
+  await expect.element(heading).not.toBeInTheDocument();
+  await page.getByRole("button", { name: /^Filters/ }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Show blocked in Needs you" }).click();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(heading).toBeVisible();
 
   const row = page.getByRole("navigation").getByText("Thread asks").first();
   await row.click({ button: "right" });

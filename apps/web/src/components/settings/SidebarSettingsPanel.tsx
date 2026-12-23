@@ -10,6 +10,7 @@ import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
 import { useQuietThreadShells } from "~/state/entities";
 import { useEnvironmentIdentities } from "~/state/environments";
 import { compileHiddenRule, type HiddenRule } from "../sidebar/spaces/sidebarSpaces.logic";
+import { setBlockedThreadsShown, useReplyAsksStore } from "../../replyAsks/replyAsksStore";
 import { useSidebarSpacesStore } from "../sidebar/spaces/sidebarSpacesStore";
 import { Button } from "../ui/button";
 import { Switch } from "../ui/switch";
@@ -24,10 +25,31 @@ export function SidebarSettingsPanel() {
   const threads = useQuietThreadShells();
   return (
     <SettingsPageContainer>
+      <NeedsYouSection />
       <EverySpaceSection />
       <HiddenThreadsSection projectGroups={projectGroups} threads={threads} />
       <EnvironmentNicknamesSection />
     </SettingsPageContainer>
+  );
+}
+
+/** Custom (tkstang/reply-asks): also on the Needs you heading and in the Filters menu. */
+function NeedsYouSection() {
+  const shown = useReplyAsksStore((state) => state.shown);
+  return (
+    <SettingsSection
+      id="sidebar-blocked-threads"
+      title="Needs you"
+      description="A thread is Blocked when its last reply asks you something without opening a question. When this is off, it keeps its usual place, and Needs you and Home list only open questions, approvals and other requests. Also on the section's right-click menu and in the sidebar's Filters menu."
+    >
+      <label className="flex items-center justify-between gap-3 p-3 text-sm">
+        Show blocked in Needs you
+        <Switch
+          checked={shown}
+          onCheckedChange={(checked) => setBlockedThreadsShown(checked === true)}
+        />
+      </label>
+    </SettingsSection>
   );
 }
 
@@ -129,7 +151,7 @@ function HiddenThreadsSection(props: {
     <SettingsSection
       id="hidden-threads"
       title="Hidden threads"
-      description="Hide projects or threads whose name matches a rule. Case-insensitive unless you turn on Aa. Use Filters in the sidebar to show them again. Threads waiting on you still appear in Needs input."
+      description="Hide projects or threads whose name matches a rule. Case-insensitive unless you turn on Aa. Use Filters in the sidebar to show them again. Threads waiting on you still appear in Needs you."
     >
       <div className="flex flex-col gap-1 p-2">
         {rules.map((rule) => (

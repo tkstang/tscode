@@ -289,7 +289,11 @@ import { projectSpaceActions, threadSpaceActions } from "./sidebar/spaces/SpaceM
 // custom: the thread menu chooses Home Overview's thread (tkstang/home-inbox)
 import { threadOverviewActions } from "./home/HomeOverviewMenu";
 import { projectHideActions, threadHideActions } from "./sidebar/spaces/hideMenuActions";
-import { replyAskActions, useThreadsWithReplyAsks } from "../replyAsks/replyAsksStore";
+import {
+  openNeedsYouMenu,
+  replyAskActions,
+  useThreadsWithReplyAsks,
+} from "../replyAsks/replyAsksStore";
 import { SidebarSpaceBar } from "./sidebar/spaces/SidebarSpaceBar";
 import { SidebarStatusStrip } from "./sidebar/SidebarStatusStrip";
 import { hideSidebarInboxRows } from "./sidebar/spaces/automationThreads.logic";
@@ -4958,6 +4962,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 expanded: needsInputExpanded,
                                 onToggle: toggleNeedsInput,
                               }}
+                              onOpenMenu={openNeedsYouMenu}
                             />,
                           );
                           break;

@@ -52,6 +52,7 @@ import {
   spaceOrder,
   stepSpace,
 } from "./sidebarSpaces.logic";
+import { setBlockedThreadsShown, useReplyAsksStore } from "~/replyAsks/replyAsksStore";
 import { type SidebarFilterKey, useSidebarSpacesStore } from "./sidebarSpacesStore";
 import { resolveSpaceNarrowing } from "./spaceNarrowing.logic";
 import { useSpaceSwitchGestures } from "./useSpaceSwitchGestures";
@@ -231,12 +232,16 @@ export function SidebarSpaceBar(props: {
     if (action === "left" || action === "right") store.moveSpace(id, action === "left" ? -1 : 1);
   };
 
+  // custom: also in Settings and on the Needs you heading, which goes away with its last row
+  // (tkstang/reply-asks)
+  const blockedShown = useReplyAsksStore((state) => state.shown);
   const filtersOn =
     store.showHiddenProjects ||
     store.showHiddenThreads ||
     store.showAutomations ||
     store.needsInputEverySpace ||
-    store.workingEverySpace;
+    store.workingEverySpace ||
+    !blockedShown;
   const filterSwitch = (filter: SidebarFilterKey, label: string, count?: number) => (
     <MenuCheckboxItem
       variant="switch"
@@ -368,6 +373,13 @@ export function SidebarSpaceBar(props: {
             {filterSwitch("showHiddenProjects", `Show hidden projects`, props.hiddenProjectCount)}
             {filterSwitch("showHiddenThreads", `Show hidden threads`, props.hiddenThreadCount)}
             {filterSwitch("showAutomations", `Show automations`, props.automationCount)}
+            <MenuCheckboxItem
+              variant="switch"
+              checked={blockedShown}
+              onCheckedChange={(checked) => setBlockedThreadsShown(checked === true)}
+            >
+              {`Show blocked in Needs you`}
+            </MenuCheckboxItem>
           </MenuGroup>
           <MenuSeparator />
           {/* custom: rows from other Spaces join the held one (tkstang/every-space) */}

@@ -27,6 +27,10 @@ them to, so for those this is a safety net.
 - The row menu's **Not blocked on me** clears a wrong guess for that reply. **Blocked on me** brings it back.
 - What T3 knows for certain wins over the wording: an open card, an approval, a guest request, work still
   running in the background, or a plan ready to review.
+- **Show blocked in Needs you** turns all of it off, on by default and per device: right-click or ⌘-click the
+  Needs you heading, the sidebar's Filters menu, or Settings › Custom T3 › Sidebar. Filters has it because
+  the heading goes away when only blocked threads were listed. Off also clears Home and stops the reads
+  (`localStorage["tkstang:reply-asks:shown"]`).
 - An explicit "Needs you: nothing" wins over any optional follow-up the reply offers.
 
 ## How it works
