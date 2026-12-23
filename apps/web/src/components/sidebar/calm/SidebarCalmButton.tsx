@@ -9,12 +9,10 @@ import { useRef, useState } from "react";
 import { openContextMenuFromKeyboard } from "~/contextMenuSource";
 import {
   Menu,
-  MenuCheckboxItem,
   MenuPopup,
   MenuRadioGroup,
   MenuRadioItem,
   MenuRadioItemIndicator,
-  MenuSeparator,
 } from "../../ui/menu";
 import { SidebarHeaderIconButton } from "../SidebarThreadHeader";
 import { setSidebarCalm, useSidebarCalmStore } from "./sidebarCalmStore";
@@ -61,7 +59,6 @@ function CalmIcon({ mode }: { mode: SidebarCalmMode }) {
 /** Custom (tkstang/sidebar-calm): steps Normal, Calm, Zen; right-click picks one. */
 export function SidebarCalmButton() {
   const mode = useSidebarCalmStore((state) => state.mode);
-  const machineNames = useSidebarCalmStore((state) => state.machineNames);
   const [menuOpen, setMenuOpen] = useState(false);
   const anchorRef = useRef<HTMLSpanElement>(null);
   const label = SIDEBAR_CALM_LABELS[mode];
@@ -97,14 +94,6 @@ export function SidebarCalmButton() {
               </MenuRadioItem>
             ))}
           </MenuRadioGroup>
-          <MenuSeparator />
-          <MenuCheckboxItem
-            variant="switch"
-            checked={machineNames}
-            onCheckedChange={(checked) => setSidebarCalm({ machineNames: checked === true })}
-          >
-            Show machine names
-          </MenuCheckboxItem>
         </MenuPopup>
       </Menu>
     </span>

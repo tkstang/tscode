@@ -3,13 +3,12 @@ import { SIDEBAR_CALM_MODES } from "@t3tools/client-runtime/thread-row-calm";
 
 import { SIDEBAR_CALM_LABELS } from "../sidebar/calm/SidebarCalmButton";
 import { setSidebarCalm, useSidebarCalmStore } from "../sidebar/calm/sidebarCalmStore";
-import { Switch } from "../ui/switch";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { SettingsSection } from "./settingsLayout";
 
 /** Custom (tkstang/sidebar-calm): the calm button's choices. */
 export function SidebarCalmSection() {
-  const { mode, machineNames } = useSidebarCalmStore();
+  const { mode } = useSidebarCalmStore();
   return (
     <SettingsSection
       id="sidebar-calm"
@@ -33,18 +32,6 @@ export function SidebarCalmSection() {
           ))}
         </ToggleGroup>
       </div>
-      <label className="flex items-center justify-between gap-3 border-t p-3 text-sm">
-        <span>
-          Show machine names
-          <span className="block text-xs text-muted-foreground">
-            Off shows only the machine&apos;s icon. Calm and Zen always do.
-          </span>
-        </span>
-        <Switch
-          checked={machineNames}
-          onCheckedChange={(checked) => setSidebarCalm({ machineNames: checked === true })}
-        />
-      </label>
     </SettingsSection>
   );
 }

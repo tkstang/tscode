@@ -1,7 +1,6 @@
-// Custom (tkstang/sidebar-calm): how Calm, Zen and icon-only machines change a row layout.
+// Custom (tkstang/sidebar-calm): how Calm and Zen change a row layout.
 import {
   findSidebarRowToken,
-  setSidebarRowTokenForm,
   SIDEBAR_ROW_ITEMS,
   type SidebarRowItemId,
   type SidebarRowLayout,
@@ -13,17 +12,14 @@ export type SidebarCalmMode = (typeof SIDEBAR_CALM_MODES)[number];
 
 export interface SidebarCalmSettings {
   readonly mode: SidebarCalmMode;
-  readonly machineNames: boolean;
 }
 
 const DEFAULT_SIDEBAR_CALM_SETTINGS: SidebarCalmSettings = {
   mode: "normal",
-  machineNames: true,
 };
 
-/** Reads stored settings field by field, so one bad value never resets the other. */
 export function decodeSidebarCalmSettings(stored: unknown): SidebarCalmSettings {
-  const { mode, machineNames } =
+  const { mode } =
     typeof stored === "object" && stored !== null
       ? (stored as Partial<Record<keyof SidebarCalmSettings, unknown>>)
       : {};
@@ -31,8 +27,6 @@ export function decodeSidebarCalmSettings(stored: unknown): SidebarCalmSettings 
     mode:
       SIDEBAR_CALM_MODES.find((candidate) => candidate === mode) ??
       DEFAULT_SIDEBAR_CALM_SETTINGS.mode,
-    machineNames:
-      typeof machineNames === "boolean" ? machineNames : DEFAULT_SIDEBAR_CALM_SETTINGS.machineNames,
   };
 }
 
@@ -46,11 +40,9 @@ export function nextSidebarCalmMode(mode: SidebarCalmMode): SidebarCalmMode {
  */
 export function applySidebarCalm(
   layout: SidebarRowLayout,
-  { mode, machineNames }: SidebarCalmSettings,
+  { mode }: SidebarCalmSettings,
 ): SidebarRowLayout {
-  if (mode === "normal") {
-    return machineNames ? layout : setSidebarRowTokenForm(layout, "environment", "compact");
-  }
+  if (mode === "normal") return layout;
   const item = (id: SidebarRowItemId, form: SidebarRowToken["form"]): SidebarRowToken[] =>
     findSidebarRowToken(layout, id)?.line === "hidden" ? [] : [{ id, form, key: id }];
   const top = [
