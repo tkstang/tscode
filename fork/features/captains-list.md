@@ -45,7 +45,10 @@ search results don't; a temporary Space never colors a hat.
 - Captains and their waits come from the sidebar's own sections across every Space
   (`partitionEverySpace`), so the hat agrees with Needs input and adds no subscriptions.
 - `home/latestThreadReply.ts` is the request Overview already made, now shared. It runs only while
-  a reader is on screen, once per captain, and again when that captain finishes a run.
+  a reader is on screen: once per captain, and again when that captain's latest run changes.
+- Escape goes through `shortcuts/dispatcher.ts`, which hears it before the open chat. With a
+  listener of its own, Escape stopped the open thread's run instead of leaving the view.
+- The jump and next/previous thread keys do nothing here: the rows they follow are covered.
 - Opening a row here counts as having seen it in the sidebar. Without that, going back would scroll
   to the thread, or widen the project filter to show it.
 

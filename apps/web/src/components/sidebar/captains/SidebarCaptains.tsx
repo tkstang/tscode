@@ -38,6 +38,7 @@ import { useSidebarCalmStore } from "../calm/sidebarCalmStore";
 import { resolveSidebarRowLayout } from "../sidebarRowLayout";
 import { resolveSidebarThreadStatus, SidebarThreadRow, TopStatusIcon } from "../SidebarThreadRow";
 import { resolveSpaceMemberships } from "../spaces/sidebarSpaces.logic";
+import { registerCommands } from "~/shortcuts/dispatcher";
 import { useSidebarSpacesStore } from "../spaces/sidebarSpacesStore";
 import { NEUTRAL_SPACE_COLOR } from "../spaces/spaceDots.logic";
 import { captainName, replyPreview } from "./captains.logic";
@@ -105,20 +106,21 @@ export function SidebarCaptains({
   const ownSpaces = spaces.filter((space) => !space.temporary);
   const memberships = resolveSpaceMemberships(spaces, scopeGroups);
 
+  // Through the dispatcher, which hears a key before the open chat does: there Escape stops the run.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Escape leaves the view from anywhere in the sidebar, or with nothing focused after a click on empty space
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+      if (event.key !== "Escape" || event.isComposing) return false;
       const { target } = event;
       const inSidebar =
         target === document.body ||
         (target instanceof Element && target.closest("[data-app-sidebar]") !== null);
-      if (!inSidebar || isEditableFocused(target) || !homeKeysAllowed(event)) return;
+      if (!inSidebar || isEditableFocused(target)) return false;
       event.preventDefault();
       closeCaptains();
+      return true;
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return registerCommands({}, { when: homeKeysAllowed, onKeyDown });
   }, []);
 
   if (captains.length === 0) {

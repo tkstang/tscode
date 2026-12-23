@@ -10,7 +10,6 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
 
 import { connectionAtomRuntime } from "../../connection/runtime";
@@ -39,12 +38,11 @@ const latestReplyQuery = createEnvironmentRpcQueryAtomFamily(connectionAtomRunti
     const shell = environmentThreadShells.quietThreadShellAtom(
       scopeThreadRef(environmentId, input.threadId),
     );
-    // Keeps the last finished run while the next one is going: only an end can bring a new reply.
-    return Atom.make((get): string | null => {
+    // Also when a run starts: a queued message's run replaces the finished one here at once, so
+    // waiting for an end would miss the reply that just came.
+    return Atom.make((get) => {
       const run = get(shell)?.latestRun;
-      return run?.completedAt
-        ? JSON.stringify([run.runId, run.status, run.completedAt])
-        : Option.getOrNull(get.self<string | null>());
+      return run ? JSON.stringify([run.runId, run.status, run.completedAt]) : null;
     });
   },
 });
