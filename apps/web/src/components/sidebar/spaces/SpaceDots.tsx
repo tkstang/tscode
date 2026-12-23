@@ -208,17 +208,18 @@ function SpaceDot(props: {
           onContextMenu={props.onOptions}
           onKeyDown={openContextMenuFromKeyboard}
           className={cn(
-            "group/space-dot relative grid h-8 cursor-pointer place-items-center rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-            open
-              ? "mx-1 w-8 bg-sidebar-row-active"
-              : dragging
-                ? "z-1 -mx-[5px] w-7 cursor-grabbing bg-sidebar-row-active" // Wider while pointed at, without moving its neighbors.
-                : "w-[18px] hover:z-1 hover:-mx-[5px] hover:w-7 hover:bg-sidebar-row-active focus-visible:z-1 focus-visible:-mx-[5px] focus-visible:w-7 focus-visible:bg-sidebar-row-active",
+            "group/space-dot relative grid h-6 cursor-pointer place-items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+            // Every dot keeps 20px of room, also with the wider box: opening one moves none of them.
+            open || dragging
+              ? "z-1 -mx-0.5 w-6 bg-sidebar-row-active"
+              : "w-5 hover:z-1 hover:-mx-0.5 hover:w-6 hover:bg-sidebar-row-active focus-visible:z-1 focus-visible:-mx-0.5 focus-visible:w-6 focus-visible:bg-sidebar-row-active",
+            dragging && "cursor-grabbing",
           )}
         >
           <SpaceFace
             id={item.id}
             space={item.space}
+            small
             className={
               face ? "" : "not-group-hover/space-dot:not-group-focus-visible/space-dot:hidden"
             }
@@ -229,7 +230,7 @@ function SpaceDot(props: {
               className={cn(
                 "rounded-full group-hover/space-dot:hidden group-focus-visible/space-dot:hidden",
                 open
-                  ? "size-2.5 bg-muted-foreground dark:bg-sidebar-foreground"
+                  ? "size-[7px] bg-muted-foreground dark:bg-sidebar-foreground"
                   : cn(
                       "size-[5px]",
                       waiting === null ? "bg-sidebar-foreground/38" : NEEDS_INPUT_INDIGO.dot,

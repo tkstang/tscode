@@ -22,7 +22,7 @@ Remove Space…, which asks first. The swipe switch is on the Dots page. The Fil
 beside the name, which also shows Custom, No projects and the narrowed mark.
 
 **Dots** (dec_53sicg3z3ris). Every dot is the same small gray one, indigo while something in its Space
-needs input. The open Space sits in a box, is never indigo, and shows its icon or color. Pointing
+needs input. The open Space sits in a box, is never indigo, and shows its icon or color. It is only slightly larger than a dot, and every dot keeps the same room, so opening a Space moves none of them (Thomas, 2026-12-23). Pointing
 at or focusing a dot shows that Space's icon or color and "name · N need input"; right-click (or
 Shift+F10) opens its options. All and Automations have none, so they open the list. Automations is
 a dot with its clock icon, which replaces its icon pill (dec_gnliojio45ax). Swipes and Ctrl+Alt keys
