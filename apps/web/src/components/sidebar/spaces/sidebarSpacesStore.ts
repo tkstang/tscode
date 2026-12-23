@@ -18,6 +18,7 @@ import {
   joinStoredSpaces,
   moveSpaceBy,
   orderSpaces,
+  placeSpace,
   settleTakes,
   splitStoredSpaces,
   takeGroups,
@@ -129,6 +130,8 @@ interface SidebarSpacesStore extends SidebarSpacesState, SpaceDotSettings {
   /** Record the picked Space and the scope keys written for it; null for All or a manual filter. */
   setSelection: (selection: SidebarSpaceSelection | null) => void;
   moveSpace: (id: string, direction: -1 | 1) => void;
+  /** Place a Space before another of its kind, or last for null (`placeSpace`). */
+  placeSpace: (id: string, beforeId: string | null) => void;
   setSwipeEnabled: (value: boolean) => void;
   setFilter: (filter: SidebarFilterKey, value: boolean) => void;
   setAutomationsSpaceEnabled: (value: boolean) => void;
@@ -277,6 +280,8 @@ export const useSidebarSpacesStore = create<SidebarSpacesStore>((set, get) => ({
       selection,
       narrowing: selection?.spaceId === state.narrowing?.spaceId ? state.narrowing : null,
     })),
+  placeSpace: (id, beforeId) =>
+    set((state) => ({ spaces: placeSpace(state.spaces, id, beforeId) })),
   moveSpace: (id, direction) =>
     set((state) => {
       const spaces = moveSpaceBy(state.spaces, id, direction);

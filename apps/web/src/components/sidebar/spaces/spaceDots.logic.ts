@@ -95,6 +95,22 @@ export function moveSpaceBy(
   return next;
 }
 
+/** Spaces with one placed before another of its own kind, or last of its kind for null. */
+export function placeSpace(
+  spaces: ReadonlyArray<SidebarSpace>,
+  id: string,
+  beforeId: string | null,
+): ReadonlyArray<SidebarSpace> {
+  const space = spaces.find((candidate) => candidate.id === id);
+  const before = spaces.find((candidate) => candidate.id === beforeId);
+  if (!space || space === before || (before && !before.temporary !== !space.temporary)) {
+    return spaces;
+  }
+  const others = spaces.filter((candidate) => candidate !== space);
+  const index = before ? others.indexOf(before) : others.length;
+  return orderSpaces([...others.slice(0, index), space, ...others.slice(index)]);
+}
+
 /** Permanent Spaces first, then temporary ones: the order of the list and of the dots. */
 export function orderSpaces(spaces: ReadonlyArray<SidebarSpace>): SidebarSpace[] {
   return [

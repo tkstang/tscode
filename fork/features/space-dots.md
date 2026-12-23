@@ -28,6 +28,10 @@ Shift+F10) opens its options. All and Automations have none, so they open the li
 a dot with its clock icon, which replaces its icon pill (dec_gnliojio45ax). Swipes and Ctrl+Alt keys
 follow the dots shown, so a temporary Space without a dot is skipped.
 
+**Reordering** (Thomas asked for it, 2026-12-23). Drag a dot to move its Space; Escape puts it back.
+Permanent and temporary Spaces keep to their own part of the row, and All and Automations stay put.
+Move left and Move right in a Space's options do the same from the keyboard.
+
 **Icons.** Eight emoji are one click away. **More icons…** opens T3's project icon picker: every
 Lucide icon, any emoji, or one or two letters (Thomas asked for more than the eight, 2026-12-23).
 

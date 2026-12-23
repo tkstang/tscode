@@ -2,7 +2,7 @@
 // Custom (tkstang/space-dots): the row of dots above the sidebar's footer, one per Space.
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { PlusIcon } from "lucide-react";
-import { useRef, type MouseEvent } from "react";
+import { useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 
 import { openContextMenuFromKeyboard } from "~/contextMenuSource";
 import { cn } from "~/lib/utils";
@@ -22,6 +22,7 @@ import {
 } from "../../ui/menu";
 import { SharedTooltipTrigger } from "../../ui/shared-tooltip";
 import type { SidebarSpace } from "./sidebarSpaces.logic";
+import { useSidebarSpacesStore } from "./sidebarSpacesStore";
 import { createSpace } from "./spaceActions";
 import type { SpaceDotSettings } from "./spaceDots.logic";
 import { SpaceFace } from "./SpaceFace";
@@ -36,6 +37,69 @@ export interface SpaceDotItem {
   readonly name: string;
   readonly space: SidebarSpace | undefined;
   readonly needsInput: number;
+}
+
+/**
+ * Drags a dot among the others of its kind, reordering as it goes; Escape puts it back. The
+ * listeners are on the window because reordering moves the button itself, which would drop a
+ * pointer capture.
+ */
+function startDotDrag(
+  event: ReactPointerEvent<HTMLButtonElement>,
+  id: string,
+  onDrag: (dragging: boolean) => void,
+) {
+  const row = event.currentTarget.parentElement;
+  const view = event.currentTarget.ownerDocument.defaultView;
+  if (event.button !== 0 || !row || !view) return;
+  const { clientX: startX, pointerId } = event;
+  const place = (beforeId: string | null) =>
+    useSidebarSpacesStore.getState().placeSpace(id, beforeId);
+  /** The dots of this one's kind, in order. All and Automations have no kind and stay put. */
+  const dots = () => {
+    const all = [...row.querySelectorAll<HTMLElement>("[data-space-kind]")];
+    const kind = all.find((dot) => dot.dataset.spaceId === id)?.dataset.spaceKind;
+    return all.filter((dot) => dot.dataset.spaceKind === kind);
+  };
+  const next = (ids: readonly (string | undefined)[]) => ids[ids.indexOf(id) + 1] ?? null;
+  const idsNow = () => dots().map((dot) => dot.dataset.spaceId);
+  const home = next(idsNow());
+  let dragging = false;
+  const move = (moved: PointerEvent) => {
+    if (moved.pointerId !== pointerId) return;
+    if (!dragging && Math.abs(moved.clientX - startX) < 5) return;
+    if (!dragging) onDrag((dragging = true));
+    const before =
+      dots().find((dot) => {
+        const { left, width } = dot.getBoundingClientRect();
+        return dot.dataset.spaceId !== id && left + width / 2 > moved.clientX;
+      })?.dataset.spaceId ?? null;
+    if (before !== next(idsNow())) place(before);
+  };
+  const end = () => {
+    controller.abort();
+    if (dragging) onDrag(false);
+  };
+  const cancel = () => {
+    if (dragging) place(home);
+    end();
+  };
+  const controller = new AbortController();
+  const { signal } = controller;
+  view.addEventListener("pointermove", move, { signal });
+  view.addEventListener("pointerup", end, { signal });
+  view.addEventListener("pointercancel", cancel, { signal });
+  view.addEventListener("blur", cancel, { signal });
+  view.addEventListener(
+    "keydown",
+    (key) => {
+      if (key.key !== "Escape" || !dragging) return;
+      key.preventDefault();
+      key.stopPropagation();
+      cancel();
+    },
+    { capture: true, signal },
+  );
 }
 
 export function SpaceDots(props: {
@@ -93,8 +157,11 @@ function SpaceDot(props: {
   readonly onOptions: (event: MouseEvent<HTMLButtonElement>) => void;
 }) {
   const { item, open } = props;
+  const [dragging, setDragging] = useState(false);
+  // The click that ends a drag must not open the Space.
+  const dragged = useRef(false);
   const waiting = item.needsInput > 0 ? needsInputLabel(item.needsInput) : null;
-  const face = open && props.openDot === "icon";
+  const face = dragging || (open && props.openDot === "icon");
   return (
     <SharedTooltipTrigger
       label={waiting === null ? item.name : `${item.name} · ${waiting}`}
@@ -105,15 +172,31 @@ function SpaceDot(props: {
           aria-pressed={open}
           aria-label={waiting === null ? item.name : `${item.name}, ${waiting}`}
           data-needs-input={waiting === null ? undefined : ""}
-          onClick={props.onSelect}
+          data-space-id={item.id}
+          data-space-kind={
+            item.space ? (item.space.temporary ? "temporary" : "permanent") : undefined
+          }
+          onPointerDown={(event) => {
+            dragged.current = false;
+            if (!item.space) return;
+            startDotDrag(event, item.id, (next) => {
+              if (next) dragged.current = true;
+              setDragging(next);
+            });
+          }}
+          onClick={() => {
+            if (!dragged.current) props.onSelect();
+            dragged.current = false;
+          }}
           onContextMenu={props.onOptions}
           onKeyDown={openContextMenuFromKeyboard}
           className={cn(
             "group/space-dot relative grid h-8 cursor-pointer place-items-center rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
             open
               ? "mx-1 w-8 bg-sidebar-row-active"
-              : // Wider while pointed at, without moving its neighbors.
-                "w-[18px] hover:z-1 hover:-mx-[5px] hover:w-7 hover:bg-sidebar-row-active focus-visible:z-1 focus-visible:-mx-[5px] focus-visible:w-7 focus-visible:bg-sidebar-row-active",
+              : dragging
+                ? "z-1 -mx-[5px] w-7 cursor-grabbing bg-sidebar-row-active" // Wider while pointed at, without moving its neighbors.
+                : "w-[18px] hover:z-1 hover:-mx-[5px] hover:w-7 hover:bg-sidebar-row-active focus-visible:z-1 focus-visible:-mx-[5px] focus-visible:w-7 focus-visible:bg-sidebar-row-active",
           )}
         >
           <SpaceFace
