@@ -31,8 +31,9 @@ through `useHome()`, and renders the tabs and an `<Outlet />`. `HomeOverview.tsx
 the `/home/inbox` page; `homeInbox.logic.ts` holds the sections, filter and selection, which is derived in render
 from the last selected key and index, so a row that leaves keeps its place. The Inbox's view
 state (selection, folds, filter) is a module store, so switching pages keeps it.
-`HomeInboxPreview.tsx` subscribes only the selected thread, answers through
-`respondToUserInput` and `respondToApproval`, and keeps drafts in memory keyed by request.
+`HomeInboxPreview.tsx` subscribes only the selected thread. `RequestCards.tsx` answers through
+`respondToUserInput` and `respondToApproval`, keeps drafts in memory keyed by request, and is shared
+with the sidebar ([sidebar-answer.md](sidebar-answer.md)).
 
 ## Known gaps
 
@@ -43,7 +44,7 @@ state (selection, folds, filter) is a module store, so switching pages keeps it.
 ## Key files
 
 - `apps/web/src/components/home/HomePage.tsx`, `HomeOverview.tsx`, `HomeOverviewMenu.tsx`,
-  `HomeInbox.tsx`, `HomeInboxPreview.tsx`, `homeInbox.logic.ts` (tests in
+  `HomeInbox.tsx`, `HomeInboxPreview.tsx`, `RequestCards.tsx`, `homeInbox.logic.ts` (tests in
   `homeInbox.logic.test.ts`), `homeKeys.ts`; `latestReply` in `homePage.logic.ts`.
 - `apps/web/src/components/Sidebar.tsx`: the thread menu's Show on Home Overview item (`threadOverviewActions`).
 - Routes: `_chat.home.tsx` (layout), `_chat.home.index.tsx` (Overview), `_chat.home.inbox.tsx`,

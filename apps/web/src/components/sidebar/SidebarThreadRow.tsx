@@ -152,6 +152,8 @@ import { ProjectFavicon, type ProjectFaviconProject } from "../ProjectFavicon";
 import { HiddenRowMarker } from "./spaces/HiddenRowMarker";
 import type { SidebarCalmMode } from "@t3tools/client-runtime/thread-row-calm";
 import { SidebarRowMark } from "./calm/SidebarRowMark";
+import { resolveSidebarRowWait } from "./answer/sidebarAnswer.logic";
+import { useSidebarAnswerOpen } from "./answer/sidebarAnswerStore";
 import { ZEN_PROJECT_ICON_CLASS_NAME } from "./calm/zenProjectIcon";
 import { canMarkLatestRunUnread } from "../threadActionMenu.logic";
 import { ThreadSearchMatchExcerpt } from "../ThreadSearchMatch";
@@ -1061,6 +1063,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   } = props;
   const threadRef = scopeThreadRef(thread.environmentId, thread.id);
   const threadKey = scopedThreadKey(threadRef);
+  // custom: the open answer popover takes the hover card's place (tkstang/sidebar-answer)
+  const answerOpen = useSidebarAnswerOpen(threadKey);
   const canOperateThread = useEnvironmentScope(thread.environmentId, AuthOrchestrationOperateScope);
   const canTriageThread = !useEnvironmentScopeDenied(
     thread.environmentId,
@@ -1711,7 +1715,19 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   };
   const rowMark =
     endsWithMark && !sortable?.isDragging && props.sweepAction === null ? (
-      <SidebarRowMark status={markStatus} onToggleRead={canToggleRead ? toggleRead : null}>
+      <SidebarRowMark
+        status={markStatus}
+        onToggleRead={canToggleRead ? toggleRead : null}
+        // custom: a waiting thread's mark answers it (tkstang/sidebar-answer)
+        wait={
+          props.preview || pendingSync || !canOperateThread
+            ? null
+            : resolveSidebarRowWait(thread, status)
+        }
+        threadRef={threadRef}
+        answerOpen={answerOpen}
+        onOpenThread={onThreadActivate}
+      >
         {markStatus ? <TopStatusIcon icon={markStatus.icon} /> : null}
       </SidebarRowMark>
     ) : null;
@@ -2018,7 +2034,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         ) : null}
         <ThreadHoverCardTrigger
           card={detailsTooltip}
-          disabled={isRenaming || snoozeMenuOpen || sortable?.isDragging || props.preview}
+          disabled={
+            isRenaming || snoozeMenuOpen || answerOpen || sortable?.isDragging || props.preview
+          }
           render={
             <div
               ref={rowRef}
@@ -2272,7 +2290,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     >
       <ThreadHoverCardTrigger
         card={detailsTooltip}
-        disabled={isRenaming || snoozeMenuOpen || sortable?.isDragging || props.preview}
+        disabled={
+          isRenaming || snoozeMenuOpen || answerOpen || sortable?.isDragging || props.preview
+        }
         render={
           <div
             ref={rowRef}

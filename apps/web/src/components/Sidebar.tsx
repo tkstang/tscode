@@ -334,6 +334,7 @@ import {
   SidebarRecentSearches,
   SidebarThreadSearchResults,
 } from "./sidebar/SidebarSearchResults";
+import { SidebarAnswerPopover } from "./sidebar/answer/SidebarAnswerPopover";
 import {
   SortableThreadRow,
   type SidebarProviderEntry,
@@ -5152,6 +5153,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       {/* custom: not in a Space window, which shows one Space (tkstang/space-dots) */}
       {sidebarHost?.fixedSpace ? null : <div ref={setSpaceDotsSlot} className="shrink-0" />}
       <SidebarChromeFooter isElectron={isElectron} />
+      {/* custom: outside the list, so a row that goes leaves it open (tkstang/sidebar-answer) */}
+      <SidebarAnswerPopover onOpenThread={navigateToThread} />
     </SidebarFolderDrop>
   );
 }
