@@ -161,14 +161,14 @@ function createNestDrop() {
       return target;
     },
     parentOf: (key: string) => input?.parentKeys.get(key) ?? null,
-    /** What the release at `point` does. */
-    release(point: Point): NestDropTarget | null {
+    /** What the release at `point` does: "gone" when it was held over a thread that no longer can. */
+    release(point: Point): NestDropTarget | "gone" | null {
       if (held === null || !stays(point)) return outTarget(point);
       const { draggedKey: key, parentKey } = held.target;
       // The thread can have been settled or moved while the drag was held over it.
       const holds =
         input !== null && parentKey !== null && resolveNestParent(key, parentKey, input) !== null;
-      return holds ? held.target : null;
+      return holds ? held.target : "gone";
     },
     /** Outside the list the drag means something else. */
     leave() {
