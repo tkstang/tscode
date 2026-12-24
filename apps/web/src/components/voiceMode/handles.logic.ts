@@ -8,6 +8,11 @@
 export class HandleTable {
   readonly #byKey = new Map<string, string>();
   readonly #byHandle = new Map<string, string>();
+  /**
+   * The open question (`questionSignature`) each item last had when its status was read, by item
+   * key. An answer names options by number, so one meant for this must not reach the next.
+   */
+  readonly questionsRead = new Map<string, string>();
 
   /** The item key's handle, issuing the next one on first sight. */
   handle(itemKey: string): string {

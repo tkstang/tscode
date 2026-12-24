@@ -292,42 +292,39 @@ export function VoiceModePanel() {
           {active && state.tool !== undefined ? (
             <p className="shrink-0 truncate text-muted-foreground text-xs italic">{state.tool}</p>
           ) : null}
-          {acts.map((act, index) => (
-            <div
-              key={act.id}
-              className="flex shrink-0 flex-col gap-1 rounded-lg bg-muted/50 px-2 py-1 text-xs"
-            >
-              <div className="flex min-w-0 items-center gap-2">
-                {/* Never clipped: titles alike up to their ends must stay told apart. */}
-                <span className="min-w-0 flex-1 break-words">
-                  {act.label} ·{" "}
-                  {act.state === "waiting" && act.sendsAt !== undefined
-                    ? `sending in ${Math.max(0, Math.ceil((act.sendsAt - now) / 1000))} s`
-                    : ACT_STATES[act.state]}
-                </span>
-                {act.undoable ? (
-                  <Button
-                    size="compact"
-                    variant="outline"
-                    onClick={() => void voiceMode.undo(act.id)}
-                  >
-                    Undo
-                  </Button>
-                ) : null}
-              </div>
-              {/* The latest act shows what it sends, as written. */}
-              {act.body === undefined || index !== acts.length - 1 ? null : (
-                <p className="line-clamp-4 whitespace-pre-wrap break-words border-border border-l-2 pl-2 text-muted-foreground">
-                  {act.body}
-                </p>
-              )}
-            </div>
-          ))}
           {ended && captions.length === 0 ? (
             <p className="text-muted-foreground text-xs">Nothing was said in this session.</p>
           ) : null}
         </>
       )}
+      {/* Outside the notice: a dropped connection does not stop a message still in its delay. */}
+      {acts.map((act, index) => (
+        <div
+          key={act.id}
+          className="flex shrink-0 flex-col gap-1 rounded-lg bg-muted/50 px-2 py-1 text-xs"
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            {/* Never clipped: titles alike up to their ends must stay told apart. */}
+            <span className="min-w-0 flex-1 break-words">
+              {act.label} ·{" "}
+              {act.state === "waiting" && act.sendsAt !== undefined
+                ? `sending in ${Math.max(0, Math.ceil((act.sendsAt - now) / 1000))} s`
+                : ACT_STATES[act.state]}
+            </span>
+            {act.undoable ? (
+              <Button size="compact" variant="outline" onClick={() => void voiceMode.undo(act.id)}>
+                Undo
+              </Button>
+            ) : null}
+          </div>
+          {/* The latest act shows what it sends, as written. */}
+          {act.body === undefined || index !== acts.length - 1 ? null : (
+            <p className="line-clamp-4 whitespace-pre-wrap break-words border-border border-l-2 pl-2 text-muted-foreground">
+              {act.body}
+            </p>
+          )}
+        </div>
+      ))}
     </section>
   );
 }

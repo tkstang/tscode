@@ -13,6 +13,7 @@ import {
 import type { HandleTable } from "./handles.logic";
 import {
   NEEDS_YOU,
+  questionSignature,
   type VoiceMachine,
   type VoiceReads,
   type VoiceThreadItem,
@@ -291,6 +292,9 @@ export async function getThreadStatus(
     };
   }
   const pending = state.pending;
+  const signature = questionSignature(state);
+  if (signature === undefined) handles.questionsRead.delete(item.key);
+  else handles.questionsRead.set(item.key, signature);
   return {
     ...base,
     ...(pending === undefined

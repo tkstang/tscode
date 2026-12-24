@@ -131,7 +131,7 @@ function SkillsSection() {
     <SettingsSection
       id="voice-mode-skills"
       title="Skills voice can launch"
-      description="Voice starts these skills as new threads, reading the whole prompt back before anything starts."
+      description="Voice starts these skills as new threads when you ask, without reading the prompt back first."
     >
       <div className="flex flex-wrap gap-1.5 p-3">
         {skills.length === 0 ? (

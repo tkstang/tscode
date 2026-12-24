@@ -8,6 +8,7 @@ import {
   type LaunchTarget,
   type ProposalContext,
 } from "./proposals.logic";
+import { getThreadStatus } from "./readTools.logic";
 import type { VoiceReads, VoiceThreadItem, VoiceThreadState } from "./voiceReads.logic";
 
 const ITEM: VoiceThreadItem = {
@@ -283,6 +284,51 @@ describe("propose_action", () => {
         await buildProposal({ action: "answer", thread: "t1", answers: [{ options }] }, context()),
       ).toMatchObject({ ok: true, proposal: { request: { answers: { backoff: "Linear" } } } });
     }
+  });
+
+  it("refuses an answer once the question read out has been replaced by another", async () => {
+    let state = QUESTION;
+    const ctx = context({ state: () => state });
+    await getThreadStatus({ thread: "t1" }, ctx.reads, ctx.handles);
+    const answer = { action: "answer", thread: "t1", answers: [{ options: [1] }] };
+    expect(await buildProposal(answer, ctx)).toMatchObject({ ok: true });
+    state = {
+      ...QUESTION,
+      pending: {
+        ...(QUESTION.pending as Extract<VoiceThreadState["pending"], { kind: "question" }>),
+        requestId: "req-2",
+      },
+    };
+    expect(await readBack(answer, ctx)).toBe("question-changed");
+    await getThreadStatus({ thread: "t1" }, ctx.reads, ctx.handles);
+    expect(await buildProposal(answer, ctx)).toMatchObject({ ok: true });
+  });
+
+  it("answers none of a multi-select's options only when that is said", async () => {
+    const extras = {
+      ...QUESTION_ONE,
+      id: "extras",
+      multiSelect: true,
+      mayChooseNone: true as const,
+    };
+    const ctx = context({
+      state: () => ({
+        ...QUESTION,
+        pending: {
+          kind: "question",
+          requestId: "req-1",
+          answerable: true,
+          questions: [QUESTION_ONE, extras],
+        },
+      }),
+    });
+    const first = { question: 1, options: [1] };
+    const answer = (answers: readonly unknown[]) => ({ action: "answer", thread: "t1", answers });
+    expect(await readBack(answer([first]), ctx)).toBe("answer-every-required-question");
+    expect(await buildProposal(answer([first, { question: 2, options: [] }]), ctx)).toMatchObject({
+      ok: true,
+      proposal: { request: { answers: { backoff: "exp", extras: [] } } },
+    });
   });
 
   it("needs a required minimum of options checked, which text can't stand in for", async () => {
