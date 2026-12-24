@@ -245,6 +245,10 @@ it("lists a thread whose last reply asks something as Blocked, until it is dismi
   await page.getByRole("menuitemcheckbox", { name: "Show blocked in Needs you" }).click();
   await userEvent.keyboard("{Escape}");
   await expect.element(heading).toBeVisible();
+  heading.element().focus();
+  await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+  await expect.element(choice).toBeVisible();
+  await userEvent.keyboard("{Escape}");
 
   // From a Space that leaves it out, only its own switch brings it in.
   await page.getByRole("button", { name: "Just done" }).click();

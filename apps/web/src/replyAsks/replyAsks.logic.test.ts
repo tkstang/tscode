@@ -92,6 +92,8 @@ it("gives way to what the thread is known to be doing", () => {
   // A guest's message is a real request, so it follows the switches for those.
   const guest = { ...thread, pendingGuestMessageCount: 1 };
   expect(markReplyAsk(guest, record).replyAsks).toBeUndefined();
+  const childApproval = { ...thread, pendingSubagentRequest: "approval" as const };
+  expect(markReplyAsk(childApproval, record).replyAsks).toBeUndefined();
   // Parked on a subagent or a watched pull request: still Waiting, not blocked.
   const parked = { ...thread, runtime: { ...runtime, status: "idle" as const } };
   expect(markReplyAsk(parked, record).replyAsks).toBeUndefined();
