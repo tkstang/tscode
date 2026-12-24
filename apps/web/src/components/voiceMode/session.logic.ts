@@ -1,6 +1,7 @@
 // Custom (tkstang/voice): ported from Switchboard src/core/voice/session.ts at 782442c. See fork/features/voice.md.
 import { HandleTable } from "./handles.logic";
 import type { VoiceKeyFailure } from "./keyEndpoint.logic";
+import type { VoiceMeasureEvent } from "./measure.logic";
 import { toolPresentation, toolStep } from "./presentation.logic";
 import {
   AUDIO_BYTES_PER_MS,
@@ -41,6 +42,8 @@ const FLUSH_MARGIN_MS = 500;
 /** After assistant words with an undo word, a turn this soon may echo them. */
 const ASSISTANT_UNDO_ECHO_MS = 3_000;
 const UNDO_WORDS = /\b(?:undo|cancel|revert|take|stop|send)\b/u;
+/** A system note waits until nobody has been talking, and nothing is under way, for this long. */
+const NOTE_QUIET_MS = 1_500;
 /** A drained report this close to what was received counts as all played. */
 const PLAYED_TOLERANCE_MS = 50;
 
@@ -169,6 +172,8 @@ export interface VoiceSessionOptions {
    * when its audio has arrived.
    */
   readonly playback?: "page" | "none";
+  /** What the session measures about itself: numbers and closed codes only. */
+  readonly observe?: (event: VoiceMeasureEvent) => void;
   readonly idleMs?: number;
   readonly limitMs?: number;
   readonly connectTimeoutMs?: number;
@@ -309,6 +314,16 @@ class Live {
   assistantText = "";
   outputSeq = 0;
   captionSeq = 0;
+  /** When system notes last went to the model. */
+  notedAt: number | undefined;
+  /** System notes waiting for quiet, oldest first. */
+  notes: string[] = [];
+  noteTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Measured only: when Thomas's turn ended, until its first reply audio, and tools run since. */
+  turnEndedAt: number | undefined;
+  toolsSinceTurn = 0;
+  /** Measured only: when the session was sent its configuration. */
+  configuringAt = 0;
   readonly timers: ReturnType<typeof setTimeout>[] = [];
   idleTimer: ReturnType<typeof setTimeout> | undefined;
   settle: (() => void) | undefined;
@@ -356,6 +371,13 @@ export class VoiceSession {
     }
     const live = new Live(this.#options.tools, DEFAULT_REALTIME_MODEL, this.#now());
     this.#live = live;
+    this.#observe({ type: "started" });
+    let stepAt = this.#now();
+    const step = (name: "microphone" | "key" | "socket") => {
+      const now = this.#now();
+      this.#observe({ type: "step", step: name, ms: now - stepAt });
+      stepAt = now;
+    };
     this.#set({ state: "connecting", muted: false });
     const settled = new Promise<void>((resolve) => (live.settle = resolve));
 
@@ -375,6 +397,7 @@ export class VoiceSession {
     if (this.#live !== live) {
       return { ok: true, state: this.#view };
     }
+    step("microphone");
     let key: VoiceKeyResult;
     try {
       key = await this.#options.key();
@@ -388,6 +411,8 @@ export class VoiceSession {
       this.#fail(live, key.code);
       return { ok: true, state: this.#view };
     }
+    step("key");
+    this.#observe({ type: "model", model: key.model });
     live.spend = new SpendMeter(key.model);
     const result = await this.#options.connect(
       { model: key.model, apiKey: key.key },
@@ -407,6 +432,8 @@ export class VoiceSession {
       this.#fail(live, "voice-socket-failed");
       return { ok: true, state: this.#view };
     }
+    step("socket");
+    live.configuringAt = stepAt;
     live.transport = result.transport;
     const capped = this.#options.spendCapUsd !== undefined;
     this.#send(
@@ -518,11 +545,27 @@ export class VoiceSession {
 
   /**
    * A note from the page's acts to the model (an act sent after its undo delay failed, or its
-   * outcome is unknown). Dropped when no session is live.
+   * outcome is unknown). It waits for quiet: a note sent while Thomas talks, or before his request
+   * is answered, would stop the act he just asked for. Dropped when no session is live.
    */
   note(text: string): void {
     const live = this.#live;
-    if (live?.ready === true) this.#note(live, text);
+    if (live?.ready !== true) return;
+    live.notes.push(text);
+    this.#holdNotes(live);
+  }
+
+  /** Sends the waiting notes together once it has been quiet long enough; any activity restarts it. */
+  #holdNotes(live: Live): void {
+    if (live.notes.length === 0 || live.userSpeaking || this.#view.state !== "listening") {
+      clearTimeout(live.noteTimer);
+      live.noteTimer = undefined;
+      return;
+    }
+    live.noteTimer ??= setTimeout(() => {
+      live.noteTimer = undefined;
+      this.#sendNotes(live);
+    }, NOTE_QUIET_MS);
   }
 
   /**
@@ -648,7 +691,8 @@ export class VoiceSession {
           assistantWords: normalizeSpoken(live.assistantText),
           ...(live.assistantEndAt === undefined ? {} : { assistantEndAt: live.assistantEndAt }),
           overAssistant,
-          notedSince: false,
+          // He may have begun before a note went out, and the server says so only afterwards.
+          notedSince: live.notedAt !== undefined && (onset === undefined || onset <= live.notedAt),
           settled: settled.promise,
           settle: settled.resolve,
         };
@@ -663,6 +707,8 @@ export class VoiceSession {
           // His turn's response and the pending creates' may arrive in any order.
           live.mixedRemaining = live.createsPending.length + 1;
         }
+        this.#observe({ type: "turn", overAssistant });
+        live.turnEndedAt = undefined;
         live.awaitingTurn = false;
         live.userSpeaking = true;
         // His turn's own response answers what a continuation would.
@@ -674,6 +720,8 @@ export class VoiceSession {
         this.#touch(live);
         live.userSpeaking = false;
         live.awaitingTurn = true;
+        live.turnEndedAt = this.#now();
+        live.toolsSinceTurn = 0;
         break;
       case "response.created": {
         const id = event.response.id;
@@ -762,21 +810,26 @@ export class VoiceSession {
     return span === undefined ? undefined : span[clock] + offset - span.start;
   }
 
-  /** A note from the core to the model (§8), then a response to it. */
-  #note(live: Live, text: string): void {
+  /** Notes from the core to the model (§8), then one response to them. */
+  #sendNotes(live: Live): void {
     if (this.#live !== live) {
       return;
     }
     // The model may act on what a note says; only a new turn of Thomas's can prompt an act again.
     if (live.lastTurn !== undefined) live.lastTurn.notedSince = true;
-    this.#send(live, {
-      type: "conversation.item.create",
-      item: {
-        type: "message",
-        role: "system",
-        content: [{ type: "input_text", text }],
-      },
-    });
+    live.notedAt = this.#now();
+    // What follows answers the notes, so it isn't a slow reply to an earlier turn.
+    live.turnEndedAt = undefined;
+    for (const text of live.notes.splice(0)) {
+      this.#send(live, {
+        type: "conversation.item.create",
+        item: {
+          type: "message",
+          role: "system",
+          content: [{ type: "input_text", text }],
+        },
+      });
+    }
     this.#requestResponse(live, live.lastTurn?.id);
     this.#derive(live);
   }
@@ -784,6 +837,11 @@ export class VoiceSession {
   #ready(live: Live): void {
     live.ready = true;
     live.startedAt = this.#now();
+    this.#observe({
+      type: "step",
+      step: "configure",
+      ms: live.startedAt - live.configuringAt,
+    });
     live.lastActivity = live.startedAt;
     live.timers.push(
       setTimeout(
@@ -843,6 +901,14 @@ export class VoiceSession {
     if (item.finished) {
       // Audio still arriving for an item flushed by a barge-in.
       return;
+    }
+    if (live.turnEndedAt !== undefined && live.responses.get(event.response_id)?.done !== true) {
+      this.#observe({
+        type: "reply",
+        ms: this.#now() - live.turnEndedAt,
+        afterTool: live.toolsSinceTurn > 0,
+      });
+      live.turnEndedAt = undefined;
     }
     // A previous drain covers only bytes received before that report.
     item.drained = false;
@@ -953,20 +1019,38 @@ export class VoiceSession {
       step = undefined;
     }
     live.tool = step ?? toolStep(event.name);
+    const calledAt = this.#now();
+    const done = (result: unknown) => this.#callDone(live, track, event, result, calledAt);
     void live.tools
       .call(event.name, event.arguments, {
         turn: live.responseTurns.get(event.response_id),
       })
       .then(
-        (result) => this.#callDone(live, track, event.call_id, result, event.name),
-        () => this.#callDone(live, track, event.call_id, { error: "tool-failed" }, event.name),
+        (result) => done(result),
+        () => done({ error: "tool-failed" }),
       );
   }
 
-  #callDone(live: Live, track: ResponseTrack, callId: string, result: unknown, name: string): void {
+  #callDone(
+    live: Live,
+    track: ResponseTrack,
+    event: Extract<ServerEvent, { type: "response.function_call_arguments.done" }>,
+    result: unknown,
+    calledAt: number,
+  ): void {
     if (this.#live !== live) {
       return;
     }
+    const { name, call_id: callId } = event;
+    live.toolsSinceTurn += 1;
+    // The model writes the name, so only an offered tool's is kept.
+    const known = live.tools.definitions().some((tool) => tool.name === name);
+    this.#observe({
+      type: "tool",
+      name: known ? name : "unknown",
+      ms: this.#now() - calledAt,
+      code: errorCode(result),
+    });
     const display = toolPresentation(name, result, live.handles);
     const selectedKey = display.selectedKey;
     if (selectedKey !== undefined) {
@@ -1019,6 +1103,7 @@ export class VoiceSession {
     }
     this.#touch(live);
     live.spend.addResponse(event.response.usage ?? undefined);
+    this.#observe({ type: "usage", usage: event.response.usage ?? undefined });
     // The server may start the next response itself (server VAD), so a
     // capped session stops once the next one could pass the cap.
     if (this.#capReached(live)) {
@@ -1140,6 +1225,7 @@ export class VoiceSession {
         : { selectedKey, selectionVersion: live.selectionVersion }),
       ...(live.coverage === undefined ? {} : { coverage: live.coverage }),
     });
+    this.#holdNotes(live);
   }
 
   #set(view: VoiceStateView): void {
@@ -1185,6 +1271,15 @@ export class VoiceSession {
     }, delay);
   }
 
+  /** Measuring never affects the session. */
+  #observe(event: VoiceMeasureEvent): void {
+    try {
+      this.#options.observe?.(event);
+    } catch {
+      return;
+    }
+  }
+
   #send(live: Live, event: ClientEvent): void {
     live.transport?.send(event);
   }
@@ -1208,6 +1303,7 @@ export class VoiceSession {
       clearTimeout(timer);
     }
     clearTimeout(live.idleTimer);
+    clearTimeout(live.noteTimer);
     live.transport?.close();
     live.transport = undefined;
     live.tools.cancel();
@@ -1220,8 +1316,20 @@ export class VoiceSession {
       ...view,
       ...(live.ready ? { spentUsd: live.spend.usd } : {}),
     });
+    this.#observe({
+      type: "ended",
+      reason: view.ended ?? view.code ?? "unknown",
+      seconds: live.startedAt === undefined ? 0 : (this.#now() - live.startedAt) / 1000,
+      usd: live.spend.usd,
+      microphoneMs: live.inputMs,
+    });
     live.settle?.();
   }
+}
+
+function errorCode(result: unknown): string | undefined {
+  if (typeof result !== "object" || result === null || !("error" in result)) return undefined;
+  return typeof result.error === "string" ? result.error : "other";
 }
 
 function bytesToBase64(bytes: Uint8Array): string {

@@ -22,7 +22,7 @@ import { threadTriagePermitted } from "../../state/use-orchestration-command";
 import type { ActSender, SendResult } from "./acts.logic";
 import type { VoiceActRequest } from "./intents.logic";
 import { voiceModeReads } from "./voiceModeReads";
-import { questionSignature } from "./voiceReads.logic";
+import { activeRun, questionSignature } from "./voiceReads.logic";
 import { snoozeInstant } from "./window.logic";
 
 const TRIAGE: ReadonlySet<VoiceActRequest["kind"]> = new Set([
@@ -65,10 +65,11 @@ export const voiceModeSender: ActSender = {
     const now = new Date();
     if (request.kind === "launch") {
       const createdAt = now.toISOString();
+      const messageId = newMessageId();
       const input = {
         threadId: newThreadId(),
         message: {
-          messageId: newMessageId(),
+          messageId,
           role: "user" as const,
           text: request.prompt,
           attachments: [],
@@ -96,7 +97,9 @@ export const voiceModeSender: ActSender = {
           input,
         }),
       );
-      return result.outcome === "refused" ? result : { ...result, threadId: input.threadId };
+      return result.outcome === "refused"
+        ? result
+        : { ...result, threadId: input.threadId, messageId };
     }
     const threadId = request.target.threadId as ThreadId;
     switch (request.kind) {
@@ -108,24 +111,29 @@ export const voiceModeSender: ActSender = {
         const answers: Record<string, string | string[]> = {};
         for (const [id, value] of Object.entries(request.answers))
           answers[id] = typeof value === "string" ? value : [...value];
-        return outcome(
+        const run = activeRun(now);
+        const result = outcome(
           await runAtomCommand(appAtomRegistry, threadEnvironment.respondToUserInput, {
             environmentId,
             input: { threadId, requestId: request.requestId as RuntimeRequestId, answers },
           }),
         );
+        return result.outcome === "sent" && run !== undefined
+          ? { ...result, runOrdinal: run.ordinal }
+          : result;
       }
       case "reply":
       case "steer": {
         // Not sent for an existing thread, but required by the input type.
         const shell = readThreadShell({ environmentId, threadId });
-        return outcome(
+        const messageId = newMessageId();
+        const result = outcome(
           await runAtomCommand(appAtomRegistry, startComposerTurn, {
             environmentId,
             input: {
               threadId,
               message: {
-                messageId: newMessageId(),
+                messageId,
                 role: "user",
                 text: request.text,
                 attachments: [],
@@ -137,6 +145,7 @@ export const voiceModeSender: ActSender = {
             },
           }),
         );
+        return result.outcome === "sent" ? { ...result, messageId } : result;
       }
       case "snooze":
         return outcome(

@@ -117,6 +117,24 @@ describe("propose_action", () => {
     );
   });
 
+  it("carries a request to be told when it's done, only on acts that start work", async () => {
+    const asked = async (input: Record<string, unknown>) => {
+      const result = await buildProposal(
+        { ...input, thread: "t1", tell_when_done: true },
+        context(),
+      );
+      return result.ok ? result.proposal.request : result.code;
+    };
+    expect(await asked({ action: "reply", text: "Go ahead" })).toMatchObject({
+      kind: "reply",
+      tellWhenDone: true,
+    });
+    expect(await asked({ action: "settle" })).not.toHaveProperty("tellWhenDone");
+    expect(await readBack({ action: "settle", thread: "t1", tell_when_done: "yes" })).toBe(
+      "input-invalid",
+    );
+  });
+
   it("answers by option number or label, sending the option's value, and reads free text in full", async () => {
     const byNumber = await buildProposal(
       { action: "answer", thread: "t1", answers: [{ options: [1] }] },

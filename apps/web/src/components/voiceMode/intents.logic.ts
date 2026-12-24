@@ -17,8 +17,13 @@ export interface ThreadTarget {
 }
 
 /** What a confirmed act sends to T3; built before the read-back, sent unchanged. */
+/** Thomas asked to be told when what an act starts is done. */
+interface TellWhenDone {
+  readonly tellWhenDone?: true;
+}
+
 export type VoiceActRequest =
-  | {
+  | (TellWhenDone & {
       readonly kind: "answer";
       readonly target: ThreadTarget;
       readonly requestId: string;
@@ -26,18 +31,18 @@ export type VoiceActRequest =
       readonly signature: string;
       /** By question id: an option's value or label, several for a multi-select, or free text. */
       readonly answers: Readonly<Record<string, string | readonly string[]>>;
-    }
-  | {
+    })
+  | (TellWhenDone & {
       readonly kind: "reply" | "steer";
       readonly target: ThreadTarget;
       readonly text: string;
-    }
+    })
   | { readonly kind: "snooze"; readonly target: ThreadTarget; readonly preset: SnoozePreset }
   | {
       readonly kind: "unsnooze" | "settle" | "unsettle" | "mark-read" | "mark-unread";
       readonly target: ThreadTarget;
     }
-  | {
+  | (TellWhenDone & {
       readonly kind: "launch";
       readonly environmentId: string;
       readonly projectId: string;
@@ -47,7 +52,7 @@ export type VoiceActRequest =
       readonly runtimeMode: RuntimeMode;
       /** A skill run's skill: voice reads the thread's final message when it finishes. */
       readonly skill?: string;
-    };
+    });
 
 /** One question's answer, as Thomas said it. */
 export interface VoiceAnswer {

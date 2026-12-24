@@ -58,7 +58,7 @@ export function maskSecrets(text: string): string {
       .replaceAll(/\b(\w+:\/\/)[^/\s:@]+:[^/\s@]+@/g, "$1•••@")
       // The owner's client tokens (owner placement design §7) wherever they
       // appear, labelled or not: the prefix exists so they are recognised.
-      .replaceAll(/\bsbo_(app|mcp)_[\w-]{16,}/g, "sbo_$1_•••")
+      .replaceAll(/\bsbo_(app|mcp|voice|reader)_[\w-]{16,}/g, "sbo_$1_•••")
       .replaceAll(/\bek_[\w-]{8,}/g, "ek_•••")
   );
 }

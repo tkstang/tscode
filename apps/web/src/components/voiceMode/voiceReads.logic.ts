@@ -3,7 +3,7 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
 import { derivePendingThreadRequests } from "@t3tools/client-runtime/state/thread-requests";
-import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts";
+import type { OrchestrationV2RunStatus, OrchestrationV2ThreadProjection } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 
 import { deriveWaitingForYou } from "../home/homePage.logic";
@@ -77,7 +77,9 @@ export interface VoiceThreadState {
   /** User and assistant prose, oldest first, without automatic messages. */
   readonly messages: readonly VoiceMessage[];
   readonly runs: readonly {
+    readonly id: string;
     readonly ordinal: number;
+    readonly status: OrchestrationV2RunStatus;
     readonly userMessageId: string;
     readonly completedAt?: string;
   }[];
@@ -87,6 +89,8 @@ export interface VoiceThreadState {
     /** When it started, or last changed (later, so never too early). */
     readonly at: string;
     readonly messageId?: string;
+    /** The run a user message went to: a steered one joins a run another message started. */
+    readonly runId?: string;
     /** A collapsed group of work items: what it hides isn't here. */
     readonly collapsed: boolean;
   }[];
@@ -197,7 +201,9 @@ export function voiceThreadState(projection: OrchestrationV2ThreadProjection): V
     runs: projection.runs.map((run) => {
       const completedAt = iso(run.completedAt);
       return {
+        id: run.id,
         ordinal: run.ordinal,
+        status: run.status,
         userMessageId: run.userMessageId,
         ...(completedAt === undefined ? {} : { completedAt }),
       };
@@ -214,7 +220,9 @@ export function voiceThreadState(projection: OrchestrationV2ThreadProjection): V
     items: projection.turnItems.map((item) => ({
       type: item.type,
       at: DateTime.formatIso(item.startedAt ?? item.updatedAt),
-      ...(item.type === "user_message" ? { messageId: item.messageId } : {}),
+      ...(item.type === "user_message"
+        ? { messageId: item.messageId, ...(item.runId === null ? {} : { runId: item.runId }) }
+        : {}),
       collapsed: item.deferredWork !== undefined,
     })),
     ...(question !== undefined
@@ -246,6 +254,26 @@ export function voiceThreadState(projection: OrchestrationV2ThreadProjection): V
         ? { pending: { kind: "needs-you-in-app" as const } }
         : {}),
   };
+}
+
+const RUN_OVER: ReadonlySet<OrchestrationV2RunStatus> = new Set([
+  "completed",
+  "failed",
+  "interrupted",
+  "cancelled",
+  "rolled_back",
+]);
+const RUN_NOT_STARTED: ReadonlySet<OrchestrationV2RunStatus> = new Set(["queued", "preparing"]);
+
+export const runOver = (run: VoiceThreadState["runs"][number]) => RUN_OVER.has(run.status);
+export const runNotStarted = (run: VoiceThreadState["runs"][number]) =>
+  RUN_NOT_STARTED.has(run.status);
+
+/** The run under way: while a question is open, the one that asked it. */
+export function activeRun(state: VoiceThreadState): VoiceThreadState["runs"][number] | undefined {
+  return state.runs
+    .filter((run) => !runOver(run) && !runNotStarted(run))
+    .toSorted((a, b) => a.ordinal - b.ordinal)[0];
 }
 
 /** Everything an answer depends on: the same request with this signature is the same question. */

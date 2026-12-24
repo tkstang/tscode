@@ -5,12 +5,14 @@ import type { VoiceActRequest } from "./intents.logic";
 
 const TARGET = { environmentId: "studio", threadId: "retry" };
 const REPLY: VoiceActRequest = { kind: "reply", target: TARGET, text: "Use exponential backoff." };
+const OWNER = {};
 const SETTLE: VoiceActRequest = { kind: "settle", target: TARGET };
 
 function setup(results: SendResult[] = [], refusal?: string) {
   const sent: VoiceActRequest[] = [];
   const notes: string[] = [];
   const launched: { threadId: string; skill: string; owner: object | undefined }[] = [];
+  const watched: unknown[] = [];
   const acts = new VoiceActs(
     {
       refusal: () => refusal,
@@ -21,13 +23,14 @@ function setup(results: SendResult[] = [], refusal?: string) {
     },
     (request) => `${request.kind} on Retry`,
     {
-      note: (text) => notes.push(text),
+      note: (text, owner) => notes.push(owner === OWNER ? `${text} [owner]` : text),
       changed: () => {},
       skillLaunched: (launch, owner) =>
         launched.push({ threadId: launch.threadId, skill: launch.skill, owner }),
+      tellWhenDone: (watch) => watched.push(watch),
     },
   );
-  return { acts, sent, notes, launched };
+  return { acts, sent, notes, launched, watched };
 }
 
 beforeEach(() => {
@@ -48,6 +51,55 @@ describe("voice acts (decision V3)", () => {
     expect(sent).toEqual([REPLY]);
     expect(acts.views()).toMatchObject([{ state: "sent", undoable: false }]);
     expect(await acts.undo()).toEqual({ error: "already-sent" });
+  });
+
+  it("watches a sent act only when Thomas asked to be told, and only once T3 has it", async () => {
+    const { acts, watched } = setup([
+      { outcome: "sent", messageId: "msg-1" },
+      { outcome: "sent", messageId: "msg-2" },
+      { outcome: "sent", messageId: "msg-3" },
+      { outcome: "unknown" },
+      { outcome: "sent", runOrdinal: 4 },
+    ]);
+    const act = async (request: VoiceActRequest) => {
+      const result = await acts.submitConfirmed(request);
+      expect(watched).toHaveLength(sent);
+      await vi.advanceTimersByTimeAsync(2_000);
+      sent = watched.length;
+      return result;
+    };
+    let sent = 0;
+    await act(REPLY);
+    expect(watched).toEqual([]);
+    expect(await act({ ...REPLY, tellWhenDone: true })).toMatchObject({
+      kind: "reply, sending in 2 seconds; a system note will come when it is done",
+    });
+    await act({ ...REPLY, kind: "steer", tellWhenDone: true });
+    await act({ ...REPLY, tellWhenDone: true });
+    await act({
+      kind: "answer",
+      target: TARGET,
+      requestId: "req-1",
+      signature: "s",
+      answers: {},
+      tellWhenDone: true,
+    });
+    expect(watched).toEqual([
+      { ...TARGET, messageId: "msg-2" },
+      { ...TARGET, messageId: "msg-3" },
+      { ...TARGET, ordinal: 4, answered: "req-1" },
+    ]);
+  });
+
+  it("names the session that asked when a held act fails, so a later one isn't told", async () => {
+    const { acts, notes } = setup([{ outcome: "refused", code: "gone" }, { outcome: "unknown" }]);
+    await acts.submitConfirmed(REPLY, OWNER);
+    await acts.submitConfirmed(REPLY, OWNER);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(notes).toEqual([
+      expect.stringMatching(/^Not sent: .*\[owner\]$/u),
+      expect.stringMatching(/^It's unknown .*\[owner\]$/u),
+    ]);
   });
 
   it("cancels a held act on undo inside the window, so nothing is sent", async () => {

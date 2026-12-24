@@ -207,7 +207,15 @@ describe("get_activity", () => {
       { role: "user", at: "2026-12-18T01:00:00Z", text: "old prompt" },
       { role: "assistant", at: "2026-12-18T05:00:00Z", text: "Overnight answer" },
     ],
-    runs: [{ ordinal: 1, userMessageId: "m1", completedAt: "2026-12-18T05:00:00Z" }],
+    runs: [
+      {
+        id: "r1",
+        ordinal: 1,
+        status: "completed",
+        userMessageId: "m1",
+        completedAt: "2026-12-18T05:00:00Z",
+      },
+    ],
     questions: [{ createdAt: "2026-12-18T04:00:00Z", resolvedAt: "2026-12-18T06:00:00Z" }],
     items: [
       { type: "user_message", at: "2026-12-17T20:00:00Z", messageId: "m1", collapsed: false },
@@ -267,7 +275,7 @@ describe("get_activity", () => {
       holdsWindow(
         {
           ...busy,
-          runs: [{ ordinal: 2, userMessageId: "m2" }],
+          runs: [{ id: "r2", ordinal: 2, status: "running", userMessageId: "m2" }],
           items: [{ type: "command_execution", at: "2026-12-18T04:30:00Z", collapsed: false }],
         },
         from,

@@ -14,15 +14,18 @@ import {
   type VoiceTools,
 } from "./session.logic";
 import { VoiceActs, type ActView } from "./acts.logic";
+import { DoneWatches } from "./doneWatch.logic";
 import { ActGate } from "./gate.logic";
 import type { VoiceActRequest } from "./intents.logic";
 import { createToolHost } from "./toolHost.logic";
+import { SessionMeasure } from "./measure.logic";
 import { voiceClock } from "./voiceClock";
 import { resolveLaunchTarget } from "./voiceModeLaunch";
 import { voiceModeSender } from "./voiceModeSender";
 import { startVoiceAudio, type VoiceAudio } from "./voiceModeAudio";
 import { onVoiceThreadsChanged, voiceModeReads } from "./voiceModeReads";
 import { skillResultNote, skillWatchStep, type SkillWatch } from "./skillResults.logic";
+import { recordVoiceMeasures } from "./voiceModeMeasures";
 import { readVoiceModeSettings } from "./voiceModeSettings";
 import { threadItemKey } from "./voiceReads.logic";
 
@@ -111,13 +114,19 @@ const ACT_WORDS: Record<Exclude<VoiceActRequest["kind"], "launch">, string> = {
 
 // One for the page: an act in its undo delay still sends after End unless undone.
 const acts = new VoiceActs(voiceModeSender, actLabel, {
-  note: (text) => session.note(text),
+  note: (text, owner) => {
+    if (owner === sessionOwner) session.note(text);
+  },
   changed: () => set({ acts: acts.views() }),
   skillLaunched: (launch, owner) => {
     if (owner === undefined || owner !== sessionOwner || !voiceModeRunning()) return;
     skillWatches.push({ ...launch, seenWorking: false });
-    stopWatching ??= onVoiceThreadsChanged(checkSkillWatches);
-    checkSkillWatches();
+    checkWatches();
+  },
+  tellWhenDone: (watch, owner) => {
+    if (owner === undefined || owner !== sessionOwner || !voiceModeRunning()) return;
+    doneWatches?.add(watch);
+    checkWatches();
   },
 });
 
@@ -125,6 +134,20 @@ const acts = new VoiceActs(voiceModeSender, actLabel, {
 let sessionOwner: object | undefined;
 let skillWatches: SkillWatch[] = [];
 let stopWatching: (() => void) | undefined;
+/** The live session's own, so a late read from an ended one can't speak into the next. */
+let doneWatches: DoneWatches | undefined;
+
+const watching = () => skillWatches.length + (doneWatches?.size ?? 0) > 0;
+
+/** Follows the threads only while something is watched. */
+function checkWatches() {
+  if (watching()) stopWatching ??= onVoiceThreadsChanged(checkWatches);
+  checkSkillWatches();
+  doneWatches?.check();
+  if (watching()) return;
+  stopWatching?.();
+  stopWatching = undefined;
+}
 
 function checkSkillWatches() {
   const owner = sessionOwner;
@@ -143,11 +166,12 @@ function checkSkillWatches() {
       });
     return false;
   });
-  if (skillWatches.length === 0) clearSkillWatches();
 }
 
-function clearSkillWatches() {
+function clearWatches() {
   skillWatches = [];
+  doneWatches?.clear();
+  doneWatches = undefined;
   stopWatching?.();
   stopWatching = undefined;
 }
@@ -157,7 +181,14 @@ function tools(handles: HandleTable): VoiceTools {
   // This session's acts: the only ones its voice undo can reach.
   const owner = {};
   sessionOwner = owner;
-  clearSkillWatches();
+  clearWatches();
+  const watches = new DoneWatches({
+    reads: voiceModeReads,
+    note: (text) => {
+      if (sessionOwner === owner) session.note(text);
+    },
+  });
+  doneWatches = watches;
   return createToolHost({
     acting: {
       gate: new ActGate(acts.forSession(owner)),
@@ -170,6 +201,11 @@ function tools(handles: HandleTable): VoiceTools {
     },
     reads: voiceModeReads,
     handles,
+    watch: async (environmentId, threadId) => {
+      const result = await watches.addThread(environmentId, threadId);
+      if (sessionOwner === owner) checkWatches();
+      return result;
+    },
     ...(thread === undefined
       ? {}
       : {
@@ -193,7 +229,13 @@ function followSelection(state: VoiceStateView) {
   if (item !== undefined) navigate?.(item.environmentId, item.threadId);
 }
 
+const measure = new SessionMeasure();
+
 const session = new VoiceSession({
+  observe: (event) => {
+    const measures = measure.observe(event);
+    if (measures !== undefined) recordVoiceMeasures(measures);
+  },
   // The gate's timing evidence and the capture times share this clock.
   now: voiceClock,
   connect: browserRealtime,
@@ -222,7 +264,7 @@ const session = new VoiceSession({
       if (terminal) {
         releaseAudio();
         sessionOwner = undefined;
-        clearSkillWatches();
+        clearWatches();
       } else audio?.mute(state.muted);
       followSelection(state);
       const startedAt = view.state.startedAt;

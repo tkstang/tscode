@@ -9,6 +9,7 @@ import {
   useVoiceModeSettings,
   writeVoiceModeSettings,
 } from "../voiceMode/voiceModeSettings";
+import { clearVoiceMeasures, useVoiceMeasures } from "../voiceMode/voiceModeMeasures";
 import { VOICE_MODE_SHORTCUT_LABEL } from "../voiceMode/voiceModeShortcut.logic";
 import { Button } from "../ui/button";
 import { SettingsPageContainer, SettingsSection } from "./settingsLayout";
@@ -21,6 +22,7 @@ export function VoiceModeSettingsPanel() {
     <SettingsPageContainer>
       <KeyEndpointSection />
       <SkillsSection />
+      <MeasuresSection />
     </SettingsPageContainer>
   );
 }
@@ -188,4 +190,86 @@ function SkillsSection() {
       </form>
     </SettingsSection>
   );
+}
+
+const SHOWN_SESSIONS = 5;
+
+function MeasuresSection() {
+  const sessions = useVoiceMeasures();
+  const [copied, setCopied] = useState(false);
+  const copy = () => {
+    void navigator.clipboard
+      ?.writeText(JSON.stringify(sessions, null, 2))
+      .then(() => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1500);
+      })
+      .catch(() => undefined);
+  };
+  return (
+    <SettingsSection
+      id="voice-mode-measures"
+      title="Recent sessions"
+      description="How fast voice answered and what it cost, for the last 50 sessions. Only numbers and error codes are kept, in this browser's storage: never what was said, thread names or messages."
+    >
+      {sessions.length === 0 ? (
+        <p className="p-3 text-muted-foreground text-sm">No sessions measured yet.</p>
+      ) : (
+        <>
+          <div className="overflow-x-auto p-3">
+            <table className="w-full whitespace-nowrap text-left text-sm tabular-nums">
+              <thead className="text-muted-foreground text-xs">
+                <tr>
+                  <th className="pr-4 pb-1 font-normal">Started</th>
+                  <th className="pr-4 pb-1 font-normal">Length</th>
+                  <th className="pr-4 pb-1 font-normal">Cost</th>
+                  <th className="pr-4 pb-1 font-normal">Reply</th>
+                  <th className="pb-1 font-normal">Reply after a tool</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sessions
+                  .slice(-SHOWN_SESSIONS)
+                  .toReversed()
+                  .map((session) => (
+                    <tr key={session.startedAt}>
+                      <td className="pr-4 py-0.5">
+                        {new Date(session.startedAt).toLocaleString([], {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                        })}
+                      </td>
+                      <td className="pr-4 py-0.5">{sessionLength(session.seconds)}</td>
+                      <td className="pr-4 py-0.5">${session.usd.toFixed(2)}</td>
+                      <td className="pr-4 py-0.5">{typical(session.replyMs.direct?.medianMs)}</td>
+                      <td className="py-0.5">{typical(session.replyMs.afterTool?.medianMs)}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 border-t p-3">
+            <p className="min-w-0 flex-1 text-muted-foreground text-xs">
+              Reply times are typical ones, from the end of your turn to the first sound. Cost is an
+              estimate.
+            </p>
+            <Button size="sm" variant="outline" onClick={copy}>
+              {copied ? "Copied" : "Copy all as JSON"}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={clearVoiceMeasures}>
+              Clear
+            </Button>
+          </div>
+        </>
+      )}
+    </SettingsSection>
+  );
+}
+
+function sessionLength(seconds: number): string {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+function typical(ms: number | undefined): string {
+  return ms === undefined ? "–" : `${(ms / 1000).toFixed(1)} s`;
 }

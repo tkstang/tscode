@@ -4,6 +4,9 @@ Branch `tkstang/voice-<nightly>`. Edits in upstream files are marked `custom: �
 A spoken conversation about T3's threads: ask what is waiting, hear what a thread says, answer it,
 send it a message or start a new one. Web and desktop only, English only.
 
+[voice-internals.md](voice-internals.md) explains how it works inside: the session, audio, tools, timings, cost,
+where to look for improvements, and what a port to another client has to keep.
+
 **Why.** Thomas had built realtime voice in Switchboard, a separate app from before T3 allowed custom
 frontends. On 2026-12-18 they asked which of its features could move into this fork, with driving T3
 threads by voice as the example, and voice went first (dec_fiwuf23547hb of the `switchboard` Meta).
@@ -30,19 +33,20 @@ too, from their live tests. The rest carries over from Switchboard or is an agen
 
 ## What you can say
 
-| Ask for                               | Everything | One thread          | When it is sent                  |
-| ------------------------------------- | ---------- | ------------------- | -------------------------------- |
-| What's waiting on me                  | yes        | no                  | read only                        |
-| Find a thread, or talk about just one | yes        | no                  | read only                        |
-| A thread's status and last messages   | yes        | yes                 | read only                        |
-| A recap of a time window              | yes        | yes, of that thread | read only                        |
-| Answer a thread's open question       | yes        | yes                 | after 2 s                        |
-| Send a message (reply)                | yes        | yes                 | after 2 s, behind a running turn |
-| Steer the running turn                | no         | yes                 | after 2 s, joins the turn        |
-| Start a thread, or run a skill in one | yes        | no                  | after 2 s                        |
-| Settle or snooze                      | yes        | yes                 | at once                          |
-| Unsettle, unsnooze, mark read, unread | yes        | no                  | at once                          |
-| Undo                                  | yes        | yes                 | see [Undo](#undo)                |
+| Ask for                               | Everything | One thread          | When it is sent                             |
+| ------------------------------------- | ---------- | ------------------- | ------------------------------------------- |
+| What's waiting on me                  | yes        | no                  | read only                                   |
+| Find a thread, or talk about just one | yes        | no                  | read only                                   |
+| A thread's status and last messages   | yes        | yes                 | read only                                   |
+| A recap of a time window              | yes        | yes, of that thread | read only                                   |
+| Answer a thread's open question       | yes        | yes                 | after 2 s                                   |
+| Send a message (reply)                | yes        | yes                 | after 2 s, behind a running turn            |
+| Steer the running turn                | no         | yes                 | after 2 s, joins the turn                   |
+| Start a thread, or run a skill in one | yes        | no                  | after 2 s                                   |
+| Say when a thread's work is done      | yes        | yes                 | when it stops, if the session is still open |
+| Settle or snooze                      | yes        | yes                 | at once                                     |
+| Unsettle, unsnooze, mark read, unread | yes        | no                  | at once                                     |
+| Undo                                  | yes        | yes                 | see [Undo](#undo)                           |
 
 - **What's waiting** names threads that need an answer or approval, then failed and usage-limited ones:
   10 unless asked for more, 20 at most. Finished threads are only counted. A thread that is only
@@ -54,14 +58,20 @@ too, from their live tests. The rest carries over from Switchboard or is an agen
 - **Notes and summaries:** asked to send them, voice writes them from the conversation. A dictated
   message goes in Thomas's words. It never makes up text, and asks when something is missing.
 - In a session about everything, asking about one thread opens it in the main window (V6), which marks it
-  read as opening it by hand does. A thread in its own pop-out comes to the front there instead. Reading by voice does not in itself mark a thread read.
+  read as opening it by hand does. A thread in its own pop-out comes to the front there instead. Reading by voice
+  does not in itself mark a thread read.
 - Voice reads T3 only, across every connected environment (V5). It says which environments it couldn't
   reach, except ones that are normally offline.
+- **"Let me know when it's done"** (2026-12-24, an agent's design after Thomas asked for improvements). Said with
+  a message, answer, steer or launch, or about a thread already working, voice says when that work finishes,
+  fails, is stopped or needs Thomas. It only does this when asked, and only while the session is open, so not
+  after 2 quiet minutes.
 - It can't approve permission requests, or see screenshots and other attachments.
 
 ## The panel
 
-- It docks under the thread's side panel, at its width, when there are 200 px of room (dec_ln5vz65o7ehe). Otherwise it floats bottom-right, 9 rem up, clear of the composer's buttons. It shows on
+- It docks under the thread's side panel, at its width, when there are 200 px of room (dec_ln5vz65o7ehe).
+  Otherwise it floats bottom-right, 9 rem up, clear of the composer's buttons. It shows on
   every page and in each Space window (V6).
 - One header row holds state, time, cost, Copy, Mute and End. Captions scroll. A running step shows as
   one line in plain words ("Reading Release notes…") and goes when done. Error codes and tool names are never
@@ -89,7 +99,8 @@ The model asks for an act with `take_action`. The page does it only when all of 
 - **That turn began with the assistant quiet,** or it may be the assistant heard back through the
   speakers. A turn counts as over the assistant if it began while audio played, within 300 ms of its end
   (800 ms after an interruption, since queued audio still plays), or at an unknown time.
-- **No system note has reached the model since that turn began,** so a note can't set off an act.
+- **No system note has reached the model since that turn began,** so a note can't set off an act. Notes wait for
+  1.5 s of quiet, so one doesn't land between a request and its act.
 - **All of it still holds just before the act is queued.** Ending the session stops it too.
 - **One act at a time, and at most 3 per turn.** More need Thomas to speak again.
 - **The page has permission** to act on that environment.
@@ -198,10 +209,14 @@ microphone doesn't use up a key.
 
 ### Storage
 
-`localStorage["t3code:custom:voice-mode:v1"]` holds the endpoint, token and skills. Captions, tool
+`localStorage["t3code:custom:voice-mode:v1"]` holds the endpoint, token and skills. `…:voice-mode:measures:v1`
+holds numbers and error codes about the last 50 sessions, never what was said
+([voice-internals.md](voice-internals.md#measurements)). Captions, tool
 results and audio stay in memory.
 
 ## How it works
+
+The short version. [voice-internals.md](voice-internals.md) has the detail.
 
 - **Connection.** The page opens a WebSocket to `wss://api.openai.com/v1/realtime`, with the key in a
   subprotocol, and sends and plays raw 24 kHz PCM16 itself (V2). That way the page's own clocks say when
@@ -211,7 +226,8 @@ results and audio stay in memory.
 - **Which turn a response answers** is fixed when the server reports it created. One the page asked for
   keeps the turn it was asked under; each request carries an event ID, so a refusal is matched to it. One
   the server starts takes Thomas's latest turn, unless they are speaking again.
-- **Responses that answer no turn:** one never seen created, one created without an ID, one among several
+- **Responses that answer no turn:** one never seen created, one created without an ID and those after it until
+  things settle, one among several
   pending requests, and those that follow a turn begun while a request was pending, since their order
   can't be trusted.
 - **Reads.** Threads come from the page's sidebar data, sorted by Home's waiting rules. A thread's detail
@@ -235,6 +251,8 @@ In `apps/web/src/components/voiceMode/`, ported from Switchboard at 782442c:
 | `proposals.logic.ts`, `intents.logic.ts`       | Building an act, its summary and its refusals          |
 | `acts.logic.ts`, `voiceModeSender.ts`          | The 2 s delay and undo; sending with T3's commands     |
 | `voiceModeLaunch.ts`, `skillResults.logic.ts`  | Where a launch goes; reading a skill's result          |
+| `doneWatch.logic.ts`                           | Saying when asked-about work is done                   |
+| `measure.logic.ts`, `voiceModeMeasures.ts`     | What each session measures, and where it is kept       |
 | `readTools.logic.ts`, `activity.logic.ts`      | Waiting, find, status; recaps                          |
 | `voiceReads.logic.ts`, `voiceModeReads.ts`     | Thread data from the page                              |
 | `voiceModeController.ts`, `voiceModeAudio.ts`  | The page's one session; microphone, playback, worklets |
@@ -282,26 +300,36 @@ Upgrade checks:
 
 ## Ports
 
-Conflicts and regressions that needed judgment when the feature moved to a new nightly (`fork/dry-run.sh` prints these).
+Conflicts and regressions that needed judgment when the feature moved to a new nightly (`fork/dry-run.sh` prints
+these).
 
-- **6683** (2026-12-23), `settingsSearch.ts`: git joins Home's last search entry and Voice mode's first into one object, as on 6600; keep them separate.
-- **6683** (2026-12-23), `VoiceModePanel.tsx`: upstream #63563 opens chat file links in a dialog, which covered the panel and its Undo. The panel now sits above dialogs, and a click on it leaves the dialog open. A dialog still keeps Esc and ⌘⇧Space.
-- **6683** (2026-12-23): Esc in Overview's answer box closes the box instead of ending voice. Settings › Custom T3 › Home says when the chosen Home shortcut takes voice's start keys. Voice mode's settings page counts as device-only, like Home's.
+- **6683** (2026-12-23), `settingsSearch.ts`: git joins Home's last search entry and Voice mode's first into one
+  object, as on 6600; keep them separate.
+- **6683** (2026-12-23), `VoiceModePanel.tsx`: upstream #63563 opens chat file links in a dialog, which covered
+  the panel and its Undo. The panel now sits above dialogs, and a click on it leaves the dialog open. A dialog
+  still keeps Esc and ⌘⇧Space.
+- **6683** (2026-12-23): Esc in Overview's answer box closes the box instead of ending voice. Settings › Custom
+  T3 › Home says when the chosen Home shortcut takes voice's start keys. Voice mode's settings page counts as
+  device-only, like Home's.
 
 ## Known gaps
 
 ### Not reviewed, not passed live
 
-As of 2026-12-23:
+As of 2026-12-24:
 
-- **The four commits that had no independent review were reviewed on 2026-12-23** (GPT 6.3 Astra). It
-  found four problems, all fixed the same day in e428ae9aeb: an answer could reach a request that had
-  replaced the one read out, a late tool result could act on a newer turn, "none of these" couldn't be
-  answered, and a dropped connection hid Undo. A second check of the fixes found gaps in three of them,
-  closed in 8d191bf36e. Those last corrections were tested, not reviewed again.
-- **Thomas hasn't passed the live retest** of the 2026-12-21 fixes: answer a thread's several questions in
-  one go, and send a message to a thread by describing it, with no extra approvals.
-- **A launched skill's result** has not been heard live.
+- **The four commits that had no independent review were reviewed on 2026-12-23** (GPT 6.3 Astra). It found four
+  problems, all fixed the same day in e428ae9aeb: an answer could reach a request that had replaced the one read
+  out, a late tool result could act on a newer turn, "none of these" couldn't be answered, and a dropped
+  connection hid Undo. A second check of the fixes found gaps in three of them, closed in 8d191bf36e. Those
+  corrections, and the changes of 2026-12-24, were reviewed again by GPT 6.3 Astra that day. It found seven
+  problems in the new work and none in the corrections. f0f8438b11 fixed them, and a check of those fixes found
+  two gaps in "let me know when it's done", closed in 0c4246deee. Those last two fixes were tested, not
+  reviewed again.
+- **Thomas hasn't passed the live retest** of the 2026-12-21 fixes: answer a thread's several questions in one
+  go, and send a message to a thread by describing it, with no extra approvals.
+- **A launched skill's result, held notices, "let me know when it's done" and the measurements** have not been
+  tried live.
 
 ### Open
 
@@ -309,9 +337,8 @@ As of 2026-12-23:
   ([one-build.md](one-build.md)).
 - The assistant may still be speaking during the 2 s delay, and "undo" over its speech is refused. The
   panel's Undo always works in that time.
-- A system note that arrives mid-conversation blocks the act Thomas just asked for, until they ask again.
-  Holding notes until nobody is talking, and needing a stronger signal before background noise counts as
-  speech, were offered to Thomas on 2026-12-22 and not chosen yet.
+- Needing a stronger signal before background noise counts as speech was offered to Thomas on 2026-12-22 and not
+  chosen yet.
 
 ### Accepted limits
 
