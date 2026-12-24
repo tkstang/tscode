@@ -5,7 +5,7 @@ working-shelf-slots	-
 needs-input	needs-input-shelf-header
 home	Dispatch failed
 spaces	t3code:custom:sidebar-spaces:v1
-splits	Close other panes
+splits	Collapse grid
 fork-tools	-
 sidebar-attention	sidebar-filters-button
 space-dropdown	sidebar-space-narrowed
