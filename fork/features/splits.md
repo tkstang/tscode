@@ -8,7 +8,8 @@ ChatView, the mode pop-outs and side chats use.
 
 Threads open in a split by dragging them onto the chat (from the sidebar or the command palette), by
 Option-clicking them in the sidebar, or all at once from a selection or a group
-([open-as-split.md](open-as-split.md)). A pane can be expanded over the grid and brought back, or the
+([open-as-split.md](open-as-split.md)). A shortcut opens a new thread beside the one on screen
+([new-beside.md](new-beside.md)); until it is sent, its pane shows only its text while unfocused. A pane can be expanded over the grid and brought back, or the
 grid collapsed to one thread, which offers it again for an hour.
 
 Thomas asked for splits on 2026-12-10: at least two columns by drag and drop, ideally four or six panes
