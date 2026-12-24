@@ -20,7 +20,9 @@ import { appAtomRegistry } from "../rpc/atomRegistry";
 import { isInsideKeybindingCapture, registerCommands } from "../shortcuts/dispatcher";
 import { readThreadShell } from "../state/entities";
 import { primaryServerKeybindingsAtom } from "../state/server";
+import { environmentThreadDetails } from "../state/threads";
 import { SPLIT_COPY } from "./copy";
+import { openNextDraftBeside } from "./draftPane";
 import { findSplitForThread } from "./splitPanes.logic";
 import { useSplitPanesStore } from "./splitPanesStore";
 import { leaf, type PaneNode, type Placement } from "./splitTree";
@@ -68,33 +70,38 @@ export function NewBesideShortcut(props: {
   const newThread = useNewThreadHandler();
   const open = useStableCallback(async () => {
     if (anchor === null) return;
-    const thread = readThreadShell(anchor);
+    // One outside the sidebar's list, such as an older settled thread, has only its own detail.
+    const thread =
+      readThreadShell(anchor) ??
+      appAtomRegistry.get(environmentThreadDetails.threadOutlineAtom(anchor))?.projection.thread;
     // The project's one open draft is already on screen, so there is no other to put beside it.
-    if (thread === null) {
+    if (thread == null) {
       const draft = useComposerDraftStore.getState().getDraftThreadByRef(anchor);
       if (draft) toastManager.add({ type: "info", title: SPLIT_COPY.sendFirst });
       return;
     }
-    const store = useSplitPanesStore.getState();
+    const { projectId } = thread;
+    const group = thread.group ?? undefined;
+    let callOff = () => {};
     if (wide) {
-      const root = findSplitForThread(store, anchor)?.root ?? leaf(anchor);
+      const root = findSplitForThread(useSplitPanesStore.getState(), anchor)?.root ?? leaf(anchor);
       const added = { ...anchor, threadId: "new-beside" as ThreadId };
       const placement = roomBeside(root, anchor, added);
       if (placement === null) {
         toastManager.add({ type: "warning", title: SPLIT_COPY.noRoom });
         return;
       }
-      store.setBeside({ anchor, placement });
+      callOff = openNextDraftBeside({
+        anchor,
+        side: placement.side,
+        projectId,
+        groupId: group?.id,
+      });
     }
-    try {
-      await newThread(
-        scopeProjectRef(thread.environmentId, thread.projectId),
-        thread.group ? { group: thread.group } : {},
-      );
-    } finally {
-      // Its route takes it. One that never came must not place a later draft.
-      useSplitPanesStore.getState().setBeside(null);
-    }
+    await newThread(
+      scopeProjectRef(anchor.environmentId, projectId),
+      group ? { group } : {},
+    ).finally(callOff);
   });
   const active = anchor !== null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers the shortcut with the dispatcher while a thread is on screen

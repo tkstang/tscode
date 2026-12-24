@@ -13,11 +13,13 @@ import {
   finalizePromotedDraftThreadByRef,
   useComposerDraftStore,
 } from "~/composerDraftStore";
+import { discardComposerDraft } from "~/lib/discardComposerDraft";
 import {
   addFakeThread,
   answerRpc,
   ENVIRONMENT_ID,
   installFakeEnvironment,
+  PROJECT_ID,
   threadWithHistory,
   type FakeDriver,
 } from "../../test/fakeEnvironment";
@@ -41,7 +43,7 @@ const editor = () => document.querySelector<HTMLElement>('[data-testid="composer
 
 const freshSplits = (): Disposable => ({
   [Symbol.dispose]: () =>
-    useSplitPanesStore.setState({ splits: [], collapsed: [], expandedKey: null, beside: null }),
+    useSplitPanesStore.setState({ splits: [], collapsed: [], expandedKey: null }),
 });
 
 it("the shortcut opens a new thread beside this one, in its project and group", async () => {
@@ -74,7 +76,7 @@ it("the shortcut opens a new thread beside this one, in its project and group", 
   await vi.waitFor(() => expect(path()).toMatch(/^\/draft\//));
   const draftId = path().split("/").at(-1)!;
   const draft = useComposerDraftStore.getState().draftThreadsByThreadKey[draftId]!;
-  expect(draft.group).toEqual(group);
+  expect(draft).toMatchObject({ projectId: PROJECT_ID, group });
   expect(panes()).toEqual([ref, scopeThreadRef(ENVIRONMENT_ID, draft.threadId)]);
   await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
 
@@ -151,5 +153,28 @@ it("closing the unsent pane goes back to the thread and keeps the text; in a nar
   await vi.waitFor(() => expect(document.querySelector('[data-slot="sidebar-gap"]')).toBeNull());
   await pressShortcut();
   await vi.waitFor(() => expect(path()).toMatch(/^\/draft\//));
-  expect(useSplitPanesStore.getState()).toMatchObject({ splits: [], beside: null });
+  expect(useSplitPanesStore.getState().splits).toEqual([]);
+});
+
+it("discarding the unsent thread goes to the pane beside it", async () => {
+  localStorage.clear();
+  const thread = threadWithHistory("stays", 1);
+  using _splits = freshSplits();
+  using _environment = installFakeEnvironment([thread], { acceptCommands: true });
+  await page.viewport(1600, 900);
+  await using app = await openApp(`/${ENVIRONMENT_ID}/${thread.id}`);
+  await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
+  const path = () => app.router.history.location.pathname;
+  const visited: string[] = [];
+  using _visits = {
+    [Symbol.dispose]: app.router.history.subscribe(() => visited.push(path())),
+  };
+
+  await pressShortcut();
+  await vi.waitFor(() => expect(document.activeElement).toBe(editor()));
+  await userEvent.keyboard("Never mind");
+  discardComposerDraft(DraftId.make(path().split("/").at(-1)!));
+  await vi.waitFor(() => expect(path()).toBe(`/${ENVIRONMENT_ID}/${thread.id}`));
+  expect(visited).not.toContain("/");
+  expect(useSplitPanesStore.getState().splits).toEqual([]);
 });

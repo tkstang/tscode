@@ -11,6 +11,7 @@ import {
 } from "../composerDraftStore";
 import { showThreadUndoNotice } from "../hooks/showThreadUndoNotice";
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
+import { closeDraftPane } from "../splitPanes/draftPane";
 import { releaseDraftAttachments } from "./attachmentUploadQueue";
 
 /** Drops a draft's content now, with no undo; staged uploads were already started, so release them. */
@@ -47,6 +48,7 @@ export function discardComposerDraft(target: ComposerThreadTarget): void {
   cancelPreparingComposerImages(composerTargetKey(target));
   cancelPreparingComposerImages(key);
   if (discardsSession) {
+    closeDraftPane(target); // custom: (tkstang/new-beside)
     store.clearDraftThread(target);
   } else {
     store.clearComposerContent(target);

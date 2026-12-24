@@ -54,6 +54,12 @@ export function CustomShortcutRow(props: {
     ...(conflictKey === conflictKeyOf(VOICE.keys) ? [VOICE.label] : []),
   ].join(", ");
 
+  const choose = (next: string) => {
+    const nextKey = conflictKeyOf(next);
+    const taken = props.others.some((other) => conflictKeyOf(other.keys) === nextKey);
+    setRejected(nextKey === null ? "unusable" : taken ? "taken" : null);
+    if (nextKey !== null && !taken) onChange(next);
+  };
   const capture = (event: KeyboardEvent<HTMLInputElement>) => {
     // Tab and Escape keep their jobs: leave the field, close Settings.
     if (event.key === "Tab" || event.key === "Escape") return;
@@ -61,11 +67,7 @@ export function CustomShortcutRow(props: {
     const next = keybindingFromKeyboardEvent(event.nativeEvent, navigator.platform, {
       layoutCharacter: true,
     });
-    if (next === null) return;
-    const nextKey = conflictKeyOf(next);
-    const taken = props.others.some((other) => conflictKeyOf(other.keys) === nextKey);
-    setRejected(nextKey === null ? "unusable" : taken ? "taken" : null);
-    if (nextKey !== null && !taken) onChange(next);
+    if (next !== null) choose(next);
   };
 
   return (
@@ -94,7 +96,7 @@ export function CustomShortcutRow(props: {
         onBlur={() => setRejected(null)}
       />
       {chosen ? (
-        <Button size="sm" variant="ghost" onClick={() => onChange(defaultKeys)}>
+        <Button size="sm" variant="ghost" onClick={() => choose(defaultKeys)}>
           Reset
         </Button>
       ) : null}
