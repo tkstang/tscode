@@ -34,6 +34,7 @@ import { cn } from "../../lib/utils";
 import { ApprovalText } from "../chat/ApprovalText";
 import { ComposerPendingApprovalActions } from "../chat/ComposerPendingApprovalActions";
 import { Button } from "../ui/button";
+import { QUESTION_CARD } from "./homeStatusColors";
 
 /** Keys the surface around a question hands it first; true when the question used the key. */
 export interface RequestCardKeys {
@@ -266,10 +267,10 @@ export function QuestionCard(props: {
 
   return (
     <section
-      className="flex flex-col gap-2 rounded-md border border-warning/40 p-3"
+      className={cn("flex flex-col gap-2 rounded-md border p-3", QUESTION_CARD.border)}
       aria-label="Question"
     >
-      <p className="text-2xs font-semibold text-warning">
+      <p className={cn("text-2xs font-semibold", QUESTION_CARD.label)}>
         {request.questions.length > 1
           ? `Question ${index + 1} of ${request.questions.length}`
           : "Question"}

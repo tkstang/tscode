@@ -22,7 +22,7 @@ import {
   SquareArrowOutUpRightIcon,
   Undo2Icon,
 } from "lucide-react";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import { create } from "zustand";
 
 import { useClientSettings } from "../../hooks/useSettings";
@@ -34,7 +34,6 @@ import { useEnvironmentScope } from "../../state/session";
 import { threadTriagePermitted } from "../../state/use-orchestration-command";
 import { requestCustomSnooze } from "../customSnoozeDialogStore";
 import { pickSnoozePreset, resolveSnoozePresets, snoozeWakeLabel } from "../Sidebar.snooze";
-import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import {
   Menu,
@@ -67,13 +66,8 @@ import {
 import { HomeReaderPreview } from "./HomeReaderPreview";
 import { homeKeysAllowed } from "./homeKeys";
 import { formatAgo } from "./homePage.logic";
-import {
-  coverageNotes,
-  THREAD_COVERAGE_NOTES,
-  useHome,
-  WAITING_LABEL,
-  WAITING_VARIANT,
-} from "./HomePage";
+import { readerColor, WAITING_COLOR, WORKING_DOT } from "./homeStatusColors";
+import { coverageNotes, THREAD_COVERAGE_NOTES, useHome, WAITING_LABEL } from "./HomePage";
 
 type ListSectionId = InboxSectionId | "apps";
 // Custom (tkstang/home-reader): Orca and super.engineering rows list beside T3's own.
@@ -397,12 +391,25 @@ export function HomeInboxPage() {
   );
 }
 
-const DOT: Record<InboxSectionId, string> = {
-  needs: "bg-warning",
-  ready: "bg-info",
-  working: "bg-primary",
-  snoozed: "bg-muted-foreground/40",
-};
+const dotOf = (row: Pick<InboxRow, "reason" | "running">) =>
+  row.reason !== null
+    ? WAITING_COLOR[row.reason].dot
+    : row.running
+      ? WORKING_DOT
+      : "bg-muted-foreground/40";
+
+function StatusBadge(props: { readonly className: string; readonly children: ReactNode }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex h-4 shrink-0 items-center rounded-sm px-1 text-2xs font-medium",
+        props.className,
+      )}
+    >
+      {props.children}
+    </span>
+  );
+}
 
 function InboxRowItem(props: {
   readonly row: InboxRow;
@@ -416,7 +423,6 @@ function InboxRowItem(props: {
 }) {
   const messages = useMessages();
   const { row } = props;
-  const failed = row.reason === "failed" || row.reason === "limited";
   const when =
     row.at === null
       ? null
@@ -443,20 +449,14 @@ function InboxRowItem(props: {
         onClick={props.onSelect}
         onDoubleClick={props.onOpen}
       >
-        <span
-          aria-hidden
-          className={cn(
-            "mt-1.5 size-2 shrink-0 rounded-full",
-            failed ? "bg-destructive" : DOT[row.section],
-          )}
-        />
+        <span aria-hidden className={cn("mt-1.5 size-2 shrink-0 rounded-full", dotOf(row))} />
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-2">
             <span className="min-w-0 flex-1 truncate text-sm font-medium">{row.title}</span>
             {row.reason !== null && row.section === "needs" ? (
-              <Badge variant={WAITING_VARIANT[row.reason]} size="sm">
+              <StatusBadge className={WAITING_COLOR[row.reason].badge}>
                 {messages(WAITING_LABEL[row.reason])}
-              </Badge>
+              </StatusBadge>
             ) : null}
           </span>
           {meta ? (
@@ -486,6 +486,7 @@ function ReaderRowItem(props: {
     .filter(Boolean)
     .join(" · ");
   const badge = props.row.needsYou ? kindLabel(session.kind) : null;
+  const color = readerColor(session.kind);
   const ref = useRef<HTMLButtonElement>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the keyboard selection in view as it moves
   useEffect(() => {
@@ -506,21 +507,11 @@ function ReaderRowItem(props: {
         )}
         onClick={props.onSelect}
       >
-        <span
-          aria-hidden
-          className={cn(
-            "mt-1.5 size-2 shrink-0 rounded-full",
-            props.row.needsYou ? DOT.needs : DOT.ready,
-          )}
-        />
+        <span aria-hidden className={cn("mt-1.5 size-2 shrink-0 rounded-full", color.dot)} />
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-2">
             <span className="min-w-0 flex-1 truncate text-sm font-medium">{session.title}</span>
-            {badge ? (
-              <Badge variant="warning" size="sm">
-                {badge}
-              </Badge>
-            ) : null}
+            {badge ? <StatusBadge className={color.badge}>{badge}</StatusBadge> : null}
           </span>
           <span className="block truncate text-xs text-muted-foreground">{meta}</span>
         </span>

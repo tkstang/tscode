@@ -3,6 +3,7 @@ import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
+import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
 
 import type { WaitingItem, WaitingReason } from "./homePage.logic";
 
@@ -19,6 +20,8 @@ export interface InboxRow {
   readonly reason: WaitingReason | null;
   /** The age shown on the row: the wait's start, the run's start, or the snooze's end. */
   readonly at: string | null;
+  /** Set on a Working row that is actually running, not idle behind another thread or a machine. */
+  readonly running?: boolean;
 }
 
 export interface InboxSection {
@@ -41,6 +44,7 @@ type InboxThread = Pick<
   | "updatedAt"
 > &
   Parameters<typeof isThreadWorking>[0] &
+  Parameters<typeof resolveThreadListStatus>[0] &
   Parameters<typeof effectiveSnoozed>[0];
 
 /**
@@ -85,9 +89,11 @@ export function deriveInboxSections(
     if (effectiveSnoozed(thread, { now: options.now })) {
       snoozed.push({ ...row, section: "snoozed", at: thread.snoozedUntil ?? null });
     } else if (isThreadWorking(thread)) {
+      const status = resolveThreadListStatus(thread);
       working.push({
         ...row,
         section: "working",
+        running: status === "working" || status === "preparing",
         at: thread.latestRun?.startedAt ?? thread.updatedAt,
       });
     }
