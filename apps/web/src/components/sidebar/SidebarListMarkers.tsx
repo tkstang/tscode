@@ -2,6 +2,7 @@ import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { type ReactNode, useLayoutEffect } from "react";
+import { openContextMenuFromKeyboard } from "~/contextMenuSource";
 import { cn } from "~/lib/utils";
 import {
   animateSidebarLayoutChanges,
@@ -223,6 +224,9 @@ export function SidebarSectionHeader(props: {
       <CollapsibleSectionHeader
         data-sidebar-row={canToggle ? `shelf:${shelf}` : undefined}
         onClick={canToggle ? props.toggle.onToggle : undefined}
+        // The menu event reaches the marker around this button.
+        onKeyDown={props.onOpenMenu && openContextMenuFromKeyboard}
+        aria-haspopup={props.onOpenMenu && "menu"}
         expanded={canToggle ? props.toggle.expanded : undefined}
         tone={props.isDropTarget ? "accent" : props.dragging ? "emphasized" : "muted"}
         data-testid={canToggle ? `sidebar-${shelf}-shelf-toggle` : undefined}

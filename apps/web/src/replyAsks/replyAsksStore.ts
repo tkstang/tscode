@@ -13,17 +13,23 @@ import {
   type ReplyAskRecords,
 } from "./replyAsks.logic";
 
-const STORAGE_KEY = "tkstang:reply-asks:v1";
+const STORAGE_KEY = "tkstang:reply-asks:v2";
+const V1_STORAGE_KEY = "tkstang:reply-asks:v1";
 const SHOWN_KEY = "tkstang:reply-asks:shown";
 const MAX_RECORDS = 1000;
 
 function read(): ReplyAskRecords {
   try {
-    const raw: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
+    const saved = localStorage.getItem(STORAGE_KEY);
+    const raw: unknown = JSON.parse(saved ?? localStorage.getItem(V1_STORAGE_KEY) ?? "{}");
     if (typeof raw !== "object" || raw === null) return {};
     return Object.fromEntries(
       Object.entries(raw).filter(
-        ([, record]) => typeof record?.runId === "string" && typeof record.asks === "boolean",
+        ([, record]) =>
+          typeof record?.runId === "string" &&
+          typeof record.asks === "boolean" &&
+          // v1 took a proposed plan's reply for an ask, so its asks are read again.
+          (saved !== null || !record.asks || record.dismissed === true),
       ),
     );
   } catch {
