@@ -504,9 +504,9 @@ export function formatAgo(iso: string | null | undefined, nowMs: number): string
 }
 
 // Overview shows the answer of the latest finished run. A reply written mid-run, or a run that
-// failed or was interrupted, never replaces the last report. A stop hook or a steer can make the
-// agent go on after its report; T3 marks what came before as an answer, so both are kept. Without
-// turn items there are no marks, and only the closing message counts.
+// failed or was interrupted, never replaces the last report. A stop hook can make the agent go on
+// after its report; T3 marks what came before as an answer, so both are kept. A message sent
+// mid-run starts over, as a new run would. Without turn items only the closing message counts.
 export function latestReply(
   projection: Pick<OrchestrationV2ThreadProjection, "runs" | "messages" | "turnItems">,
 ) {
@@ -520,11 +520,11 @@ export function latestReply(
   );
   for (const run of runs) {
     if (run.status !== "completed" || !run.completedAt) continue;
-    const messages = projection.messages.filter(
-      (m) => m.role === "assistant" && m.runId === run.id && !m.streaming,
-    );
+    const messages = projection.messages.filter((m) => m.runId === run.id && !m.streaming);
+    const closing = messages.findLast((m) => m.role === "assistant");
+    const asked = messages.findLastIndex((m) => m.role === "user");
     const parts = messages
-      .filter((m, index) => index === messages.length - 1 || answers.has(m.id))
+      .filter((m, index) => m === closing || (index > asked && answers.has(m.id)))
       .map((m) => ({ messageId: m.id, text: m.text.trim() }))
       .filter((part) => part.text !== "");
     if (parts.length === 0) continue;
