@@ -70,16 +70,17 @@ export function NewBesideShortcut(props: {
   const newThread = useNewThreadHandler();
   const open = useStableCallback(async () => {
     if (anchor === null) return;
-    // One outside the sidebar's list, such as an older settled thread, has only its own detail.
-    const thread =
-      readThreadShell(anchor) ??
-      appAtomRegistry.get(environmentThreadDetails.threadOutlineAtom(anchor))?.projection.thread;
+    const shell = readThreadShell(anchor);
     // The project's one open draft is already on screen, so there is no other to put beside it.
-    if (thread == null) {
-      const draft = useComposerDraftStore.getState().getDraftThreadByRef(anchor);
-      if (draft) toastManager.add({ type: "info", title: SPLIT_COPY.sendFirst });
+    if (shell === null && useComposerDraftStore.getState().getDraftThreadByRef(anchor)) {
+      toastManager.add({ type: "info", title: SPLIT_COPY.sendFirst });
       return;
     }
+    // One outside the sidebar's list, such as an older settled thread, has only its own detail.
+    const thread =
+      shell ??
+      appAtomRegistry.get(environmentThreadDetails.threadOutlineAtom(anchor))?.projection.thread;
+    if (thread == null) return;
     const { projectId } = thread;
     const group = thread.group ?? undefined;
     let callOff = () => {};
