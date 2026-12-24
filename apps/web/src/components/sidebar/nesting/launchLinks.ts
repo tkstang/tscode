@@ -67,8 +67,9 @@ async function readStarter(ref: ScopedThreadRef): Promise<string | null | undefi
   if (record._tag !== "Success") return undefined;
   let starter = record.value.thread.launchedFrom ?? null;
   if (starter === null) {
-    // A launch gives the thread and its first message one id.
-    const itemId = TurnItemId.make(`turn-item:message:${encodeURIComponent(threadId)}`);
+    // t3_thread_launch gives the thread and its first message one id, create_threads a matching one.
+    const messageId = threadId.replace(/^thread:mcp:/, "message:mcp:");
+    const itemId = TurnItemId.make(`turn-item:message:${encodeURIComponent(messageId)}`);
     const first = await runAtomCommand(
       appAtomRegistry,
       readTurnItem,
@@ -160,6 +161,10 @@ export function requestLaunchLinks(keys: readonly string[]) {
 }
 
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  try {
+    // Kept "no link" for the threads that only their first message names a starter for.
+    window.localStorage.removeItem("t3code:custom:thread-launch-links:v1");
+  } catch {}
   window.addEventListener("storage", (event) => {
     if (event.key === LAUNCH_LINKS_STORAGE_KEY) {
       useLaunchLinksStore.setState((state) => ({ links: { ...state.links, ...read() } }));

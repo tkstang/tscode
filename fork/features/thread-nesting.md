@@ -28,7 +28,8 @@ A thread that an agent started from another thread lists under that thread.
   under the same pair for groups. They leave collapsed groups closed: threads in one show folded or
   unfolded once it opens.
 - **The link is what the server recorded**, never a guess from titles, groups or times: the launch
-  link (`launchedFrom`), or for threads started before nightly 6627 the sender of the first message.
+  link (`launchedFrom`), or without one the sender of the first message. That covers threads started
+  before nightly 6627, and tasks an agent on another machine delegated here.
 - **A quiet started thread goes with its parent** (dec_bouvmr3kv4lz). While the parent is in Needs
   you or Working, the threads it started list folded under it there, and return with it. Threads
   that start others are mostly in those two sections, so nesting within one section almost never
@@ -67,8 +68,8 @@ threads; dragging a thread to another group leaves the ones it started behind.
 - Shells don't carry `launchedFrom`. For listed threads made by an agent over MCP, `launchLinks.ts`
   reads the thread's record once with `getThreadProjection` and `fields: []`, which the server
   answers from the thread row without runs or messages. Without a link there, one `getTurnItem` reads
-  the first message's sender. A launch gives the thread and that message one id, so its item id is
-  known. The answer never changes, so it is kept for good, also when there is none. Four threads are
+  the first message's sender. Its item id follows from the thread's: `t3_thread_launch` gives both one
+  id, `create_threads` ids that differ only in their first word. The answer never changes, so it is kept for good, also when there is none. Four threads are
   read at once. One failure stops that machine's reads
   for a minute, then twice as long each time, up to an hour.
 - `nestThreads` runs after the sections are made and sorted. It only moves threads next to their

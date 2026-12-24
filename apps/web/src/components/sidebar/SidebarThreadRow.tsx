@@ -1741,7 +1741,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   // custom: the arrow that shows the threads listed under this one (tkstang/thread-nesting)
   const onToggleNest = props.onToggleNest;
   const nestArrow =
-    props.nest && onToggleNest && !sortable?.isDragging && props.sweepAction === null ? (
+    props.nest && onToggleNest ? (
       <ThreadNestArrow
         nest={props.nest}
         unfolded={props.nestUnfolded === true}

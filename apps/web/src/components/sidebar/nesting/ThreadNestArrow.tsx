@@ -52,7 +52,7 @@ export function ThreadNestArrow(props: {
           }}
           // Drawn as small as a heading's arrow, with room around it to click.
           className={cn(
-            "relative -ms-1 -me-0.5 flex size-3 shrink-0 cursor-pointer items-center justify-center rounded-sm outline-none before:absolute before:-inset-x-1 before:-inset-y-1.5 hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+            "relative -ms-1 -me-0.5 flex h-5 w-3 shrink-0 cursor-pointer items-center justify-center rounded-sm outline-none before:absolute before:-inset-x-1 before:-inset-y-0.5 hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
             status?.className ?? "text-icon-muted",
           )}
         />
