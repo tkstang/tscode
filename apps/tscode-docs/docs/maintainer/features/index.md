@@ -1,0 +1,55 @@
+---
+title: "Features"
+description: "One page per feature of the web client: why it exists, the decision behind each choice, how it works, and what to check after an update."
+---
+
+# Features
+
+Each page says why Thomas wanted the feature, what it does, the decision behind each choice, how it works, and what
+to check after an update. Read the page before changing the feature, and change it in the same commit. The
+[user guides](../../consumer/index.md) say how to use them.
+
+## Contents
+
+### See what needs you
+
+- [Needs Input](needs-input.md) - The section for threads waiting on an answer or approval, and why they go back to their place.
+- [Blocked threads](reply-asks.md) - Finding threads that asked for something in a reply, without a question card.
+- [Working shelf slots](working-shelf-slots.md) - Every working thread in one place, with its place in the list kept.
+- [Sidebar attention, hidden threads and filters](sidebar-attention.md) - Status totals, unread marks, rules that hide threads, nicknames and the Automations Space.
+- [Every Space](every-space.md) - Switches that bring other Spaces' waiting, blocked or working threads into the open one.
+
+### Keep threads apart
+
+- [Spaces](spaces.md) - Named sets of projects, groups and threads, and how the sidebar shows one at a time.
+- [Space dots](space-dots.md) - The Space drop-down and dots: switching, styling, ordering and temporary Spaces.
+- [Space windows](space-window.md) - One Space in its own window.
+- [New-thread picker](new-thread-picker.md) - Choosing a new thread's group first, and seeing which Spaces it will list in.
+
+### A calmer list
+
+- [Calm sidebar](sidebar-calm.md) - Calm and Zen rows, and status marks that can be clicked.
+- [Sorting and folding the sidebar](sidebar-sort.md) - Orders for the list, and folding every group at once.
+- [Nested threads](thread-nesting.md) - Threads listed under the thread that started them, and dragging them in and out.
+- [Captains](captains-list.md) - The hat in the footer that lists coordinating threads with their reports.
+
+### Act on threads
+
+- [Answer from the sidebar](sidebar-answer.md) - Answering a question or approval from its mark in the sidebar.
+- [Bulk send and group selection](bulk-send.md) - One message to several threads, and acting on several groups together.
+- [Split panes](splits.md) - Up to six threads side by side in a grid.
+- [Open as split](open-as-split.md) - Opening a selection, a group or a sidebar section as one split.
+- [New thread beside this one](new-beside.md) - The shortcut that opens a new thread next to the one on screen.
+- [Voice mode](voice.md) - Asking what is waiting, hearing a thread, and answering or starting one by speaking.
+- [Voice mode: how it works inside](voice-internals.md) - Its session, audio, tools, timings and cost, and what a port must keep.
+
+### Home
+
+- [Home Inbox](home-inbox.md) - Home's tabs: a chosen thread's report, threads to act on, pull requests and automations.
+- [Overview Send](overview-send.md) - Answering the report on Overview, or messaging any thread it mentions.
+- [Home Reader](home-reader.md) - Waiting sessions from other coding apps in Home's Inbox.
+- [Home](home.md) - What Home may list, opening it at startup, and its history.
+
+### Across features
+
+- [One build](one-build.md) - The edits that make features fit each other and belong to none of them.

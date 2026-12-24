@@ -1,5 +1,7 @@
 packages:
   - apps/*
+  # Its docs tools need an older Markdown library than T3's app, so it has its own lockfile.
+  - "!apps/tscode-docs"
   - apps/mobile-nitro/Modules/*
   - evals
   - infra/*

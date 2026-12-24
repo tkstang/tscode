@@ -22,7 +22,7 @@ files=(${(f)"$(tail -n +2 <<< "$merged")"})
 echo "Conflicts in ${#files} files:"
 echo
 for file in $files; do
-  pages=(${(f)"$(git grep -lF -- "${file:t}" "$branch" -- fork/features | sed 's|.*/||')"})
+  pages=(${(f)"$(git grep -lF -- "${file:t}" "$branch" -- apps/tscode-docs/docs/maintainer/features | sed 's|.*/||')"})
   echo "- $file${pages:+ (${(j:, :)pages})}"
 done
 exit 1

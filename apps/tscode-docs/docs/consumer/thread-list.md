@@ -1,0 +1,63 @@
+---
+title: "The thread list"
+description: "Make the sidebar's thread list calmer, sort and nest it, hide threads, and shorten machine names."
+---
+
+# The thread list
+
+Change how rows in the sidebar look, their order, which threads sit under others, and what stays hidden.
+
+## Make rows quieter
+
+Click the moon button beside search to step through three looks:
+
+- **Normal** is your own row layout, and the default.
+- **Calm** gives each thread one line: project icon, title, machine icon and status mark.
+- **Zen** is Calm with gray project icons. A row's icon gets its color back while you point at it.
+
+Right-click the button to pick one. In any look, point at a row for its details.
+
+A green check means finished and unread; click it to mark the thread read. An empty green circle means finished and read; click it to mark the thread unread. Not every read thread has one.
+
+## Sort and fold
+
+The **Sort and fold** button, beside **Filters**, has:
+
+- **Sort threads by**: Recent activity, Your last message, Name or Your own order.
+- **Sort groups by**: Recent activity, Name or Your own order.
+- **Collapse all groups** and **Expand all groups**.
+
+Your own order is the default for both. Sorting applies to the main list, not to Needs you, Working, Pinned, Snoozed or Settled.
+
+## Nest threads
+
+A thread that another thread started lists under it, folded, when both are in the same group or in none.
+
+- **Unfold one:** click the arrow at the start of the row. While folded, the arrow takes the color of the most urgent thread inside.
+- **Fold or unfold them all:** use **Collapse all nested threads** and **Expand all nested threads** in **Sort and fold**.
+- **Nest a thread yourself:** drag it over another and hold still for half a second. The row lights up and the drag says "Nest under". Let go. It joins that thread's group.
+- **Take one out:** drag it out of its nest, or right-click it and choose **Detach from**. **Put back under** returns a started thread.
+
+After each drop, the notice has **Undo**. To list every thread by itself, turn off **Nest started threads**.
+
+## Hide threads you don't want to see
+
+- **One thread:** right-click it and choose **Hide thread**.
+- **A project:** right-click it in the project menu beside **New thread** and choose **Hide project**.
+- **Anything that matches a name:** click **Filters**, then **Edit hidden rules…** and **Add rule**. A rule tests a project name or thread title, and can hide matches or treat them as automations.
+
+To see hidden threads again, turn on **Show hidden projects** or **Show hidden threads** in **Filters**. They come back dimmed. A dot on the button means a filter isn't at its default. Use **Unhide thread** or **Unhide project** to undo a hide for good.
+
+## Shorten machine names
+
+In **Settings → Custom T3 → Sidebar**, under **Sidebar environment names**, type a nickname beside a machine. Leave it blank to use the real name. Pickers and the rest of Settings keep the real name.
+
+## Good to know
+
+- Dragging to reorder is off unless both sorts are set to Your own order. Dragging to nest still works.
+- A pinned thread never nests under another. Nests are one level deep.
+- Folding a nest never hides a thread that waits or works. It lists in **Needs you** or **Working**.
+- A hidden thread still lists when it needs you, or when it failed and you haven't seen it.
+- Looks, sorting, nesting, hiding and nicknames are saved on this device only.
+
+How it works: [Calm sidebar](../maintainer/features/sidebar-calm.md), [Sorting and folding](../maintainer/features/sidebar-sort.md), [Nested threads](../maintainer/features/thread-nesting.md), [Hidden threads and filters](../maintainer/features/sidebar-attention.md)

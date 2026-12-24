@@ -1,0 +1,37 @@
+---
+title: "Start here"
+description: "Load TS Code in the T3 Code desktop app, check which build you are on, and go back to T3's own version."
+---
+
+# Start here
+
+TS Code runs inside the official T3 Code desktop app. It replaces only what you see. Your servers, agents and
+threads stay the same, so you can switch back at any time.
+
+## Load it
+
+1. Finish or copy anything you are typing. Switching reloads the window.
+2. Choose **View → Use Custom Frontend…**.
+3. Browse to the folder of the build, then choose **Trust and Use**.
+
+T3 remembers the folder on this device. When a new build is put in the same folder, the window reloads by itself.
+
+## Go back
+
+- **To T3's own version:** choose **View → Restore Bundled Frontend**.
+- **To the build before this one:** load the newest `backup` folder for the same T3 version. They are
+  next to the build you use, and the number after `custom-` is the end of the version. The window reloads.
+
+## Check that it matches T3
+
+A build is made for one version of T3. Compare **About T3 Code (Nightly)** in the app's menu with `BUILD-INFO.txt` in the build's folder. If you
+updated T3 and something looks wrong, go back to T3's own version until there is a new build.
+
+## Good to know
+
+- The settings TS Code adds are under **Settings › Custom T3**. They stay on each device and don't sync.
+- Your Spaces, splits and filters are kept when you switch back, and are there again when you return.
+- Everything TS Code adds is in English only.
+
+Next: [What needs you](needs-you.md). To install a build, see
+[Installing a build](../maintainer/installing-a-build.md).

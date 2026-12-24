@@ -1,0 +1,39 @@
+{
+  "name": "tscode-docs",
+  "type": "module",
+  "private": true,
+  "version": "0.1.0",
+  "description": "How this custom T3 Code works: the desktop web client, the phone app, and the tools around them.",
+  "scripts": {
+    "predev": "fumadocs-mdx && oat docs generate-index --docs-dir docs --output index.md",
+    "dev": "next dev",
+    "prebuild": "oat docs check --target-dir . && oat docs nav sync --target-dir . --check && fumadocs-mdx && oat docs generate-index --docs-dir docs --output index.md",
+    "build": "next build",
+    "start": "next start",
+    "docs:check": "oat docs check --target-dir .",
+    "docs:lint": "echo 'docs lint disabled'",
+    "docs:format": "echo 'docs formatting disabled'",
+    "docs:format:check": "echo 'docs format check disabled'"
+  },
+  "dependencies": {
+    "@open-agent-toolkit/docs-config": "^0.3.70",
+    "@open-agent-toolkit/docs-theme": "^0.3.70",
+    "@open-agent-toolkit/docs-transforms": "^0.3.70",
+    "fumadocs-core": "^16.20.6",
+    "fumadocs-mdx": "^14.3.2",
+    "fumadocs-ui": "^16.20.6",
+    "next": "^16.5.3",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@open-agent-toolkit/cli": "^0.3.70",
+    "@tailwindcss/postcss": "^4.2.1",
+    "@types/mdx": "^2.0.13",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "tailwindcss": "^4.2.1",
+    "typescript": "^5.8.3"
+  }
+}

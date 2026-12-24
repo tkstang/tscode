@@ -1,0 +1,8 @@
+packages: []
+
+# As in the root workspace.
+allowBuilds:
+  esbuild: true
+
+overrides:
+  mdast-util-to-markdown: 2.1.2

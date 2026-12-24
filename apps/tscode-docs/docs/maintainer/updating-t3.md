@@ -1,0 +1,28 @@
+---
+title: "Moving to a newer nightly"
+description: "The steps to merge a newer T3 nightly into the fork, and what to check when Git finds no conflict."
+---
+
+# Moving to a newer nightly
+
+When Thomas wants something in it, not on a schedule (dec_ogolgcbsb3g3). T3's updater installs only the newest
+nightly and its database moves one way, so T3 is updated first and the fork follows the version it got.
+
+1. `fork/dry-run.sh <tag>` shows what will conflict. The daily check does the same for the newest nightly, in the
+   issue "Nightly dry run".
+2. On a branch from `main`, `git merge --no-ff <tag>`. Resolve the conflicts in the merge commit and nothing
+   else; each further fix is its own commit. Turn on `git config rerere.enabled true`. For a conflict that needed
+   judgment, add a dated line under "## Ports" in that feature's page.
+3. Go through `fork/port-review.sh <tag> <remote>/main`, where the remote is this fork. A clean merge proves little:
+   - Change each new or changed setting and confirm it still does something you can see, also in what the fork
+     replaced: the sidebar, split panes, Home and the voice panel.
+   - Open each entry point it lists, such as the command palette, a menu or a shortcut.
+   - Read the files both sides changed. Judge each new outside link.
+   - Disable each listed GitHub workflow that has no check for upstream's repository.
+4. `fork/check.sh`, an independent review, then merge into `main` with a merge commit, never squashed: the next
+   update needs that history.
+
+T3's own guide in `docs/user/custom-frontends.md` tells agents to rebase a fork. Don't rebase this one: `main` is
+public, and merges are what keep earlier conflict resolutions.
+
+When upstream ships its own version of a fork feature, decide which stays and remove the other in one commit.

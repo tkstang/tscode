@@ -1,0 +1,63 @@
+---
+title: "Spaces"
+description: "Split the sidebar into Spaces, switch between them, and choose where new threads land."
+---
+
+# Spaces
+
+A Space is a named set of projects, thread groups and single threads. The sidebar shows one Space at a time, so you can keep, say, work and personal threads apart. **All** shows everything.
+
+## Make a Space
+
+Click **+** at the right of the dots, at the bottom of the sidebar, and choose **New Space…**. Its options open so you can name it.
+
+**New Space from a group** moves that group in: it stops listing in your other permanent Spaces. The notice has **Undo**.
+
+**Add Unspaced**, in the drop-down at the top of the sidebar, makes a Space of everything no other permanent Space holds.
+
+## Add projects, groups and threads
+
+- **Project:** with a Space you made open, use the project button beside **New thread** and pick one under **Add to** your Space.
+- **Group:** pick it in the same menu, or use **Add to Space** in the group's own menu.
+- **Thread:** right-click it and choose **Add to Space**.
+
+These only add, so something can be in several Spaces. **Settings → Custom T3 → Spaces** has everything in one place.
+
+## Switch Spaces
+
+- Click a dot. Indigo means something there [needs you](needs-you.md).
+- Click the Space's name at the top and pick from the list.
+- Swipe sideways with two fingers over the sidebar.
+- Press ⌃⌥← or ⌃⌥→ to step. ⌃⌥0 opens **All**, and ⌃⌥1 to ⌃⌥9 open the dots after it.
+
+## Style and order them
+
+Right-click a dot for its options: name, icon, color, **Move left** and **Move right**. The color shows when there is no icon. You can also drag a dot. **Dots**, in the drop-down, sets how the open Space's dot looks and turns off **Swipe to switch Spaces**.
+
+**Remove Space…** asks first. Its projects, groups and threads stay.
+
+## Use a temporary Space
+
+**New temporary Space…** and **New temporary Space from a group**, in the **+** menu, suit a short project. A temporary Space only shows its threads; they stay in their own Space too. Its dot shows while it is open or needs you. **Keep a dot** keeps it there, and **Make permanent** moves its groups in for good.
+
+## Find your automations
+
+The **Automations** dot, with a clock icon, lists scheduled runs, workflow runs and other automations. Other Spaces leave them out unless one is pinned or needs you, or you turn on **Show automations** in **Filters**. To remove the dot, turn off **Show the Automations Space** in **Settings → Custom T3 → Spaces**.
+
+## Open a Space in its own window
+
+In the desktop app, choose **Open in new window** in a Space's options. The window has its own thread list and open thread, and stays on that Space.
+
+## Choose where a new thread lands
+
+Pick a group with the first control under the message box, which reads **No group**. **Lands in**, below the headline, names the Spaces that will list the thread. If the open Space isn't one of them, you can add the project or choose **Add this thread**.
+
+## Good to know
+
+- Spaces are saved on this device only.
+- Groups need **Thread groups** in **Settings → Labs**.
+- The open thread still shows in a Space it isn't part of, by itself. Unspaced never does this.
+- Space windows aren't reopened when the app restarts, and you can't drag threads in one.
+- Adding a project brings its threads too, except those in a group that another permanent Space holds. Add that group or thread as well to include it.
+
+How it works: [Spaces](../maintainer/features/spaces.md)

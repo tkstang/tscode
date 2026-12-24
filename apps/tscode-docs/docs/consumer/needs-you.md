@@ -1,0 +1,63 @@
+---
+title: "What needs you"
+description: "Find the threads that wait on you, answer them from the sidebar, and follow what is still working."
+---
+
+# What needs you
+
+Threads that can't go on without you list in **Needs you**, at the very top of the sidebar. The section shows only while something waits. **Working** lists what is still running, if you have that section turned on.
+
+## See what a thread wants
+
+Each row's label says what kind of answer it takes. In Calm and Zen the label is gone, so point at the mark at the end of the row to read it.
+
+| Label | What it wants |
+| --- | --- |
+| **Input** | An answer to a question. Indigo. |
+| **Approval** | A decision on something it wants to do. Amber. |
+| **Blocked** | A reply. The thread finished, but its last message asks you something. Indigo. |
+| **Needs you** | A step only you can do, outside the thread. Indigo. |
+| **Request** | A look at a guest's message. |
+
+A thread that is working and waiting lists only here.
+
+## Answer without opening the thread
+
+1. Click the mark at the end of an **Input** or **Approval** row. A box opens beside it with the latest reply and the question or approval.
+2. For a question, pick with 1 to 9 or type an answer, then press ⏎. With several questions, ⏎ goes to the next one and sends after the last. For an approval, use its buttons.
+
+The box closes once your answer is sent. Press Esc or click elsewhere to leave; what you typed is kept. **Open thread** takes you to the full conversation.
+
+For the other labels, and for a few requests that can't be answered in the box, the mark opens the thread. Answer a **Blocked** thread with an ordinary message.
+
+## Clear a thread that isn't blocked
+
+**Blocked** is a guess from the wording of the reply. When it is wrong, right-click the thread and choose **Not blocked on me**. **Blocked on me** brings it back.
+
+To stop listing blocked threads, right-click or ⌘-click the **Needs you** heading and turn off **Show blocked in Needs you**. It is on by default. The same switch is in the sidebar's **Filters** menu and in **Settings → Custom T3 → Sidebar**.
+
+## Follow what is working
+
+Every working thread moves to **Working**, newest message first, including pinned threads and members of a group. Pinned and grouped threads go back to the place they left. Click the heading to open the section; it starts closed.
+
+The line under the Space's name, such as "3 working · 1 needs you", counts every [Space](spaces.md), not only the open one.
+
+## Bring in threads from other Spaces
+
+With a Space open, both sections list only that Space's threads. Three switches add the rest. All are off by default.
+
+- **Needs you from all Spaces**: questions, approvals and other real requests.
+- **Blocked from all Spaces**: blocked threads.
+- **Working from all Spaces**: working threads.
+
+Find them under **Every Space** in the **Filters** menu, or in **Settings → Custom T3 → Sidebar**. The first two are also in the Space drop-down. The added threads list below your own, under **Other Spaces**. Opening one keeps you in your Space.
+
+## Good to know
+
+- A sent answer can't be undone.
+- A thread with a plan ready doesn't list here. It stays in its place.
+- Snoozed and settled threads stay in their own sections, even when they wait. A new question can wake a snoozed one.
+- **Blocked** reads English wording and can be wrong both ways. Old threads count too, so the first look may list many.
+- **Boring sidebar (group by project)**, in **Settings → Labs**, has neither section.
+
+How it works: [Needs Input](../maintainer/features/needs-input.md)

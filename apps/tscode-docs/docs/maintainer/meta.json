@@ -1,0 +1,13 @@
+{
+  "root": true,
+  "title": "Maintaining TS Code",
+  "pages": [
+    "index",
+    "how-the-fork-works",
+    "updating-t3",
+    "installing-a-build",
+    "phone-builds",
+    "scripts",
+    "features"
+  ]
+}

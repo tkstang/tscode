@@ -1,0 +1,69 @@
+---
+title: "Phone builds"
+description: "Where the TS Code phone app's code and build config live, how it stays apart from the web build, and the shared parts to watch."
+---
+
+# Phone builds
+
+TS Code for iOS is T3's `apps/mobile` with the fork's Spaces, Needs you, Blocked and Captains added. This page says
+where its parts are and what a change can break. For what it does, read [The phone app](../consumer/phone.md).
+
+## Find the code
+
+The phone app is on its own branch, `tkstang/mobile-local-6683`. None of the paths below are on `main` yet.
+
+| Path | Holds |
+| --- | --- |
+| `apps/mobile/fork-config/ts-code/` | The app's identity: Expo config, icon, their tests and the build README |
+| `apps/mobile/src/features/mobileSpaces/` | The Space bar, filters, Space sync form, Captains screen and Blocked checks |
+| `packages/client-runtime/src/mobileSpaces/` | The rules and types that the web and phone share |
+| `apps/web/src/components/sidebar/spaces/spacePublisher*` | The Mac side: **Publish Spaces** in the Spaces settings |
+| `fork/mobile-sync/` | The optional snapshot service, with its own README |
+| `fork/features/mobile-spaces.md` | The feature page: setup, behavior, porting and checks. On `main`, feature pages are now in [Features](features/index.md) |
+
+## Build it
+
+Follow `apps/mobile/fork-config/ts-code/README.md` on the phone branch. It has the environment variables, the
+prebuild commands, the checks and the steps for a new nightly. Its `port-review.sh` example is out of date: the second
+argument is now the phone branch, and the nightly number is gone. Those steps replay the phone commits, while the web
+client [merges nightlies](updating-t3.md). Signing and distribution are separate steps that it does not cover.
+
+```bash
+fork/port-review.sh <new-tag> tkstang/mobile-local-6683 apps/mobile packages/client-runtime packages/shared
+```
+
+Don't use the build, update or submission profiles in `apps/mobile/eas.json`. They belong to upstream, and the fork's
+config stops if it finds an EAS build.
+
+## Keep it apart from the web build
+
+- **The stock app is the default.** `app.config.ts` uses the fork's config only when a TS Code target is set in the
+  environment. With none set, it returns upstream's. A generated TS Code Xcode project without its environment fails
+  instead of building as T3 Code.
+- **It has its own identity.** Name, icon, URL scheme and bundle identifier differ from T3's, and over-the-air
+  updates are off. The bundle identifier comes from your environment. Keep it, the signing team and any address out
+  of the repository.
+- **Phone commits stay separate.** The publisher and shared rules can go to the web build without the phone app.
+  Anything under `apps/mobile` stays in the phone commits, so a conflict there can't hold up a desktop update.
+
+[Installing a build](installing-a-build.md) covers the web client only.
+
+## Take care with the shared parts
+
+- **The sidebar's rules move.** On the phone branch, the rules for Spaces, automations, captains and Blocked live in
+  `client-runtime`, and the web files that held them re-export them. A fix made at the old web path on `main` has to
+  be carried into the shared copy when the branches meet. Git may not do that for you.
+- **`packages/client-runtime/src/state/threadListLayout.ts` is upstream's.** The fork adds an optional `mobileSpaces`
+  input there. Without it, the list must behave as upstream's does.
+- **The snapshot has two ends.** The Mac publishes it, and the service and the phone both parse it with
+  `snapshot.ts`. Change its shape only with all three in mind, because an installed phone app can be older than the
+  Mac's build.
+- **Branding goes through `apps/mobile/src/lib/mobileBranding.ts`.** Use its `isTsCode` and `mobileAppName` for a new
+  screen that names the app. Keep accurate references to T3's servers and services.
+- **Phone text is translated.** Unlike the web fork, it uses the mobile catalogs. Keep those changes in their own
+  commit.
+
+## Before you rely on a build
+
+Run the checks in the build README and the feature page, including the ones on a simulator. Also run the web checks
+when a shared rule changed, since the sidebar uses the same code.
