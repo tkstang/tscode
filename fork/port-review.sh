@@ -1,17 +1,19 @@
 #!/bin/zsh
 # Lists what a move to a new nightly can break without a merge conflict, for the review step.
-#   fork/port-review.sh <new-tag> [<branch>] [<path>...]
-# Compares upstream's changes since the nightly <branch> is on with the files the fork edits. The
-# branch defaults to main, the paths to the web client. Read-only; run it before or after the
-# merge. It names places to look at and never fails: judging them is the review's job.
+#   fork/port-review.sh <new-tag> <ref> [<path>...]
+# Compares upstream's changes since the nightly <ref> is on with the files the fork edits. The ref
+# is the fork without the new nightly: its main on GitHub, such as fork/main, until the merge
+# lands there. The paths default to the web client. Read-only; run it before or after the merge. It names places to look at and never fails: judging them is the review's job.
 cd "${0:A:h}/.." || exit 1
-new=$1 branch=${2:-main}
-git rev-parse -q --verify "$new^{commit}" > /dev/null ||
-  { echo "usage: fork/port-review.sh <new-tag> [<branch>] [<path>...] (fetch tags first)"; exit 2; }
+new=$1 branch=$2
+git rev-parse -q --verify "$new^{commit}" > /dev/null &&
+  git rev-parse -q --verify "$branch^{commit}" > /dev/null ||
+  { echo "usage: fork/port-review.sh <new-tag> <ref> [<path>...] (fetch tags first)"; exit 2; }
+git merge-base --is-ancestor "$new" "$branch" &&
+  { echo "$branch already has $new; give the fork as it was before the merge"; exit 2; }
 paths=(${@:3})
 (( ${#paths} )) || paths=(apps/web packages/client-runtime)
-# Without <new>, so that it also works once the merge is in <branch>.
-from=$(git describe --tags --abbrev=0 --match 'v*nightly*' --exclude "$new" "$branch") ||
+from=$(git describe --tags --abbrev=0 --match 'v*nightly*' "$branch") ||
   { echo "no nightly in $branch"; exit 2; }
 tests=(':(glob)**/*.test.ts' ':(glob)**/*.test.tsx')
 notests=(':(exclude,glob)**/*.test.ts' ':(exclude,glob)**/*.test.tsx')
@@ -63,7 +65,7 @@ echo "\n## GitHub workflows upstream added or changed that run on a push or a sc
 echo "One without a check for upstream's repository would run in the fork: disable it there."
 git diff --name-only --diff-filter=AM $from $new -- .github/workflows | while read -r f; do
   git show "$new:$f" | awk '/^on:/ { on = 1; next } /^[^ #]/ { on = 0 } on' | grep -qE '^ +(push|schedule):' || continue
-  git show "$new:$f" | grep -qE "github.repository(_owner)? ==" && echo "  $f (has a check)" || echo "* $f"
+  git show "$new:$f" | grep -qE "github.repository(_owner)? ==" && echo "  $f (checks the repository somewhere; confirm it covers every job)" || echo "* $f"
 done
 
 echo "\n## Files the fork edits that upstream moved or deleted"

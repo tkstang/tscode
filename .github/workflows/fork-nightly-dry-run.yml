@@ -21,6 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          ref: main
           fetch-depth: 0
 
       - name: Fetch upstream nightlies
@@ -59,14 +60,15 @@ jobs:
         run: |
           title="Nightly dry run"
           issues="repos/$GITHUB_REPOSITORY/issues"
-          number=$(gh api "$issues?state=open&per_page=100" \
+          number=$(gh api "$issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
             --jq "map(select(.title == \"$title\" and .pull_request == null))[0].number // empty")
           if [ -z "$number" ]; then
             gh api "$issues" -f title="$title" -F body=@report.md --jq .html_url
             exit 0
           fi
           last=$(gh api "$issues/$number" --jq .body | sed -n 's/^<!-- tag: \(.*\) -->$/\1/p')
-          gh api -X PATCH "$issues/$number" -F body=@report.md --jq .html_url
+          # The comment first: if it fails, the body still has the old tag and the next run retries.
           if [ "$last" != "$TAG" ]; then
             gh api "$issues/$number/comments" -F body=@report.md --jq .html_url
           fi
+          gh api -X PATCH "$issues/$number" -F body=@report.md --jq .html_url

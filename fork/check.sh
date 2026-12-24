@@ -14,16 +14,10 @@ step() {
 checks() { PATH=$PWD/node_modules/.bin:$bin:$PATH effect-tsgo vp check apps/web packages/client-runtime; }
 runtime() { (cd packages/client-runtime && "$bin/vp" test run); }
 web() { (cd apps/web && "$bin/vp" test run); }
-build() {
-  local nightly=$(git describe --tags --abbrev=0 --match 'v*nightly*')
-  [[ -n $nightly ]] || return 1
-  (cd apps/web && APP_VERSION=${nightly#v} "$bin/vp" run --no-cache build &&
-    grep -rFq --include='*.js' "${nightly#v}" dist)
-}
 step check checks
 step runtime-tests runtime
 step web-tests web
-step build build
+step build fork/build.sh
 echo "commit $(git rev-parse HEAD)$(git diff --quiet HEAD || echo ' plus uncommitted changes')"
 echo "logs   $logs"
 exit $failed

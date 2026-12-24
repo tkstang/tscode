@@ -107,12 +107,15 @@ nightly and its database moves one way, so T3 is updated first and the fork foll
 2. On a branch from `main`, `git merge --no-ff <tag>`. Resolve the conflicts in the merge commit and nothing
    else; each further fix is its own commit. Turn on `git config rerere.enabled true`. For a conflict that needed
    judgment, add a dated line under "## Ports" in that feature's page.
-3. Go through `fork/port-review.sh <tag>`. A clean merge proves little:
+3. Go through `fork/port-review.sh <tag> <remote>/main`, where the remote is this fork. A clean merge proves little:
    - Change each new or changed setting and confirm it still does something you can see, also in what the fork
      replaced: the sidebar, split panes, Home and the voice panel.
    - Open each entry point it lists, such as the command palette, a menu or a shortcut.
    - Read the files both sides changed. Judge each new outside link.
    - Disable each listed GitHub workflow that has no check for upstream's repository.
+T3's own guide in `docs/user/custom-frontends.md` tells agents to rebase a fork. Don't rebase this one: `main` is
+public, and merges are what keep earlier conflict resolutions.
+
 4. `fork/check.sh`, an independent review, then merge into `main` with a merge commit, never squashed: the next
    update needs that history.
 
@@ -120,8 +123,10 @@ When upstream ships its own version of a fork feature, decide which stays and re
 
 ## Installing a build
 
-From a clean `main`, run `fork/check.sh`, which also builds, then `fork/install.sh <ssh-host>` and push the tag it
-made. Thomas reloads T3 to see it. To go back, choose the newest `custom-<nightly>-backup-…` folder under
+From a clean `main`, run `fork/check.sh`, which also builds, then `fork/install.sh <ssh-host>`. **T3 watches the
+folder and reloads its window once the new build is in place.** Agents keep running, but it interrupts whoever is
+typing. After a move to a newer nightly the folder is a new one, so Thomas picks it under
+**View → Use Custom Frontend…** once. To go back, choose the newest `custom-<nightly>-backup-…` folder under
 **View → Use Custom Frontend…**, or build an `installed/…` tag. **View → Restore Bundled Frontend** is T3's own.
 
 For a live preview, run `vp run dev:web` (or `vp run dev:web --share` for a trusted tailnet) and open the printed
@@ -134,9 +139,10 @@ first: the page runs with the desktop's permissions. See
 Nothing here ships in the app. Each script's header says how to call it.
 
 - `check.sh`: format, lint, types, client-runtime and web tests, and the web build.
-- `check-build.sh`: confirms the web build is newer than HEAD and holds every marker in `features.tsv`. Give a new
+- `build.sh`: the web build alone. It records the commit it was built from.
+- `check-build.sh`: confirms the web build is of HEAD and holds every marker in `features.tsv`. Give a new
   feature a row there.
-- `install.sh`: puts the build on a Mac, keeps the two newest backups, and tags the commit.
+- `install.sh`: puts the build on a Mac, keeps the two newest backups, tags the commit and pushes the tag.
 - `dry-run.sh`: trial-merges a nightly and lists the conflicts, changing nothing.
 - `port-review.sh`: lists what a nightly can break without a conflict. Give a branch and paths to use it for another
   client, such as `apps/mobile`.
