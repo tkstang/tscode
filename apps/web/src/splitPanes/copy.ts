@@ -38,6 +38,8 @@ export const SPLIT_COPY = {
       : `Open ${count} ${count === 1 ? "thread" : "threads"} as split`,
   openedMostRecent: (count: number) =>
     `Opened the ${MAX_SPLIT_PANES} most recent of ${count} threads. ${count - MAX_SPLIT_PANES} ${count - MAX_SPLIT_PANES === 1 ? "was" : "were"} left out.`,
+  noLongerListed: (count: number) =>
+    `${count} ${count === 1 ? "thread is" : "threads are"} no longer here, so ${count === 1 ? "it was" : "they were"} left out.`,
   showHereTakesOne: (count: number) =>
     `Only the first of ${count} threads was shown here; a pane shows one thread.`,
 } as const;

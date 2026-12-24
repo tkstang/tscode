@@ -47,11 +47,16 @@ export function sectionSplitMenu(
   };
 }
 
-/** Opens the split, and returns the thread to show: the open one if it is in there, or the first. */
+/**
+ * Opens the split, and returns the thread to show: the open one if it is in there, or the first.
+ * `gone` counts threads the menu offered that were archived or deleted before the click.
+ */
 export function openAsSplit(
   threads: ReadonlyArray<EnvironmentThreadShell>,
   openKey: string | null,
+  gone: number,
 ): ScopedThreadRef | null {
+  if (gone > 0) toastManager.add({ type: "info", title: SPLIT_COPY.noLongerListed(gone) });
   const refs = threadsForSplit(threads).map((thread) =>
     scopeThreadRef(thread.environmentId, thread.id),
   );

@@ -3726,7 +3726,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       const now = readThreadShell(scopeThreadRef(thread.environmentId, thread.id));
       return now === null || now.archivedAt !== null ? [] : [now];
     });
-    const shown = openAsSplit(listed, routeThreadKey);
+    const shown = openAsSplit(listed, routeThreadKey, threads.length - listed.length);
     if (shown !== null) void navigateToThread(shown);
   });
   // custom: splits show only in a wide main window (tkstang/open-as-split)
