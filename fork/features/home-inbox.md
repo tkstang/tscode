@@ -57,16 +57,12 @@ state (selection, folds, filter) is a module store, so switching pages keeps it.
 `respondToUserInput` and `respondToApproval`, keeps drafts in memory keyed by request, and is shared
 with the sidebar ([sidebar-answer.md](sidebar-answer.md)).
 
-**Colors.** A badge, a row's dot and a question's card use the color the sidebar gives that state:
-indigo for a question or a Blocked thread, amber for an approval or a usage limit, fuchsia for a guest
-request, red for a failure (dec_wmrp3fb5rna7, in the `t3-home-design` Meta; built 2026-12-23).
-`WAITING_COLOR` in `HomePage.tsx` holds them. The counts on the tabs stay amber.
-
 ## Known gaps
 
 - A Blocked thread has no card, and the preview has no message box. Open the thread to answer it.
-- The wider Home and Inbox design waits until after the sidebar (dec_lpyzunyb4vzt, in the
-  `t3-home-design` Meta).
+- Status colors don't match the sidebar's yet: a question's badge is amber here and indigo there.
+  Thomas wants them to match (dec_wmrp3fb5rna7, in the `t3-home-design` Meta) and put the Home and
+  Inbox design off until after the sidebar (dec_lpyzunyb4vzt, same Meta).
 - Drafts live in memory only; a reload drops them.
 - The preview shows the first pending question or approval of a thread, not every one.
 - Overview's Change menu lists pinned threads only (plus the current choice); any other thread is chosen from its right-click menu.
