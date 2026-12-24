@@ -676,6 +676,12 @@ export function installFakeEnvironment(
   };
 }
 
+/** Fork: split panes. Serves one more thread mid-test, as after a launch. */
+export function addFakeThread(thread: FakeThread): void {
+  threads = [...threads, thread];
+  publishSnapshots();
+}
+
 /**
  * Fork: split panes. Deletes a served thread mid-test: the shell drops it and its live detail
  * subscription hears that it was deleted.

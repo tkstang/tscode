@@ -5,6 +5,9 @@ import { MAX_SPLIT_PANES } from "./splitPanes.logic";
 
 export const SPLIT_COPY = {
   thread: "Thread",
+  newThread: "New thread",
+  notSent: "Not sent yet. Click to go on writing.",
+  sendFirst: "Send this new thread first, then open another beside it.",
   focusPane: "Focus this pane",
   expandPane: "Expand pane",
   backToGrid: "Back to grid",

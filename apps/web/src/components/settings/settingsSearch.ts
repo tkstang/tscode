@@ -465,9 +465,12 @@ const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "home-shortcut",
-    title: msg("Home: Keyboard shortcut"),
+    title: msg("Home and split shortcuts"),
     to: "/settings/home",
-    searchTerms: [msg("go to home keyboard shortcut keybinding hotkey"), CUSTOM_T3_LABEL],
+    searchTerms: [
+      msg("go to home new thread beside split pane keyboard shortcut keybinding hotkey"),
+      CUSTOM_T3_LABEL,
+    ],
   },
   {
     id: "home-open-on-start",

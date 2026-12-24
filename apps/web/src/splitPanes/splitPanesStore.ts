@@ -47,6 +47,9 @@ interface SplitPanesStore extends SplitPanesState {
   readonly expandedKey: string | null;
   /** Grids the user collapsed to one thread, which that thread can bring back for a while. */
   readonly collapsed: ReadonlyArray<CollapsedSplit>;
+  /** Not persisted: where the draft that opens next goes, beside which thread. */
+  readonly beside: { readonly anchor: ScopedThreadRef; readonly placement: Placement } | null;
+  setBeside: (beside: SplitPanesStore["beside"]) => void;
   setExpanded: (ref: ScopedThreadRef | null) => void;
   /**
    * Applies one pane's lifecycle verdict. When that pane is the routed one, also records where the
@@ -88,6 +91,10 @@ export const useSplitPanesStore = create<SplitPanesStore>()(
       routeForward: null,
       expandedKey: null,
       collapsed: [],
+      beside: null,
+      setBeside: (beside) => {
+        if (get().beside !== beside) set({ beside });
+      },
       setExpanded: (ref) => {
         const expandedKey = ref === null ? null : scopedThreadKey(ref);
         if (get().expandedKey !== expandedKey) set({ expandedKey });
