@@ -297,7 +297,8 @@ As of 2026-12-23:
 - **The four commits that had no independent review were reviewed on 2026-12-23** (GPT 6.3 Astra). It
   found four problems, all fixed the same day in e428ae9aeb: an answer could reach a request that had
   replaced the one read out, a late tool result could act on a newer turn, "none of these" couldn't be
-  answered, and a dropped connection hid Undo. The fixes themselves were tested, not reviewed again.
+  answered, and a dropped connection hid Undo. A second check of the fixes found gaps in three of them,
+  closed in 8d191bf36e. Those last corrections were tested, not reviewed again.
 - **Thomas hasn't passed the live retest** of the 2026-12-21 fixes: answer a thread's several questions in
   one go, and send a message to a thread by describing it, with no extra approvals.
 - **A launched skill's result** has not been heard live.
