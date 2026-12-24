@@ -202,6 +202,81 @@ export function dissolveSplit(state: SplitPanesState, splitId: string): SplitPan
   return splits.length === state.splits.length ? state : { splits };
 }
 
+/** A grid the user collapsed to one of its threads, which can bring it back for a while. */
+export interface CollapsedSplit {
+  readonly split: SavedSplit;
+  /** The thread that was kept on screen. Only this one offers the grid again. */
+  readonly kept: ScopedThreadRef;
+  readonly at: number;
+}
+
+export const RESUME_GRID_MS = 60 * 60_000;
+
+const isKeptBy = (ref: ScopedThreadRef) => {
+  const key = scopedThreadKey(ref);
+  return (entry: CollapsedSplit) => scopedThreadKey(entry.kept) === key;
+};
+
+/** Ends the split and remembers it for `kept`, in place of an earlier one. */
+export function collapseSplit(
+  state: SplitPanesState,
+  collapsed: ReadonlyArray<CollapsedSplit>,
+  splitId: string,
+  kept: ScopedThreadRef,
+  at: number,
+) {
+  const split = state.splits.find((entry) => entry.id === splitId);
+  if (split === undefined) return { splits: state.splits, collapsed };
+  const isKept = isKeptBy(kept);
+  return {
+    splits: dissolveSplit(state, splitId).splits,
+    collapsed: [...collapsed.filter((entry) => !isKept(entry)), { split, kept, at }],
+  };
+}
+
+/** The grid `ref` can bring back, without the threads that are in another split by now. */
+export function resumableSplit(
+  state: SplitPanesState,
+  collapsed: ReadonlyArray<CollapsedSplit>,
+  ref: ScopedThreadRef,
+): CollapsedSplit | null {
+  const entry = collapsed.find(isKeptBy(ref));
+  if (entry === undefined) return null;
+  const taken = new Set(state.splits.flatMap(panesOf).map(scopedThreadKey));
+  const split = withoutThreads({ splits: [entry.split] }, taken).splits[0];
+  return split === undefined ? null : { ...entry, split };
+}
+
+/** Forgets grids whose kept thread is in a split again. */
+export function stillCollapsed(
+  collapsed: ReadonlyArray<CollapsedSplit>,
+  state: SplitPanesState,
+): ReadonlyArray<CollapsedSplit> {
+  const left = collapsed.filter((entry) => findSplitForThread(state, entry.kept) === null);
+  return left.length === collapsed.length ? collapsed : left;
+}
+
+/** Applies one thread's lifecycle verdict to the collapsed grids, as `reconcileSplits` does. */
+export function reconcileCollapsed(
+  collapsed: ReadonlyArray<CollapsedSplit>,
+  ref: ScopedThreadRef,
+  verdict: PaneLifecycleVerdict,
+): ReadonlyArray<CollapsedSplit> {
+  const key = scopedThreadKey(ref);
+  const verdicts = new Map([[key, verdict]]);
+  const isKept = isKeptBy(ref);
+  let changed = false;
+  const next = collapsed.flatMap((entry) => {
+    const { splits } = reconcileSplits({ splits: [entry.split] }, verdicts);
+    if (splits[0] === entry.split) return [entry];
+    changed = true;
+    if (splits[0] === undefined) return [];
+    if (!isKept(entry)) return [{ ...entry, split: splits[0] }];
+    return verdict.kind === "remove" ? [] : [{ ...entry, split: splits[0], kept: verdict.to }];
+  });
+  return changed ? next : collapsed;
+}
+
 /**
  * Whether the split takes the route when `ref`, the routed thread, leaves along with `alsoLeaving`:
  * true when `ref` sits in a split with a pane that stays. That split forwards the route to the pane
@@ -336,4 +411,20 @@ export function sanitizeSplitPanesState(raw: unknown): SplitPanesState {
     return [{ id: entry.id, root: canonical }];
   };
   return { splits: raw.splits.flatMap(readSplit) };
+}
+
+/** Reads the persisted collapsed grids, leaving out malformed ones and those past their time. */
+export function sanitizeCollapsedSplits(raw: unknown, now: number): ReadonlyArray<CollapsedSplit> {
+  if (!isRecord(raw) || !Array.isArray(raw.collapsed)) return [];
+  return raw.collapsed.flatMap((entry: unknown): CollapsedSplit[] => {
+    if (!isRecord(entry) || !isRecord(entry.kept) || typeof entry.at !== "number") return [];
+    const { environmentId, threadId } = entry.kept;
+    const split = sanitizeSplitPanesState({ splits: [entry.split] }).splits[0];
+    const kept =
+      split &&
+      panesOf(split).find(
+        (pane) => pane.environmentId === environmentId && pane.threadId === threadId,
+      );
+    return split && kept && now - entry.at < RESUME_GRID_MS ? [{ split, kept, at: entry.at }] : [];
+  });
 }
