@@ -35,7 +35,7 @@ too, from their live tests. The rest carries over from Switchboard or is an agen
 | What's waiting on me                  | yes        | no                  | read only                        |
 | Find a thread, or talk about just one | yes        | no                  | read only                        |
 | A thread's status and last messages   | yes        | yes                 | read only                        |
-| A recap of a time window              | yes        | yes, of all threads | read only                        |
+| A recap of a time window              | yes        | yes, of that thread | read only                        |
 | Answer a thread's open question       | yes        | yes                 | after 2 s                        |
 | Send a message (reply)                | yes        | yes                 | after 2 s, behind a running turn |
 | Steer the running turn                | no         | yes                 | after 2 s, joins the turn        |
@@ -69,7 +69,8 @@ too, from their live tests. The rest carries over from Switchboard or is an agen
   tool log, buttons pushed off the panel and a code read aloud).
 - Each act shows its countdown or outcome. An act still waiting has an Undo, and so does the last one done if
   it can be reversed. The latest shows what it sends, up to four lines; an answer shows only its summary.
-- The panel sits above dialogs, and can't be closed while an act is still waiting, so Undo stays in reach.
+- The panel sits above dialogs, and can't be closed while an act is still waiting, so Undo stays in reach,
+  also when the connection drops.
 - The transcript (the last 40 captions) stays after End, until the panel closes or a session starts.
 
 ## When voice may act
@@ -139,9 +140,13 @@ The model's call alone never undoes. Spoken undo is refused unless all of these 
 
 - **The question must be unchanged.** The thread is read when the answer is built, again before it is
   queued, and again after the 2 s. The same request, questions and choices must still be waiting.
+- **It must be the question voice read.** Options go by number, so once `get_thread_status` has read a
+  request, an answer is refused if the thread now asks something else, and voice reads the new one first.
 - **All of a request's questions go together,** as in T3's own form, because T3 takes a request whole.
   Every required question needs an answer, and a required minimum of choices must be met by options, not
   text. (Until 2026-12-21 voice refused any request with several questions.)
+- **"None of these"** is an empty list of options, where T3's form also allows checking none. An answer
+  left out is never taken for it.
 - **An option or text, not both.** Options go by number or exact label; a label two options share names
   neither. When Thomas picks an option and adds notes, voice sends text, the option then the notes, so
   the notes aren't lost (2026-12-21).
@@ -289,18 +294,16 @@ Conflicts and regressions that needed judgment when the feature moved to a new n
 
 As of 2026-12-23:
 
-- **Four commits have had no independent review.** Three came before the move to 6683: 9ae71f6993 (which
-  turn a response answers, part of deciding when voice may act), 264eb3dd51 (several questions at once) and
-  9f01f0a57f (messages to quiet threads, guessing the thread). The fourth, fa90cac29e, adapted voice to 6683. A review of that move checked voice only against the new nightly.
+- **The four commits that had no independent review were reviewed on 2026-12-23** (GPT 6.3 Astra). It
+  found four problems, all fixed the same day in e428ae9aeb: an answer could reach a request that had
+  replaced the one read out, a late tool result could act on a newer turn, "none of these" couldn't be
+  answered, and a dropped connection hid Undo. The fixes themselves were tested, not reviewed again.
 - **Thomas hasn't passed the live retest** of the 2026-12-21 fixes: answer a thread's several questions in
   one go, and send a message to a thread by describing it, with no extra approvals.
 - **A launched skill's result** has not been heard live.
 
 ### Open
 
-- A recap in a session about one thread covers every thread, and voice can then read those too:
-  `get_activity` isn't limited to the session's thread. Acts still are.
-- The settings page still says voice reads the whole prompt back before a skill starts. It doesn't.
 - Esc in the Captains view ends voice instead of closing Captains; Thomas hasn't chosen
   ([one-build.md](one-build.md)).
 - The assistant may still be speaking during the 2 s delay, and "undo" over its speech is refused. The
