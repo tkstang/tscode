@@ -1,6 +1,8 @@
 # One build
 
-Branch `tkstang/one-build-<nightly>`, cut from `tkstang/custom-<nightly>` after voice, so it merges after every feature. `tkstang/fork-docs-<nightly>`, which carries these pages, comes after it, then `nest-follow`, a later part of [thread-nesting.md](thread-nesting.md).
+Branch `tkstang/one-build-<nightly>`, cut from `tkstang/custom-<nightly>` after voice, so it merges after every feature. `tkstang/fork-docs-<nightly>`, which carries these pages, comes after it, then `nest-follow`, a later part of
+[thread-nesting.md](thread-nesting.md), and `home-sidebar-marks`, which gives Home the sidebar's status colors
+([home-inbox.md](home-inbox.md)).
 
 Since 2026-12-23 everything ships in one build, `custom-<nightly>` (dec_zpxah5cgdcwh, in the `custom-t3`
 Meta). Blocked threads, the new sidebar and voice each had a build of their own, and Thomas had too many to
@@ -22,9 +24,6 @@ take the last listed feature inside that merge as the starting point, and drop t
 - **A Blocked row's mark** says it is blocked on a reply, not that something has to be done.
 - **Voice's "What's waiting on me?"** leaves out threads that are only Blocked, since voice names
   open requests only.
-- **Home's Inbox** uses the sidebar's status colors ([home-inbox.md](home-inbox.md)), and **group headings**
-  show no pull request count ([sidebar-calm.md](sidebar-calm.md)). Both follow dec_wmrp3fb5rna7, in the
-  `t3-home-design` Meta.
 - **The sidebar footer** narrows its buttons sooner, since the Captains hat and the waveform are both there, and
   most when a warning shows beside them.
 
