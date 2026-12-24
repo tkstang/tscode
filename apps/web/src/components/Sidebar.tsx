@@ -825,8 +825,8 @@ function useSidebarThreads(input: {
     }),
     away: [...scopedPartition.needsInputThreads, ...scopedPartition.workingThreads],
     hosts: [
-      ...(needsInputExpanded ? scopedPartition.needsInputThreads : EMPTY_THREADS),
-      ...(workingShelfExpanded ? scopedPartition.workingThreads : EMPTY_THREADS),
+      needsInputExpanded ? scopedPartition.needsInputThreads : EMPTY_THREADS,
+      workingShelfExpanded ? scopedPartition.workingThreads : EMPTY_THREADS,
     ],
     connectedEnvironmentIds,
   });
@@ -2043,11 +2043,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       removeFromSelection(
         keys
           .flatMap((key) => shownNested.get(key) ?? [])
-          .filter((nestedKey) => nestedKey !== routeRowThreadKey),
+          .filter((key) => key !== routeRowThreadKey && !nesting.busyKeys.has(key)),
       );
     }
     setNestsFolded(keys, folded);
   };
+  const foldableNestKeys = [...nesting.nests].flatMap(([key, { nested }]) =>
+    nested.length > 0 ? [key] : [],
+  );
   const toggleThreadNest = useStableCallback((key: string) =>
     foldNests([key], unfoldedKeys.has(key)),
   );
@@ -4705,9 +4708,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 automationCount={sidebarFilters.automationCount}
                 onSetGroupsCollapsed={(collapsed) => setGroupsCollapsed(null, collapsed)}
                 onSetNestsFolded={
-                  nesting.nests.size === 0
+                  foldableNestKeys.length === 0
                     ? null
-                    : (folded) => foldNests([...nesting.nests.keys()], folded)
+                    : (folded) => foldNests(foldableNestKeys, folded)
                 }
                 hiddenProjectCount={
                   scopeGroups.filter((group) =>
