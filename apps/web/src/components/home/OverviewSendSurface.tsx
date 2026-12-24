@@ -1,7 +1,7 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 // Custom (tkstang/overview-send): answer the report's choices and ask follow-ups from Overview.
 // See fork/features/overview-send.md.
-import type { MessageId, ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts";
 import { type MouseEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 
 import { readThreadShell } from "../../state/entities";
@@ -24,7 +24,6 @@ import {
 export interface OverviewSendSource {
   readonly captain: OverviewSendTarget;
   readonly runId: string;
-  readonly messageId: MessageId;
 }
 
 const SENT_MARK_CSS = `[data-overview-send-root] li[data-overview-sent]::before {
@@ -131,14 +130,7 @@ export function OverviewSendSurface(props: {
   return (
     <div ref={rootRef} className="relative" data-overview-send-root="">
       <style>{SENT_MARK_CSS}</style>
-      <div
-        data-assistant-citation-source={source.messageId}
-        data-assistant-citation-environment={source.captain.ref.environmentId}
-        data-assistant-citation-thread={source.captain.ref.threadId}
-        onClickCapture={onClickCapture}
-      >
-        {props.children}
-      </div>
+      <div onClickCapture={onClickCapture}>{props.children}</div>
       <OverviewSelectionToolbar
         rootRef={rootRef}
         targetsAt={targetsAt}

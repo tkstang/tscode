@@ -59,7 +59,11 @@ export function useLatestThreadReply({ environmentId, threadId }: ScopedThreadRe
   const query = useEnvironmentQuery(
     latestReplyQuery({
       environmentId,
-      input: { threadId, fields: ["runs", "messages"], acceptPrunedOffWindowMessages: true },
+      input: {
+        threadId,
+        fields: ["runs", "messages", "turnItems"],
+        acceptPrunedOffWindowMessages: true,
+      },
     }),
   );
   const report = query.data ? latestReply(query.data) : null;

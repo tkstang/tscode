@@ -527,18 +527,62 @@ it("shows the final reply of the latest completed run, never a mid-run or failed
   const projection = {
     runs: runs.map((r) => r.run),
     messages: runs.flatMap((r) => r.messages),
+    turnItems: [],
   } as unknown as Parameters<typeof latestReply>[0];
   expect(latestReply(projection)).toEqual({
     working: true,
-    reply: { at: NOW, runId: "r1", text: "Report 1" },
+    reply: { at: NOW, runId: "r1", text: "Report 1", parts: [{ text: "Report 1" }] },
   });
-  expect(latestReply({ runs: [], messages: [] })).toEqual({ working: false, reply: null });
+  expect(latestReply({ runs: [], messages: [], turnItems: [] })).toEqual({
+    working: false,
+    reply: null,
+  });
   // A stale unfinished run behind a newer finished one is not "working".
   const settled = {
     ...projection,
     runs: [...projection.runs.slice(0, 3), { ...projection.runs[3]!, ordinal: 0 }],
   };
   expect(latestReply(settled).working).toBe(false);
+});
+
+it("keeps a report that a stop hook or a steer made the agent add to", () => {
+  const at = DateTime.makeUnsafe(NOW);
+  const messages = [
+    { id: "m0", role: "assistant", runId: "r1", text: "Report 0", streaming: false },
+    { id: "m1", role: "assistant", runId: "r2", text: "Checking threads…", streaming: false },
+    { id: "m2", role: "assistant", runId: "r2", text: "Report 1", streaming: false },
+    { id: "m3", role: "assistant", runId: "r2", text: "Nothing to ask here.", streaming: false },
+  ];
+  const answered = (messageId: string, runId: string) => ({
+    type: "assistant_message",
+    phase: "final_answer",
+    messageId,
+    runId,
+  });
+  const projection = {
+    runs: [
+      { id: "r1", ordinal: 1, status: "completed", completedAt: at },
+      { id: "r2", ordinal: 2, status: "completed", completedAt: at },
+    ],
+    messages,
+    turnItems: [
+      answered("m0", "r1"),
+      { type: "assistant_message", messageId: "m1", runId: "r2" },
+      answered("m2", "r2"),
+      { type: "notification", runId: "r2" },
+      { type: "assistant_message", messageId: "m3", runId: "r2" },
+    ],
+  } as unknown as Parameters<typeof latestReply>[0];
+  expect(latestReply(projection).reply).toMatchObject({
+    runId: "r2",
+    text: "Report 1\n\nNothing to ask here.",
+    parts: [
+      { messageId: "m2", text: "Report 1" },
+      { messageId: "m3", text: "Nothing to ask here." },
+    ],
+  });
+  // Without turn items only the closing message counts, which is what Blocked reads.
+  expect(latestReply({ ...projection, turnItems: [] }).reply?.text).toBe("Nothing to ask here.");
 });
 
 // Custom (tkstang/home-hidden): Home applies the sidebar's Filters before every panel.
