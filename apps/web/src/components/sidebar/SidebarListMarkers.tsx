@@ -2,9 +2,11 @@ import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { type ReactNode, useLayoutEffect } from "react";
+import { openContextMenuFromKeyboard } from "~/contextMenuSource";
 import { cn } from "~/lib/utils";
 import {
   animateSidebarLayoutChanges,
+  NEEDS_INPUT_SECTION_STYLE,
   sidebarMarkerId,
   type SidebarListMarker,
 } from "../Sidebar.logic";
@@ -15,8 +17,10 @@ function SortableSidebarMarker(props: {
   className?: string;
   children?: ReactNode;
   revealOverflow?: boolean;
+  onOpenMenu?: ((position: { x: number; y: number }) => void) | undefined;
   "data-testid"?: string;
 }) {
+  const { onOpenMenu } = props;
   const { node, setNodeRef, transform, transition } = useSortable({
     id: sidebarMarkerId(props.marker),
     disabled: SIDEBAR_SORTABLE_DRAG_DISABLED,
@@ -34,6 +38,23 @@ function SortableSidebarMarker(props: {
       data-thread-selection-safe
       data-testid={props["data-testid"]}
       className={cn("list-none", props.className)}
+      onContextMenu={
+        onOpenMenu &&
+        ((event) => {
+          event.preventDefault();
+          onOpenMenu({ x: event.clientX, y: event.clientY });
+        })
+      }
+      // ⌘-click opens the menu too, before the heading's own click folds the section.
+      onClickCapture={
+        onOpenMenu &&
+        ((event) => {
+          if (!event.metaKey) return;
+          event.preventDefault();
+          event.stopPropagation();
+          onOpenMenu({ x: event.clientX, y: event.clientY });
+        })
+      }
       style={{
         transform: CSS.Translate.toString(transform),
         transition: props.marker.endsWith("-placeholder") ? "none" : transition,
@@ -75,18 +96,78 @@ export function SidebarSectionPlaceholder(props: {
   );
 }
 
-export function SidebarDragBoundary(props: {
-  marker: "pinned-header" | "pinned-divider";
+/** Custom (tkstang/every-space): labels the rows another Space lists in Needs Input or Working. */
+export function SidebarElsewhereMarker(props: {
+  marker: "needs-input-elsewhere" | "working-elsewhere";
   label: string;
-  visible: boolean;
-  isDropTarget: boolean;
 }) {
   return (
     <SortableSidebarMarker
       marker={props.marker}
       data-testid={`sidebar-${props.marker}`}
-      className={cn("pointer-events-none relative mx-0.5 -mb-px", props.visible ? "h-6" : "h-0")}
+      className="pointer-events-none mx-0.5"
     >
+      <div
+        data-custom="sidebar-every-space"
+        className="flex items-center gap-2 px-2 pt-1.5 pb-0.5 text-2xs text-sidebar-muted-foreground"
+      >
+        <span className="shrink-0">{props.label}</span>
+        <span aria-hidden className="h-px flex-1 bg-sidebar-border" />
+      </div>
+    </SortableSidebarMarker>
+  );
+}
+
+/**
+ * Custom (tkstang/space-visitor): the gap above the open thread a held Space leaves out. While
+ * Needs Input lists, it draws the hairline that closes that section, so the row sits below it.
+ */
+export function SidebarSpaceVisitorMarker(props: { closesNeedsInput: boolean }) {
+  return (
+    <SortableSidebarMarker
+      marker="space-visitor"
+      data-testid="sidebar-space-visitor"
+      className={cn(
+        "pointer-events-none relative mx-0.5 -mb-px",
+        props.closesNeedsInput ? "h-3" : "h-0",
+      )}
+    >
+      {props.closesNeedsInput ? (
+        <div
+          aria-hidden
+          data-custom="sidebar-needs-input-divider"
+          className={cn("absolute inset-x-2 top-1.5", NEEDS_INPUT_SECTION_STYLE.dividerClassName)}
+        />
+      ) : null}
+    </SortableSidebarMarker>
+  );
+}
+
+export function SidebarDragBoundary(props: {
+  marker: "pinned-header" | "pinned-divider";
+  label: string;
+  visible: boolean;
+  isDropTarget: boolean;
+  /** Custom (tkstang/sidebar-attention): the hairline closing the Needs Input section above. */
+  closesNeedsInput?: boolean;
+}) {
+  const divider = props.closesNeedsInput === true && !props.visible;
+  return (
+    <SortableSidebarMarker
+      marker={props.marker}
+      data-testid={`sidebar-${props.marker}`}
+      className={cn(
+        "pointer-events-none relative mx-0.5 -mb-px",
+        props.visible ? "h-6" : divider ? "h-3" : "h-0",
+      )}
+    >
+      {divider ? (
+        <div
+          aria-hidden
+          data-custom="sidebar-needs-input-divider"
+          className={cn("absolute inset-x-2 top-1.5", NEEDS_INPUT_SECTION_STYLE.dividerClassName)}
+        />
+      ) : null}
       {props.visible ? (
         <div className="sidebar-drag-boundary-label absolute inset-x-2 top-1 flex h-4 items-center gap-2">
           <span
@@ -111,7 +192,7 @@ export function SidebarDragBoundary(props: {
 }
 
 export function SidebarSectionHeader(props: {
-  marker: "working-header" | "snoozed-header" | "settled-header";
+  marker: "needs-input-header" | "working-header" | "snoozed-header" | "settled-header";
   label: string;
   /** A muted trailing count. */
   count: number;
@@ -119,25 +200,36 @@ export function SidebarSectionHeader(props: {
   dragging?: boolean;
   isDropTarget?: boolean;
   toggle: { expanded: boolean; onToggle: () => void };
+  /** custom: an empty shelf that can still load rows also toggles (tkstang/spaces-poc) */
+  canToggle?: boolean;
+  /** custom: right-click or ⌘-click on the heading (tkstang/reply-asks) */
+  onOpenMenu?: ((position: { x: number; y: number }) => void) | undefined;
 }) {
+  const canToggle = props.canToggle ?? props.count > 0;
   const shelf =
-    props.marker === "working-header"
-      ? "working"
-      : props.marker === "snoozed-header"
-        ? "snoozed"
-        : "settled";
+    props.marker === "needs-input-header"
+      ? "needs-input"
+      : props.marker === "working-header"
+        ? "working"
+        : props.marker === "snoozed-header"
+          ? "snoozed"
+          : "settled";
   return (
     <SortableSidebarMarker
       marker={props.marker}
       data-testid={`sidebar-${props.marker}`}
       className={cn("relative mx-0.5 h-8", props.className)}
+      onOpenMenu={props.onOpenMenu}
     >
       <CollapsibleSectionHeader
-        data-sidebar-row={`shelf:${shelf}`}
-        onClick={props.toggle.onToggle}
-        expanded={props.toggle.expanded}
+        data-sidebar-row={canToggle ? `shelf:${shelf}` : undefined}
+        onClick={canToggle ? props.toggle.onToggle : undefined}
+        // The menu event reaches the marker around this button.
+        onKeyDown={props.onOpenMenu && openContextMenuFromKeyboard}
+        aria-haspopup={props.onOpenMenu && "menu"}
+        expanded={canToggle ? props.toggle.expanded : undefined}
         tone={props.isDropTarget ? "accent" : props.dragging ? "emphasized" : "muted"}
-        data-testid={`sidebar-${shelf}-shelf-toggle`}
+        data-testid={canToggle ? `sidebar-${shelf}-shelf-toggle` : undefined}
         accessory={<span className="font-normal tabular-nums">{props.count}</span>}
       >
         {props.label}

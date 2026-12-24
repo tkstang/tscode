@@ -54,6 +54,9 @@ const SHORT_SUMMARY = {
         other: part`Discarded ${{ count }},`,
       },
     )}`,
+  // custom: English only, like the fork's other copy (tkstang/bulk-send)
+  Read: ({ count }: { count: number }) => `Marked ${count} read,`,
+  Unread: ({ count }: { count: number }) => `Marked ${count} unread,`,
 };
 
 /** Fills the free space in the sidebar footer's utility row, so it never moves or covers the list. */

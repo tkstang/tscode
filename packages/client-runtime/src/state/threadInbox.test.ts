@@ -97,18 +97,37 @@ describe("createInboxReturnTracker", () => {
     expect(tracker.returnedAt(thread("a", false))).toBe(14_500);
   });
 
-  it.each([{ hasPendingApprovals: true }, { pinnedAt: "2026-06-01T00:00:01Z" }])(
-    "ends a grace immediately for attention or manual placement: %j",
-    (change) => {
-      const tracker = createInboxReturnTracker();
-      tracker.observe([thread("a", true)]);
-      tracker.observe([thread("a", false)]);
-      tracker.observe([{ ...thread("a", false), ...change }]);
-      expect(tracker.isWorking(thread("a", false))).toBe(false);
-      expect(tracker.returnedAt(thread("a", false))).toBe(10_000);
-      expect(vi.getTimerCount()).toBe(0);
-    },
-  );
+  it.each([
+    { hasPendingApprovals: true },
+    { runtime: thread("a", true).runtime, pendingGuestMessageCount: 1 },
+    { pinnedAt: "2026-06-01T00:00:01Z" },
+  ])("ends a grace immediately for attention or manual placement: %j", (change) => {
+    const tracker = createInboxReturnTracker();
+    tracker.observe([thread("a", true)]);
+    tracker.observe([thread("a", false)]);
+    tracker.observe([{ ...thread("a", false), ...change }]);
+    expect(tracker.isWorking(thread("a", false))).toBe(false);
+    expect(tracker.returnedAt(thread("a", false))).toBe(10_000);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("gives a thread pinned throughout the grace only when pinned threads work", () => {
+    const pinned = (working: boolean) => ({
+      ...thread("a", working),
+      pinnedAt: "2026-06-01T00:00:01Z",
+    });
+    const stock = createInboxReturnTracker();
+    stock.observe([pinned(true)]);
+    stock.observe([pinned(false)]);
+    expect(stock.isWorking(pinned(false))).toBe(false);
+
+    const tracker = createInboxReturnTracker({ pinnedThreadsWork: true });
+    tracker.observe([pinned(true)]);
+    tracker.observe([pinned(false)]);
+    expect(tracker.isWorking(pinned(false))).toBe(true);
+    vi.advanceTimersByTime(2_000);
+    expect(tracker.isWorking(pinned(false))).toBe(false);
+  });
 
   it("keeps manual placement until the next return, even above a thread moved to the top", () => {
     const moved = {

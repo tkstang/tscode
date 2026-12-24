@@ -62,6 +62,21 @@ export function useOlderSettledShelf(input: {
   const frontier = settledShelfFrontier([...shelf.values()]);
   const loaded = shelfScopes.filter(({ pages }) => pages > 0);
   return {
+    // No server-side group counts. Let the user request one frontier at a time
+    // instead of reading an entire history looking for a sparse group.
+    hasOlder:
+      frontier !== null ||
+      loaded.some(({ scope }) => pagesOf(scope.environmentId)?.status === "failed"),
+    loadNext: () =>
+      setRequested({
+        scopeKey,
+        pages: wantedOlderSettledPages({
+          requested: pages,
+          environments: shelf,
+          listedCount: 0,
+          visibleCount: 1,
+        }),
+      }),
     environments: shelf,
     visibleCount: input.expanded ? input.visibleCount : 0,
     pages,
@@ -80,11 +95,14 @@ export function useOlderSettledShelf(input: {
   };
 }
 
-/** Reads the next pages while the shelf lists fewer rows than it shows. */
+/**
+ * Reads the next pages while the shelf lists fewer rows than it shows. Returns whether a failed page
+ * leaves it short, so only Retry can show more; other environments' loaded rows still reveal.
+ */
 export function useOlderSettledShelfGrowth(
   shelf: ReturnType<typeof useOlderSettledShelf>,
   listedSettledThreads: ReadonlyArray<EnvironmentThreadShell>,
-) {
+): boolean {
   const wanted = wantedOlderSettledPages({
     requested: shelf.pages,
     environments: shelf.environments,
@@ -96,6 +114,7 @@ export function useOlderSettledShelfGrowth(
   useEffect(() => {
     if (wanted !== pages) grow(wanted);
   }, [wanted, pages, grow]);
+  return shelf.failed && listedSettledThreads.length < shelf.visibleCount;
 }
 
 /**

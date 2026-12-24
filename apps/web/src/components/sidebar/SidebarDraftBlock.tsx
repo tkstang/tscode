@@ -18,9 +18,11 @@ import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useShallow } from "zustand/react/shallow";
 import { terminalContextDisplayLabels } from "~/lib/terminalContext";
 import { cn } from "~/lib/utils";
-import { markdownProseDirection } from "~/textDirection";
+import { markdownProseDirection, textDirection } from "~/textDirection";
 import { useTerminalLabelsByThreadKey } from "~/state/terminalSessions";
-import { resolveSidebarRowAccessibility } from "../Sidebar.logic";
+import { resolveSidebarRowAccessibility, setFileDragActive } from "../Sidebar.logic";
+import { usePendingKeyOwners } from "../chat/pendingKeys";
+import { makeWorkspaceFileDropHandlers } from "../chat/workspaceFileDrop";
 import { ProjectFavicon, type ProjectFaviconProject } from "../ProjectFavicon";
 import {
   composerDraftHasUserContent,
@@ -38,12 +40,14 @@ import {
 } from "./SidebarThreadRow";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { resolveSidebarRowLines, type SidebarRowLayout } from "./sidebarRowLayout";
+import type { SidebarCalmMode } from "@t3tools/client-runtime/thread-row-calm";
+import { ZEN_PROJECT_ICON_CLASS_NAME } from "./calm/zenProjectIcon";
 
 /**
  * As tall as a thread card with something for every item on the layout, but never shorter than the
- * draft's own two lines (header and preview).
+ * draft's own two lines (header and preview), which Calm and Zen join into one.
  */
-function draftCardHeightRem(layout: SidebarRowLayout): number {
+function draftCardHeightRem(layout: SidebarRowLayout, oneLine: boolean): number {
   const titleLine =
     (["top", "middle", "bottom"] as const).find((line) =>
       layout[line].some((token) => token.id === "title"),
@@ -63,7 +67,7 @@ function draftCardHeightRem(layout: SidebarRowLayout): number {
     titleLine,
     reservesWrappedTitle: titleWraps && (titleLine === "top" || layout.keepLines.length > 0),
   });
-  return Math.max(threadCardHeight, 60 / 16);
+  return oneLine ? threadCardHeight : Math.max(threadCardHeight, 60 / 16);
 }
 
 const EMPTY_COMPOSER_PARTS = {
@@ -125,13 +129,14 @@ export function draftTerminalLabel(
 const SidebarDraftRow = memo(function SidebarDraftRow(props: {
   draftId: DraftId;
   composer: ComposerThreadDraftState | null;
-  terminalLabel: string | null;
+  fallbackLabel: string | null;
   project: ProjectFaviconProject | null;
   projectIconFallbacks: ReadonlyArray<ProjectFaviconProject>;
   projectDisplayName: string | null;
   isActive: boolean;
   jumpLabel: string | null;
   cardHeight: string;
+  calmMode: SidebarCalmMode;
   onNavigate: (draftId: DraftId) => void;
   onDiscard: (draftId: DraftId) => void;
   onContextMenu: (
@@ -139,9 +144,11 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
     position: { x: number; y: number },
     source: ContextMenuSource,
   ) => void;
+  onFileDrop: (draftId: DraftId, files: File[]) => void;
 }) {
-  const { draftId, onContextMenu, onDiscard, onNavigate } = props;
+  const { draftId, onContextMenu, onDiscard, onFileDrop, onNavigate } = props;
   const composer = props.composer ?? EMPTY_COMPOSER_PARTS;
+  const oneLine = props.calmMode !== "normal";
   const gt = useGT();
   const resolve = useMessages();
   const terminalLabels = terminalContextDisplayLabels(composer.terminalContexts, resolve);
@@ -170,8 +177,8 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
   const preview =
     promptPreview.length > 0
       ? promptPreview
-      : attachmentCount === 0 && props.terminalLabel !== null
-        ? props.terminalLabel
+      : attachmentCount === 0 && props.fallbackLabel !== null
+        ? props.fallbackLabel
         : gt`${plural(
             { count: attachmentCount },
             {
@@ -204,6 +211,12 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
     event.preventDefault();
     onContextMenu(draftId, { x: event.clientX, y: event.clientY }, contextMenuSourceOf(event));
   };
+  const [isFileDragOver, setIsFileDragOver] = useState(false);
+  const fileDropHandlers = makeWorkspaceFileDropHandlers({
+    setDragActive: (active) => setFileDragActive(setIsFileDragOver, active),
+    addFiles: (files) => onFileDrop(draftId, files),
+    addFolders: () => {},
+  });
   const handleDiscard = (event: ReactMouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
@@ -220,8 +233,12 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
         data-testid="sidebar-draft-row"
         className={cn(
           "group/sidebar-row relative w-full cursor-pointer overflow-hidden rounded-md text-left text-sidebar-foreground outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-          props.isActive ? "bg-sidebar-row-active" : draftSurfaceClassName,
+          props.isActive
+            ? "bg-sidebar-row-active forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2"
+            : draftSurfaceClassName,
+          isFileDragOver && "ring-1 ring-inset ring-primary/70",
         )}
+        {...fileDropHandlers}
         onClick={handleActivate}
         onContextMenu={handleContextMenu}
         onKeyDown={handleKeyDown}
@@ -236,12 +253,27 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
               <ProjectFavicon
                 project={props.project}
                 fallbackProjects={props.projectIconFallbacks}
-                className="size-4 shrink-0"
+                className={cn(
+                  "size-4 shrink-0",
+                  props.calmMode === "zen" && ZEN_PROJECT_ICON_CLASS_NAME,
+                )}
               />
             ) : null}
-            <span className="min-w-0 flex-1 truncate text-xs font-medium text-secondary-label">
-              {props.projectDisplayName}
-            </span>
+            {oneLine ? (
+              <span
+                className="min-w-0 flex-1 truncate text-start text-sm font-medium text-foreground/90"
+                dir={markdownProseDirection(preview)}
+              >
+                {preview}
+              </span>
+            ) : (
+              <span
+                className="min-w-0 flex-1 truncate text-xs font-medium text-secondary-label"
+                dir={props.projectDisplayName ? textDirection(props.projectDisplayName) : undefined}
+              >
+                {props.projectDisplayName}
+              </span>
+            )}
             <span
               className={cn(
                 "ml-auto flex h-5 min-w-5 shrink-0 items-center justify-end",
@@ -268,12 +300,14 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
               {props.jumpLabel ? <JumpHintBadge label={props.jumpLabel} /> : null}
             </span>
           </div>
-          <div
-            className="mt-0.5 truncate text-start text-sm font-medium text-foreground/90"
-            dir={markdownProseDirection(preview)}
-          >
-            {preview}
-          </div>
+          {oneLine ? null : (
+            <div
+              className="mt-0.5 truncate text-start text-sm font-medium text-foreground/90"
+              dir={markdownProseDirection(preview)}
+            >
+              {preview}
+            </div>
+          )}
         </div>
       </div>
     </li>
@@ -298,6 +332,8 @@ export function useSidebarDrafts(
   scopedProjectKeys: ReadonlySet<string> | null,
   routeDraftId: string | null,
   terminalLabels: ReadonlyMap<string, string>,
+  excludedEnvironmentIds?: ReadonlySet<string>,
+  includes?: ((session: DraftSessionState) => boolean) | null,
 ): { draftIds: readonly DraftId[]; routeDraftComposer: ComposerThreadDraftState | null } {
   const [frozenRoute, setFrozenRoute] = useState<{
     routeDraftId: string | null;
@@ -308,19 +344,24 @@ export function useSidebarDrafts(
   }
   const routeDraftComposer =
     frozenRoute.routeDraftId === routeDraftId ? frozenRoute.composer : null;
+  const pendingOwners = usePendingKeyOwners();
   const draftIds = useComposerDraftStore(
     useShallow((store) => {
       const listed: [string, DraftSessionState][] = [];
       for (const [draftKey, session] of Object.entries(store.draftThreadsByThreadKey)) {
-        if (session.promotedTo != null) continue;
+        if (session.promotedTo != null || excludedEnvironmentIds?.has(session.environmentId))
+          continue;
         if (
-          scopedProjectKeys !== null &&
-          !scopedProjectKeys.has(`${session.environmentId}:${session.projectId}`)
+          includes
+            ? !includes(session)
+            : scopedProjectKeys !== null &&
+              !scopedProjectKeys.has(`${session.environmentId}:${session.projectId}`)
         ) {
           continue;
         }
-        // Composer edits stay frozen while open; terminals come and go live.
+        // Composer edits stay frozen while open; terminals and pending keys come and go live.
         const isListed =
+          pendingOwners.has(draftKey) ||
           draftTerminalLabel(session, terminalLabels) !== null ||
           (draftKey === routeDraftId
             ? routeDraftComposer !== null
@@ -344,18 +385,27 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
   projectDisplayNameByKey: ReadonlyMap<string, string>;
   routeDraftId: string | null;
   layout: SidebarRowLayout;
+  calmMode?: SidebarCalmMode;
   onNavigateToDraft: (draftId: DraftId) => void;
   onDraftContextMenu: (
     draftId: DraftId,
     position: { x: number; y: number },
     source: ContextMenuSource,
   ) => void;
+  onFileDropDraft: (draftId: DraftId, files: File[]) => void;
 }) {
+  const pendingOwners = usePendingKeyOwners();
+  const gt = useGT();
   const draftThreadsByThreadKey = useComposerDraftStore((store) => store.draftThreadsByThreadKey);
   const draftsByThreadKey = useComposerDraftStore(
     useShallow((store) =>
       Object.fromEntries(
-        props.draftIds.map((draftId) => [draftId, store.draftsByThreadKey[draftId]] as const),
+        // The open draft shows its frozen composer, so its keystrokes need no render here.
+        props.draftIds.flatMap((draftId) =>
+          draftId === props.routeDraftId && props.routeDraftComposer !== null
+            ? []
+            : [[draftId, store.draftsByThreadKey[draftId]] as const],
+        ),
       ),
     ),
   );
@@ -370,7 +420,8 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
   if (drafts.length === 0) {
     return null;
   }
-  const cardHeight = `${draftCardHeightRem(props.layout)}rem`;
+  const calmMode = props.calmMode ?? "normal";
+  const cardHeight = `${draftCardHeightRem(props.layout, calmMode !== "normal")}rem`;
   return (
     <>
       {drafts.map(({ composer, draftId, session }) => {
@@ -380,7 +431,10 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
             key={draftId}
             draftId={draftId}
             composer={composer}
-            terminalLabel={draftTerminalLabel(session, props.terminalLabels)}
+            fallbackLabel={
+              draftTerminalLabel(session, props.terminalLabels) ??
+              (pendingOwners.has(draftId) ? gt`API key` : null)
+            }
             project={props.projectByKey.get(projectKey) ?? null}
             projectIconFallbacks={
               props.projectIconFallbacksByKey?.get(projectKey) ?? EMPTY_PROJECTS
@@ -389,9 +443,11 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
             isActive={draftId === props.routeDraftId}
             jumpLabel={props.jumpLabelByDraftId?.get(draftId) ?? null}
             cardHeight={cardHeight}
+            calmMode={calmMode}
             onNavigate={props.onNavigateToDraft}
             onDiscard={discardComposerDraft}
             onContextMenu={props.onDraftContextMenu}
+            onFileDrop={props.onFileDropDraft}
           />
         );
       })}

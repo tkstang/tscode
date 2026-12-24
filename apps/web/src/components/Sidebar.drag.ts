@@ -30,6 +30,10 @@ const isShelfHeader = (item: SidebarListItem | undefined) =>
     item.marker === "snoozed-header" ||
     item.marker === "settled-header");
 
+// Rows in these sections draw as full cards; the parked shelves draw slim rows.
+const isCardSection = (section: SidebarSection) =>
+  section === "needsInput" || section === "pinned" || section === "active" || section === "working";
+
 const endsSection = (item: SidebarListItem) =>
   item.kind === "marker" && (item.marker === "pinned-divider" || isShelfHeader(item));
 
@@ -78,6 +82,28 @@ export function restrictBelowSidebarLabel(
   if (!containerNodeRect || !draggingNodeRect) return transform;
   const minimumY = containerNodeRect.top + offset - draggingNodeRect.top;
   return transform.y < minimumY ? { ...transform, y: minimumY } : transform;
+}
+
+/**
+ * Keeps the rows a lifted group heading carries above the end of the scroll content, measured at
+ * pickup. Carried rows past it grow the scroll range, and autoscroll then chases them without end.
+ */
+export function restrictCarriedRowsToScrollContent(
+  {
+    transform,
+    draggingNodeRect,
+    scrollableAncestors,
+    scrollableAncestorRects,
+  }: Parameters<Modifier>[0],
+  carried: { height: number; contentHeight: number } | null,
+) {
+  const scroller = scrollableAncestors[0];
+  const bounds = scrollableAncestorRects[0];
+  if (!carried || !scroller || !bounds || !draggingNodeRect) return transform;
+  // Modifiers see the on-screen offset; dnd-kit adds the scroll delta afterwards.
+  const contentBottom = bounds.top + carried.contentHeight - scroller.scrollTop;
+  const maximumY = contentBottom - carried.height - draggingNodeRect.bottom;
+  return transform.y > maximumY ? { ...transform, y: maximumY } : transform;
 }
 
 export function createSidebarCollisionDetection(
@@ -187,6 +213,7 @@ export function createSidebarSortingStrategy(input: {
       }
     }
     const groups: Record<SidebarSection, Row[]> = {
+      needsInput: [],
       pinned: [],
       active: [],
       working: [],
@@ -206,9 +233,8 @@ export function createSidebarSortingStrategy(input: {
       }
       if (item.kind === "thread" && item.hidden) continue;
       // Rows under a group heading have their own height.
-      if (item.kind === "thread" && item.group === undefined) {
-        if (item.section === "pinned" || item.section === "active" || item.section === "working")
-          cardHeight ??= rects[index]?.height;
+      if (item.kind === "thread" && item.group === undefined && !item.nested) {
+        if (isCardSection(item.section)) cardHeight ??= rects[index]?.height;
         else slimHeight ??= rects[index]?.height;
       }
       // A heading whose last listed member is leaving has no row after the drop.
@@ -217,7 +243,7 @@ export function createSidebarSortingStrategy(input: {
         active.kind === "thread" &&
         active.group === item.group &&
         active.section === item.section &&
-        target.group !== item.group &&
+        (target.section !== item.section || target.group !== item.group) &&
         !items.some(
           (other) =>
             other.kind === "thread" &&
@@ -266,17 +292,35 @@ export function createSidebarSortingStrategy(input: {
     }
     const projected: SidebarListItem[] = [];
     const marker = (name: SidebarListMarker) => projected.push({ kind: "marker", marker: name });
+    // Custom (tkstang/every-space): the Other Spaces label stays before the row it opened.
+    const withElsewhere = (
+      list: readonly SidebarListItem[],
+      name: "needs-input-elsewhere" | "working-elsewhere",
+    ): readonly SidebarListItem[] => {
+      const at = items.findIndex((item) => item.kind === "marker" && item.marker === name);
+      const next = at < 0 ? undefined : items[at + 1];
+      if (next === undefined) return list;
+      const index = list.findIndex((item) => sidebarListItemId(item) === sidebarListItemId(next));
+      return index < 0
+        ? list
+        : [...list.slice(0, index), { kind: "marker", marker: name }, ...list.slice(index)];
+    };
     const section = (name: "active" | "settled") => {
       if (groups[name].length > 0) projected.push(...groups[name]);
       else marker(`${name}-placeholder`);
     };
+    // Needs Input lists above Pinned and takes no drops, so its rows only keep their place.
+    if (items.some((item) => item.kind === "marker" && item.marker === "needs-input-header")) {
+      marker("needs-input-header");
+      projected.push(...withElsewhere(groups.needsInput, "needs-input-elsewhere"));
+    }
     marker("pinned-header");
     projected.push(...groups.pinned);
     marker("pinned-divider");
     section("active");
     if (items.some((item) => item.kind === "marker" && item.marker === "working-header")) {
       marker("working-header");
-      projected.push(...groups.working);
+      projected.push(...withElsewhere(groups.working, "working-elsewhere"));
     }
     if (
       groups.snoozed.length > 0 ||
@@ -292,9 +336,7 @@ export function createSidebarSortingStrategy(input: {
       const index = indices.get(sidebarListItemId(item));
       const rect = index === undefined ? undefined : rects[index];
       const fallback =
-        item.kind === "thread" &&
-        item.group === undefined &&
-        (item.section === "pinned" || item.section === "active" || item.section === "working")
+        item.kind === "thread" && item.group === undefined && isCardSection(item.section)
           ? cardHeight
           : slimHeight;
       const moved =
@@ -306,8 +348,11 @@ export function createSidebarSortingStrategy(input: {
         // Each boundary cancels the list's 1px gap with a negative margin.
         return (rect?.height ?? 0) - 1;
       }
+      // A group drag shows no drop hints, so its placeholders keep their empty height.
       return item.kind === "marker" && item.marker.endsWith("placeholder")
-        ? slimHeight
+        ? active.kind === "group"
+          ? (rect?.height ?? 0)
+          : slimHeight
         : moved
           ? fallback
           : (rect?.height ?? fallback);

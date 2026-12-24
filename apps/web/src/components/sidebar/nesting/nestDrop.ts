@@ -1,0 +1,193 @@
+// Custom (tkstang/thread-nesting): dragging a thread onto another nests it, and dragging a nested
+// one out of its nest lists it by itself. See fork/features/thread-nesting.md.
+import { useLayoutEffect, useState } from "react";
+
+import type { SidebarSection } from "../../Sidebar.logic";
+
+interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+
+export interface NestDropTarget {
+  readonly draggedKey: string;
+  /** The thread it would list under, or null to list by itself. */
+  readonly parentKey: string | null;
+  /** The row or heading that lights up. */
+  readonly highlightKey: string | null;
+}
+
+interface NestDropInput {
+  readonly enabled: boolean;
+  /** Whether the drag also reorders, so rows move aside for it. */
+  readonly sorts: (key: string) => boolean;
+  readonly sectionOf: (key: string) => SidebarSection | undefined;
+  readonly canNest: (key: string) => boolean;
+  readonly canHold: (key: string) => boolean;
+  readonly parentKeys: ReadonlyMap<string, string>;
+  readonly startedBy: (key: string) => string | null;
+  /** Whether the heading is the one the thread lists under, of its group or section. */
+  readonly isOwnHeading: (key: string, headingKey: string) => boolean;
+}
+
+/** Held this still over a thread, a drag means that thread and not a place between two. */
+const HOLD_MS = 500;
+const STILL_PX = 4;
+/** How far a held drag may drift before it is a drag again. */
+const DRIFT_PX = 12;
+
+const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+const rowElement = (key: string) =>
+  document.querySelector<HTMLElement>(`[data-app-sidebar] [data-sidebar-row="${CSS.escape(key)}"]`);
+const scrollTopOf = (key: string) =>
+  rowElement(key)?.closest('[data-slot="scroll-area-viewport"]')?.scrollTop ?? 0;
+const contains = (rect: DOMRect, { x, y }: Point) =>
+  x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+
+/** The thread a drop on `overKey` nests `draggedKey` under: the one its row lists under, if any. */
+export function resolveNestParent(
+  draggedKey: string,
+  overKey: string,
+  input: Pick<NestDropInput, "canNest" | "canHold" | "parentKeys" | "startedBy">,
+): string | null {
+  const parentKey = input.parentKeys.get(overKey) ?? overKey;
+  if (parentKey === draggedKey || parentKey === input.parentKeys.get(draggedKey)) return null;
+  if (!input.canNest(draggedKey) || !input.canHold(parentKey)) return null;
+  // Under a thread it started itself, each would list under the other.
+  const seen = new Set<string>();
+  for (let next = input.startedBy(parentKey); next !== null && !seen.has(next);) {
+    if (next === draggedKey) return null;
+    seen.add(next);
+    next = input.startedBy(next);
+  }
+  return parentKey;
+}
+
+function createNestDrop() {
+  let input: NestDropInput | null = null;
+  let draggedKey: string | null = null;
+  let overKey: string | null = null;
+  let anchor: Point | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let held: { readonly target: NestDropTarget; readonly at: Point } | null = null;
+  let lit: HTMLElement | null = null;
+
+  const light = (key: string | null) => {
+    const element = key === null ? null : rowElement(key);
+    if (element === lit) return;
+    lit?.removeAttribute("data-nest-over");
+    element?.setAttribute("data-nest-over", "");
+    lit = element;
+  };
+  /** The row or heading under the pointer, past the dragged one that follows it. */
+  const keyAt = (point: Point) => {
+    for (const element of document.elementsFromPoint(point.x, point.y)) {
+      const key = element.closest<HTMLElement>("[data-sidebar-row]")?.dataset.sidebarRow;
+      if (key !== undefined && key !== draggedKey) return key;
+    }
+    return null;
+  };
+  const underTarget = (point: Point): NestDropTarget | null => {
+    if (draggedKey === null || input === null) return null;
+    const at = keyAt(point);
+    const section = at === null ? undefined : input.sectionOf(at);
+    // Rows that move aside leave the pointer over a gap, so there the sorting says which one it is.
+    // Needs you and Working never sort.
+    const key =
+      input.sorts(draggedKey) && section !== "needsInput" && section !== "working" ? overKey : at;
+    const parentKey = key === null ? null : resolveNestParent(draggedKey, key, input);
+    return parentKey === null ? null : { draggedKey, parentKey, highlightKey: parentKey };
+  };
+  const outTarget = (point: Point): NestDropTarget | null => {
+    const parentKey = draggedKey === null ? undefined : input?.parentKeys.get(draggedKey);
+    if (draggedKey === null || parentKey === undefined) return null;
+    const nest = rowElement(parentKey)?.closest("li")?.getBoundingClientRect();
+    if (nest === undefined || contains(nest, point)) return null;
+    const key = keyAt(point);
+    const lights = key !== null && input?.isOwnHeading(draggedKey, key);
+    return { draggedKey, parentKey: null, highlightKey: lights ? key : null };
+  };
+  const stays = (point: Point) => {
+    if (held === null) return false;
+    if (distance(held.at, point) <= DRIFT_PX) return true;
+    const row = held.target.highlightKey === null ? null : rowElement(held.target.highlightKey);
+    return row !== null && contains(row.getBoundingClientRect(), point);
+  };
+  const stopHold = () => {
+    clearTimeout(timer);
+    timer = undefined;
+    anchor = null;
+  };
+  const startHold = (point: Point, onHold: (point: Point) => void) => {
+    stopHold();
+    anchor = point;
+    const scrollTop = draggedKey === null ? 0 : scrollTopOf(draggedKey);
+    timer = setTimeout(() => {
+      // Still at the list's edge, the pointer is scrolling it and means no row yet.
+      if (draggedKey !== null && scrollTopOf(draggedKey) !== scrollTop) {
+        startHold(point, onHold);
+        return;
+      }
+      const found = underTarget(point);
+      if (found === null) return;
+      held = { target: found, at: point };
+      onHold(point);
+    }, HOLD_MS);
+  };
+
+  return {
+    /** The list as last drawn. */
+    publish(next: NestDropInput) {
+      input = next;
+    },
+    start(key: string) {
+      draggedKey = input?.enabled ? key : null;
+      overKey = null;
+    },
+    /** The row the sorting has the drag over. */
+    over(key: string | null) {
+      overKey = key;
+    },
+    /** What a release here does, if it nests. `onHold` runs once the pointer has been still. */
+    move(point: Point, onHold: (point: Point) => void): NestDropTarget | null {
+      if (draggedKey === null) return null;
+      let target = held !== null && stays(point) ? held.target : null;
+      if (target === null) {
+        held = null;
+        if (anchor === null || distance(anchor, point) > STILL_PX) startHold(point, onHold);
+        target = outTarget(point);
+      }
+      light(target?.highlightKey ?? null);
+      return target;
+    },
+    parentOf: (key: string) => input?.parentKeys.get(key) ?? null,
+    /** What the release at `point` does: "gone" when it was held over a thread that no longer can. */
+    release(point: Point): NestDropTarget | "gone" | null {
+      if (held === null || !stays(point)) return outTarget(point);
+      const { draggedKey: key, parentKey } = held.target;
+      // The thread can have been settled or moved while the drag was held over it.
+      const holds =
+        input !== null && parentKey !== null && resolveNestParent(key, parentKey, input) !== null;
+      return holds ? held.target : "gone";
+    },
+    /** Outside the list the drag means something else. */
+    leave() {
+      stopHold();
+      held = null;
+      light(null);
+    },
+    end() {
+      this.leave();
+      draggedKey = null;
+      overKey = null;
+    },
+  };
+}
+
+/** One controller for the sidebar's life: the drag sensor must not see new callbacks. */
+export function useNestDrop(input: NestDropInput) {
+  const [drop] = useState(createNestDrop);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes committed list data to a drag that reads it outside render
+  useLayoutEffect(() => drop.publish(input));
+  return drop;
+}

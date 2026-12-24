@@ -1,5 +1,11 @@
 import { ProjectId, type EnvironmentId, type ThreadId } from "@t3tools/contracts";
-import { foldSearchQuery, rankSearchItems, scoreThreadSearch } from "@t3tools/shared/paletteSearch";
+import {
+  foldSearchQuery,
+  isMessageWordMatch,
+  rankSearchItems,
+  scoreThreadSearch,
+  type ThreadSearchSubject,
+} from "@t3tools/shared/paletteSearch";
 
 import { scopeThreadRef, scopedThreadKey } from "../environment/scoped.ts";
 import { threadKey as threadEntityKey } from "./entities.ts";
@@ -11,9 +17,11 @@ import {
   sortWorkingThreadsBySend,
 } from "./threadInbox.ts";
 import {
+  insertLead,
   threadSearchMatchKey,
   threadSearchSubject,
   type ThreadSearchShell,
+  type EnvironmentThreadSearchMatch,
 } from "./threadSearch.ts";
 import { adjacentGroupMembers, placePinnedGroups } from "./threadGroups.ts";
 import { effectiveSnoozed } from "./threadSettled.ts";
@@ -28,10 +36,32 @@ import {
 export const THREAD_LIST_SETTLED_INITIAL_COUNT = 10;
 export const THREAD_LIST_SETTLED_PAGE_COUNT = 25;
 
-export type ThreadListSection = "pinned" | "active" | "working" | "snoozed" | "settled";
+export type ThreadListSection =
+  | "needsInput"
+  | "pinned"
+  | "active"
+  | "working"
+  | "snoozed"
+  | "settled";
 
-export interface EnvironmentLookup {
-  readonly has: (environmentId: EnvironmentId) => boolean;
+type AwaitingUserInput = Pick<
+  EnvironmentThreadShell,
+  | "hasPendingApprovals"
+  | "hasPendingUserInput"
+  | "pendingGuestMessageCount"
+  | "pendingSubagentRequest"
+  | "replyAsks"
+>;
+
+/**
+ * The thread asks the user something: an approval, a question, a subagent's request or a guest's
+ * message. A ready plan does not count: the server keeps any unused proposal actionable, so
+ * abandoned plans would pile up here. Its row still says Plan Ready in its own place.
+ */
+export function isThreadAwaitingUser(thread: AwaitingUserInput): boolean {
+  if (thread.hasPendingApprovals || thread.hasPendingUserInput) return true;
+  if (thread.pendingSubagentRequest != null || thread.replyAsks) return true;
+  return (thread.pendingGuestMessageCount ?? 0) > 0;
 }
 
 export type VisibleThreadListThread = Pick<
@@ -49,50 +79,68 @@ export interface FilterVisibleThreadListOptions {
 }
 
 const EMPTY_KEYS: ReadonlySet<string> = new Set();
+const NO_MESSAGE_MATCHES: ThreadListMessageMatches = new Map();
 const EMPTY_THREADS: ReadonlyArray<never> = [];
-
-function firstValidTimestampMs(...candidates: ReadonlyArray<string | null | undefined>): number {
-  for (const candidate of candidates) {
-    if (candidate == null) continue;
-    const parsed = Date.parse(candidate);
-    if (!Number.isNaN(parsed)) return parsed;
-  }
-  return 0;
-}
 
 function sortSnoozedThreads<T extends { readonly snoozedUntil?: string | null | undefined }>(
   threads: readonly T[],
 ): T[] {
-  // Hermes lacks Array.prototype.toSorted.
-  return [...threads].sort(
-    (left, right) =>
-      firstValidTimestampMs(left.snoozedUntil ?? null) -
-      firstValidTimestampMs(right.snoozedUntil ?? null),
-  );
+  if (threads.length < 2) return [...threads];
+  return threads
+    .map((thread) => ({ thread, wake: Date.parse(thread.snoozedUntil ?? "") || 0 }))
+    .sort((left, right) => left.wake - right.wake)
+    .map(({ thread }) => thread);
+}
+
+function sameElements<T>(left: readonly T[], right: readonly T[]) {
+  if (left === right) return true;
+  if (left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index += 1) {
+    if (left[index] !== right[index]) return false;
+  }
+  return true;
+}
+
+/** Reuses the last sorted array while the input (and context) hold the same objects in order. */
+function reuseLastSort<T>(sort: (threads: readonly T[], context: readonly T[]) => readonly T[]) {
+  let last: { input: readonly T[]; context: readonly T[]; output: readonly T[] } | undefined;
+  return (threads: readonly T[], context: readonly T[] = threads): readonly T[] => {
+    if (
+      last !== undefined &&
+      sameElements(threads, last.input) &&
+      sameElements(context, last.context)
+    ) {
+      return last.output;
+    }
+    const output = sort(threads, context);
+    last = { input: threads, context, output };
+    return output;
+  };
 }
 
 /** Reuses the last sorted settled array when input elements are reference-identical. */
 export function createMemoizedSettledThreadSorter<
   T extends SettledThreadTimestampInput & { readonly id: string },
 >(): (settled: readonly T[]) => readonly T[] {
-  let lastInput: readonly T[] = [];
-  let lastOutput: readonly T[] = [];
-  return (settled) => {
-    if (settled.length === lastInput.length) {
-      let same = true;
-      for (let index = 0; index < settled.length; index += 1) {
-        if (settled[index] !== lastInput[index]) {
-          same = false;
-          break;
-        }
-      }
-      if (same) return lastOutput;
-    }
-    lastInput = settled;
-    lastOutput = sortSettledThreads(settled);
-    return lastOutput;
+  return reuseLastSort<T>((settled) => sortSettledThreads(settled));
+}
+
+/**
+ * Section order and the list layout sort the same pinned and active threads on each shell
+ * update; sharing these lets the second sort reuse the first while nothing in it changed.
+ */
+export function createMemoizedSectionThreadSorters<T extends PartitionableThread>() {
+  return {
+    pinned: reuseLastSort<T>((threads) => sortPinnedThreadsByOrderKey(threads)),
+    active: reuseLastSort<T>((threads, context) =>
+      sortActiveThreadsByOrderKey(threads, undefined, context),
+    ),
   };
 }
+
+export type ThreadListSectionSorters<T extends PartitionableThread> = ReturnType<
+  typeof createMemoizedSectionThreadSorters<T>
+>;
 
 /**
  * Visible threads for a thread list: unarchived, not shown under a listed parent
@@ -135,9 +183,11 @@ export function resolveThreadListSection(input: {
   readonly settled: boolean;
   readonly pinned: boolean;
   readonly working?: boolean | undefined;
+  readonly needsInput?: boolean | undefined;
 }): ThreadListSection {
   if (input.snoozed) return "snoozed";
   if (input.settled) return "settled";
+  if (input.needsInput) return "needsInput";
   if (input.pinned) return "pinned";
   if (input.working) return "working";
   return "active";
@@ -166,6 +216,7 @@ export type PartitionableThread = Pick<
   | "pinnedAt"
   | "projectId"
   | "remoteWorking"
+  | "replyAsks"
   | "runtime"
   | "settledAt"
   | "settledOverride"
@@ -184,16 +235,26 @@ export interface PartitionThreadListInput<T extends PartitionableThread> {
   readonly environmentId?: EnvironmentId | null | undefined;
   readonly scopedProjectKeys?: ReadonlySet<string> | null | undefined;
   readonly delegatedUnderParent?: ReadonlySet<string> | undefined;
-  readonly snoozeEnvironmentIds?: EnvironmentLookup | undefined;
-  readonly settlementEnvironmentIds?: EnvironmentLookup | undefined;
   /** Settled threads with queued offline outbox messages stay out of Settled. */
   readonly queuedThreadKeys?: ReadonlySet<string> | undefined;
   readonly workingShelfEnabled?: boolean | undefined;
+  /**
+   * Pinned threads and group members also wait in Working, one thread at a time. Each keeps its
+   * place in Pinned or its group while it works, so it returns to that exact place.
+   */
+  readonly workingIncludesPinnedAndGrouped?: boolean | undefined;
+  /**
+   * Threads waiting on the user list in a Needs Input section above Pinned. Each keeps its place in
+   * Pinned, its group or Active while it waits, so it returns to that exact place.
+   */
+  readonly needsInputEnabled?: boolean | undefined;
+  readonly isAwaitingUser?: ((thread: T) => boolean) | undefined;
   /** Boring mode: sort active threads by user's latest message instead of order key. */
   readonly sortActiveBySend?: boolean | undefined;
   readonly isWorking?: ((thread: T) => boolean) | undefined;
   readonly inboxReturnAt?: ((thread: T) => number | undefined) | undefined;
   readonly sortSettled?: ((threads: readonly T[]) => readonly T[]) | undefined;
+  readonly sortSections?: ThreadListSectionSorters<T> | undefined;
   readonly overrideThread?:
     | ((
         thread: T,
@@ -204,6 +265,7 @@ export interface PartitionThreadListInput<T extends PartitionableThread> {
 
 export interface ThreadListPartition<T> {
   readonly visibleThreads: readonly T[];
+  readonly needsInputThreads: readonly T[];
   readonly pinnedThreads: readonly T[];
   readonly activeThreads: readonly T[];
   readonly workingThreads: readonly T[];
@@ -211,6 +273,13 @@ export interface ThreadListPartition<T> {
   readonly settledThreads: readonly T[];
   readonly searchableThreads: readonly T[];
   readonly nextSnoozeWakeAt: string | null;
+  /**
+   * Pinned and Active in order, also listing the working threads that keep a place there. Equal to
+   * `pinnedThreads` and `activeThreads` unless `workingIncludesPinnedAndGrouped` or
+   * `needsInputEnabled` is set.
+   */
+  readonly pinnedPlaces: readonly T[];
+  readonly activePlaces: readonly T[];
 }
 
 export function partitionThreadList<T extends PartitionableThread>(
@@ -222,8 +291,12 @@ export function partitionThreadList<T extends PartitionableThread>(
     delegatedUnderParent: input.delegatedUnderParent,
   });
   const workingShelfEnabled = input.workingShelfEnabled === true;
+  const workingTakesAll = workingShelfEnabled && input.workingIncludesPinnedAndGrouped === true;
   const checkWorking = input.isWorking ?? isThreadWorking;
+  const needsInputEnabled = input.needsInputEnabled === true;
+  const checkAwaiting = input.isAwaitingUser ?? isThreadAwaitingUser;
   const queuedThreadKeys = input.queuedThreadKeys?.size ? input.queuedThreadKeys : undefined;
+  const needsInput: T[] = [];
   const pinned: T[] = [];
   const active: T[] = [];
   const working: T[] = [];
@@ -237,6 +310,7 @@ export function partitionThreadList<T extends PartitionableThread>(
       pushToSection(
         overridden.section,
         overridden.thread,
+        needsInput,
         pinned,
         active,
         working,
@@ -245,54 +319,93 @@ export function partitionThreadList<T extends PartitionableThread>(
       );
       continue;
     }
-    const supportsSnooze = input.snoozeEnvironmentIds?.has(thread.environmentId) ?? true;
-    const supportsSettlement = input.settlementEnvironmentIds?.has(thread.environmentId) ?? true;
-    const isSnoozed = supportsSnooze && effectiveSnoozed(thread, { now: input.now });
-    const isSettled =
-      supportsSettlement &&
-      thread.settledOverride === "settled" &&
-      queuedThreadKeys?.has(key) !== true;
+    const isSnoozed = effectiveSnoozed(thread, { now: input.now });
+    const isSettled = thread.settledOverride === "settled" && queuedThreadKeys?.has(key) !== true;
     const isPinned = thread.pinnedAt != null;
+    const isAwaiting = needsInputEnabled && !isSnoozed && !isSettled && checkAwaiting(thread);
+    const isWorking = isAwaiting
+      ? false
+      : workingTakesAll
+        ? !isSnoozed && !isSettled && checkWorking(thread)
+        : // A group stays in place while its members work, so its threads never wait in Working.
+          !isSnoozed &&
+          !isSettled &&
+          !isPinned &&
+          workingShelfEnabled &&
+          !thread.group &&
+          checkWorking(thread);
     const section = resolveThreadListSection({
       snoozed: isSnoozed,
       settled: isSettled,
-      pinned: isPinned,
-      // A group stays in place while its members work, so its threads never wait in Working.
-      working:
-        !isSnoozed &&
-        !isSettled &&
-        !isPinned &&
-        workingShelfEnabled &&
-        !thread.group &&
-        checkWorking(thread),
+      pinned: isPinned && !isWorking,
+      working: isWorking,
+      needsInput: isAwaiting,
     });
-    pushToSection(section, thread, pinned, active, working, snoozed, settled);
+    pushToSection(section, thread, needsInput, pinned, active, working, snoozed, settled);
   }
 
-  placePinnedGroups(pinned, active);
-  const pinnedThreads = adjacentGroupMembers(sortPinnedThreadsByOrderKey(pinned));
-  const activeThreads = adjacentGroupMembers(
-    input.sortActiveBySend
-      ? sortWorkingThreadsBySend(active)
-      : workingShelfEnabled
-        ? sortInboxThreadsByReturn(active, input.inboxReturnAt, visibleThreads)
-        : sortActiveThreadsByOrderKey(active, undefined, visibleThreads),
+  // A working or waiting thread keeps its place: it holds its pinned group in Pinned, and it is
+  // sorted with the section it left, then left out, so its group and the rows around it do not move.
+  const workingAway = workingTakesAll ? working : [];
+  const away = [...workingAway, ...needsInput];
+  const pinnedElsewhere = away.filter((thread) => thread.pinnedAt != null);
+  placePinnedGroups(pinned, active, pinnedElsewhere);
+  const pinnedGroups = new Set(
+    [...pinned, ...pinnedElsewhere].flatMap((thread) => (thread.group ? [thread.group.id] : [])),
   );
-  const workingThreads = adjacentGroupMembers(sortWorkingThreadsBySend(working));
-  const snoozedThreads = adjacentGroupMembers(sortSnoozedThreads(snoozed));
+  const holdsPinnedPlace = (thread: T) =>
+    thread.pinnedAt != null || (thread.group != null && pinnedGroups.has(thread.group.id));
+  // An unpinned member of a pinned group holds a place in that group too.
+  const pinnedAway = away.filter(holdsPinnedPlace);
+  // Ungrouped working threads return to the top of Active instead, as the Working shelf does.
+  const activeWorking = [
+    ...workingAway.filter((thread) => thread.group && !holdsPinnedPlace(thread)),
+    ...needsInput.filter((thread) => !holdsPinnedPlace(thread)),
+  ];
+  const pinnedAndAway = [...pinned, ...pinnedAway];
+  const pinnedPlaces = adjacentGroupMembers(
+    input.sortSections?.pinned(pinnedAndAway) ?? sortPinnedThreadsByOrderKey(pinnedAndAway),
+  );
+  // Project folders show flat rows, so hidden groups must not change send order.
+  const activeAndAway = [...active, ...activeWorking];
+  const activePlaces = input.sortActiveBySend
+    ? sortWorkingThreadsBySend(activeAndAway)
+    : adjacentGroupMembers(
+        workingShelfEnabled
+          ? sortInboxThreadsByReturn(activeAndAway, input.inboxReturnAt, visibleThreads)
+          : (input.sortSections?.active(activeAndAway, visibleThreads) ??
+              sortActiveThreadsByOrderKey(activeAndAway, undefined, visibleThreads)),
+        true,
+      );
+  const awayAtWork = new Set<T>([...pinnedAway, ...activeWorking]);
+  const withoutAway = (threads: readonly T[]) =>
+    awayAtWork.size === 0 ? threads : threads.filter((thread) => !awayAtWork.has(thread));
+  const pinnedThreads = withoutAway(pinnedPlaces);
+  const activeThreads = withoutAway(activePlaces);
+  // A shelf that takes every working thread lists them flat by latest send alone, like Needs Input.
+  const workingThreads = workingTakesAll
+    ? sortWorkingThreadsBySend(working)
+    : adjacentGroupMembers(sortWorkingThreadsBySend(working), true);
+  // Flat, newest send first: a waiting thread is answered on its own, so its group adds nothing.
+  const needsInputThreads = sortWorkingThreadsBySend(needsInput);
+  const snoozedByWake = sortSnoozedThreads(snoozed);
+  const snoozedThreads = adjacentGroupMembers(snoozedByWake, true);
   // Settled stays in settled order: the shelf pages by thread, then gathers each page's groups.
   const settledThreads = (input.sortSettled ?? sortSettledThreads)(settled);
+  // Read before grouping: listing groups first can put a later wake on the first row.
   const nextSnoozeWakeAt =
-    snoozedThreads.find((thread) => thread.snoozedUntil != null)?.snoozedUntil ?? null;
+    snoozedByWake.find((thread) => thread.snoozedUntil != null)?.snoozedUntil ?? null;
 
   return {
     visibleThreads,
+    needsInputThreads,
     pinnedThreads,
     activeThreads,
     workingThreads,
     snoozedThreads,
     settledThreads,
     searchableThreads: [
+      ...needsInputThreads,
       ...pinnedThreads,
       ...activeThreads,
       ...workingThreads,
@@ -300,12 +413,15 @@ export function partitionThreadList<T extends PartitionableThread>(
       ...settledThreads,
     ],
     nextSnoozeWakeAt,
+    pinnedPlaces,
+    activePlaces,
   };
 }
 
 function pushToSection<T>(
   section: ThreadListSection,
   thread: T,
+  needsInput: T[],
   pinned: T[],
   active: T[],
   working: T[],
@@ -313,6 +429,9 @@ function pushToSection<T>(
   settled: T[],
 ): void {
   switch (section) {
+    case "needsInput":
+      needsInput.push(thread);
+      break;
     case "pinned":
       pinned.push(thread);
       break;
@@ -425,6 +544,9 @@ export function deriveThreadListShelves<
   };
 }
 
+/** Message matches by `threadSearchMatchKey`, best first; `leads` marks `leadFor`. */
+export type ThreadListMessageMatches = ReadonlyMap<string, { readonly leads?: boolean }>;
+
 export interface ThreadListSearchOptions<T> {
   readonly projectTitleOf?: (thread: T) => string | null | undefined;
   readonly environmentLabelOf?: (thread: T) => string | null | undefined;
@@ -434,7 +556,8 @@ export interface ThreadListSearchOptions<T> {
 /**
  * Thread list search results: title, branch, project, environment, and pull
  * request matches ranked as the command palette ranks them, then threads listed
- * only because their messages match, in `contentMatchKeys` order.
+ * only because their messages match (`contentMatches`), in `messageMatches` order. The one
+ * that leads goes above threads matched only by project or environment name, as in the palette.
  */
 export function searchThreadList<
   T extends ThreadSearchShell & {
@@ -444,13 +567,13 @@ export function searchThreadList<
 >(
   threads: readonly T[],
   query: string,
-  contentMatchKeys: ReadonlySet<string> = EMPTY_KEYS,
-  // @effect-diagnostics-next-line globalDate:off -- Search recency uses wall-clock time outside an Effect runtime.
+  messageMatches: ThreadListMessageMatches = NO_MESSAGE_MATCHES,
+  // oxlint-disable-next-line effecttsgo/global-date -- Search recency uses wall-clock time outside an Effect runtime.
   now = Date.now(),
   searchOptions?: ThreadListSearchOptions<T>,
-): { readonly titleMatches: T[]; readonly contentMatches: T[] } {
+): { readonly results: ReadonlyArray<T>; readonly contentMatches: ReadonlyArray<T> } {
   const normalizedQuery = foldSearchQuery(query);
-  if (normalizedQuery.length === 0) return { titleMatches: [], contentMatches: [] };
+  if (normalizedQuery.length === 0) return { results: [], contentMatches: [] };
   const rankedTitles = rankSearchItems(threads, (thread, options) =>
     scoreThreadSearch(
       normalizedQuery,
@@ -465,13 +588,13 @@ export function searchThreadList<
         picks: false,
       },
     ),
-  ).map(({ item }) => item);
+  );
   // Apply any title cap before excluding title matches from contentMatches so overflow message hits stay reachable.
   const titleMatches =
     searchOptions?.titleLimit === undefined
       ? rankedTitles
       : rankedTitles.slice(0, searchOptions.titleLimit);
-  const listed = new Set(titleMatches);
+  const listed = new Set(titleMatches.map(({ item }) => item));
   // In the order the server ranked their messages, as the palette lists them.
   const threadByKey = new Map(
     threads.map((thread) => [
@@ -479,11 +602,43 @@ export function searchThreadList<
       thread,
     ]),
   );
-  const contentMatches = [...contentMatchKeys].flatMap((key) => {
+  let lead: T | undefined;
+  const contentMatches = [...messageMatches].flatMap(([key, { leads }]) => {
     const thread = threadByKey.get(key);
+    if (leads) lead = thread;
     return thread && !listed.has(thread) ? [thread] : [];
   });
-  return { titleMatches, contentMatches };
+  const rows = [...titleMatches.map(({ item }) => item), ...contentMatches];
+  if (lead === undefined) return { results: rows, contentMatches };
+  const byName = new Set(
+    titleMatches.flatMap(({ item, match }) => (match.contextOnly ? [item] : [])),
+  );
+  const results = insertLead(rows, lead, (thread) => byName.has(thread));
+  // A title one typo away lists the lead too. Moved up for its messages, it shows one.
+  return results !== rows && listed.has(lead)
+    ? { results, contentMatches: [lead, ...contentMatches] }
+    : { results, contentMatches };
+}
+
+/**
+ * Whether a message match may lead a thread list (`nextShownOrder`'s `canLead`): not one for the
+ * open thread, nor for a thread the list already shows for its title, links, project or environment.
+ */
+export function canLeadThreadList(input: {
+  readonly match: EnvironmentThreadSearchMatch | undefined;
+  readonly subject: ThreadSearchSubject | undefined;
+  readonly openThreadKey: string | null;
+  readonly query: string;
+  readonly now: number;
+}): boolean {
+  const { match, subject } = input;
+  return (
+    match !== undefined &&
+    subject !== undefined &&
+    isMessageWordMatch(match.quality) &&
+    scopedThreadKey(scopeThreadRef(match.environmentId, match.threadId)) !== input.openThreadKey &&
+    scoreThreadSearch(foldSearchQuery(input.query), subject, input.now, { picks: false }) === null
+  );
 }
 
 /** The thread list's older-settled scope per environment: its scoped projects, or every project. */
@@ -516,4 +671,4 @@ export function resolveOlderSettledScopes(input: {
   });
 }
 
-export * from "./threadListV2.ts";
+export * from "./threadListLayout.ts";

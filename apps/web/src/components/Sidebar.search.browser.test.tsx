@@ -1,22 +1,23 @@
-import { createMemoryHistory } from "@tanstack/react-router";
-import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import type * as Context from "effect/Context";
 import { expect, it, vi } from "vite-plus/test";
-import { page, userEvent } from "vite-plus/test/browser";
+import { cdp, page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 
-import { AppRoot } from "~/AppRoot";
-import { __setClientSettingsForTests } from "~/hooks/useSettings";
+import { MessageId, ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
 import * as primaryAuth from "~/environments/primary/auth";
-import { getRouter } from "~/router";
+import { useReplyAsksStore } from "~/replyAsks/replyAsksStore";
+import { useSearchQueryHistoryStore } from "~/searchQueryHistoryStore";
+import { useSidebarSpacesStore } from "./sidebar/spaces/sidebarSpacesStore";
 import {
+  answerRpc,
   ENVIRONMENT_ID,
   installFakeEnvironment,
   threadWithHistory,
   type FakeDriver,
 } from "../../test/fakeEnvironment";
-import { render } from "../../test/render";
+import { openApp } from "../../test/openApp";
 
 vi.mock("~/environments/primary/auth", { spy: true });
 vi.mock("~/components/ThreadRouteView", () => ({ ThreadRouteView: () => null }));
@@ -30,29 +31,42 @@ vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (i
   return { ...actual, layer: Layer.succeed(actual.ConnectionDriver, fakeDriver) };
 });
 
-it("keeps the search query and results after opening a result", async () => {
-  const first = threadWithHistory("search-first", 1);
-  const second = threadWithHistory("search-second", 1);
-  using _environment = installFakeEnvironment([first, second]);
-  __setClientSettingsForTests({
-    ...DEFAULT_CLIENT_SETTINGS,
-    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
-  });
-  using _auth = vi
-    .spyOn(primaryAuth, "resolveInitialServerAuthGateState")
-    .mockResolvedValue({ status: "authenticated" });
-  await page.viewport(1400, 900);
-  const router = getRouter(
-    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${second.id}`] }),
+const first = threadWithHistory("search-first", 1);
+const second = threadWithHistory("search-second", 1);
+const storageKey = "t3code:thread-search-history:v1";
+
+// Mounts the whole app on the second thread with `history` as the saved recent searches.
+// Each test mounts its own app: one long flow overran the per-test timeout on slow CI runners.
+async function openSearchApp(history: ReadonlyArray<string> = []) {
+  await using stack = new AsyncDisposableStack();
+  const searchHistory = useSearchQueryHistoryStore.getState();
+  searchHistory.clear();
+  for (const query of history) searchHistory.remember(query);
+  stack.use(installFakeEnvironment([first, second]));
+  stack.use(
+    vi
+      .spyOn(primaryAuth, "resolveInitialServerAuthGateState")
+      .mockResolvedValue({ status: "authenticated" }),
   );
-  await router.load();
-  // AppRoot owns the application router.
-  await using screen = await render(<AppRoot router={router} />, { router: false });
-  const search = screen.getByRole("combobox", { name: "Search threads" });
-  const results = screen.getByRole("listbox", { name: "Thread search results" });
+  await page.viewport(1400, 900);
+  const screen = stack.use(await openApp(`/${ENVIRONMENT_ID}/${second.id}`));
   await vi.waitFor(() => {
-    expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${second.id}`);
+    expect(screen.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${second.id}`);
   });
+  return {
+    app: stack.move(),
+    router: screen.router,
+    search: screen.getByRole("combobox", { name: "Search threads" }),
+    results: screen.getByRole("listbox", { name: "Thread search results" }),
+    recent: screen.getByRole("listbox", { name: "Recent searches" }),
+    clearHistory: screen.getByRole("button", { name: "Clear search history" }),
+    clearSearch: screen.getByRole("button", { name: "Clear thread search" }),
+  };
+}
+
+it("keeps the search query and results after opening a result", async () => {
+  const { app, router, search, results } = await openSearchApp();
+  await using _app = app;
   await userEvent.fill(search, "search-");
   await expect.element(results.getByRole("option")).toHaveLength(2);
 
@@ -63,44 +77,56 @@ it("keeps the search query and results after opening a result", async () => {
   await expect.element(search).toHaveValue("search-");
   await expect.element(results.getByRole("option")).toHaveLength(2);
 
-  await userEvent.fill(search, "no matching thread");
+  // The mounted second row moves up, and a click on it must use its new place and query.
+  await userEvent.fill(search, "search-second");
+  await expect.element(results.getByRole("option")).toHaveLength(1);
+  await results.getByRole("option", { name: new RegExp(second.title) }).click();
+  await vi.waitFor(() => {
+    expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${second.id}`);
+  });
+  expect(useSearchQueryHistoryStore.getState().queries[0]).toBe("search-second");
+});
+
+it("reopens and clears recent searches", async () => {
+  const { app, search, results, recent, clearSearch, clearHistory } = await openSearchApp([
+    "search-",
+  ]);
+  await using _app = app;
+  await expect.element(recent).not.toBeInTheDocument();
   await search.click();
+  const saved = recent.getByRole("option", { name: "search-", exact: true });
+  await expect.element(saved).toBeVisible();
+  await userEvent.fill(search, "no matching thread");
   await userEvent.keyboard("{Escape}");
   await expect.element(search).toHaveValue("");
-  const recent = screen.getByRole("button", { name: "Recent searches" });
-  await recent.click();
-  await expect
-    .element(page.getByRole("menuitem", { name: "no matching thread", exact: true }))
-    .toBeVisible();
-  await page.getByRole("menuitem", { name: "search-", exact: true }).click();
+  await expect.element(recent.getByRole("option", { name: "no matching thread" })).toBeVisible();
+  await saved.click();
   await expect.element(search).toHaveValue("search-");
   await expect.element(search).toHaveFocus();
   await expect.element(results.getByRole("option")).toHaveLength(2);
-  await screen.getByRole("button", { name: "Clear thread search" }).click();
-  await recent.click();
-  await expect
-    .element(page.getByRole("menuitem", { name: "search-", exact: true }))
-    .toHaveLength(1);
-  await page.getByRole("menuitem", { name: "search-", exact: true }).click();
-  await recent.click();
-  await page.getByRole("menuitem", { name: "Clear search history" }).click();
-  await expect.element(search).toHaveValue("");
-  await search.click();
-  await userEvent.keyboard("{Escape}");
+  await clearSearch.click();
+  await expect.element(saved).toHaveLength(1);
+  await userEvent.keyboard("{ArrowDown}{Enter}");
+  await expect.element(search).toHaveValue("search-");
+  await userEvent.keyboard("{Escape}{Escape}");
   await expect.element(recent).not.toBeInTheDocument();
+  await search.click();
+  await clearHistory.click();
+  await expect.element(search).toHaveFocus();
+  await expect.element(search).toHaveValue("");
+  await expect.element(recent).not.toBeInTheDocument();
+});
 
-  const storageKey = "t3code:thread-search-history:v1";
+it("shares recent searches across tabs and keeps them for the session when storage is full", async () => {
+  const { app, router, search, results, recent, clearHistory } = await openSearchApp();
+  await using _app = app;
   localStorage.setItem(
     storageKey,
     JSON.stringify({ state: { queries: ["other tab"] }, version: 0 }),
   );
   await userEvent.fill(search, "current tab");
   await userEvent.keyboard("{Escape}");
-  await recent.click();
-  await expect
-    .element(page.getByRole("menuitem", { name: "other tab", exact: true }))
-    .toBeVisible();
-  await page.getByRole("menuitem", { name: "current tab", exact: true }).click();
+  await expect.element(recent.getByRole("option", { name: "other tab" })).toBeVisible();
   localStorage.removeItem(storageKey);
   window.dispatchEvent(new StorageEvent("storage", { key: storageKey, storageArea: localStorage }));
   await expect.element(recent).not.toBeInTheDocument();
@@ -115,18 +141,128 @@ it("keeps the search query and results after opening a result", async () => {
     setItem.call(this, key, value);
   });
   await userEvent.fill(search, "search-");
-  await results.getByRole("option", { name: new RegExp(second.title) }).click();
+  await results.getByRole("option", { name: new RegExp(first.title) }).click();
   await vi.waitFor(() => {
-    expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${second.id}`);
+    expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${first.id}`);
   });
   await userEvent.fill(search, "session only");
   await userEvent.keyboard("{Escape}");
   await expect.element(search).toHaveValue("");
-  await recent.click();
-  await expect.element(page.getByRole("menuitem", { name: "search-", exact: true })).toBeVisible();
-  await expect
-    .element(page.getByRole("menuitem", { name: "session only", exact: true }))
-    .toBeVisible();
-  await page.getByRole("menuitem", { name: "Clear search history" }).click();
+  await expect.element(recent.getByRole("option", { name: "search-" })).toBeVisible();
+  await expect.element(recent.getByRole("option", { name: "session only" })).toBeVisible();
+  await clearHistory.click();
   await expect.element(recent).not.toBeInTheDocument();
+});
+
+it("widens the header icon buttons' touch targets without covering each other", async () => {
+  const touch = async (enabled: boolean) => {
+    await cdp().send("Emulation.setTouchEmulationEnabled", { enabled, maxTouchPoints: 1 });
+  };
+  await touch(true);
+  await using _touch = { [Symbol.asyncDispose]: () => touch(false) };
+  const { app } = await openSearchApp();
+  await using _app = app;
+  const projectsLocator = page.getByRole("combobox", { name: "Projects" });
+  await expect.element(projectsLocator).toBeVisible();
+  const projects = projectsLocator.element();
+  const newThread = page.getByRole("button", { name: "New thread" }).element();
+  const hit = (x: number, y: number) => document.elementFromPoint(x, y)?.closest("button");
+  const box = newThread.getBoundingClientRect();
+  expect(hit(box.left + box.width / 2, box.bottom + 8)).toBe(newThread);
+  const edge = projects.getBoundingClientRect();
+  expect(hit(edge.right - 2, edge.top + edge.height / 2)).toBe(projects);
+});
+
+// Custom (tkstang/reply-asks): guards the seams a nightly port can drop: the reader, the sidebar's list, its row and its menu.
+it("lists a thread whose last reply asks something as Blocked, until it is dismissed", async () => {
+  localStorage.clear();
+  useReplyAsksStore.setState({ records: {}, shown: true });
+  const asks = threadWithHistory("asks", 1);
+  const done = threadWithHistory("done", 1);
+  const spaces = useSidebarSpacesStore.getState();
+  using _spaces = { [Symbol.dispose]: () => useSidebarSpacesStore.setState(spaces) };
+  useSidebarSpacesStore.setState({
+    spaces: [
+      {
+        id: "done",
+        name: "Just done",
+        projectKeys: [],
+        threadKeys: [`${ENVIRONMENT_ID}:${done.id}`],
+      },
+    ],
+  });
+  const replies: Record<string, string> = {
+    asks: "The PR is green.\n\n**Needs you:** can it merge?",
+    done: "Merged.\n\n**Needs you:** nothing.",
+  };
+  const reads: string[] = [];
+  using _environment = installFakeEnvironment([asks, done]);
+  using _reads = answerRpc(
+    ORCHESTRATION_V2_WS_METHODS.getThreadProjection,
+    ({ threadId }: { readonly threadId: string }) => {
+      reads.push(threadId);
+      const thread = [asks, done].find((candidate) => candidate.id === threadId)!;
+      return Effect.succeed({
+        runs: thread.runs,
+        plans: [],
+        turnItems: [],
+        messages: [
+          {
+            id: MessageId.make(`${threadId}-reply`),
+            role: "assistant",
+            runId: thread.runs[0]!.id,
+            streaming: false,
+            text: replies[threadId],
+          },
+        ],
+      });
+    },
+  );
+  using _auth = vi
+    .spyOn(primaryAuth, "resolveInitialServerAuthGateState")
+    .mockResolvedValue({ status: "authenticated" });
+  await page.viewport(1400, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/${done.id}`);
+
+  const heading = page.getByTestId("sidebar-needs-input-shelf-toggle");
+  await expect.element(heading).toBeVisible();
+  await expect.element(page.getByText("Blocked", { exact: true })).toBeVisible();
+  // Each finished run is read once.
+  expect(reads.toSorted()).toEqual(["asks", "done"]);
+
+  // Hidden from the heading, shown again from Filters: the heading left with its last row.
+  const choice = page.getByRole("menuitemradio", { name: "Show blocked in Needs you" });
+  // The sidebar ignores presses on a row it just moved.
+  await vi.waitFor(
+    async () => {
+      await heading.click({ button: "right" });
+      expect(choice.query()).not.toBeNull();
+    },
+    { timeout: 5_000 },
+  );
+  await choice.click();
+  await expect.element(heading).not.toBeInTheDocument();
+  await page.getByRole("button", { name: /^Filters/ }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Show blocked in Needs you" }).click();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(heading).toBeVisible();
+  heading.element().focus();
+  await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+  await expect.element(choice).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+
+  // From a Space that leaves it out, only its own switch brings it in.
+  await page.getByRole("button", { name: "Just done" }).click();
+  await expect.element(heading).not.toBeInTheDocument();
+  await page.getByRole("button", { name: /^Filters/ }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Needs you from all Spaces" }).click();
+  await expect.element(heading).not.toBeInTheDocument();
+  await page.getByRole("menuitemcheckbox", { name: "Blocked from all Spaces" }).click();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(heading).toBeVisible();
+
+  const row = page.getByRole("navigation").getByText("Thread asks").first();
+  await row.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Not blocked on me" }).click();
+  await expect.element(heading).not.toBeInTheDocument();
 });

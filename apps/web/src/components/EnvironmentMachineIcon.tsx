@@ -24,8 +24,8 @@ function LucideLike(props: SVGProps<SVGSVGElement>) {
 function MacMiniIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <LucideLike {...props}>
-      <rect width="18" height="12" x="3" y="6" rx="2.5" />
-      <circle cx="7.5" cy="12" r="1" fill="currentColor" stroke="none" />
+      <rect width="16" height="8" x="4" y="12" rx="2.4" />
+      <path d="M8 16h.01M11.5 16h.01" />
     </LucideLike>
   );
 }
@@ -33,8 +33,8 @@ function MacMiniIcon(props: SVGProps<SVGSVGElement>) {
 function MacStudioIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <LucideLike {...props}>
-      <rect width="18" height="14" x="3" y="5" rx="2" />
-      <path d="M7 15h.01M11 15h.01M15 15h.01" />
+      <rect width="22" height="16" x="1" y="4" rx="3" />
+      <path d="M6 15.5h.01M10 15.5h.01M14.5 15.5h3.5" />
     </LucideLike>
   );
 }
