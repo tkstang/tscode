@@ -566,7 +566,10 @@ describe("the voice session (voice design §1, §3)", () => {
       ]);
     });
 
-    it('keeps a late tool result\'s continuation on the turn that asked, not on a "wait, no" since', async () => {
+    it.each([
+      ['the turn that asked, not a "wait, no" since', false, "u1"],
+      ["no turn when the newer response also called a tool", true, undefined],
+    ])("gives a late tool result's continuation to %s", async (_, newerCalls, turn) => {
       const h = harness();
       await h.live();
       const speak = (id: string) => {
@@ -589,13 +592,16 @@ describe("the voice session (voice design §1, §3)", () => {
       respond("resp_1", "response.done");
       speak("u2");
       respond("resp_2", "response.created");
-      h.calls[0]?.resolve({});
-      await vi.waitFor(() => expect(h.transport.of("conversation.item.create")).toHaveLength(1));
+      if (newerCalls) call("resp_2");
+      for (const pending of h.calls) pending.resolve({});
+      await vi.waitFor(() =>
+        expect(h.transport.of("conversation.item.create")).toHaveLength(newerCalls ? 2 : 1),
+      );
       respond("resp_2", "response.done");
       expect(h.transport.of("response.create")).toHaveLength(1);
       respond("resp_3", "response.created");
       call("resp_3");
-      expect(h.calls.map((pending) => pending.turn)).toEqual(["u1", "u1"]);
+      expect(h.calls.at(-1)?.turn).toBe(turn);
     });
 
     it("answers no turn when Thomas's response and a pending continuation could arrive in either order", async () => {

@@ -1046,9 +1046,11 @@ export class VoiceSession {
   /**
    * Asks for the next response, once. While another is active or about to start, the request waits
    * for it to end, because the server would refuse it. While Thomas speaks it is dropped.
-   * `turn` is the turn of his it answers, which decides whether it may act.
+   * `asked` is the turn of his it answers, which decides whether it may act.
    */
-  #requestResponse(live: Live, turn: string | undefined): void {
+  #requestResponse(live: Live, asked: string | undefined): void {
+    // One response answers a waiting continuation's outputs too, so it acts only for a turn they share.
+    const turn = !live.deferred || live.deferredTurn === asked ? asked : undefined;
     if (live.userSpeaking) {
       // Server VAD answers Thomas's turn with a response that sees the
       // call outputs already sent, so asking now would talk over him.
@@ -1056,13 +1058,13 @@ export class VoiceSession {
       return;
     }
     if (live.awaitingTurn || [...live.responses.values()].some((track) => !track.done)) {
-      live.deferredTurn = !live.deferred || live.deferredTurn === turn ? turn : undefined;
+      live.deferredTurn = turn;
       live.deferred = true;
       return;
     }
     live.deferred = false;
     if (live.awaitingCreate) {
-      // One response answers every call output already sent, so it acts only for a turn they share.
+      // As above, for the one already asked for.
       for (const pending of live.createsPending) {
         if (pending.turn !== turn) pending.turn = undefined;
       }
