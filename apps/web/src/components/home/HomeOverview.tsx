@@ -88,16 +88,26 @@ function OverviewReply({
           </p>
         ) : null}
         {reply ? (
-          <OverviewSendSurface
-            source={{ captain: { ref, title }, runId: reply.runId, messageId: reply.messageId }}
-          >
-            <ChatMarkdown
-              text={reply.text}
-              cwd={undefined}
-              environmentId={environmentId}
-              threadRef={ref}
-              className="text-sm"
-            />
+          <OverviewSendSurface source={{ captain: { ref, title }, runId: reply.runId }}>
+            <div className="flex flex-col gap-3">
+              {reply.parts.map((part) => (
+                // A quote points at one message, so each part is its own citation source.
+                <div
+                  key={part.messageId}
+                  data-assistant-citation-source={part.messageId}
+                  data-assistant-citation-environment={environmentId}
+                  data-assistant-citation-thread={threadId}
+                >
+                  <ChatMarkdown
+                    text={part.text}
+                    cwd={undefined}
+                    environmentId={environmentId}
+                    threadRef={ref}
+                    className="text-sm"
+                  />
+                </div>
+              ))}
+            </div>
           </OverviewSendSurface>
         ) : query.error ? null : (
           <p role="status" className="text-sm text-muted-foreground">
