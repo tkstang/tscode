@@ -19,13 +19,13 @@ import { useClientSettings } from "../../hooks/useSettings";
 import { pullRequestLinkPanelTarget } from "../../lib/openPullRequestLink";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import { useThreadsWithReplyAsks } from "../../replyAsks/replyAsksStore";
-import { useProjects, useQuietThreadShells, useVisibleThreadShells } from "../../state/entities";
+import { useProjects, useVisibleThreadShells } from "../../state/entities";
 import { environmentAtomList, environmentIdsKey } from "../../state/environmentAtomList";
 import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
 import { formatEnvironmentQueryError } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { environmentShell } from "../../state/shell";
-import { useSidebarFilteredThreadKeys } from "../sidebar/spaces/useSidebarInboxThreads";
+import { useHomeThreadFilter } from "../sidebar/spaces/useSidebarInboxThreads";
 import { isEditableFocused } from "../../lib/editableFocus";
 import { registerCommands } from "../../shortcuts/dispatcher";
 import { Badge } from "../ui/badge";
@@ -160,8 +160,7 @@ function useHomeData() {
   const nowMs = Date.parse(now);
   // Home lists what the sidebar's Filters list, across every Space (Thomas, 2026-12-14).
   // The keys come from quiet shells, as in the sidebar; the panels read live ones.
-  const quietShells = useThreadsWithReplyAsks(useQuietThreadShells());
-  const sidebarFilteredKeys = useSidebarFilteredThreadKeys(quietShells);
+  const { filteredKeys: sidebarFilteredKeys } = useHomeThreadFilter();
   const threads = listedBySidebarFilters(
     useThreadsWithReplyAsks(useVisibleThreadShells()),
     sidebarFilteredKeys,

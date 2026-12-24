@@ -88,9 +88,9 @@ export interface ActsOptions {
   /** A system note to the model, when the session that asked for the act is still live. */
   readonly note: (text: string, owner: object | undefined) => void;
   readonly changed: () => void;
-  /** A skill run left the page (sent, or maybe): its session can watch the thread finish. */
-  readonly skillLaunched?: (
-    launch: { readonly environmentId: string; readonly threadId: string; readonly skill: string },
+  /** A new thread left the page (sent, or maybe); a skill run's session can watch it finish. */
+  readonly launched?: (
+    launch: { readonly environmentId: string; readonly threadId: string; readonly skill?: string },
     owner: object | undefined,
   ) => void;
   /** Sent, and Thomas asked to be told when it is done. */
@@ -244,12 +244,12 @@ export class VoiceActs implements GateSubmitter<VoiceActRequest> {
     const request = act.request;
     if (
       request.kind === "launch" &&
-      request.skill !== undefined &&
       result.outcome !== "refused" &&
       result.threadId !== undefined
     ) {
-      this.#options.skillLaunched?.(
-        { environmentId: request.environmentId, threadId: result.threadId, skill: request.skill },
+      const { environmentId, skill } = request;
+      this.#options.launched?.(
+        { environmentId, threadId: result.threadId, ...(skill === undefined ? {} : { skill }) },
         act.owner,
       );
     }

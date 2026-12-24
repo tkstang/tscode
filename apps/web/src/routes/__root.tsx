@@ -30,6 +30,7 @@ import { SpacePublisher } from "../components/sidebar/spaces/spacePublisher";
 // custom: a Space in its own window (tkstang/space-window)
 import { SpaceWindowHost } from "../components/SpaceWindowHost";
 import { VoiceModePanel } from "../components/voiceMode/VoiceModePanel";
+import { VoiceModeThreadFilter } from "../components/voiceMode/VoiceModeThreadFilter";
 import { GuestShareDialogHost } from "../components/chat/GuestShareControls";
 import { ThreadWorkspaceDialogHost } from "../components/chat/ThreadWorkspaceDialog";
 import { ConfirmDialogHost } from "../components/ConfirmDialogHost";
@@ -248,6 +249,7 @@ function RootRouteBranch() {
       <SpaceWindowHost />
       {/* custom: the voice panel (tkstang/voice) */}
       <VoiceModePanel />
+      <VoiceModeThreadFilter />
     </CommandPalette>
   );
 

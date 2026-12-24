@@ -261,6 +261,10 @@ even if one is named. `focus_thread` only changes a default: a focused session c
 ### Where reads come from
 
 - **The list of threads** is the page's live sidebar data, already loaded. `get_attention` makes no request.
+- **Hidden threads** are left out by the same hook Home uses, `useHomeThreadFilter`. `VoiceModeThreadFilter` runs it
+  while voice does and hands over the threads Home lists. A thread the rules haven't judged yet is left out, unless it waits on Thomas. Searches and recaps check the list again after their reads, so hiding a thread takes effect at once.
+- **`items()` and `reachable()`** are the two lists in `VoiceReads`. Anything that brings threads up uses `items()`.
+  `reachable()` includes hidden ones, and is only for a handle the session already gave out, its own thread, a watch, a launched skill, and telling one thread's name from another's. A thread the session launched counts as listed, whatever hides it. A new tool that lists threads must use `items()`.
 - **`find_threads`** scores words shared with the title, project and machine. If the description has a word of
   three
   letters or more, it also runs T3's message search on every connected environment. A message match counts for less
@@ -525,7 +529,7 @@ can be shared until that rule moves somewhere both clients can import.
 | `voiceModeAudio.ts` and the worklets                            | 24 kHz PCM16 frames with capture times; playback by item with played reports; flush; mute |
 | `realtimeSocket.ts`                                             | A socket that can offer the two subprotocols, or an equivalent way to pass the key        |
 | `voiceModeSettings.ts`                                          | Secure storage for the token, not plain preferences                                       |
-| `voiceModeReads.ts`, `voiceModeSender.ts`, `voiceModeLaunch.ts` | The client's own thread state and commands                                                |
+| `voiceModeReads.ts`, `voiceModeSender.ts`, `voiceModeLaunch.ts` | The client's own thread state, hide rules and commands                                    |
 | `voiceModeController.ts`                                        | One session for the app, tied to its lifecycle                                            |
 | `VoiceModePanel.tsx` and the entry points                       | State, captions, cost, and an Undo that is always reachable during the 2 s                |
 

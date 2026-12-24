@@ -110,7 +110,9 @@ export async function getActivity(
   const start = Date.parse(resolved.start);
   const end = Date.parse(resolved.end);
   const { only } = options;
-  const onlyMachine = reads.items().find((item) => item.key === only)?.machine;
+  // A session about one thread reaches it though it is hidden.
+  const items = only === undefined ? reads.items() : reads.reachable();
+  const onlyMachine = items.find((item) => item.key === only)?.machine;
   const machineMatches = (label: string) =>
     (only === undefined || label === onlyMachine) &&
     (machine === undefined || label.toLowerCase() === machine.toLowerCase());
@@ -121,7 +123,7 @@ export async function getActivity(
   const missed = machines.filter((entry) => !entry.connected && !entry.expectedOffline);
   const anyRead = machines.some((entry) => entry.connected);
   const candidates: Candidate[] = [];
-  for (const item of reads.items()) {
+  for (const item of items) {
     const recent = latest(item.updatedAt, item.latestRunCompletedAt);
     if (
       (only === undefined || item.key === only) &&
@@ -145,7 +147,10 @@ export async function getActivity(
   let failedReads = 0;
   let unread = 0;
   let historyIncomplete = 0;
+  // Read after the threads were: Thomas may have hidden one meanwhile.
+  const listed = only === undefined ? new Set(reads.items().map((item) => item.key)) : undefined;
   chosen.forEach((candidate, index) => {
+    if (listed?.has(candidate.item.key) === false) return;
     const state = states[index];
     if (state === undefined) {
       unread += 1;

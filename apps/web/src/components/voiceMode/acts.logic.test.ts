@@ -11,7 +11,7 @@ const SETTLE: VoiceActRequest = { kind: "settle", target: TARGET };
 function setup(results: SendResult[] = [], refusal?: string) {
   const sent: VoiceActRequest[] = [];
   const notes: string[] = [];
-  const launched: { threadId: string; skill: string; owner: object | undefined }[] = [];
+  const launched: { threadId: string; skill: string | undefined; owner: object | undefined }[] = [];
   const watched: unknown[] = [];
   const acts = new VoiceActs(
     {
@@ -25,7 +25,7 @@ function setup(results: SendResult[] = [], refusal?: string) {
     {
       note: (text, owner) => notes.push(owner === OWNER ? `${text} [owner]` : text),
       changed: () => {},
-      skillLaunched: (launch, owner) =>
+      launched: (launch, owner) =>
         launched.push({ threadId: launch.threadId, skill: launch.skill, owner }),
       tellWhenDone: (watch) => watched.push(watch),
     },
@@ -147,7 +147,7 @@ describe("voice acts (decision V3)", () => {
     expect(await acts.undo()).toEqual({ error: "nothing-to-undo" });
   });
 
-  it("hands on a skill run that left the page, sent or maybe, but not one refused or undone", async () => {
+  it("hands on a new thread that left the page, sent or maybe, but not one refused or undone", async () => {
     const run = (skill?: string): VoiceActRequest => ({
       kind: "launch",
       environmentId: "studio",
@@ -175,6 +175,7 @@ describe("voice acts (decision V3)", () => {
     expect(launched).toEqual([
       { threadId: "a", skill: "debrief", owner },
       { threadId: "b", skill: "debrief", owner },
+      { threadId: "d", skill: undefined, owner },
     ]);
   });
 

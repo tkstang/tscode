@@ -65,6 +65,7 @@ function everythingInstructions(acting: boolean): string {
         ]
       : [READ_ONLY]),
     'When Thomas describes a thread, call find_threads with his words and offer the likeliest match: "Voice in T3, is that right?" If two or three are close, name them and ask which. Never ask him for an exact title.',
+    "Threads Thomas hides in his sidebar are left out unless they need him. If you can't find one he names, say it may be hidden.",
     "When Thomas wants to talk about one thread, call focus_thread with its handle; then leave out thread when calling get_thread_status about it.",
   ].join("\n");
 }
@@ -383,7 +384,7 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
       case "focus_thread": {
         const parsed = objectArgs(args, ["thread"]);
         if (parsed === undefined) return { error: "input-invalid" };
-        const item = itemOfHandle(parsed.thread, reads.items(), handles);
+        const item = itemOfHandle(parsed.thread, reads.reachable(), handles);
         if (isToolError(item)) return item;
         focus = handles.handle(item.key);
         options.focused?.(item.key);
@@ -392,7 +393,7 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
       case "watch_thread": {
         const parsed = objectArgs(args, ["thread"]);
         if (parsed === undefined) return { error: "input-invalid" };
-        const item = itemOfHandle(parsed.thread ?? focus, reads.items(), handles);
+        const item = itemOfHandle(parsed.thread ?? focus, reads.reachable(), handles);
         if (isToolError(item)) return item;
         const result = await options.watch?.(item.environmentId, item.threadId);
         if (result === undefined) return { error: "tool-not-found" };
@@ -485,7 +486,7 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
         return undefined;
       }
       const handle = objectArgs(args, ["thread"])?.thread ?? focus;
-      const item = itemOfHandle(handle, reads.items(), handles);
+      const item = itemOfHandle(handle, reads.reachable(), handles);
       return isToolError(item) ? undefined : `${verb} ${field("title", item.title)}…`;
     },
     running: () => false,

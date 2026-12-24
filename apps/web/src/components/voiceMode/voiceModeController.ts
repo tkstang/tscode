@@ -23,7 +23,12 @@ import { voiceClock } from "./voiceClock";
 import { resolveLaunchTarget } from "./voiceModeLaunch";
 import { voiceModeSender } from "./voiceModeSender";
 import { startVoiceAudio, type VoiceAudio } from "./voiceModeAudio";
-import { onVoiceThreadsChanged, voiceModeReads } from "./voiceModeReads";
+import {
+  forgetLaunchedThreads,
+  listLaunchedThread,
+  onVoiceThreadsChanged,
+  voiceModeReads,
+} from "./voiceModeReads";
 import { skillResultNote, skillWatchStep, type SkillWatch } from "./skillResults.logic";
 import { recordVoiceMeasures } from "./voiceModeMeasures";
 import { readVoiceModeSettings } from "./voiceModeSettings";
@@ -89,7 +94,7 @@ let navigate: ((environmentId: string, threadId: string) => void) | undefined;
 let shownSelection = 0;
 
 function titleOf(key: string): string | undefined {
-  return voiceModeReads.items().find((item) => item.key === key)?.title;
+  return voiceModeReads.reachable().find((item) => item.key === key)?.title;
 }
 
 /** "Answer to Retry webhook deliveries": an act and its thread, for the panel. */
@@ -118,9 +123,11 @@ const acts = new VoiceActs(voiceModeSender, actLabel, {
     if (owner === sessionOwner) session.note(text);
   },
   changed: () => set({ acts: acts.views() }),
-  skillLaunched: (launch, owner) => {
+  launched: ({ skill, ...thread }, owner) => {
     if (owner === undefined || owner !== sessionOwner || !voiceModeRunning()) return;
-    skillWatches.push({ ...launch, seenWorking: false });
+    listLaunchedThread(threadItemKey(thread.environmentId, thread.threadId));
+    if (skill === undefined) return;
+    skillWatches.push({ ...thread, skill, seenWorking: false });
     checkWatches();
   },
   tellWhenDone: (watch, owner) => {
@@ -151,7 +158,7 @@ function checkWatches() {
 
 function checkSkillWatches() {
   const owner = sessionOwner;
-  const items = voiceModeReads.items();
+  const items = voiceModeReads.reachable();
   skillWatches = skillWatches.filter((watch) => {
     const key = threadItemKey(watch.environmentId, watch.threadId);
     const step = skillWatchStep(
@@ -169,6 +176,7 @@ function checkSkillWatches() {
 }
 
 function clearWatches() {
+  forgetLaunchedThreads();
   skillWatches = [];
   doneWatches?.clear();
   doneWatches = undefined;
@@ -225,7 +233,7 @@ function followSelection(state: VoiceStateView) {
   if (state.selectedKey === undefined || version === shownSelection) return;
   shownSelection = version;
   if (startThread !== undefined) return;
-  const item = voiceModeReads.items().find((entry) => entry.key === state.selectedKey);
+  const item = voiceModeReads.reachable().find((entry) => entry.key === state.selectedKey);
   if (item !== undefined) navigate?.(item.environmentId, item.threadId);
 }
 

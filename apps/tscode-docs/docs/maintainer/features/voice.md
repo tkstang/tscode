@@ -65,6 +65,11 @@ too, from their live tests. The rest carries over from Switchboard or is an agen
 - In a session about everything, asking about one thread opens it in the main window (V6), which marks it
   read as opening it by hand does. A thread in its own pop-out comes to the front there instead. Reading by voice
   does not in itself mark a thread read.
+- **Hidden threads stay out** (Thomas, 2026-12-24). Voice brings up only the threads Home lists: the sidebar's hide
+  rules, threads and projects hidden by hand, and automations are left out of what's waiting, counts, search and
+  recaps, so their titles and text don't go to OpenAI. One that needs Thomas still comes up. Once raised, it stays
+  within reach until the session ends, so answering it doesn't cut off undo, a follow-up or "let me know when it's
+  done". A session started from a hidden thread is about that thread as usual.
 - Voice reads T3 only, across every connected environment (V5). It says which environments it couldn't
   reach, except ones that are normally offline.
 - **"Let me know when it's done"** (2026-12-24, an agent's design after Thomas asked for improvements). Said with
@@ -235,7 +240,7 @@ The short version. [voice-internals.md](voice-internals.md) has the detail.
   things settle, one among several
   pending requests, and those that follow a turn begun while a request was pending, since their order
   can't be trusted.
-- **Reads.** Threads come from the page's sidebar data, sorted by Home's waiting rules. A thread's detail
+- **Reads.** Threads come from the page's sidebar data, less what Home's own filter leaves out, sorted by Home's waiting rules. A thread's detail
   is one `getThreadProjection` read, with no subscription. Message text comes from T3's search on each
   connected environment. `get_attention` returns failed and usage-limited threads in a field called
   `blocked`, which is not the fork's Blocked.
@@ -364,5 +369,12 @@ Each of these needs Thomas's say before it changes:
   list them.
 - **Names are clipped to 200 characters in summaries,** and the target isn't checked again before sending.
   Crafted thread, project, machine, provider or model names alike that far could be confused.
-- **A skill's result is read only while the session that launched it is live,** and only for a thread T3 lists; the
-  fork's Filters and Spaces don't matter.
+- **An automation can show up briefly,** as on Home. T3 recognizes some automations only from a Mac's scheduled tasks,
+  so just after it connects or wakes, and for as long as those can't be loaded, one may look like any other thread, and
+  its title or text can go to OpenAI. Threads and projects hidden by a rule or by hand never depend on this. Making
+  voice wait for a current task list was tried and dropped on 2026-12-24: three reviews each found another case. The
+  reviewer rated this blocking. The coordinator of that day's work accepted it, since Thomas had approved the same
+  rules as Home.
+- **A thread hidden during a session stays within reach** if voice had already named it, until the session ends. Voice
+  won't bring it up again by itself.
+- **A skill's result is read only while the session that launched it is live,** and only for a thread T3 lists; the fork's Filters and Spaces don't matter, since Thomas started it by voice.
