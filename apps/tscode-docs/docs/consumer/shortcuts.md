@@ -55,7 +55,7 @@ Keys you choose win over a T3 keybinding on the same keys, and the page names th
 
 ## Find a setting
 
-These pages are under **Settings > Custom T3**. Everything on them is saved on this device only.
+These pages are under **Settings > Custom T3**. Everything on them is saved on this device only, unless you turn on **Publish Spaces**.
 
 | Page | Section | What you can set | Default |
 | --- | --- | --- | --- |
@@ -64,6 +64,7 @@ These pages are under **Settings > Custom T3**. Everything on them is saved on t
 | | **Dots** | How the open Space's dot looks, and when temporary Spaces have one | **Its icon or color**; **Dot when open or needs you** |
 | | **Automations Space** | **Show the Automations Space** | On |
 | | **Switching Spaces** | **Swipe to switch Spaces** | On |
+| | **Publish Spaces** | The service that passes your Spaces to [the phone app](phone.md), and its write token | Off |
 | **Sidebar** | **Needs you** | **Show blocked in Needs you** | On |
 | | **Calm mode** | Thread rows: **Normal**, **Calm** or **Zen** | **Normal** |
 | | **Nested threads** | **Nest started threads** | On |
