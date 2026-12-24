@@ -19,11 +19,12 @@ view, to start something related without leaving it (approved 2026-12-24, dec_r4
 - **The new thread is a pane before it is sent.** Sent, it stays there as the thread it became.
 - While another pane has the focus, its pane shows the text written so far. A click goes on writing.
 - Closing the pane, or collapsing the grid to the other one, keeps what was written, in the sidebar.
-  Discarding it closes its pane, and the next pane takes the focus.
+  Discarding it closes its pane; if it had the focus, the next pane takes it.
 - On a thread that isn't sent yet the keys say to send it first: T3 reuses one empty draft per project and
   group. Pressed on the thread again, they open that draft while it is empty, and another once it has text.
 - An unsent thread can be dragged to another place in the grid, but not into a message.
-- In a narrow window, where splits are off, the new thread opens by itself.
+- In a narrow window, where splits are off, the new thread opens by itself. In a Space's own window, which
+  has no splits, the keys do nothing.
 - **The keys can be changed** in Settings › Custom T3 › Home, on this device. The default gives way to a T3
   keybinding on the same keys; chosen keys win over one.
 
@@ -33,7 +34,8 @@ key, fills passwords in 1Password. Nothing in T3, macOS or Thomas's Hammerspoon 
 ## How it works
 
 - A draft already has the id its thread will get, so the split holds that id from the start
-  (`draftPane.ts`). Choosing another machine for the draft changes its environment, and the pane follows.
+  (`draftPane.ts`). Choosing another machine for the draft changes its environment, and the pane follows
+  when the main window shows the draft.
 - The shortcut leaves the place it wants in `draftPane.ts`. The route of a draft in that project and group
   takes it before the first paint, since only then is the draft's id known. It is not in the split store,
   where every write saves this window's splits over another window's.
