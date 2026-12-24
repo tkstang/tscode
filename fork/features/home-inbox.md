@@ -31,6 +31,7 @@ last message is a bird's-eye view, and it should be the first thing they see whe
 | Selecting a row shows its latest assistant reply and its open question or approval, answered in place. A digit picks an option and Enter sends; a click on Answer sends at once. There is no send delay: Thomas saw no reason to wait, and picking before sending guards against a wrong key. A draft whose question closes in T3 stays on screen as "Question closed in T3 · your draft wasn't sent".     | dec_mv3sqvpkwkof                                               |
 | The preview's action bar opens the thread (⏎), snoozes or wakes it (Z), settles or reopens it (the Settle keybinding, ⇧⌘S by default) and pins or unpins it (the Pin keybinding).                                                                                                                                                                                                                          | agent call                                                     |
 | Overview, Pull requests and Automations are up to 72rem wide, and a long reply in the preview uses all the height there is before it scrolls. Narrow and cut-off text on a large window bothered Thomas.                                                                                                                                                                                                   | Thomas, 2026-12-22                                             |
+| Status colors are the sidebar's: a question or Blocked is indigo, an approval or usage limit amber, a guest request in the guest color, a failure red, an unread result green, running work blue and work that waits gray. The Inbox tab's count is indigo once anything asks a question, amber otherwise, as on the Captains hat. The question card, which the sidebar shares, is indigo too.             | dec_wmrp3fb5rna7, dec_xqezbnh3wijx                             |
 | Keys: ↑/↓ or j/k move, / focuses the filter, Esc clears it. Home's keys yield to text fields, the terminal, a preview, dialogs, menus and keybinding capture.                                                                                                                                                                                                                                              | agent call                                                     |
 
 ## Overview and captains
@@ -60,9 +61,6 @@ with the sidebar ([sidebar-answer.md](sidebar-answer.md)).
 ## Known gaps
 
 - A Blocked thread has no card, and the preview has no message box. Open the thread to answer it.
-- Status colors don't match the sidebar's yet: a question's badge is amber here and indigo there.
-  Thomas wants them to match (dec_wmrp3fb5rna7, in the `t3-home-design` Meta) and put the Home and
-  Inbox design off until after the sidebar (dec_lpyzunyb4vzt, same Meta).
 - Drafts live in memory only; a reload drops them.
 - The preview shows the first pending question or approval of a thread, not every one.
 - Overview's Change menu lists pinned threads only (plus the current choice); any other thread is chosen from its right-click menu.

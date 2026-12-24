@@ -51,10 +51,12 @@ import {
   listedBySidebarFilters,
   type WaitingReason,
 } from "./homePage.logic";
+import { cn } from "~/lib/utils";
 import { homeKeysAllowed } from "./homeKeys";
 import { HomeOptionsMenu } from "./HomeOptionsMenu";
 import { useHomeReader, useHomeReaderPolling, useHomeReaderSettings } from "./homeReader";
 import { deriveReaderRows } from "./homeReader.logic";
+import { needsYouBadge } from "./homeStatusColors";
 
 const scheduledTasksByEnvironmentAtom = environmentAtomList(
   "home-scheduled-tasks",
@@ -89,16 +91,6 @@ export const WAITING_LABEL: Record<WaitingReason, string | Msg> = {
   failed: msg({ context: "thread status" })`Failed`,
   limited: msg({ context: "thread status: usage limited" })`Limited`,
   finished: msg({ context: "thread status" })`Done`,
-};
-
-export const WAITING_VARIANT: Record<WaitingReason, "warning" | "error" | "info" | "secondary"> = {
-  approval: "warning",
-  input: "warning",
-  blocked: "warning",
-  request: "warning",
-  failed: "error",
-  limited: "error",
-  finished: "info",
 };
 
 // Reuses the pull request page's strings where one says the same thing.
@@ -300,13 +292,16 @@ export function HomePage() {
   const readerAnswer = useHomeReader((state) => state.answer);
   const readerHidden = useHomeReader((state) => state.hidden);
   const { placement } = useHomeReaderSettings();
-  const needsCount =
-    home.waiting.filter((item) => item.reason !== "finished").length +
-    deriveReaderRows(readerAnswer, {
-      placement,
-      hidden: readerHidden,
-      unreachable: false,
-    }).filter((row) => row.needsYou).length;
+  const waiting = home.waiting.filter((item) => item.reason !== "finished");
+  const waitingSessions = deriveReaderRows(readerAnswer, {
+    placement,
+    hidden: readerHidden,
+    unreachable: false,
+  }).filter((row) => row.needsYou);
+  const needsCount = waiting.length + waitingSessions.length;
+  const asksQuestion =
+    waiting.some((item) => item.reason === "input" || item.reason === "blocked") ||
+    waitingSessions.some((row) => row.session.kind !== "approval");
   const pullRequestCount = home.pullRequests.filter((item) =>
     ATTENTION_PULL_REQUESTS.has(item.attention),
   ).length;
@@ -351,7 +346,12 @@ export function HomePage() {
           data-custom="home-tabs"
         >
           <HomeTab to="/home" exact label={gt`Overview`} />
-          <HomeTab to="/home/inbox" count={needsCount} label={gt`Inbox`} />
+          <HomeTab
+            to="/home/inbox"
+            count={needsCount}
+            countClassName={needsYouBadge(asksQuestion)}
+            label={gt`Inbox`}
+          />
           <HomeTab to="/home/pull-requests" count={pullRequestCount} label={gt`Pull requests`} />
           <HomeTab to="/home/automations" count={automationCount} label={gt`Automations`} />
         </nav>
@@ -369,6 +369,7 @@ function HomeTab(props: {
   readonly to: (typeof HOME_PAGES)[number];
   readonly exact?: boolean;
   readonly count?: number;
+  readonly countClassName?: string;
   readonly label: string;
 }) {
   return (
@@ -379,7 +380,12 @@ function HomeTab(props: {
     >
       {props.label}
       {props.count ? (
-        <span className="rounded-full bg-warning/20 px-1.5 text-2xs font-semibold text-warning-foreground tabular-nums">
+        <span
+          className={cn(
+            "rounded-full px-1.5 text-2xs font-semibold tabular-nums",
+            props.countClassName ?? "bg-warning/20 text-warning-foreground",
+          )}
+        >
           {props.count}
         </span>
       ) : null}
