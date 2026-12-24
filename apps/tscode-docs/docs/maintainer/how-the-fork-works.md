@@ -25,8 +25,8 @@ browser storage of each device, never on the server.
   `git describe --tags --abbrev=0 --match 'v*nightly*'` names it.
 - **Work on a short branch from `main`, in its own worktree.** Squash a feature or fix into one commit that says
   what it does, so it can be reverted, and merge it once its checks and review pass. Delete the branch after.
-- **Pushing and installing don't wait for Thomas to test** (dec_pyvzhfi2wm2d, dec_ifqq7qznyfsw). What he hasn't
-  tried goes on the testing list in the `custom-t3` Meta.
+- **Pushing doesn't wait for Thomas to test** (dec_pyvzhfi2wm2d). What he hasn't tried goes on the testing list in
+  the `custom-t3` Meta. **Ask him before each install** (dec_42oof4gbnn33): T3 reloads its window when a build lands.
 - **Feature pages change with the code,** in the same commit. Before changing how a feature behaves, read its
   page and check the decision it cites. Many pages name a `tkstang/<feature>-<nightly>` branch: until 2026-12-24
   each feature had one per nightly. Those branches are history; the `custom: … (tkstang/<feature>)` comments in

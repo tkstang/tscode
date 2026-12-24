@@ -7,7 +7,7 @@ description: "How a build gets onto a Mac, how to preview changes live, and how 
 
 From a clean `main`, run `fork/check.sh`, which also builds, then `fork/install.sh <ssh-host>`. **T3 watches the
 folder and reloads its window once the new build is in place.** Agents keep running, but it interrupts whoever is
-typing. After a move to a newer nightly the folder is a new one, so Thomas picks it under
+typing, so ask Thomas first (dec_42oof4gbnn33). After a move to a newer nightly the folder is a new one, so Thomas picks it under
 **View → Use Custom Frontend…** once. To go back, choose the newest `custom-<nightly>-backup-…` folder for the nightly T3 is on under
 **View → Use Custom Frontend…**, or build an `installed/…` tag. **View → Restore Bundled Frontend** is T3's own.
 
