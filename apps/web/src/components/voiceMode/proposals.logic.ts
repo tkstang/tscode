@@ -143,7 +143,7 @@ async function threadProposal(
   const handle =
     args.thread ??
     (context.thread === undefined ? undefined : context.handles.handle(context.thread));
-  const item = itemOfHandle(handle, context.reads.items(), context.handles);
+  const item = itemOfHandle(handle, context.reads.reachable(), context.handles);
   if (isToolError(item)) return { ok: false, code: item.error };
   if (context.thread !== undefined && item.key !== context.thread) {
     return { ok: false, code: "other-thread" };
@@ -160,7 +160,7 @@ async function threadProposal(
   const onMachine = normalizeSpoken(field("machine", item.machine));
   const taken = new Set(
     context.reads
-      .items()
+      .reachable()
       .flatMap((other) =>
         other.key !== item.key && normalizeSpoken(field("machine", other.machine)) === onMachine
           ? [label(other), qualified(other)]
@@ -177,7 +177,7 @@ async function threadProposal(
   // Every thread read-back leads with its target, "<verb> <title>, on <machine>", then what it
   // does. If its words could also start with another thread's lead, the content and the title
   // could trade words ("'Red' on Blue on Deploy"), so it is refused.
-  const others = context.reads.items().filter((other) => other.key !== item.key);
+  const others = context.reads.reachable().filter((other) => other.key !== item.key);
   const head = (verb: string) => `${verb} ${title}, on ${machine}`;
   const heardAsAnother = (verb: string, readBack: string) => {
     const said = normalizeSpoken(readBack);

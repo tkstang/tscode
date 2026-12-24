@@ -82,7 +82,7 @@ function stopped(entry: Entry, state: VoiceThreadState, row: string): Stop | und
 }
 
 export interface DoneWatchesOptions {
-  readonly reads: Pick<VoiceReads, "items" | "read">;
+  readonly reads: Pick<VoiceReads, "reachable" | "read">;
   readonly note: (text: string) => void;
 }
 
@@ -135,7 +135,7 @@ export class DoneWatches {
   /** The threads' rows changed. */
   check(): void {
     if (this.#entries.size === 0) return;
-    const items = this.#options.reads.items();
+    const items = this.#options.reads.reachable();
     for (const entry of this.#entries) {
       const { environmentId, threadId } = entry.watch;
       const item = items.find(

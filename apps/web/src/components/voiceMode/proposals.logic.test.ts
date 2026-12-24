@@ -72,12 +72,14 @@ function context(
     state?: () => VoiceThreadState;
     thread?: string;
     items?: readonly VoiceThreadItem[];
+    hidden?: readonly VoiceThreadItem[];
   } = {},
 ): ProposalContext & { readonly handles: HandleTable } {
   const handles = new HandleTable();
   handles.handle(ITEM.key);
   const reads: VoiceReads = {
     items: () => options.items ?? [ITEM],
+    reachable: () => [...(options.items ?? [ITEM]), ...(options.hidden ?? [])],
     machines: () => [],
     read: async () => options.state?.() ?? QUESTION,
     search: async () => [],
@@ -485,6 +487,15 @@ describe("propose_action", () => {
         context({ items: [{ ...ITEM, project: "api" }, { ...twin, project: "web" }, third] }),
       ),
     ).toBe("target-ambiguous");
+  });
+
+  it("acts on a thread hidden since it was raised, and still tells it from others", async () => {
+    const settle = { action: "settle", thread: "t1" };
+    expect(await readBack(settle, context({ items: [], hidden: [ITEM] }))).toBe(
+      "Settle Retry webhook deliveries, on Studio. Okay to proceed?",
+    );
+    const twin = { ...ITEM, key: "studio:other", threadId: "other" };
+    expect(await readBack(settle, context({ hidden: [twin] }))).toBe("target-ambiguous");
   });
 
   it("qualifies a title that sounds like another thread's qualified label, before refusing", async () => {

@@ -7,6 +7,7 @@ import type { OrchestrationV2RunStatus, OrchestrationV2ThreadProjection } from "
 import * as DateTime from "effect/DateTime";
 
 import { deriveWaitingForYou } from "../home/homePage.logic";
+import { automationThreadNeedsUser } from "../sidebar/spaces/automationThreads.logic";
 
 /** Home's waiting reasons, then working and quiet. */
 export type VoiceThreadKind =
@@ -113,7 +114,13 @@ export interface VoiceSearchMatch {
 
 /** The page's reads, behind one interface so the tools are tested without T3. */
 export interface VoiceReads {
+  /** The threads voice may bring up: those Home lists, without the ones Thomas hides. */
   items(): readonly VoiceThreadItem[];
+  /**
+   * Hidden ones too, only to look up a thread already part of the conversation or launched from it,
+   * and to tell its name from others. Answering a hidden thread that waited hides it again.
+   */
+  reachable(): readonly VoiceThreadItem[];
   machines(): readonly VoiceMachine[];
   /** One `getThreadProjection` read: no subscription, no visit. */
   read(environmentId: string, threadId: string): Promise<VoiceThreadState | VoiceReadFailure>;
@@ -128,6 +135,22 @@ export const threadItemKey = (environmentId: string, threadId: string) =>
   `${environmentId}:${threadId}`;
 
 const isoOrUndefined = (value: string | null | undefined) => value ?? undefined;
+
+/**
+ * The threads voice may bring up. `listed` is what Home lists (`environmentId:threadId`), or
+ * undefined until its rules have run. A thread they haven't judged is left out unless it waits on
+ * Thomas, which no rule hides.
+ */
+export function voiceListedShells(
+  shells: readonly EnvironmentThreadShell[],
+  listed: ReadonlySet<string> | undefined,
+): readonly EnvironmentThreadShell[] {
+  return shells.filter(
+    (shell) =>
+      listed?.has(threadItemKey(shell.environmentId, shell.id)) === true ||
+      automationThreadNeedsUser(shell),
+  );
+}
 
 /** Every live thread, classified by Home's rules; working and quiet threads after. */
 export function voiceThreadItems(

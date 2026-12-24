@@ -3,6 +3,8 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import type { EnvironmentId } from "@t3tools/contracts";
 
 import { useSidebarProjectNamesOf } from "~/hooks/useSidebarProjectGroups";
+import { useQuietThreadShells } from "~/state/entities";
+import { useThreadsWithReplyAsks } from "~/replyAsks/replyAsksStore";
 
 import {
   describeSidebarFilterRows,
@@ -157,13 +159,16 @@ function useSidebarFilterRows(input: {
 }
 
 /**
- * Custom (tkstang/home-hidden): the threads the sidebar's Filters leave out of every Space, for
- * Home. Pass quiet shells, as the sidebar does, so streaming ticks don't re-run the rules.
+ * Custom (tkstang/home-hidden): what the sidebar's Filters leave out of every Space, for Home and
+ * voice (tkstang/voice). Quiet shells, as in the sidebar, so streaming ticks don't re-run the
+ * rules; `filteredKeys` judges exactly `threads`.
  */
-export function useSidebarFilteredThreadKeys(
-  threads: ReadonlyArray<EnvironmentThreadShell>,
-): ReadonlySet<string> {
+export function useHomeThreadFilter(): {
+  readonly threads: ReadonlyArray<EnvironmentThreadShell>;
+  readonly filteredKeys: ReadonlySet<string>;
+} {
+  const threads = useThreadsWithReplyAsks(useQuietThreadShells());
   const projectNamesOf = useSidebarProjectNamesOf();
   const { rows, toggles } = useSidebarFilterRows({ threads, projectNamesOf });
-  return resolveSpacelessFilteredKeys(rows, toggles);
+  return { threads, filteredKeys: resolveSpacelessFilteredKeys(rows, toggles) };
 }

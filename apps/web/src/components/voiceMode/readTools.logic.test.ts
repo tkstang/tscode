@@ -46,12 +46,15 @@ function fakeReads(
   options: {
     readonly states?: Record<string, VoiceThreadState | "thread-unavailable">;
     readonly search?: Record<string, readonly string[] | "unavailable">;
+    /** Threads Thomas hides. */
+    readonly hidden?: readonly VoiceThreadItem[];
   } = {},
 ): VoiceReads & { readonly searched: string[] } {
   const searched: string[] = [];
   return {
     searched,
     items: () => items,
+    reachable: () => [...items, ...(options.hidden ?? [])],
     machines: () => machines,
     read: async (_environmentId, threadId) => options.states?.[threadId] ?? EMPTY_STATE,
     search: async (environmentId, query) => {
@@ -197,6 +200,51 @@ describe("get_thread_status", () => {
       pending: { kind: "needs-you-in-app" },
       excerpts: [],
       excerptsUnavailable: "thread-unavailable",
+    });
+  });
+});
+
+describe("threads Thomas hides", () => {
+  const hidden = item("h", { title: "Payroll webhook", kind: "finished" });
+  const listed = item("a", { title: "Webhook docs", kind: "finished" });
+  const said: VoiceThreadState = {
+    ...EMPTY_STATE,
+    messages: [{ role: "assistant", at: new Date(NOW - 60_000).toISOString(), text: "All done" }],
+  };
+  const reads = fakeReads([listed], {
+    hidden: [hidden],
+    search: { studio: ["h"] },
+    states: { a: said, h: said },
+  });
+  const recap = { now: NOW, timeZone: LA };
+
+  it("never bring themselves up: waiting, counts, search and recaps leave them out", async () => {
+    const results = [
+      getAttention({}, reads, new HandleTable()),
+      await findThreads({ description: "payroll webhook" }, reads, new HandleTable()),
+      await getActivity({ window: { hours: 48 } }, reads, new HandleTable(), recap),
+    ];
+    expect(results[0]).toMatchObject({ counts: { finished: 1 } });
+    expect(JSON.stringify(results)).toContain("Webhook docs");
+    expect(JSON.stringify(results)).not.toContain("Payroll");
+  });
+
+  it("stay within reach once raised, so answering one that waited doesn't lose it", async () => {
+    const handles = new HandleTable();
+    const waiting = { ...hidden, kind: "input" as const };
+    // It waits on Thomas, so it is listed; answered, it is hidden again.
+    getAttention({}, fakeReads([listed, waiting]), handles);
+    const handle = handles.handle(hidden.key);
+    expect(await getThreadStatus({ thread: handle }, reads, handles)).toMatchObject({
+      thread: { title: "Payroll webhook" },
+    });
+    // So does a session about it.
+    expect(
+      await getActivity({ window: { hours: 48 } }, reads, handles, { ...recap, only: hidden.key }),
+    ).toMatchObject({ threads: [{ title: "Payroll webhook", counts: { messages: 1 } }] });
+    // A handle voice never gave out still reaches nothing.
+    expect(await getThreadStatus({ thread: "t9" }, reads, handles)).toEqual({
+      error: "thread-not-found",
     });
   });
 });

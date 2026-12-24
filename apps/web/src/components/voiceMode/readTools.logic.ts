@@ -273,7 +273,7 @@ export async function getThreadStatus(
 ): Promise<ThreadStatusResult | VoiceToolError> {
   const args = objectArgs(input, ["thread"]);
   if (args === undefined) return { error: "input-invalid" };
-  const item = itemOfHandle(args.thread ?? focus, reads.items(), handles);
+  const item = itemOfHandle(args.thread ?? focus, reads.reachable(), handles);
   if (isToolError(item)) return item;
   const base = {
     thread: threadView(item, handles.handle(item.key)),

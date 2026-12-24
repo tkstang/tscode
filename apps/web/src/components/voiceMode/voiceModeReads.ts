@@ -4,6 +4,7 @@ import {
   createEnvironmentRpcQueryAtomFamily,
   executeAtomQuery,
 } from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { ORCHESTRATION_V2_WS_METHODS, type EnvironmentId, type ThreadId } from "@t3tools/contracts";
 
 import { connectionAtomRuntime } from "../../connection/runtime";
@@ -15,10 +16,12 @@ import { environmentSummaries } from "../../state/presentation";
 import { resolveEnvironmentNickname } from "../sidebar/spaces/sidebarSpaces.logic";
 import { useSidebarSpacesStore } from "../sidebar/spaces/sidebarSpacesStore";
 import {
+  voiceListedShells,
   voiceThreadItems,
   voiceThreadState,
   type VoiceMachine,
   type VoiceReads,
+  type VoiceThreadItem,
 } from "./voiceReads.logic";
 
 // One read per call: no chat subscription and no visit, so reading never marks a thread read.
@@ -53,24 +56,34 @@ export function allMachineLabels(): { readonly environmentId: string; readonly l
   }));
 }
 
-/** Calls `listener` whenever the threads `items` reads change. */
+/** Calls `listener` whenever the threads `reachable` reads change. */
 export function onVoiceThreadsChanged(listener: () => void): () => void {
   return appAtomRegistry.subscribe(environmentThreadShells.visibleThreadShellsAtom, listener);
 }
 
+let listed: ReadonlySet<string> | undefined;
+
+/** What Home lists now, from `VoiceModeThreadFilter`; undefined while voice isn't running. */
+export function setVoiceListedThreads(keys: ReadonlySet<string> | undefined): void {
+  listed = keys;
+}
+
+function threadItems(shells: readonly EnvironmentThreadShell[]): VoiceThreadItem[] {
+  const labels = new Map(machines().map((machine) => [machine.environmentId, machine.label]));
+  const projects = new Map(
+    readProjects().map((project) => [`${project.environmentId}:${project.id}`, project.title]),
+  );
+  return voiceThreadItems(shells, {
+    now: new Date().toISOString(),
+    projectTitle: (environmentId, projectId) => projects.get(`${environmentId}:${projectId}`),
+    machine: (environmentId) => labels.get(environmentId) ?? "an unnamed environment",
+  });
+}
+
 export const voiceModeReads: VoiceReads = {
   machines,
-  items: () => {
-    const labels = new Map(machines().map((machine) => [machine.environmentId, machine.label]));
-    const projects = new Map(
-      readProjects().map((project) => [`${project.environmentId}:${project.id}`, project.title]),
-    );
-    return voiceThreadItems(readVisibleThreadShells(), {
-      now: new Date().toISOString(),
-      projectTitle: (environmentId, projectId) => projects.get(`${environmentId}:${projectId}`),
-      machine: (environmentId) => labels.get(environmentId) ?? "an unnamed environment",
-    });
-  },
+  items: () => threadItems(voiceListedShells(readVisibleThreadShells(), listed)),
+  reachable: () => threadItems(readVisibleThreadShells()),
   read: async (environmentId, threadId) => {
     const result = await executeAtomQuery(
       appAtomRegistry,

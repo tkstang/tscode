@@ -89,7 +89,7 @@ let navigate: ((environmentId: string, threadId: string) => void) | undefined;
 let shownSelection = 0;
 
 function titleOf(key: string): string | undefined {
-  return voiceModeReads.items().find((item) => item.key === key)?.title;
+  return voiceModeReads.reachable().find((item) => item.key === key)?.title;
 }
 
 /** "Answer to Retry webhook deliveries": an act and its thread, for the panel. */
@@ -151,7 +151,7 @@ function checkWatches() {
 
 function checkSkillWatches() {
   const owner = sessionOwner;
-  const items = voiceModeReads.items();
+  const items = voiceModeReads.reachable();
   skillWatches = skillWatches.filter((watch) => {
     const key = threadItemKey(watch.environmentId, watch.threadId);
     const step = skillWatchStep(
@@ -225,7 +225,7 @@ function followSelection(state: VoiceStateView) {
   if (state.selectedKey === undefined || version === shownSelection) return;
   shownSelection = version;
   if (startThread !== undefined) return;
-  const item = voiceModeReads.items().find((entry) => entry.key === state.selectedKey);
+  const item = voiceModeReads.reachable().find((entry) => entry.key === state.selectedKey);
   if (item !== undefined) navigate?.(item.environmentId, item.threadId);
 }
 

@@ -31,7 +31,7 @@ function setup(title = "Retry webhooks") {
   let answer: VoiceThreadState | VoiceReadFailure = "thread-unavailable";
   const watches = new DoneWatches({
     reads: {
-      items: () => [item],
+      reachable: () => [item],
       read: async () => {
         reads += 1;
         return answer;
