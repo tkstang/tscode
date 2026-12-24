@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import type { HandleTable } from "./handles.logic";
+import type { VoiceMeasureEvent } from "./measure.logic";
 import type {
   ClientEvent,
   ConnectFailure,
@@ -386,9 +387,6 @@ describe("the voice session (voice design §1, §3)", () => {
         overAssistant: false,
         notedSince: false,
       });
-      // A system note after it means the model may be acting on the note.
-      h.session.note("A skill finished.");
-      expect(await h.session.latestUserTurn()).toMatchObject({ id: "later", notedSince: true });
       h.session.stop("button");
     });
 
@@ -454,6 +452,121 @@ describe("the voice session (voice design §1, §3)", () => {
       expect(h.session.audio(new Uint8Array(2))).toEqual({ accepted: false });
       h.session.mute(false);
       expect(h.session.audio(new Uint8Array(2))).toEqual({ accepted: true });
+    });
+  });
+
+  describe("system notes", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("holds notes until it has been quiet, so one can't stop the act Thomas just asked for", async () => {
+      const h = harness({ playback: "none" });
+      await h.live();
+      const notes = () =>
+        h.transport
+          .of("conversation.item.create")
+          .flatMap(({ item }) => (item.type === "message" ? item.content[0]?.text : []));
+      const speak = (type: "speech_started" | "speech_stopped", item_id: string) =>
+        h.transport.emit({ type: `input_audio_buffer.${type}`, item_id });
+      const respond = (type: "response.created" | "response.done", id: string) =>
+        h.transport.emit({ type, response: { id, status: "completed" } });
+
+      speak("speech_started", "u1");
+      h.session.note("A skill finished.");
+      await vi.advanceTimersByTimeAsync(5_000);
+      speak("speech_stopped", "u1");
+      respond("response.created", "resp_1");
+      h.transport.emit({
+        type: "response.function_call_arguments.done",
+        response_id: "resp_1",
+        call_id: "call_1",
+        name: "get_attention",
+        arguments: "{}",
+      });
+      respond("response.done", "resp_1");
+      await vi.advanceTimersByTimeAsync(5_000);
+      // While Thomas talks, and while a tool answers: nothing sent, and the act is still allowed.
+      expect(notes()).toEqual([]);
+      expect(h.calls[0]?.turn).toBe("u1");
+      expect(h.session.currentTurn()).toEqual({ id: "u1", notedSince: false });
+
+      h.calls[0]?.resolve({});
+      await vi.advanceTimersByTimeAsync(0);
+      respond("response.created", "resp_2");
+      respond("response.done", "resp_2");
+      h.session.note("A message wasn't sent.");
+      await vi.advanceTimersByTimeAsync(1_000);
+      // Speaking again starts the wait over.
+      speak("speech_started", "u2");
+      speak("speech_stopped", "u2");
+      respond("response.created", "resp_3");
+      respond("response.done", "resp_3");
+      await vi.advanceTimersByTimeAsync(1_499);
+      expect(notes()).toEqual([]);
+      const asked = h.transport.of("response.create").length;
+      await vi.advanceTimersByTimeAsync(1);
+      expect(notes()).toEqual(["A skill finished.", "A message wasn't sent."]);
+      expect(h.transport.of("response.create")).toHaveLength(asked + 1);
+      // Once the model has a note, Thomas's earlier turn can't cause an act.
+      expect(h.session.currentTurn()).toEqual({ id: "u2", notedSince: true });
+      h.session.stop("button");
+    });
+
+    it("drops waiting notes when the session ends", async () => {
+      const h = harness();
+      await h.live();
+      h.session.note("A skill finished.");
+      h.session.stop("button");
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(h.transport.of("conversation.item.create")).toEqual([]);
+    });
+  });
+
+  describe("measuring", () => {
+    it("reports times and codes, and never what was said, asked or returned", async () => {
+      let now = 1_000;
+      const events: VoiceMeasureEvent[] = [];
+      const h = harness({ now: () => now, observe: (event) => events.push(event) });
+      await h.live();
+      h.transport.emit({ type: "input_audio_buffer.speech_started", item_id: "u1" });
+      h.transport.emit({ type: "input_audio_buffer.speech_stopped", item_id: "u1" });
+      h.transport.emit({
+        type: "conversation.item.input_audio_transcription.completed",
+        item_id: "u1",
+        transcript: "Payroll secret",
+      });
+      h.transport.emit({ type: "response.created", response: { id: "resp_1" } });
+      const call = (name: string) =>
+        h.transport.emit({
+          type: "response.function_call_arguments.done",
+          response_id: "resp_1",
+          call_id: `call_${name}`,
+          name,
+          arguments: '{"text":"Payroll secret"}',
+        });
+      call("get_attention");
+      call("payroll_secret");
+      now += 250;
+      h.calls[0]?.resolve({ threads: ["Payroll secret"] });
+      h.calls[1]?.resolve({ error: "tool-not-found" });
+      await vi.waitFor(() => expect(h.transport.of("conversation.item.create")).toHaveLength(2));
+      now += 100;
+      h.transport.emit(audioDelta(20));
+      h.transport.emit(audioDelta(20));
+      h.session.stop("button");
+      expect(events.filter(({ type }) => ["turn", "tool", "reply"].includes(type))).toEqual([
+        { type: "turn", overAssistant: true },
+        { type: "tool", name: "get_attention", ms: 250, code: undefined },
+        { type: "tool", name: "unknown", ms: 250, code: "tool-not-found" },
+        { type: "reply", ms: 350, afterTool: true },
+      ]);
+      expect(events.at(-1)).toMatchObject({ type: "ended", reason: "button" });
+      expect(JSON.stringify(events)).not.toMatch(/payroll/iu);
+      expect(JSON.stringify(events)).not.toContain(KEY);
     });
   });
 

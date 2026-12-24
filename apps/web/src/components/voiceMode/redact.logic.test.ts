@@ -73,6 +73,8 @@ const MASK_CORPUS: ReadonlyArray<readonly [input: string, output: string]> = [
   // The standalone owner's client tokens, bare or labelled.
   ["pasted sbo_app_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA here", "pasted sbo_app_••• here"],
   ["the key sbo_mcp_Zm9vYmFyLWJheg_qux-quux0123456789abcdefgh.", "the key sbo_mcp_•••."],
+  ["voice's own sbo_voice_AAAAAAAAAAAAAAAAAAAAAAAA here", "voice's own sbo_voice_••• here"],
+  ["the reader sbo_reader_BBBBBBBBBBBBBBBBBBBBBBBB.", "the reader sbo_reader_•••."],
   ["sbo_app_ alone stays", "sbo_app_ alone stays"],
 ];
 

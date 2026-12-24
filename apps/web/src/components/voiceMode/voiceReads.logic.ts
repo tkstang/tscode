@@ -3,7 +3,7 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
 import { derivePendingThreadRequests } from "@t3tools/client-runtime/state/thread-requests";
-import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts";
+import type { OrchestrationV2RunStatus, OrchestrationV2ThreadProjection } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 
 import { deriveWaitingForYou } from "../home/homePage.logic";
@@ -78,6 +78,7 @@ export interface VoiceThreadState {
   readonly messages: readonly VoiceMessage[];
   readonly runs: readonly {
     readonly ordinal: number;
+    readonly status: OrchestrationV2RunStatus;
     readonly userMessageId: string;
     readonly completedAt?: string;
   }[];
@@ -197,6 +198,7 @@ export function voiceThreadState(projection: OrchestrationV2ThreadProjection): V
       const completedAt = iso(run.completedAt);
       return {
         ordinal: run.ordinal,
+        status: run.status,
         userMessageId: run.userMessageId,
         ...(completedAt === undefined ? {} : { completedAt }),
       };

@@ -1,5 +1,6 @@
 // Custom (tkstang/voice): confirmed acts, the undo delay and undo (decision V3). See
 // fork/features/voice.md.
+import type { DoneWatch } from "./doneWatch.logic";
 import type { GateSubmitter } from "./gate.logic";
 import type { VoiceActRequest } from "./intents.logic";
 
@@ -17,8 +18,8 @@ const OPPOSITE: Partial<Record<VoiceActRequest["kind"], VoiceActRequest["kind"]>
 const KEPT = 3;
 
 export type SendResult =
-  /** A launch names the thread it created (or may have, when unknown). */
-  | { readonly outcome: "sent"; readonly threadId?: string }
+  /** A launch names the thread it created (or may have, when unknown); a message, its ID. */
+  | { readonly outcome: "sent"; readonly threadId?: string; readonly messageId?: string }
   | { readonly outcome: "refused"; readonly code: string }
   /** It may have reached T3: never send it again. */
   | { readonly outcome: "unknown"; readonly threadId?: string };
@@ -84,6 +85,8 @@ export interface ActsOptions {
     launch: { readonly environmentId: string; readonly threadId: string; readonly skill: string },
     owner: object | undefined,
   ) => void;
+  /** Sent, and Thomas asked to be told when it is done. */
+  readonly tellWhenDone?: (watch: DoneWatch, owner: object | undefined) => void;
   readonly now?: () => number;
   readonly delayMs?: number;
 }
@@ -139,7 +142,7 @@ export class VoiceActs implements GateSubmitter<VoiceActRequest> {
       this.#options.changed();
       return {
         ok: true as const,
-        kind: `${request.kind}, sending in ${delay / 1000} seconds`,
+        kind: `${request.kind}, sending in ${delay / 1000} seconds${asksToBeTold(request) ? "; a system note will come when it is done" : ""}`,
       };
     }
     act.state = "sending";
@@ -242,6 +245,10 @@ export class VoiceActs implements GateSubmitter<VoiceActRequest> {
         act.owner,
       );
     }
+    if (result.outcome === "sent" && asksToBeTold(request)) {
+      const watch = doneWatch(request, result);
+      if (watch !== undefined) this.#options.tellWhenDone?.(watch, act.owner);
+    }
     if (result.outcome === "refused") {
       this.#options.note(
         `Not sent: ${act.request.kind} was refused (${result.code}). Tell Thomas nothing was sent.`,
@@ -265,6 +272,30 @@ export class VoiceActs implements GateSubmitter<VoiceActRequest> {
   #now(): number {
     return (this.#options.now ?? Date.now)();
   }
+}
+
+/** A skill's result is read out anyway. */
+function asksToBeTold(request: VoiceActRequest): boolean {
+  return (
+    "tellWhenDone" in request &&
+    request.tellWhenDone === true &&
+    !(request.kind === "launch" && request.skill !== undefined)
+  );
+}
+
+function doneWatch(
+  request: VoiceActRequest,
+  sent: Extract<SendResult, { outcome: "sent" }>,
+): DoneWatch | undefined {
+  const message = sent.messageId === undefined ? {} : { messageId: sent.messageId };
+  if (request.kind === "launch") {
+    const { environmentId } = request;
+    const { threadId } = sent;
+    return threadId === undefined ? undefined : { environmentId, threadId, ...message };
+  }
+  if (request.kind === "answer") return { ...request.target, answered: request.requestId };
+  if (request.kind === "steer") return { ...request.target, ...message, joins: true };
+  return { ...request.target, ...message };
 }
 
 function bodyOf(request: VoiceActRequest): { readonly body?: string } {

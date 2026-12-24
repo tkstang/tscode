@@ -102,19 +102,37 @@ export async function buildProposal(
     "prompt",
     "skill",
     "arguments",
+    "tell_when_done",
   ]);
   const action = args?.action;
   if (
     args === undefined ||
     typeof action !== "string" ||
-    !(PROPOSE_ACTIONS as readonly string[]).includes(action)
+    !(PROPOSE_ACTIONS as readonly string[]).includes(action) ||
+    (args.tell_when_done !== undefined && typeof args.tell_when_done !== "boolean")
   ) {
     return { ok: false, code: "input-invalid" };
   }
   const allowed = context.thread === undefined ? EVERYTHING_ACTIONS : THREAD_MODE_ACTIONS;
   if (!allowed.includes(action as ProposeAction)) return { ok: false, code: "action-not-offered" };
-  if (action === "launch" || action === "run-skill") return launchProposal(action, args, context);
-  return threadProposal(action as ProposeAction, args, context);
+  const built =
+    action === "launch" || action === "run-skill"
+      ? await launchProposal(action, args, context)
+      : await threadProposal(action as ProposeAction, args, context);
+  if (args.tell_when_done !== true || !built.ok) return built;
+  const { request } = built.proposal;
+  switch (request.kind) {
+    case "answer":
+    case "reply":
+    case "steer":
+    case "launch":
+      return {
+        ok: true,
+        proposal: { ...built.proposal, request: { ...request, tellWhenDone: true } },
+      };
+    default:
+      return built;
+  }
 }
 
 async function threadProposal(

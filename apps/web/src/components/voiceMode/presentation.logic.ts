@@ -10,6 +10,7 @@ const STEPS: Readonly<Record<string, string>> = {
   get_thread_status: "Reading the thread…",
   get_activity: "Gathering recent activity…",
   focus_thread: "Opening the thread…",
+  watch_thread: "Watching the thread…",
   take_action: "Doing it…",
   cancel_last_action: "Undoing…",
 };
