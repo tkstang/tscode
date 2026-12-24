@@ -266,10 +266,10 @@ export function QuestionCard(props: {
 
   return (
     <section
-      className="flex flex-col gap-2 rounded-md border border-warning/40 p-3"
+      className="flex flex-col gap-2 rounded-md border border-question/40 p-3"
       aria-label="Question"
     >
-      <p className="text-2xs font-semibold text-warning">
+      <p className="text-2xs font-semibold text-question-foreground">
         {request.questions.length > 1
           ? `Question ${index + 1} of ${request.questions.length}`
           : "Question"}
