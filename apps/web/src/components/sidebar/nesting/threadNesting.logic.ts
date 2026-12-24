@@ -9,7 +9,7 @@ interface NestableThread {
 export interface ThreadNest<T> {
   /** The threads listed under this one, in list order. */
   readonly nested: readonly T[];
-  /** More it started, listed in Needs input or Working for now. They only color its count. */
+  /** More it started, listed in Needs input or Working for now. Its arrow only names how many. */
   readonly away: readonly T[];
 }
 

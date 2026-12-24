@@ -274,8 +274,13 @@ it("nests a thread under the one that sent its first message, also from before T
   const open = threadWithHistory("open", 1);
   const lead = { ...threadWithHistory("lead", 1), group };
   const before = { ...threadWithHistory("mcp:before", 1), launchedByAgent: true as const, group };
+  const created = {
+    ...threadWithHistory("thread:mcp:batch:0", 1),
+    launchedByAgent: true as const,
+    group,
+  };
   const since = { ...threadWithHistory("mcp:since", 1), launchedByAgent: true as const, group };
-  using _environment = installFakeEnvironment([open, lead, before, since], {
+  using _environment = installFakeEnvironment([open, lead, before, created, since], {
     settings: { threadGroupsEnabled: true },
   });
   using _records = answerRpc(
@@ -293,7 +298,8 @@ it("nests a thread under the one that sent its first message, also from before T
     ({ itemId }: { readonly itemId: string }) =>
       Effect.succeed({
         item:
-          itemId === "turn-item:message:mcp%3Abefore"
+          itemId === "turn-item:message:mcp%3Abefore" ||
+          itemId === "turn-item:message:message%3Amcp%3Abatch%3A0"
             ? { type: "user_message", senderThreadId: lead.id }
             : null,
       }),
@@ -304,7 +310,7 @@ it("nests a thread under the one that sent its first message, also from before T
   await page.viewport(1400, 900);
   await using _app = await openApp(`/${ENVIRONMENT_ID}/${open.id}`);
 
-  const nest = page.getByRole("button", { name: "2 threads it started" });
+  const nest = page.getByRole("button", { name: "3 threads it started" });
   await expect.element(nest).toHaveAttribute("aria-expanded", "false");
   await expect.element(page.getByText(before.title, { exact: true })).not.toBeInTheDocument();
   await nest.click();
