@@ -22,6 +22,7 @@ import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
 import { useEnvironmentScope } from "~/state/session";
 import { threadEnvironment } from "~/state/threads";
 import { textDirection } from "~/textDirection";
+import { formatDayAwareTimestamp } from "~/timestampFormat";
 import { useUiStateStore } from "~/uiStateStore";
 import { EnvironmentMachineIcon } from "../../EnvironmentMachineIcon";
 import { homeKeysAllowed } from "../../home/homeKeys";
@@ -53,6 +54,8 @@ const noop = () => {};
 interface SharedProps {
   /** Every loaded thread, for the links in a reply. */
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
+  /** Those that wait on the user in any Space, as in Needs you. */
+  readonly waitingThreads: ReadonlyArray<EnvironmentThreadShell>;
   /** The list's clock for snoozes and wakes. */
   readonly now: string;
   readonly routeRowThreadKey: string | null;
@@ -280,12 +283,20 @@ function Captain({
         </div>
       </div>
       {!expanded ? null : reply ? (
-        <LinkedThreads
-          {...shared}
-          captainKey={threadKey}
-          environmentId={thread.environmentId}
-          report={reply.text}
-        />
+        <>
+          <p className="ps-9 pt-1 text-xs text-sidebar-muted-foreground">
+            Latest report:{" "}
+            <time dateTime={reply.at}>
+              {formatDayAwareTimestamp(reply.at, actions.timestampFormat, Date.parse(shared.now))}
+            </time>
+          </p>
+          <LinkedThreads
+            {...shared}
+            captainKey={threadKey}
+            environmentId={thread.environmentId}
+            report={reply.text}
+          />
+        </>
       ) : query.error ? (
         <div className="ps-9 pt-1 text-xs">
           <InlineButton onClick={query.refresh}>Retry</InlineButton>
@@ -295,7 +306,10 @@ function Captain({
   );
 }
 
-/** The threads a report links to, in its order. Nothing else ties a thread to its captain. */
+/**
+ * The threads a report links to: those that wait on the user first, then in its order. Nothing else
+ * ties a thread to its captain.
+ */
 function LinkedThreads({
   captainKey,
   environmentId,
@@ -313,11 +327,15 @@ function LinkedThreads({
   const mode = calm.mode === "zen" ? "zen" : "calm";
   const layout = applySidebarCalm(resolveSidebarRowLayout(storedLayout), { ...calm, mode });
   const threadByKey = new Map(threads.map((thread) => [keyOf(thread), thread]));
+  const waitingKeys = new Set(shared.waitingThreads.map(keyOf));
+  const waits = (ref: ScopedThreadRef) => Number(waitingKeys.has(scopedThreadKey(ref)));
   const linked = threadsMentioned(
     report,
     environmentId,
     threads.map((thread) => scopeThreadRef(thread.environmentId, thread.id)),
-  ).filter(({ ref }) => scopedThreadKey(ref) !== captainKey);
+  )
+    .filter(({ ref }) => scopedThreadKey(ref) !== captainKey)
+    .toSorted((a, b) => waits(b.ref) - waits(a.ref));
   if (linked.length === 0) {
     return (
       <p className="ps-9 pt-1 text-xs text-sidebar-muted-foreground">
