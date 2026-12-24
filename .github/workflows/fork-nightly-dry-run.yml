@@ -1,4 +1,4 @@
-# Fork only (tkstang/t3code): trial-merges the fork's newest combined build onto upstream's
+# Fork only (tkstang/tscode): trial-merges the fork's newest combined build onto upstream's
 # newest nightly with fork/dry-run.sh and keeps one issue, "Nightly dry run", up to date. It
 # changes no branch. A new nightly adds a comment, so GitHub notifies the owner.
 name: Fork nightly dry run
@@ -16,7 +16,7 @@ concurrency: fork-nightly-dry-run
 
 jobs:
   dry-run:
-    if: github.repository == 'tkstang/t3code'
+    if: github.repository == 'tkstang/tscode'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
