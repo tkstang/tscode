@@ -34,8 +34,11 @@ A thread that an agent started from another thread lists under that thread.
   you or Working, the threads it started list folded under it there, and return with it. Threads
   that start others are mostly in those two sections, so nesting within one section almost never
   showed. The heading counts leave them out.
-- A started thread that itself waits or works keeps its own row in Needs you or Working, so folding
-  never hides one, and comes back under its parent after.
+- **A started thread that itself waits or works** lists under its parent while both are in the same
+  section, Needs you or Working, and stays in sight when the parent is folded: folding hides only quiet
+  ones (dec_wjzdymsfvujt in `custom-t3`, 2026-12-24). With its parent elsewhere it keeps its own row in its
+  section, and comes back under it after. It counts in its section's heading either way. A parent
+  with nothing to hide has no arrow.
 - **Both must be in the same group** of the same Space, or both in none. A started thread also keeps
   its own place while its parent is snoozed or settled.
 - While Needs you or Working is closed, the quiet threads of its rows stay in their own section, so
@@ -111,4 +114,5 @@ Under `apps/web/src/components/sidebar/nesting/`: `threadNesting.logic.ts` (the 
 `useThreadNesting.ts` (the list and what is shown), `launchLinks.ts` (the reads),
 `threadNestingStore.ts`, `ThreadNestArrow.tsx`, `NestedRows.tsx`, `nestMenuActions.ts`. Tests:
 `threadNesting.logic.test.ts`, which checks over many generated lists that no thread is lost or
-listed twice, and one in `Sidebar.search.browser.test.tsx` for the reads and the menu.
+listed twice, and
+`threadNesting.browser.test.tsx` for the reads, the menu and what folding keeps in sight.

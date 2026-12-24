@@ -23,7 +23,7 @@ export function useThreadNesting(input: {
   /** The same Space's rows in Needs input and Working. */
   readonly away: readonly Thread[];
   /** Those of them whose section is open. A closed one would hide what nests there. */
-  readonly hosts: readonly Thread[];
+  readonly hosts: ReadonlyArray<readonly Thread[]>;
   readonly connectedEnvironmentIds: readonly EnvironmentId[];
 }) {
   const nestingOn = useThreadNestingStore((state) => state.enabled);
@@ -60,28 +60,36 @@ export function useThreadNesting(input: {
   });
   return {
     ...nesting,
-    /** `rows` with what each carries from another section right after it. */
+    /** `rows` of a section, with what lists under each right after it, also from another section. */
     withCarried: (rows: readonly Thread[]) =>
-      nesting.carried.size === 0
+      nesting.carried.size === 0 && nesting.busyKeys.size === 0
         ? rows
-        : rows.flatMap((row) => [row, ...(nesting.carried.get(keyOf(row)) ?? [])]),
+        : rows.flatMap((row) => {
+            const key = keyOf(row);
+            return nesting.busyKeys.has(key)
+              ? []
+              : [row, ...(nesting.nests.get(key)?.busy ?? []), ...(nesting.carried.get(key) ?? [])];
+          }),
   };
 }
 
 /** Which nested rows show, and the keys of every row drawn in order. */
 export function useShownThreads(input: {
-  readonly nesting: Pick<ThreadNesting<Thread>, "nests" | "parentKeys">;
+  readonly nesting: Pick<ThreadNesting<Thread>, "nests" | "parentKeys" | "busyKeys">;
   /** Every listed thread in order, whether its row is drawn or not. */
   readonly threadKeys: readonly string[];
   readonly outlines: ReadonlyMap<string, { readonly collapsed: boolean }>;
   readonly openThreadKey: string | null;
 }) {
   const { openThreadKey, outlines } = input;
-  const { nests, parentKeys } = input.nesting;
+  const { nests, parentKeys, busyKeys } = input.nesting;
   const unfoldedKeys = useThreadNestingStore((state) => state.unfolded);
   // The open thread unfolds its parent, until the user folds it while that thread is open.
   const [foldedFor, setFoldedFor] = useState<string | null>(null);
-  const openParentKey = openThreadKey === null ? undefined : parentKeys.get(openThreadKey);
+  const openParentKey =
+    openThreadKey === null || busyKeys.has(openThreadKey)
+      ? undefined
+      : parentKeys.get(openThreadKey);
   const unfolded = new Set(unfoldedKeys);
   if (openParentKey !== undefined && foldedFor !== openThreadKey) unfolded.add(openParentKey);
   const shown = new Set(
@@ -90,6 +98,7 @@ export function useShownThreads(input: {
         key,
         openThreadKey,
         parentKeys,
+        busyKeys,
         groupCollapsed: outlines.get(key)?.collapsed === true,
         isUnfolded: (parentKey) => unfolded.has(parentKey),
       }),
@@ -100,9 +109,9 @@ export function useShownThreads(input: {
     shownKeys: shown,
     /** By the key of the thread they list under. */
     shownNested: new Map(
-      [...nests].map(([key, { nested }]) => [
+      [...nests].map(([key, { busy, nested }]) => [
         key,
-        nested.map(keyOf).filter((nestedKey) => shown.has(nestedKey)),
+        [...busy, ...nested].map(keyOf).filter((nestedKey) => shown.has(nestedKey)),
       ]),
     ),
     unfoldedKeys: unfolded,
