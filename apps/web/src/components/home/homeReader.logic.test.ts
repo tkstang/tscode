@@ -5,6 +5,7 @@ import {
   parseReaderAnswer,
   pruneHiddenSessions,
   type ReaderAnswer,
+  readerNotes,
   readerUrl,
 } from "./homeReader.logic";
 
@@ -95,4 +96,26 @@ it("readerUrl appends the route to http(s) endpoints only", () => {
     "https://owner.example.ts.net:8443/reader/home",
   );
   expect(readerUrl("ftp://owner.example")).toBeUndefined();
+});
+
+// Switchboard's reader sends this code when it read the app but not every session in it.
+it("a partly read app isn't called unread, and may be out of date only with an older read", () => {
+  const partial = { code: "partial-read", app: "superengineering" };
+  const notes = readerNotes({
+    answer: answer([], {
+      warnings: [
+        { ...partial, machine: "Mac A" },
+        { ...partial, machine: "Mac B", lastOkAt: "2026-12-21T11:00:00Z" },
+        { code: "timeout", app: "orca", machine: "Mac A" },
+      ],
+    }),
+    failure: null,
+    answeredAt: null,
+    formatTime: String,
+  });
+  expect(notes).toEqual([
+    "Some super.engineering sessions on the Mac A couldn’t be read fully.",
+    "Some super.engineering sessions on the Mac B couldn’t be read fully. Its rows may be out of date.",
+    "Couldn’t read Orca on the Mac A. Its rows may be out of date.",
+  ]);
 });
