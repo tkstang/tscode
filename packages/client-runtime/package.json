@@ -25,6 +25,7 @@
     "./weekday-label": "./src/weekdayLabel.ts",
     "./thread-row-layout": "./src/threadRowLayout.ts",
     "./mobile-spaces/*": "./src/mobileSpaces/*.ts",
+    "./answer-notes": "./src/answerNotes.ts",
     "./thread-row-calm": "./src/threadRowCalm.ts",
     "./thread-row-preview-threads": "./src/threadRowPreviewThreads.ts",
     "./saved-views": "./src/savedViews.ts",

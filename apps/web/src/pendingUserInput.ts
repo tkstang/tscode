@@ -13,8 +13,10 @@ import {
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import {
   buildPendingUserInputAnswers,
-  normalizeSelectedOptionValues,
   resolvePendingUserInputAnswer,
+} from "@t3tools/client-runtime/answer-notes";
+import {
+  normalizeSelectedOptionValues,
   type PendingUserInputAnswer,
   type PendingUserInputDraftAnswer,
 } from "@t3tools/client-runtime/state/pending-user-input";
@@ -60,8 +62,13 @@ export function answerContextRecords(
 export function projectPendingUserInputAnswer(
   answer: unknown,
   records: ReadonlyArray<AnswerContextRecord>,
-) {
-  if (typeof answer !== "string" || records.length === 0) return answer;
+): unknown {
+  if (records.length === 0) return answer;
+  if (Array.isArray(answer)) {
+    const projected = answer.map((entry) => projectPendingUserInputAnswer(entry, records));
+    return projected.some((entry, index) => entry !== answer[index]) ? projected : answer;
+  }
+  if (typeof answer !== "string") return answer;
   const recordsById = new Map(records.map((record) => [record.contextId, record]));
   return replaceComposerContextReferences(answer, (reference) => {
     const record = recordsById.get(reference.contextId);

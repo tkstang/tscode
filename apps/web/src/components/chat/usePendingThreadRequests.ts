@@ -37,10 +37,13 @@ import {
 import { composerDraftContentChanged } from "./composerSend.logic";
 import {
   buildPendingUserInputAnswers,
+  isPendingUserInputOptionSelected,
+  replyInTextAnswers,
   setPendingUserInputCustomAnswer,
+  takesNote,
   togglePendingUserInputOptionSelection,
-  type PendingUserInputDraftAnswer,
-} from "@t3tools/client-runtime/state/pending-user-input";
+} from "@t3tools/client-runtime/answer-notes";
+import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import {
   carryDisplacedCustomAnswerIntoPrompt,
   withdrawDisplacedCustomAnswerFromPrompt,
@@ -528,13 +531,16 @@ export function usePendingThreadRequests(input: {
   const onDismissUserInput = async (requestId: RuntimeRequestId) => {
     if (!activeThreadId) return;
 
+    // Custom (tkstang/answer-notes): T3 refuses to dismiss a live question, so closing answers it.
+    const closed = pendingUserInputs.find((input) => input.requestId === requestId);
+    const answers = closed && !closed.dismissible ? replyInTextAnswers(closed) : null;
     setRespondingUserInputRequestIds((existing) =>
       existing.includes(requestId) ? existing : [...existing, requestId],
     );
-    const result = await dismissThreadUserInput({
-      environmentId,
-      input: { threadId: activeThreadId, requestId },
-    });
+    const input = { threadId: activeThreadId, requestId };
+    const result = await (answers
+      ? respondToThreadUserInput({ environmentId, input: { ...input, answers } })
+      : dismissThreadUserInput({ environmentId, input }));
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       const error = squashAtomCommandFailure(result);
       setThreadError(
@@ -560,6 +566,17 @@ export function usePendingThreadRequests(input: {
   const onSelectActivePendingUserInputOption = (questionId: string, optionValue: string) => {
     if (!activePendingUserInput) {
       return false;
+    }
+    // Custom (tkstang/answer-notes): typed text and attachments stay with the pick.
+    const noted = activePendingUserInput.questions.find((entry) => entry.id === questionId);
+    if (noted && takesNote(noted)) {
+      const draft = usePendingUserInputAnswers.getState()[activePendingRequestKey]?.[questionId];
+      const next = togglePendingUserInputOptionSelection(noted, draft, optionValue);
+      setPendingUserInputAnswersByRequestId((existing) => ({
+        ...existing,
+        [activePendingRequestKey]: { ...existing[activePendingRequestKey], [questionId]: next },
+      }));
+      return isPendingUserInputOptionSelected(noted, next, optionValue);
     }
     // The option replaces the custom answer. Anything typed there is the user's text, so it
     // goes back to the thread draft instead of vanishing, with what was attached to it.

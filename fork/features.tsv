@@ -26,3 +26,4 @@ section-split	open-section-as-split
 new-beside	tkstang:new-beside:shortcut
 voice-measures	t3code:custom:voice-mode:measures:v1
 mobile-spaces	t3code:custom:space-publisher:v1
+answer-notes	Close and reply in text

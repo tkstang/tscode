@@ -28,6 +28,12 @@ A thread that is working and waiting lists only here.
 
 The box closes once your answer is sent. Press Esc or click elsewhere to leave; what you typed is kept. **Open thread** takes you to the full conversation.
 
+## Add a note, or answer in your own words
+
+Text you type beside an option goes to the agent with your pick. In the box and in Home, the order doesn't matter. In the thread itself, picking an option of a single-choice question sends right away if it is the last one, so type first. To send only the text, pick the chosen option again to clear it. A few questions accept only one of their options and send just that.
+
+If none of the options fit, type your answer without picking one. To talk it over instead, open the thread and click ✕ on the question, if it has one. An agent that was waiting for the answer is told to stop and wait for your next message. Some questions, such as Codex's while it keeps working, close without telling the agent. Either way, what you had typed in the thread moves to the message box. Text typed in the box beside a row stays in that box.
+
 For the other labels, and for a few requests that can't be answered in the box, the mark opens the thread. Answer a **Blocked** thread with an ordinary message.
 
 ## Clear a thread that isn't blocked

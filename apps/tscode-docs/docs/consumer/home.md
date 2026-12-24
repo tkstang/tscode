@@ -29,7 +29,7 @@ A sent choice shows a ✓ until the report changes.
 
 The Inbox lists **Needs you**, **Ready for you** (results you haven't read), **Working** and **Snoozed**. Working and Snoozed start folded.
 
-Select a thread to read its latest reply and answer its question or approval there. For a question, press a number to pick an option, then ⏎ to send. **Open**, **Snooze**, **Settle** and **Pin** sit above the reply. All the Inbox keys are in [Shortcuts and settings](shortcuts.md).
+Select a thread to read its latest reply and answer its question or approval there. For a question, press a number to pick an option, then ⏎ to send. Text you type goes along with your pick, or is the answer if you pick nothing ([more](needs-you.md#add-a-note-or-answer-in-your-own-words)). **Open**, **Snooze**, **Settle** and **Pin** sit above the reply. All the Inbox keys are in [Shortcuts and settings](shortcuts.md).
 
 ## Check pull requests
 

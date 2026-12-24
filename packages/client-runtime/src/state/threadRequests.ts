@@ -14,6 +14,7 @@ import type {
   RuntimeRequestId,
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
+import { isReplyInText } from "../answerNotes.ts";
 import { parseThreadKey, threadKey } from "./entities.ts";
 import {
   getProjectionArrayReplacementIndex,
@@ -533,7 +534,10 @@ export function makeThreadRequestsResolvedAnnouncer(
     announced = pending;
     if (!resolvedSome) return;
     const unansweredRequestIds = runtimeRequests.flatMap((request) =>
-      request.status !== "pending" && request.answers === undefined ? [request.id] : [],
+      request.status !== "pending" &&
+      (request.answers === undefined || isReplyInText(request.answers))
+        ? [request.id]
+        : [],
     );
     notifyThreadRequestsResolved({
       environmentId,

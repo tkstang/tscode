@@ -1,8 +1,8 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import {
-  setPendingUserInputCustomAnswer,
-  type PendingUserInputDraftAnswer,
-  type PendingUserInputQuestion,
+import { setPendingUserInputCustomAnswer } from "@t3tools/client-runtime/answer-notes";
+import type {
+  PendingUserInputDraftAnswer,
+  PendingUserInputQuestion,
 } from "@t3tools/client-runtime/state/pending-user-input";
 import {
   onThreadRequestsResolved,

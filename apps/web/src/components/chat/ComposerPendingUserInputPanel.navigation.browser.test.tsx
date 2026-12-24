@@ -42,7 +42,8 @@ const prompt = {
     id: `question-${index}`,
     header: `Question ${index + 1}`,
     question: `Choose for question ${index + 1}`,
-    options: [{ label: "Incremental", description: "One module at a time" }],
+    // Custom (tkstang/answer-notes): only options with a value still set typed text aside.
+    options: [{ label: "Incremental", description: "One module at a time", value: "Incremental" }],
     multiSelect: false,
   })),
 };

@@ -15,6 +15,7 @@ import { flushSync } from "react-dom";
 import { BackgroundThreadContext } from "./backgroundThread";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { type PendingUserInput } from "../../session-logic";
+import { replyInTextAnswers, takesNote } from "@t3tools/client-runtime/answer-notes";
 import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import { derivePendingUserInputProgress } from "../../pendingUserInput";
 import { CheckboxMark } from "../ui/checkbox";
@@ -113,7 +114,20 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   // Keep question identity stable for its shortcut listener.
   const progress = derivePendingUserInputProgress(prompt.questions, answers, questionIndex);
   const activeQuestion = progress.activeQuestion;
-  const customAnswerActive = progress.customAnswer.trim().length > 0;
+  const customAnswerActive =
+    progress.customAnswer.trim().length > 0 && !(activeQuestion && takesNote(activeQuestion));
+  // Custom (tkstang/answer-notes): a live question closes by telling the agent to wait for text.
+  const closeLabel = prompt.dismissible
+    ? gt`Dismiss question without answering`
+    : "Close and reply in text";
+  const dismiss = () => {
+    // The ✕ is a span, which stays clickable while the answer is on its way.
+    if (isResponding) return;
+    // A pick about to send would answer the question that is being closed.
+    if (autoAdvanceTimerRef.current !== null) window.clearTimeout(autoAdvanceTimerRef.current);
+    autoAdvanceTimerRef.current = null;
+    onDismiss(prompt.requestId);
+  };
   // Read before later hooks to preserve the question's compiler cache.
   const draftSelectedOptions = activeQuestion?.options.map(
     (option) =>
@@ -149,6 +163,9 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
 
   const handleOptionSelection = (questionId: string, optionValue: string) => {
     if (disabled || isResponding) return;
+    // Custom (tkstang/answer-notes): a double click must not unpick the option it is sending.
+    if (autoAdvanceTimerRef.current !== null && progress.selectedOptionValues.includes(optionValue))
+      return;
     if (activeQuestion?.multiSelect) {
       onToggleOption(questionId, optionValue);
       return;
@@ -287,23 +304,23 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
             </ComposerBanner.Count>
           ) : null}
           <ComposerBanner.ToggleIcon expanded={!isCollapsed} />
-          {prompt.dismissible ? (
+          {prompt.dismissible || replyInTextAnswers(prompt) !== null ? (
             <ComposerBanner.Dismiss
               render={<span role="button" tabIndex={0} />}
-              aria-label={gt`Dismiss question without answering`}
-              title={gt`Dismiss question without answering`}
+              aria-label={closeLabel}
+              title={closeLabel}
               disabled={isResponding}
               data-pending-user-input-dismiss
               onClick={(event) => {
                 event.preventDefault();
                 event.stopPropagation();
-                onDismiss(prompt.requestId);
+                dismiss();
               }}
               onKeyDown={(event) => {
                 if (event.key !== "Enter" && event.key !== " ") return;
                 event.preventDefault();
                 event.stopPropagation();
-                onDismiss(prompt.requestId);
+                dismiss();
               }}
             />
           ) : null}

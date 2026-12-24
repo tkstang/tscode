@@ -2,12 +2,14 @@
 // Custom (tkstang/home-inbox, tkstang/sidebar-answer): the cards that answer a thread's question or
 // approval in place, in Home's Inbox and beside a sidebar row. Drafts and sends are shared by both.
 import {
+  ANSWER_OR_NOTE,
   buildPendingUserInputAnswers,
   isPendingUserInputOptionSelected,
   setPendingUserInputCustomAnswer,
+  takesNote,
   togglePendingUserInputOptionSelection,
-  type PendingUserInputDraftAnswer,
-} from "@t3tools/client-runtime/state/pending-user-input";
+} from "@t3tools/client-runtime/answer-notes";
+import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import {
   type AtomCommandResult,
   isAtomCommandInterrupted,
@@ -290,7 +292,10 @@ export function QuestionCard(props: {
               type="button"
               disabled={!canRespond || sending}
               aria-pressed={selected}
-              onClick={() => pick(at)}
+              onClick={(event) => {
+                // The second click of a double click would unpick an option that has a note.
+                if (event.detail < 2 || question.multiSelect) pick(at);
+              }}
               className={cn(
                 "flex cursor-pointer items-start gap-2 rounded-md border px-2 py-1.5 text-left text-sm hover:bg-accent/50 disabled:cursor-default",
                 selected && "border-primary/60 bg-primary/10",
@@ -314,7 +319,7 @@ export function QuestionCard(props: {
           rows={2}
           value={draft?.customAnswer ?? ""}
           disabled={!canRespond || sending}
-          placeholder="Type an answer…"
+          placeholder={takesNote(question) ? ANSWER_OR_NOTE : "Type an answer…"}
           aria-label="Your answer"
           onChange={(event) =>
             setDraft(setPendingUserInputCustomAnswer(question, draft, event.target.value))
