@@ -7,6 +7,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { makeThreadFixture } from "../../../test-fixtures";
 import { GROUP_SORTS, sortSidebarThreads, THREAD_SORTS } from "../sort/sidebarSort.logic";
 import { hideSidebarInboxRows } from "../spaces/automationThreads.logic";
+import { resolveNestParent } from "./nestDrop";
 import {
   decodeLaunchLinks,
   decodeNestingSettings,
@@ -256,11 +257,41 @@ it("shows every listed thread exactly once, whatever nests", () => {
 });
 
 it("keeps what it can read of stored settings and links", () => {
-  expect(decodeNestingSettings({ enabled: "no", unfolded: ["a", 1], detached: ["b"] })).toEqual({
+  expect(
+    decodeNestingSettings({
+      enabled: "no",
+      unfolded: ["a", 1],
+      detached: ["b"],
+      placed: { c: "a", d: 1 },
+    }),
+  ).toEqual({
     enabled: true,
     unfolded: ["a"],
     detached: ["b"],
+    placed: { c: "a" },
   });
   expect(decodeLaunchLinks({ a: "p", b: null, c: 3 })).toEqual({ a: "p", b: null });
   expect(decodeLaunchLinks(["a"])).toEqual({});
+});
+
+it("a drop nests under the row's own parent, never under what the dragged thread started", () => {
+  const links: Record<string, string> = { b: "a", c: "b", loop: "loop2", loop2: "loop" };
+  const drop = (dragged: string, over: string, pinned = "") =>
+    resolveNestParent(dragged, over, {
+      canNest: (key) => key !== pinned,
+      canHold: () => true,
+      parentKeys: new Map([["b", "a"]]),
+      startedBy: (key) => links[key] ?? null,
+    });
+  expect(drop("x", "a")).toBe("a");
+  expect(drop("x", "b")).toBe("a");
+  expect(drop("x", "loop")).toBe("loop");
+  // Itself, its own nested row, one further down its chain, the thread it is already under.
+  expect([drop("a", "a"), drop("a", "b"), drop("a", "c"), drop("b", "a")]).toEqual([
+    null,
+    null,
+    null,
+    null,
+  ]);
+  expect(drop("x", "a", "x")).toBeNull();
 });

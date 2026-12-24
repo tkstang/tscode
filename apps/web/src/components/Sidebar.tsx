@@ -354,7 +354,12 @@ import { leaveCaptains } from "./sidebar/captains/captainsStore";
 import { isOwnOrder, sortSidebarThreads } from "./sidebar/sort/sidebarSort.logic";
 import { useSidebarSortStore } from "./sidebar/sort/sidebarSortStore";
 // custom: threads another thread started list under it (tkstang/thread-nesting)
-import { threadNestActions } from "./sidebar/nesting/nestMenuActions";
+import {
+  detachThread,
+  nestThreadUnder,
+  threadNestActions,
+} from "./sidebar/nesting/nestMenuActions";
+import { type NestDropTarget, useNestDrop } from "./sidebar/nesting/nestDrop";
 import {
   keysInsideGroup,
   dragKeysWithHeir,
@@ -2621,7 +2626,67 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     // custom: a nested row has no place to give another (tkstang/thread-nesting)
     (dragState !== null && nesting.parentKeys.has(dragState.activeKey));
   const dragTargetSection = isContextDrag ? null : (dragState?.targetSection ?? null);
+  // custom: a drag held over a thread nests under it, one out of a nest leaves it (tkstang/thread-nesting)
+  const nestsHere = (key: string) => {
+    const section = sectionByThreadKey.get(key);
+    return (
+      section !== undefined &&
+      section !== "snoozed" &&
+      section !== "settled" &&
+      !needsInputElsewhereKeys.has(key) &&
+      !workingElsewhereKeys.has(key)
+    );
+  };
+  const nestDrop = useNestDrop({
+    enabled: nesting.enabled && !sidebarHost,
+    sorts: (key) =>
+      reordersRows &&
+      !nesting.parentKeys.has(key) &&
+      (sectionByThreadKey.get(key) === "active" || sectionByThreadKey.get(key) === "pinned"),
+    sectionOf: (key) => sectionByThreadKey.get(key),
+    canNest: (key) => nestsHere(key) && threadByKey.get(key)?.pinnedAt == null,
+    canHold: (key) => nestsHere(key) && !sidebarFilters.filteredKeys.has(key),
+    parentKeys: nesting.parentKeys,
+    startedBy: nesting.startedBy,
+  });
+  const applyNestDrop = useStableCallback((target: NestDropTarget) => {
+    const { draggedKey, parentKey } = target;
+    const thread = threadByKey.get(draggedKey);
+    if (!thread) return;
+    if (parentKey === null) return detachThread(draggedKey, thread.title);
+    if (!checkThreadOperations([thread], undefined, messages)) return;
+    const section = sectionByThreadKey.get(draggedKey);
+    const waits = section === "needsInput" || section === "working";
+    void nestThreadUnder({
+      key: draggedKey,
+      parentKey,
+      later:
+        waits && section !== sectionByThreadKey.get(parentKey)
+          ? `It moves there when it no longer ${section === "working" ? "works" : "waits on you"}.`
+          : null,
+      setGroup: async (ref, { from, to }) => {
+        const result = await setThreadGroup({
+          environmentId: ref.environmentId,
+          input: { threadId: ref.threadId, group: to, expectedGroup: from },
+        });
+        if (result._tag === "Success") return true;
+        if (!isAtomCommandInterrupted(result)) {
+          toastManager.add(
+            stackedThreadToast({
+              type: "error",
+              title: gt`Failed to update the thread group`,
+              description:
+                thrownErrorMessage(squashAtomCommandFailure(result), messages) ??
+                gt`An error occurred.`,
+            }),
+          );
+        }
+        return false;
+      },
+    });
+  });
   const finishThreadDrag = (started: boolean) => {
+    nestDrop.end();
     dragSensorRef.current = null;
     contextDragKeyRef.current = null;
     const scroll = dragScrollRef.current;
@@ -2711,7 +2776,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
   const moveThreadContextDrag = (point: { x: number; y: number }) => {
     // Search results cannot reorder, so their context preview starts inside the list.
-    const contextDrag = searchResultsListRef.current !== null || pointerOutsideThreadList(point);
+    const outsideList = searchResultsListRef.current !== null || pointerOutsideThreadList(point);
+    // custom: (tkstang/thread-nesting)
+    if (outsideList) nestDrop.leave();
+    const nestTarget = outsideList ? null : nestDrop.move(point, moveThreadContextDrag);
+    const contextDrag = outsideList || nestTarget !== null;
     const scroll = dragScrollRef.current;
     const updateDragState = () =>
       setDragState((current) =>
@@ -2722,6 +2791,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     // The list regains the labels' room before the scroll back, or a short list clamps it.
     if (!contextDrag && scroll?.outside) flushSync(updateDragState);
     else updateDragState();
+    if (nestTarget !== null) {
+      restoreDragScroll();
+      const titleOf = (key: string) => threadByKeyRef.current.get(key)?.title.trim() || gt`Thread`;
+      const nestParent =
+        nestTarget.parentKey ?? nestDrop.parentOf(nestTarget.draggedKey) ?? nestTarget.draggedKey;
+      moveThreadContextDragGhost(point, {
+        title: `${nestTarget.parentKey === null ? "Take out of" : "Nest under"} ${titleOf(nestParent)}`,
+        folderMove: true,
+        refs: [],
+        count: 1,
+      });
+      return true;
+    }
     const folderMove = contextDrag ? null : resolveFolderMove(point);
     showFolderMoveTarget(folderMove?.row ?? null);
     if (!contextDrag) {
@@ -2753,6 +2835,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     return true;
   };
   const dropThreadContextDrag = (point: { x: number; y: number }) => {
+    // custom: (tkstang/thread-nesting)
+    const nestTarget =
+      searchResultsListRef.current !== null || pointerOutsideThreadList(point)
+        ? null
+        : nestDrop.release(point);
+    if (nestTarget !== null) {
+      applyNestDrop(nestTarget);
+      return true;
+    }
     const folderMove = resolveFolderMove(point);
     if (folderMove) {
       const { thread, projectId } = folderMove;
@@ -2921,6 +3012,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const activeSection =
       sectionByThreadKey.get(activeKey) ?? groupOutlines.get(activeKey)?.section;
     if (activeSection === undefined) return;
+    // custom: a heading or several threads never nest (tkstang/thread-nesting)
+    if (!draggedGroup && contextDragThreads().length === 1) nestDrop.start(activeKey);
     listMotionRef.current?.suspend();
     const list = threadListRef.current;
     const viewport = list?.closest('[data-slot="scroll-area-viewport"]');
@@ -3257,6 +3350,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       overId,
     );
   const handleThreadDragOver = (event: DragOverEvent) => {
+    nestDrop.over(event.over && String(event.over.id));
     const target = event.over
       ? resolveDropTarget(String(event.active.id), String(event.over.id))
       : null;
@@ -4941,6 +5035,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     "relative flex flex-col gap-px",
                     sidebarListItems.length > 0 && "flex-1",
                     actionSweep !== null && "**:pointer-events-none",
+                    // custom: what a drop nests under or goes back to (tkstang/thread-nesting)
+                    "**:data-nest-over:bg-sidebar-row-hover **:data-nest-over:ring-1 **:data-nest-over:ring-inset **:data-nest-over:ring-primary/70",
                     // Projected rows (two boundary labels, two hints) extend the scroll range; a range that
                     // shrinks as the target changes clamps scrollTop and flips the target under a still pointer.
                     // A group drag projects none.

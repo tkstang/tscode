@@ -3,12 +3,13 @@ import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts";
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { cdp, page, userEvent } from "vite-plus/test/browser";
 
 // The thread route loads ChatView lazily; its first transform would eat the test's timeout.
 import "~/components/ChatView";
 import {
   answerRpc,
+  dispatchedCommands,
   ENVIRONMENT_ID,
   type FakeDriver,
   type FakeThread,
@@ -16,6 +17,7 @@ import {
   threadWithHistory,
 } from "../../../../test/fakeEnvironment";
 import { openApp } from "../../../../test/openApp";
+import { useThreadNestingStore } from "./threadNestingStore";
 
 // The socket is the only fake layer.
 // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- the same fake as upstream's ChatView browser tests, which its config exempts by name
@@ -94,13 +96,14 @@ it("nests a thread under the one that sent its first message, also from before T
   await expect.element(page.getByText(before.title, { exact: true })).toBeVisible();
 });
 
+const working = (thread: FakeThread): FakeThread => ({
+  ...thread,
+  runs: thread.runs.map((run) => ({ ...run, status: "running", completedAt: null })),
+});
+
 it("keeps a working thread in sight under its working starter, whether that is folded or not", async () => {
   localStorage.clear();
   localStorage.setItem("t3code:sidebar:working-expanded", "true");
-  const working = (thread: FakeThread): FakeThread => ({
-    ...thread,
-    runs: thread.runs.map((run) => ({ ...run, status: "running", completedAt: null })),
-  });
   const open = threadWithHistory("open", 1);
   const lead = working(threadWithHistory("chief", 1));
   const busy = { ...working(threadWithHistory("mcp:busy", 1)), launchedByAgent: true as const };
@@ -133,4 +136,169 @@ it("keeps a working thread in sight under its working starter, whether that is f
     { timeout: 5_000 },
   );
   await vi.waitFor(() => expect(under()).toEqual([busy.id, quiet.id]));
+});
+
+interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+const mouse = (type: "mouseMoved" | "mousePressed" | "mouseReleased", at: Point, held: boolean) =>
+  cdp().send("Input.dispatchMouseEvent", {
+    type,
+    ...at,
+    ...(held || type === "mouseReleased" ? { button: "left" } : {}),
+    ...(held ? { buttons: 1 } : {}),
+    ...(type === "mouseMoved" ? {} : { clickCount: 1 }),
+  });
+const rowOf = (id: string) =>
+  document.querySelector<HTMLElement>(
+    `[data-sidebar-row="${CSS.escape(`${ENVIRONMENT_ID}:${id}`)}"]`,
+  )!;
+const centerOf = (element: Element): Point => {
+  const box = element.getBoundingClientRect();
+  return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+};
+/** Presses `from` and drags to `to`, without letting go. */
+async function dragTo(from: Point, to: Point) {
+  await mouse("mouseMoved", from, false);
+  await mouse("mousePressed", from, true);
+  for (let step = 1; step <= 6; step += 1) {
+    const part = step / 6;
+    const at = { x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part };
+    await mouse("mouseMoved", at, true);
+  }
+}
+
+/** The store reads storage once, when it loads, so each test starts it over. */
+function freshNesting(unfolded: ReadonlyArray<string> = []): Disposable {
+  const clear = { unfolded: [], detached: [], placed: {} };
+  useThreadNestingStore.setState({ ...clear, unfolded });
+  return { [Symbol.dispose]: () => useThreadNestingStore.setState(clear) };
+}
+
+const savedPlaces = () =>
+  (
+    JSON.parse(localStorage.getItem("t3code:custom:thread-nesting:v1") ?? "{}") as {
+      placed?: object;
+    }
+  ).placed ?? {};
+const sent = () =>
+  dispatchedCommands().flatMap(({ type }) => (type === "thread.visit" ? [] : [type]));
+
+it("a drag held over a thread nests under it, in its group; a quick one or one moved on reorders", async () => {
+  localStorage.clear();
+  using _nesting = freshNesting();
+  const group = { id: "crew", name: "Crew" };
+  const open = threadWithHistory("open", 1);
+  const lead = { ...threadWithHistory("boss", 1), group };
+  const mine = threadWithHistory("mine", 1);
+  using _environment = installFakeEnvironment([open, lead, mine], {
+    settings: { threadGroupsEnabled: true },
+    acceptCommands: true,
+  });
+  await page.viewport(1400, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/${open.id}`);
+  await vi.waitFor(() => expect(rowOf(mine.id)).not.toBeNull());
+  const hint = page.getByText(`Nest under ${lead.title}`);
+  const [from, target] = [centerOf(rowOf(mine.id)), centerOf(rowOf(lead.id))];
+  // Rows slide back after a drag.
+  const settled = () => vi.waitFor(() => expect(centerOf(rowOf(mine.id))).toEqual(from));
+
+  // Held, then moved on: it is a drag again, and Escape ends it with nothing changed.
+  await dragTo(from, target);
+  await expect.element(hint).toBeVisible();
+  expect(rowOf(lead.id).hasAttribute("data-nest-over")).toBe(true);
+  await mouse("mouseMoved", centerOf(rowOf(open.id)), true);
+  await expect.element(hint).not.toBeInTheDocument();
+  expect(document.querySelector("[data-nest-over]")).toBeNull();
+  await userEvent.keyboard("{Escape}");
+  await mouse("mouseReleased", target, false);
+  await settled();
+  expect(sent()).toEqual([]);
+
+  await dragTo(from, target);
+  await expect.element(hint).toBeVisible();
+  await mouse("mouseReleased", target, false);
+  await expect.element(page.getByText(`Nested under ${lead.title}`).first()).toBeVisible();
+  expect(savedPlaces()).toEqual({
+    [`${ENVIRONMENT_ID}:${mine.id}`]: `${ENVIRONMENT_ID}:${lead.id}`,
+  });
+  expect(sent()).toEqual(["thread.group.set"]);
+
+  // Let go at once, a drag is about the place.
+  await page.getByRole("button", { name: "Undo" }).click();
+  expect(savedPlaces()).toEqual({});
+  await vi.waitFor(() => expect(sent()).toHaveLength(2));
+  await settled();
+  const below = centerOf(rowOf(open.id));
+  await dragTo(from, below);
+  await mouse("mouseReleased", below, false);
+  await vi.waitFor(() => expect(sent()).toContain("thread.active.reorder"));
+  expect(savedPlaces()).toEqual({});
+});
+
+it("dragging a nested thread to its group's heading takes it out of the nest, and Undo puts it back", async () => {
+  localStorage.clear();
+  const group = { id: "crew", name: "Crew" };
+  const open = threadWithHistory("open", 1);
+  const lead = { ...threadWithHistory("boss", 1), group };
+  const child = { ...threadWithHistory("mcp:child", 1), launchedByAgent: true as const, group };
+  using _nesting = freshNesting([`${ENVIRONMENT_ID}:${lead.id}`]);
+  using _environment = installFakeEnvironment([open, lead, child], {
+    settings: { threadGroupsEnabled: true },
+    acceptCommands: true,
+  });
+  using _records = answerRpc(ORCHESTRATION_V2_WS_METHODS.getThreadProjection, () =>
+    Effect.succeed({
+      thread: { launchedFrom: { threadId: lead.id } },
+      runs: [],
+      messages: [],
+      turnItems: [],
+    }),
+  );
+  await page.viewport(1400, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/${open.id}`);
+  const isNested = () => rowOf(child.id)?.closest("[data-nested-rows]") != null;
+  await vi.waitFor(() => expect(isNested()).toBe(true));
+
+  const heading = document.querySelector<HTMLElement>('[data-sidebar-row="group:active:crew"]')!;
+  await dragTo(centerOf(rowOf(child.id)), centerOf(heading));
+  await expect.element(page.getByText(`Take out of ${lead.title}`)).toBeVisible();
+  expect(heading.hasAttribute("data-nest-over")).toBe(true);
+  await mouse("mouseReleased", centerOf(heading), false);
+  await vi.waitFor(() => expect(isNested()).toBe(false));
+  expect(sent()).toEqual([]);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await vi.waitFor(() => expect(isNested()).toBe(true));
+});
+
+it("a working thread nests under another in Working, but not one under what it holds", async () => {
+  localStorage.clear();
+  localStorage.setItem("t3code:sidebar:working-expanded", "true");
+  using _nesting = freshNesting();
+  const open = threadWithHistory("open", 1);
+  const area = working(threadWithHistory("area", 1));
+  const task = working(threadWithHistory("task", 1));
+  using _environment = installFakeEnvironment([open, area, task], { acceptCommands: true });
+  await page.viewport(1400, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/${open.id}`);
+  await vi.waitFor(() => expect(rowOf(task.id)).not.toBeNull());
+  const isNested = (id: string) => rowOf(id)?.closest("[data-nested-rows]") != null;
+
+  const target = centerOf(rowOf(area.id));
+  await dragTo(centerOf(rowOf(task.id)), target);
+  await expect.element(page.getByText(`Nest under ${area.title}`)).toBeVisible();
+  await mouse("mouseReleased", target, false);
+  await vi.waitFor(() => expect(isNested(task.id)).toBe(true));
+  expect(sent()).toEqual([]);
+
+  const own = centerOf(rowOf(task.id));
+  await dragTo(centerOf(rowOf(area.id)), own);
+  // Longer than the hold: nothing may light up.
+  await expect
+    .poll(() => document.querySelector("[data-nest-over]"), { timeout: 900, interval: 850 })
+    .toBeNull();
+  await mouse("mouseReleased", own, false);
+  expect(isNested(area.id)).toBe(false);
+  expect(isNested(task.id)).toBe(true);
 });
