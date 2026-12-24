@@ -54,6 +54,7 @@ after an upgrade.
 | [Bulk send](features/bulk-send.md)                    | Send one message to several threads, and act on several groups together.     |
 | [Split panes](features/splits.md)                     | Up to six threads side by side.                                              |
 | [Open as split](features/open-as-split.md)            | Open a selection, a group, or the Needs you or Working section as one split. |
+| [New thread beside](features/new-beside.md)           | ⌃⌘N opens a new thread next to this one, in its project and group.           |
 | [Voice mode](features/voice.md)                       | Ask what is waiting, hear a thread, and answer or start one by speaking.     |
 
 ### Home
