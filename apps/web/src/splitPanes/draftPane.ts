@@ -80,8 +80,18 @@ function takeOpening(draftRef: ScopedThreadRef): OpeningBeside | null {
   return taken;
 }
 
+/** The draft on the main window's route, also under Settings, whose URL then hides it. */
+let routedDraft: ScopedThreadRef | null = null;
+
 /** Keeps the split in step with a routed draft: opens it beside its thread, follows a new machine. */
 export function useDraftPane(draftRef: ScopedThreadRef | null) {
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells a discard, which runs outside React, whether the route is on that draft
+  useLayoutEffect(() => {
+    routedDraft = draftRef;
+    return () => {
+      routedDraft = null;
+    };
+  }, [draftRef]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the draft's id is only known once its route is there; before paint, so it never shows alone first
   useLayoutEffect(() => {
     if (draftRef === null) return;
@@ -115,7 +125,6 @@ export function closeDraftPane(draftId: DraftId) {
   if (draft === null) return;
   const ref = scopeThreadRef(draft.environmentId, draft.threadId);
   const { reconcile, reconcileCollapsed } = useSplitPanesStore.getState();
-  // Routed or not: a forward for a thread the route is not on is dropped.
-  reconcile(ref, { kind: "remove" }, true);
+  reconcile(ref, { kind: "remove" }, sameRef(routedDraft, ref));
   reconcileCollapsed(ref, { kind: "remove" });
 }

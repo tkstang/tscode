@@ -177,4 +177,14 @@ it("discarding the unsent thread goes to the pane beside it", async () => {
   await vi.waitFor(() => expect(path()).toBe(`/${ENVIRONMENT_ID}/${thread.id}`));
   expect(visited).not.toContain("/");
   expect(useSplitPanesStore.getState().splits).toEqual([]);
+
+  // Discarded while another page is open, it sends a later visit nowhere.
+  await pressShortcut();
+  await vi.waitFor(() => expect(document.activeElement).toBe(editor()));
+  await userEvent.keyboard("Again");
+  const draftId = DraftId.make(path().split("/").at(-1)!);
+  await app.router.navigate({ to: "/home" });
+  await vi.waitFor(() => expect(document.querySelector("[data-split-grid]")).toBeNull());
+  discardComposerDraft(draftId);
+  expect(useSplitPanesStore.getState()).toMatchObject({ splits: [], routeForward: null });
 });

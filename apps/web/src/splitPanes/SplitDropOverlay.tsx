@@ -15,6 +15,7 @@ import type { ThreadContextDropRef } from "../components/chat/threadContextDrop.
 import { toastManager } from "../components/ui/toast";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { cn } from "../lib/utils";
+import { readThreadShell } from "../state/entities";
 import { buildThreadRouteParams } from "../threadRoutes";
 import { SPLIT_COPY } from "./copy";
 import { refsWithRoom } from "./splitPanes.logic";
@@ -176,7 +177,9 @@ function ActiveOverlay(props: OverlayProps & { readonly ghost: ThreadContextDrag
     if (hit.kind === "composer") {
       // custom: a thread that is not sent yet can't be referred to (tkstang/new-beside)
       const { getDraftIdByRef } = useComposerDraftStore.getState();
-      const sent = refs.filter((ref) => getDraftIdByRef(ref) === null);
+      const sent = refs.filter(
+        (ref) => getDraftIdByRef(ref) === null || readThreadShell(ref) !== null,
+      );
       if (sent.length === 0) return;
       hit.composer.dispatchEvent(new CustomEvent(THREAD_CONTEXT_DROP_EVENT, { detail: sent }));
       return;
