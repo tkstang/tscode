@@ -49,6 +49,9 @@ them to, so for those this is a safety net.
   own switch, off by default (dec_yaygzmsxodlc), in the Filters menu, the Space drop-down and Settings
   ([every-space.md](every-space.md)).
 - An explicit "Needs you: nothing" wins over any optional follow-up the reply offers.
+- Only the run's last message counts, even when a stop hook made the agent add to its report. Thomas's hook
+  asks an agent that wrote an ask in prose to raise a card or say none is needed, so what follows is the
+  verdict (agent call, 2026-12-23). Overview keeps the whole report ([home-inbox.md](home-inbox.md)).
 
 ## How it works
 
