@@ -80,6 +80,7 @@ export interface QuestionView {
   readonly multiSelect: boolean;
   readonly allowFreeText: boolean;
   readonly required: boolean;
+  readonly mayChooseNone?: true;
   readonly minSelections?: number;
 }
 
@@ -97,6 +98,7 @@ export function questionView(question: VoiceQuestion, number: number): QuestionV
     multiSelect: question.multiSelect,
     allowFreeText: question.allowFreeText,
     required: question.required,
+    ...(question.mayChooseNone === undefined ? {} : { mayChooseNone: question.mayChooseNone }),
     ...(question.minSelections === undefined ? {} : { minSelections: question.minSelections }),
   };
 }

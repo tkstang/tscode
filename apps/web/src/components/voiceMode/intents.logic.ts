@@ -115,7 +115,9 @@ export function answerValues(
     }
     if (chosen.length > 0 && text !== "") return { ok: false, code: "option-and-text" };
     if (chosen.length > 1 && !question.multiSelect) return { ok: false, code: "one-option-only" };
-    if (chosen.length === 0 && text === "") continue;
+    // Said as an empty list, never inferred from an answer left out.
+    const none = answer.options?.length === 0 && question.mayChooseNone === true;
+    if (chosen.length === 0 && text === "" && !none) continue;
     const sent = chosen.map((option) => option.value ?? option.label);
     values[question.id] = text !== "" ? text : question.multiSelect ? sent : (sent[0] ?? "");
     const index = questions.indexOf(question);

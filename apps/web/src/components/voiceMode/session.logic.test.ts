@@ -566,6 +566,38 @@ describe("the voice session (voice design §1, §3)", () => {
       ]);
     });
 
+    it('keeps a late tool result\'s continuation on the turn that asked, not on a "wait, no" since', async () => {
+      const h = harness();
+      await h.live();
+      const speak = (id: string) => {
+        h.transport.emit({ type: "input_audio_buffer.speech_started", item_id: id });
+        h.transport.emit({ type: "input_audio_buffer.speech_stopped", item_id: id });
+      };
+      const respond = (id: string, type: "response.created" | "response.done") =>
+        h.transport.emit({ type, response: { id, status: "completed" } });
+      const call = (response: string) =>
+        h.transport.emit({
+          type: "response.function_call_arguments.done",
+          response_id: response,
+          call_id: `call_${response}`,
+          name: "get_attention",
+          arguments: "{}",
+        });
+      speak("u1");
+      respond("resp_1", "response.created");
+      call("resp_1");
+      respond("resp_1", "response.done");
+      speak("u2");
+      respond("resp_2", "response.created");
+      h.calls[0]?.resolve({});
+      await vi.waitFor(() => expect(h.transport.of("conversation.item.create")).toHaveLength(1));
+      respond("resp_2", "response.done");
+      expect(h.transport.of("response.create")).toHaveLength(1);
+      respond("resp_3", "response.created");
+      call("resp_3");
+      expect(h.calls.map((pending) => pending.turn)).toEqual(["u1", "u1"]);
+    });
+
     it("answers no turn when Thomas's response and a pending continuation could arrive in either order", async () => {
       const h = harness();
       await h.live();

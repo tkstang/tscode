@@ -307,11 +307,22 @@ describe("the tool host", () => {
 
   it("offers a single-thread session only its thread's reads, with the thread as t1", async () => {
     const handles = new HandleTable();
+    const answered = {
+      ...EMPTY_STATE,
+      messages: [{ role: "assistant" as const, at: "2026-12-18T15:00:00Z", text: "Done" }],
+    };
     const host = createToolHost({
-      reads: fakeReads([item("a", { title: "Retry webhooks", kind: "input" })]),
+      reads: fakeReads(
+        [
+          item("a", { title: "Retry webhooks", kind: "input" }),
+          item("b", { title: "Another thread", kind: "quiet" }),
+        ],
+        { states: { a: answered, b: answered } },
+      ),
       handles,
       thread: { key: "studio:a", title: "Retry webhooks" },
       timeZone: () => LA,
+      now: () => NOW,
     });
     expect(host.definitions().map((tool) => tool.name)).toEqual([
       "get_thread_status",
@@ -321,6 +332,12 @@ describe("the tool host", () => {
     expect(await host.call("get_attention", "")).toEqual({ error: "tool-not-found" });
     expect(await host.call("get_thread_status", "")).toMatchObject({
       thread: { handle: "t1", title: "Retry webhooks" },
+    });
+    // The other active thread, and the unreachable Laptop, are no part of this one's recap.
+    const recap = await host.call("get_activity", '{"window":{"hours":12}}');
+    expect(recap).toMatchObject({
+      threads: [{ handle: "t1", title: "Retry webhooks" }],
+      gaps: { machines: [], truncated: 0 },
     });
   });
 

@@ -260,7 +260,11 @@ async function answerProposal(
   const pending = state.pending;
   if (pending === undefined) return { ok: false, code: "no-pending-request" };
   if (pending.kind !== "question") return { ok: false, code: "not-answerable-by-voice" };
-  if (!pending.answerable) return { ok: false, code: "question-not-resumable" };
+  const signature = questionSignature(state);
+  if (signature === undefined) return { ok: false, code: "question-not-resumable" };
+  // Someone may have answered the request Thomas heard, and the thread asked another since.
+  const read = context.handles.questionsRead.get(thread.selectedKey);
+  if (read !== undefined && read !== signature) return { ok: false, code: "question-changed" };
   // Every question of the request is answered at once, as T3's own form does: by option number or
   // label, or free text, sent as written. (The spoken read-back's word rules went with it.)
   const built = answerValues(pending.questions, answers);
@@ -288,19 +292,19 @@ async function answerProposal(
       const given =
         "text" in words
           ? quoted(words.text, false)
-          : words.options
-              .map(
-                (option) =>
-                  `${option.number}, ${quoted(field("optionLabel", option.label), false)}`,
-              )
-              .join(" and ");
+          : words.options.length === 0
+            ? "none"
+            : words.options
+                .map(
+                  (option) =>
+                    `${option.number}, ${quoted(field("optionLabel", option.label), false)}`,
+                )
+                .join(" and ");
       return `${asked}: ${given}`;
     })
     .join("; ");
   const readBack = closed(`${thread.head}: ${answered}.`);
   const { requestId } = pending;
-  const signature = questionSignature(state);
-  if (signature === undefined) return { ok: false, code: "question-not-resumable" };
   return {
     ok: true,
     proposal: {

@@ -61,6 +61,8 @@ export interface VoiceQuestion {
   readonly multiSelect: boolean;
   readonly allowFreeText: boolean;
   readonly required: boolean;
+  /** Checking none of the options is an answer, as in T3's form. */
+  readonly mayChooseNone?: true;
   readonly minSelections?: number;
 }
 
@@ -232,6 +234,9 @@ export function voiceThreadState(projection: OrchestrationV2ThreadProjection): V
               multiSelect: entry.multiSelect,
               allowFreeText: entry.allowCustomAnswer !== false,
               required: entry.required !== false,
+              ...(entry.multiSelect && entry.required !== true
+                ? { mayChooseNone: true as const }
+                : {}),
               ...(entry.minSelections === undefined ? {} : { minSelections: entry.minSelections }),
             })),
           },

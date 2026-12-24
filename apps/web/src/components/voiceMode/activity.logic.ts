@@ -38,6 +38,8 @@ const TOOL_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 export interface ActivityOptions {
+  /** A session about one thread recaps only that one, by key. */
+  readonly only?: string;
   readonly now: number;
   readonly timeZone: string;
   readonly maxThreads?: number;
@@ -107,8 +109,11 @@ export async function getActivity(
   const resolved = resolveWindow(window, options);
   const start = Date.parse(resolved.start);
   const end = Date.parse(resolved.end);
+  const { only } = options;
+  const onlyMachine = reads.items().find((item) => item.key === only)?.machine;
   const machineMatches = (label: string) =>
-    machine === undefined || label.toLowerCase() === machine.toLowerCase();
+    (only === undefined || label === onlyMachine) &&
+    (machine === undefined || label.toLowerCase() === machine.toLowerCase());
   const projectMatches = (title: string | undefined) =>
     project === undefined || overlap(words(project), words(title ?? "")) === words(project).length;
 
@@ -119,6 +124,7 @@ export async function getActivity(
   for (const item of reads.items()) {
     const recent = latest(item.updatedAt, item.latestRunCompletedAt);
     if (
+      (only === undefined || item.key === only) &&
       machineMatches(item.machine) &&
       projectMatches(item.project) &&
       recent >= start &&

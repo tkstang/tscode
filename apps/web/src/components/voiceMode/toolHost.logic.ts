@@ -147,6 +147,18 @@ const ACTIVITY: RealtimeTool = {
     additionalProperties: false,
   },
 };
+/** In a session about one thread, a recap covers that thread only. */
+const THREAD_ACTIVITY: RealtimeTool = {
+  ...ACTIVITY,
+  description:
+    "Recap material for a time window of this thread: counts and excerpts, with coverage.",
+  parameters: {
+    type: "object",
+    properties: { window: WINDOW_SCHEMA },
+    required: ["window"],
+    additionalProperties: false,
+  },
+};
 const FOCUS: RealtimeTool = {
   type: "function",
   name: "focus_thread",
@@ -198,6 +210,8 @@ const ERROR_HINTS: Readonly<Record<string, string>> = {
     "This thread has no open question. To send it a message, use action reply with text.",
   "answer-every-required-question":
     "The thread takes its questions together. Ask Thomas about the required ones he hasn't answered, then send every answer in one call.",
+  "question-changed":
+    "The thread asks something else now. Read it with get_thread_status, tell Thomas it changed, and answer only with what he then says.",
   "unknown-option": "Use an option's number or its exact label from get_thread_status.",
   "unknown-question": "Give each answer its question number from get_thread_status.",
   "option-and-text":
@@ -238,7 +252,8 @@ function proposeTool(threadMode: boolean): RealtimeTool {
               options: {
                 type: "array",
                 items: { type: ["integer", "string"] },
-                description: "Chosen options, by number or exact label",
+                description:
+                  "Chosen options, by number or exact label. An empty list answers none, where mayChooseNone is true.",
               },
               text: { type: "string", maxLength: 2000 },
             },
@@ -318,7 +333,7 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
   const actTools = acting === undefined ? [] : [proposeTool(threadMode), CANCEL];
   const definitions = (): readonly RealtimeTool[] =>
     threadMode
-      ? [STATUS, ACTIVITY, ...actTools]
+      ? [STATUS, THREAD_ACTIVITY, ...actTools]
       : [ATTENTION, FIND, STATUS, ACTIVITY, FOCUS, ...actTools];
   const dispatch = async (
     name: string,
@@ -333,7 +348,11 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
       case "get_thread_status":
         return getThreadStatus(args, reads, handles, focus);
       case "get_activity":
-        return getActivity(args, reads, handles, { now: now(), timeZone: options.timeZone() });
+        return getActivity(args, reads, handles, {
+          now: now(),
+          timeZone: options.timeZone(),
+          ...(options.thread === undefined ? {} : { only: options.thread.key }),
+        });
       case "focus_thread": {
         const parsed = objectArgs(args, ["thread"]);
         if (parsed === undefined) return { error: "input-invalid" };

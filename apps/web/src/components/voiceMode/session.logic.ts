@@ -193,6 +193,7 @@ export function acceptsAudio(view: VoiceStateView): boolean {
 }
 
 interface ResponseTrack {
+  readonly id: string;
   /** Ended (`response.done`), or cancelled by a barge-in. */
   done: boolean;
   /** Function calls of this response still running. */
@@ -275,6 +276,8 @@ class Live {
   mixedRemaining = 0;
   /** A continuation waits for the active response to end (§3). */
   deferred = false;
+  /** The turn that continuation belongs to; none when several wait with different ones. */
+  deferredTurn: string | undefined;
   /** Thomas is speaking: server VAD's response to his turn will answer the call outputs already sent. */
   userSpeaking = false;
   pendingCalls = 0;
@@ -506,7 +509,7 @@ export class VoiceSession {
         content: [{ type: "input_text", text }],
       },
     });
-    this.#requestResponse(live);
+    this.#requestResponse(live, live.lastTurn?.id);
     if (this.#live === live) {
       this.#derive(live);
     }
@@ -774,7 +777,7 @@ export class VoiceSession {
         content: [{ type: "input_text", text }],
       },
     });
-    this.#requestResponse(live);
+    this.#requestResponse(live, live.lastTurn?.id);
     this.#derive(live);
   }
 
@@ -798,6 +801,7 @@ export class VoiceSession {
     let track = live.responses.get(id);
     if (track === undefined) {
       track = {
+        id,
         done: false,
         pending: 0,
         calls: 0,
@@ -1025,7 +1029,7 @@ export class VoiceSession {
       this.#continue(live, track);
     }
     if (live.deferred && this.#live === live) {
-      this.#requestResponse(live);
+      this.#requestResponse(live, live.deferredTurn);
     }
   }
 
@@ -1035,16 +1039,16 @@ export class VoiceSession {
       return;
     }
     track.continued = true;
-    this.#requestResponse(live);
+    // Never the latest turn: Thomas may have said "wait, no" while the call ran.
+    this.#requestResponse(live, live.responseTurns.get(track.id));
   }
 
   /**
-   * Asks for the next response, once. While another response is active
-   * (server VAD started one during a tool call), or his turn's response
-   * is about to start, the request waits for it to end, because the
-   * server would refuse it. While Thomas speaks it is dropped.
+   * Asks for the next response, once. While another is active or about to start, the request waits
+   * for it to end, because the server would refuse it. While Thomas speaks it is dropped.
+   * `turn` is the turn of his it answers, which decides whether it may act.
    */
-  #requestResponse(live: Live): void {
+  #requestResponse(live: Live, turn: string | undefined): void {
     if (live.userSpeaking) {
       // Server VAD answers Thomas's turn with a response that sees the
       // call outputs already sent, so asking now would talk over him.
@@ -1052,12 +1056,16 @@ export class VoiceSession {
       return;
     }
     if (live.awaitingTurn || [...live.responses.values()].some((track) => !track.done)) {
+      live.deferredTurn = !live.deferred || live.deferredTurn === turn ? turn : undefined;
       live.deferred = true;
       return;
     }
     live.deferred = false;
     if (live.awaitingCreate) {
-      // One response answers every call output already sent.
+      // One response answers every call output already sent, so it acts only for a turn they share.
+      for (const pending of live.createsPending) {
+        if (pending.turn !== turn) pending.turn = undefined;
+      }
       return;
     }
     if (this.#capReached(live)) {
@@ -1067,7 +1075,7 @@ export class VoiceSession {
     live.awaitingCreate = true;
     live.createSeq += 1;
     const eventId = `voice_create_${live.createSeq}`;
-    live.createsPending.push({ eventId, turn: live.lastTurn?.id });
+    live.createsPending.push({ eventId, turn });
     if (live.createsPending.length > 1) {
       for (const pending of live.createsPending) pending.turn = undefined;
     }
@@ -1082,13 +1090,16 @@ export class VoiceSession {
   #serverError(live: Live, code: string | undefined, eventId: string | undefined): void {
     // Only a refusal of the core's own create ends it; any other error leaves it outstanding.
     const refused = live.createsPending.findIndex((pending) => pending.eventId === eventId);
-    if (refused >= 0) live.createsPending.splice(refused, 1);
-    else if (code === ACTIVE_RESPONSE && eventId === undefined) live.createsPending.shift();
+    let ended: (typeof live.createsPending)[number] | undefined;
+    if (refused >= 0) [ended] = live.createsPending.splice(refused, 1);
+    else if (code === ACTIVE_RESPONSE && eventId === undefined) ended = live.createsPending.shift();
     if (code === CANCEL_NOT_ACTIVE) {
       return;
     }
     if (code === ACTIVE_RESPONSE) {
       live.awaitingCreate = false;
+      live.deferredTurn =
+        !live.deferred || live.deferredTurn === ended?.turn ? ended?.turn : undefined;
       live.deferred = true;
       return;
     }
