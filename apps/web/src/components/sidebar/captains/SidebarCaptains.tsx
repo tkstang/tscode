@@ -15,6 +15,7 @@ import { useGT } from "gt-react";
 import { ChevronDownIcon } from "lucide-react";
 import { type ComponentProps, useEffect, useState } from "react";
 
+import { useNowMinute } from "~/hooks/useNowMinute";
 import { useClientSettings } from "~/hooks/useSettings";
 import { isEditableFocused } from "~/lib/editableFocus";
 import { cn } from "~/lib/utils";
@@ -285,10 +286,7 @@ function Captain({
       {!expanded ? null : reply ? (
         <>
           <p className="ps-9 pt-1 text-xs text-sidebar-muted-foreground">
-            Latest report:{" "}
-            <time dateTime={reply.at}>
-              {formatDayAwareTimestamp(reply.at, actions.timestampFormat, Date.parse(shared.now))}
-            </time>
+            Latest report: <ReportTime at={reply.at} format={actions.timestampFormat} />
           </p>
           <LinkedThreads
             {...shared}
@@ -304,6 +302,12 @@ function Captain({
       ) : null}
     </li>
   );
+}
+
+/** By the clock, not the list's: an idle list would call yesterday's report today's. */
+function ReportTime(props: { readonly at: string; readonly format: RowProps["timestampFormat"] }) {
+  const now = Date.parse(`${useNowMinute()}:00Z`);
+  return <time dateTime={props.at}>{formatDayAwareTimestamp(props.at, props.format, now)}</time>;
 }
 
 /**
