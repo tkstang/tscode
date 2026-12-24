@@ -78,6 +78,8 @@ export function SidebarSpaceBar(props: {
   readonly automationCount: number;
   /** Folds or unfolds every group heading listed (tkstang/bulk-send). */
   readonly onSetGroupsCollapsed: (collapsed: boolean) => void;
+  /** Custom (tkstang/thread-nesting): null while no listed thread has any under it. */
+  readonly onSetNestsFolded: ((folded: boolean) => void) | null;
 }) {
   const navigate = useNavigate();
   const store = useSidebarSpacesStore();
@@ -376,7 +378,10 @@ export function SidebarSpaceBar(props: {
         ) : null}
       </div>
       {/* custom: the list's order, and folding every group (tkstang/sidebar-sort) */}
-      <SidebarSortMenu onSetGroupsCollapsed={props.onSetGroupsCollapsed} />
+      <SidebarSortMenu
+        onSetGroupsCollapsed={props.onSetGroupsCollapsed}
+        onSetNestsFolded={props.onSetNestsFolded}
+      />
       <Menu>
         <MenuTrigger
           render={

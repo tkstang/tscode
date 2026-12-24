@@ -184,7 +184,7 @@ import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { visibleClock } from "~/lib/visibleClock";
 import { useThreadHasUnsentDraft } from "../../composerDraftStore";
-import { ThreadNestButton } from "./nesting/ThreadNestButton";
+import { ThreadNestArrow } from "./nesting/ThreadNestArrow";
 import type { ThreadNest } from "./nesting/threadNesting.logic";
 import { useThreadIntentPrefetch } from "./useThreadIntentPrefetch";
 
@@ -1738,14 +1738,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         {markStatus ? <TopStatusIcon icon={markStatus.icon} /> : null}
       </SidebarRowMark>
     ) : null;
-  // custom: how many threads list under this one (tkstang/thread-nesting)
+  // custom: the arrow that shows the threads listed under this one (tkstang/thread-nesting)
   const onToggleNest = props.onToggleNest;
-  const nestButton =
+  const nestArrow =
     props.nest && onToggleNest && !sortable?.isDragging && props.sweepAction === null ? (
-      <ThreadNestButton
+      <ThreadNestArrow
         nest={props.nest}
         unfolded={props.nestUnfolded === true}
-        rowIcon={markStatus?.icon ?? null}
         onToggle={() => onToggleNest(threadKey)}
       />
     ) : null;
@@ -2096,6 +2095,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         >
           {/* `contents` keeps one-line rows a single flex row. */}
           <div className={multiline ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
+            {nestArrow}
             {inFolder || !shows("projectIcon") ? null : (
               <span
                 className={cn(
@@ -2282,7 +2282,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 {jumpHintLabel ? <JumpHintBadge label={jumpHintLabel} /> : null}
               </span>
             )}
-            {nestButton}
             {rowMark}
             {props.sweepAction !== null ? dragDestination : null}
           </div>
@@ -2353,6 +2352,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               titleWraps && titleLine === "top" ? "h-10 items-start" : "h-5 items-center",
             )}
           >
+            {nestArrow}
             {/* Clipped, so a crowded line cannot push the status slot and its hover controls out of
                 the card. */}
             <div
@@ -2464,7 +2464,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 {jumpHintLabel ? <JumpHintBadge label={jumpHintLabel} /> : null}
               </span>
             )}
-            {nestButton}
             {rowMark}
             {props.sweepAction !== null ? dragDestination : null}
           </div>

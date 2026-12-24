@@ -2030,21 +2030,27 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       loadedThreads: threads,
     });
   // custom: the rows drawn, which keys and ranges follow (tkstang/thread-nesting)
-  const { orderedThreadKeys, shownKeys, shownNested, unfoldedKeys, toggleNest } = useShownThreads({
-    nesting,
-    threadKeys: allOrderedThreadKeys,
-    outlines,
-    openThreadKey: routeRowThreadKey,
-  });
-  const toggleThreadNest = useStableCallback((key: string) => {
+  const { orderedThreadKeys, shownKeys, shownNested, unfoldedKeys, setNestsFolded } =
+    useShownThreads({
+      nesting,
+      threadKeys: allOrderedThreadKeys,
+      outlines,
+      openThreadKey: routeRowThreadKey,
+    });
+  const foldNests = (keys: readonly string[], folded: boolean) => {
     // Only rows that go out of sight leave the selection.
-    if (unfoldedKeys.has(key)) {
+    if (folded) {
       removeFromSelection(
-        (shownNested.get(key) ?? []).filter((nestedKey) => nestedKey !== routeRowThreadKey),
+        keys
+          .flatMap((key) => shownNested.get(key) ?? [])
+          .filter((nestedKey) => nestedKey !== routeRowThreadKey),
       );
     }
-    toggleNest(key);
-  });
+    setNestsFolded(keys, folded);
+  };
+  const toggleThreadNest = useStableCallback((key: string) =>
+    foldNests([key], unfoldedKeys.has(key)),
+  );
   const pinnedByGroup = pinnedThreadsByGroup(threads);
   const groupPinTargets = (outline: Parameters<typeof SidebarThreadGroup>[0]["outline"]) =>
     threadGroupPinTargets(
@@ -4698,6 +4704,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 hiddenThreadCount={sidebarFilters.hiddenThreadCount}
                 automationCount={sidebarFilters.automationCount}
                 onSetGroupsCollapsed={(collapsed) => setGroupsCollapsed(null, collapsed)}
+                onSetNestsFolded={
+                  nesting.nests.size === 0
+                    ? null
+                    : (folded) => foldNests([...nesting.nests.keys()], folded)
+                }
                 hiddenProjectCount={
                   scopeGroups.filter((group) =>
                     sidebarFilters.projectHidden({

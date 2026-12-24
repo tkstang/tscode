@@ -18,12 +18,17 @@ had the context (2026-12-22).
 
 A thread that an agent started from another thread lists under that thread.
 
-- The starting thread's row gets an arrow and a count. A click shows the threads below it, indented.
-  They are folded by default, and the choice is stored per device.
-- **While folded, the count shows the most urgent state** of the threads it started, including those
-  listed in Needs you or Working for now. A state equal to the row's own mark is not repeated.
-- **The link is what the server recorded** (`launchedFrom`), never a guess from titles, groups or
-  times. Threads started before 2026-12-22 have none and stay where they are.
+- The starting thread's row starts with **the same arrow as a group heading**, and shows no number
+  (dec_5avsacjgoxmj in `custom-t3`: a small count at the end of the row was easy to miss). A click
+  shows the threads below it, indented. They are folded by default, and the choice is stored per
+  device.
+- **While folded, the arrow takes the color of the most urgent state** it hides, such as a failed or
+  unread thread. Started threads listed in Needs you or Working show their own.
+- **Collapse all nested threads** and **Expand all nested threads** are in the Sort and fold menu,
+  under the same pair for groups. They leave collapsed groups closed: threads in one show folded or
+  unfolded once it opens.
+- **The link is what the server recorded**, never a guess from titles, groups or times: the launch
+  link (`launchedFrom`), or for threads started before nightly 6627 the sender of the first message.
 - **A quiet started thread goes with its parent** (dec_bouvmr3kv4lz). While the parent is in Needs
   you or Working, the threads it started list folded under it there, and return with it. Threads
   that start others are mostly in those two sections, so nesting within one section almost never
@@ -61,8 +66,10 @@ threads; dragging a thread to another group leaves the ones it started behind.
 
 - Shells don't carry `launchedFrom`. For listed threads made by an agent over MCP, `launchLinks.ts`
   reads the thread's record once with `getThreadProjection` and `fields: []`, which the server
-  answers from the thread row without runs or messages. The answer never changes, so it is kept for
-  good, also when there is no link. Four reads run at once. One failure stops that machine's reads
+  answers from the thread row without runs or messages. Without a link there, one `getTurnItem` reads
+  the first message's sender. A launch gives the thread and that message one id, so its item id is
+  known. The answer never changes, so it is kept for good, also when there is none. Four threads are
+  read at once. One failure stops that machine's reads
   for a minute, then twice as long each time, up to an hour.
 - `nestThreads` runs after the sections are made and sorted. It only moves threads next to their
   parent. Inside their own section they stay in its list, so everything that counts or groups the
@@ -79,7 +86,7 @@ threads; dragging a thread to another group leaves the ones it started behind.
   key, not the one it stands in for.
 - Nothing nests under a filtered thread that lists only because it is open.
 - Stored in localStorage under `t3code:custom:thread-nesting:v1` and
-  `t3code:custom:thread-launch-links:v1`.
+  `t3code:custom:thread-launch-links:v2`.
 
 ## Base and upgrade
 
@@ -101,6 +108,6 @@ None yet.
 
 Under `apps/web/src/components/sidebar/nesting/`: `threadNesting.logic.ts` (the rules),
 `useThreadNesting.ts` (the list and what is shown), `launchLinks.ts` (the reads),
-`threadNestingStore.ts`, `ThreadNestButton.tsx`, `NestedRows.tsx`, `nestMenuActions.ts`. Tests:
+`threadNestingStore.ts`, `ThreadNestArrow.tsx`, `NestedRows.tsx`, `nestMenuActions.ts`. Tests:
 `threadNesting.logic.test.ts`, which checks over many generated lists that no thread is lost or
-listed twice.
+listed twice, and one in `Sidebar.search.browser.test.tsx` for the reads and the menu.

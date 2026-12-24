@@ -54,6 +54,7 @@ function setup() {
                   hiddenThreadCount={0}
                   automationCount={0}
                   onSetGroupsCollapsed={() => {}}
+                  onSetNestsFolded={null}
                 />
               }
             >

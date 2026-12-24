@@ -1,27 +1,25 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { useGT } from "gt-react";
-import { CornerDownRightIcon } from "lucide-react";
+import { ChevronDownIcon } from "lucide-react";
 import type { MouseEvent, PointerEvent } from "react";
 
 import { cn } from "~/lib/utils";
 import { useUiStateStore } from "~/uiStateStore";
 import { SharedTooltipTrigger } from "../../ui/shared-tooltip";
 import { resolveHeadingStatus } from "../SidebarThreadGroup";
-import { resolveThreadStatusPresentation, TopStatusIcon } from "../SidebarThreadRow";
+import { resolveThreadStatusPresentation } from "../SidebarThreadRow";
 import type { ThreadNest } from "./threadNesting.logic";
 
-const stopPropagation = (event: PointerEvent) => event.stopPropagation();
 const count = (n: number) => `${n} thread${n === 1 ? "" : "s"}`;
 
 /**
- * Custom (tkstang/thread-nesting): on a thread that started others, how many list under it, and
- * the switch that shows them. Folded, it carries the most urgent state among all it started.
+ * Custom (tkstang/thread-nesting): on a thread that started others, the arrow that shows them, at
+ * the start of its row as a group heading has it. Folded, it takes the color of the most urgent
+ * state it hides. The ones listed elsewhere show their own.
  */
-export function ThreadNestButton(props: {
+export function ThreadNestArrow(props: {
   readonly nest: ThreadNest<EnvironmentThreadShell>;
   readonly unfolded: boolean;
-  /** The icon the row ends with. The count does not repeat it. */
-  readonly rowIcon: string | null;
   readonly onToggle: () => void;
 }) {
   const gt = useGT();
@@ -29,9 +27,7 @@ export function ThreadNestButton(props: {
   const lastVisitedAtById = useUiStateStore((state) =>
     props.unfolded ? null : state.threadLastVisitedAtById,
   );
-  const urgent = lastVisitedAtById
-    ? resolveHeadingStatus([...nested, ...away], lastVisitedAtById)
-    : null;
+  const urgent = lastVisitedAtById ? resolveHeadingStatus(nested, lastVisitedAtById) : null;
   const status = urgent ? resolveThreadStatusPresentation(gt, { ...urgent, woke: false }) : null;
   const label = [
     `${count(nested.length)} it started`,
@@ -47,25 +43,26 @@ export function ThreadNestButton(props: {
           aria-expanded={props.unfolded}
           data-custom="sidebar-thread-nest"
           // The row starts a drag on pointerdown.
-          onPointerDown={stopPropagation}
+          onPointerDown={(event: PointerEvent) => event.stopPropagation()}
           onClick={(event: MouseEvent) => {
             // Modified clicks select rows, wherever on the row they land.
             if (event.metaKey || event.ctrlKey || event.shiftKey) return;
             event.stopPropagation();
             props.onToggle();
           }}
-          className="flex h-5 shrink-0 cursor-pointer items-center gap-1 rounded-sm px-1 text-xs text-secondary-label tabular-nums outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          // Drawn as small as a heading's arrow, with room around it to click.
+          className={cn(
+            "relative -ms-1 -me-0.5 flex size-3 shrink-0 cursor-pointer items-center justify-center rounded-sm outline-none before:absolute before:-inset-x-1 before:-inset-y-1.5 hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+            status?.className ?? "text-icon-muted",
+          )}
         />
       }
       label={label}
     >
-      {status && status.icon !== props.rowIcon ? (
-        <span className={cn("flex", status.className)}>
-          <TopStatusIcon icon={status.icon} />
-        </span>
-      ) : null}
-      <CornerDownRightIcon aria-hidden className="size-3" />
-      {nested.length}
+      <ChevronDownIcon
+        aria-hidden
+        className={cn("size-3 shrink-0", !props.unfolded && "-rotate-90")}
+      />
     </SharedTooltipTrigger>
   );
 }

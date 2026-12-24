@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 
 import { mayHaveLaunchLink, requestLaunchLinks, useLaunchLinksStore } from "./launchLinks";
 import { isRowShown, nestThreads, type ThreadNesting } from "./threadNesting.logic";
-import { setNestUnfolded, useThreadNestingStore } from "./threadNestingStore";
+import { setNestsUnfolded, useThreadNestingStore } from "./threadNestingStore";
 
 type Thread = EnvironmentThreadShell;
 
@@ -106,10 +106,12 @@ export function useShownThreads(input: {
       ]),
     ),
     unfoldedKeys: unfolded,
-    toggleNest: (key: string) => {
-      const unfold = !unfolded.has(key);
-      setNestUnfolded(key, unfold);
-      if (key === openParentKey) setFoldedFor(unfold ? null : openThreadKey);
+    /** Folds or unfolds these, by the key of the thread they list under. */
+    setNestsFolded: (keys: readonly string[], folded: boolean) => {
+      setNestsUnfolded(keys, !folded);
+      if (openParentKey !== undefined && keys.includes(openParentKey)) {
+        setFoldedFor(folded ? openThreadKey : null);
+      }
     },
   };
 }
