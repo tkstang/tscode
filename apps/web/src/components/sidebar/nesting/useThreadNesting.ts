@@ -53,18 +53,23 @@ export function useThreadNesting(input: {
     const [, ...keys] = JSON.parse(request) as [number, ...string[]];
     requestLaunchLinks(keys);
   }, [request]);
+  const placed = useThreadNestingStore((state) => state.placed);
   const detached = new Set(detachedKeys);
+  const startedBy = (key: string) =>
+    (enabled ? placed[key] : undefined) ??
+    (detached.has(key) ? null : ((links as Readonly<Record<string, string | null>>)[key] ?? null));
   const nesting = nestThreads<Thread>({
     sections: [input.pinned, input.active],
     away: input.away,
     hosts: input.hosts,
     holdsNoRows: input.filteredKeys,
     keyOf,
-    startedBy: (key) =>
-      detached.has(key) ? null : ((links as Readonly<Record<string, string | null>>)[key] ?? null),
+    startedBy,
   });
   return {
     ...nesting,
+    enabled,
+    startedBy,
     /** `rows` of a section, with what lists under each right after it, also from another section. */
     withCarried: (rows: readonly Thread[]) => withNestedBeside(nesting, rows, keyOf),
   };

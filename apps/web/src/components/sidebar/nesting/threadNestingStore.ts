@@ -37,8 +37,38 @@ const withKeys = (keys: readonly string[], changed: readonly string[], present: 
 export const setNestingEnabled = (enabled: boolean) => update({ enabled });
 export const setNestsUnfolded = (keys: readonly string[], unfolded: boolean) =>
   update({ unfolded: withKeys(useThreadNestingStore.getState().unfolded, keys, unfolded) });
+const withoutPlace = (key: string) =>
+  Object.fromEntries(
+    Object.entries(useThreadNestingStore.getState().placed).filter(([child]) => child !== key),
+  );
+/** Lists a thread by itself, whoever started it or wherever the user put it, or ends that. */
 export const setThreadDetached = (key: string, detached: boolean) =>
-  update({ detached: withKeys(useThreadNestingStore.getState().detached, [key], detached) });
+  update({
+    detached: withKeys(useThreadNestingStore.getState().detached, [key], detached),
+    ...(detached ? { placed: withoutPlace(key) } : {}),
+  });
+/** Lists a thread under another, folded open so it stays in sight. */
+export const placeThreadUnder = (key: string, parentKey: string) => {
+  const { detached, unfolded } = useThreadNestingStore.getState();
+  update({
+    detached: withKeys(detached, [key], false),
+    unfolded: withKeys(unfolded, [parentKey], true),
+    placed: Object.fromEntries(
+      Object.entries({ ...withoutPlace(key), [key]: parentKey }).slice(-MAX_KEYS),
+    ),
+  });
+};
+/** Puts back where a thread listed before a drop. */
+export const restoreNestPlace = (
+  key: string,
+  { detached, placed }: Pick<NestingSettings, "detached" | "placed">,
+) => {
+  const place = placed[key];
+  update({
+    detached: withKeys(useThreadNestingStore.getState().detached, [key], detached.includes(key)),
+    placed: { ...withoutPlace(key), ...(place === undefined ? {} : { [key]: place }) },
+  });
+};
 
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
   window.addEventListener("storage", (event) => {

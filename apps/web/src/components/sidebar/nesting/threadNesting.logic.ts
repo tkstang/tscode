@@ -208,6 +208,8 @@ export interface NestingSettings {
   readonly unfolded: readonly string[];
   /** Nested threads the user lists on their own on this device. */
   readonly detached: readonly string[];
+  /** Threads the user put under another on this device, by key. This wins over who started them. */
+  readonly placed: Readonly<Record<string, string>>;
 }
 
 const strings = (value: unknown): string[] =>
@@ -215,7 +217,7 @@ const strings = (value: unknown): string[] =>
 
 /** Reads stored settings field by field, so one bad value never resets the others. */
 export function decodeNestingSettings(stored: unknown): NestingSettings {
-  const { enabled, unfolded, detached } =
+  const { enabled, unfolded, detached, placed } =
     typeof stored === "object" && stored !== null
       ? (stored as Partial<Record<keyof NestingSettings, unknown>>)
       : {};
@@ -223,6 +225,13 @@ export function decodeNestingSettings(stored: unknown): NestingSettings {
     enabled: typeof enabled === "boolean" ? enabled : true,
     unfolded: strings(unfolded),
     detached: strings(detached),
+    placed: Object.fromEntries(
+      typeof placed === "object" && placed !== null && !Array.isArray(placed)
+        ? Object.entries(placed).filter(
+            (entry): entry is [string, string] => typeof entry[1] === "string",
+          )
+        : [],
+    ),
   };
 }
 
