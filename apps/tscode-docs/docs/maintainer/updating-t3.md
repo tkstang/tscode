@@ -5,8 +5,16 @@ description: "The steps to merge a newer T3 nightly into the fork, and what to c
 
 # Moving to a newer nightly
 
-When Thomas wants something in it, not on a schedule (dec_ogolgcbsb3g3). T3's updater installs only the newest
-nightly and its database moves one way, so T3 is updated first and the fork follows the version it got.
+When Thomas wants something in it, not on a schedule (dec_ogolgcbsb3g3). Never update T3 without asking him.
+
+**T3 goes first, but only once the merge is ready.** T3's updater installs the newest nightly, not a chosen one, and
+several come out a day, so a build made beforehand may not match what he gets. Its database moves one way, so T3
+can't go back to match an older build. To keep the gap short:
+
+- Do steps 1 to 3 on the newest nightly while he keeps working on the current one.
+- Then ask him to update T3 and to choose **View → Restore Bundled Frontend**, which always matches.
+- Read the version that was installed. If it is newer than the one merged, merge that tag too: it is a small step.
+- Finish with step 4, install the build, and he picks its folder.
 
 1. `fork/dry-run.sh <tag>` shows what will conflict. The daily check does the same for the newest nightly, in the
    issue "Nightly dry run".
