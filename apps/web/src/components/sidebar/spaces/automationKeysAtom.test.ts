@@ -2,7 +2,7 @@ import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it } from "vite-plus/test";
 
-import { AUTOMATION_KEYS_SEPARATOR, makeAutomationAtoms } from "./automationKeysAtom";
+import { makeAutomationAtoms } from "./automationKeysAtom";
 import type { AutomationShellInput, AutomationTaskInput } from "./automationThreads.logic";
 
 const projectId = ProjectId.make("project-1");
@@ -37,51 +37,58 @@ type TaskResult = AsyncResult.AsyncResult<
   unknown
 >;
 
-const keyOf = (rows: EnvironmentId[], connected: EnvironmentId[]) =>
-  [rows.join("\n"), connected.join("\n")].join(AUTOMATION_KEYS_SEPARATOR);
+const rows = [local, remote].join("\n");
 
 describe("makeAutomationAtoms", () => {
-  it("keeps a disconnected host's last task index while its rows are still listed", () => {
-    const tasks = new Map<EnvironmentId, Atom.Writable<TaskResult>>([
-      [local, Atom.make<TaskResult>(AsyncResult.success({ tasks: [] }))],
-      [remote, Atom.make<TaskResult>(AsyncResult.success({ tasks: [runTask] }))],
-    ]);
-    const threads = new Map<EnvironmentId, Atom.Atom<ReadonlyArray<AutomationShellInput>>>([
-      [local, Atom.make<ReadonlyArray<AutomationShellInput>>([])],
-      [remote, Atom.make<ReadonlyArray<AutomationShellInput>>([runThread])],
-    ]);
-    const { keys: family } = makeAutomationAtoms({
-      tasks: (environmentId) => tasks.get(environmentId)!,
-      threads: (environmentId) => threads.get(environmentId)!,
+  function setup(first: TaskResult) {
+    const tasks = Atom.make<TaskResult>(first);
+    const connectedIds = Atom.make<ReadonlyArray<EnvironmentId>>([local, remote]);
+    const none = Atom.make<TaskResult>(AsyncResult.success({ tasks: [] }));
+    const threads = Atom.make<ReadonlyArray<AutomationShellInput>>([runThread]);
+    const noThreads = Atom.make<ReadonlyArray<AutomationShellInput>>([]);
+    const atoms = makeAutomationAtoms({
+      connectedIds,
+      tasks: (environmentId) => (environmentId === remote ? tasks : none),
+      threads: (environmentId) => (environmentId === remote ? threads : noThreads),
     });
     const registry = AtomRegistry.make();
+    registry.mount(atoms.keys(rows));
+    registry.mount(atoms.unjudged(rows));
+    return {
+      registry,
+      load: (result: TaskResult) => registry.set(tasks, result),
+      connect: (ids: ReadonlyArray<EnvironmentId>) => registry.set(connectedIds, ids),
+      keys: () => [...registry.get(atoms.keys(rows))],
+      unjudged: () => registry.get(atoms.unjudged(rows)),
+    };
+  }
 
-    const connected = family(keyOf([local, remote], [local, remote]));
-    const unmountConnected = registry.mount(connected);
-    expect([...registry.get(connected)]).toEqual(["remote:run-1"]);
-    unmountConnected();
-
-    // The remote host drops: the connected list, and so the key, changes; its rows stay listed.
-    const dropped = family(keyOf([local, remote], [local]));
-    const unmountDropped = registry.mount(dropped);
-    expect([...registry.get(dropped)]).toEqual(["remote:run-1"]);
-    unmountDropped();
-    registry.dispose();
+  it("keeps a disconnected host's last task index while its rows are still listed", () => {
+    const h = setup(AsyncResult.success({ tasks: [runTask] }));
+    expect(h.keys()).toEqual(["remote:run-1"]);
+    h.connect([local]);
+    expect(h.keys()).toEqual(["remote:run-1"]);
+    h.registry.dispose();
   });
 
-  it("names a host whose tasks haven't loaded, until they do, even when it has none", () => {
-    const tasks = Atom.make<TaskResult>(AsyncResult.initial(true));
-    const atoms = makeAutomationAtoms({
-      tasks: () => tasks,
-      threads: () => Atom.make<ReadonlyArray<AutomationShellInput>>([runThread]),
-    });
-    const registry = AtomRegistry.make();
-    const key = keyOf([local, remote], [remote]);
-    const unmount = registry.mount(atoms.unindexed(key));
-    expect(registry.get(atoms.unindexed(key))).toBe("local\nremote");
-    registry.set(tasks, AsyncResult.success({ tasks: [] }));
-    expect(registry.get(atoms.unindexed(key))).toBe("local");
-    unmount();
-    registry.dispose();
+  it("names a host until its tasks load, though it has none", () => {
+    const h = setup(AsyncResult.initial(true));
+    expect(h.unjudged()).toBe("remote");
+    h.load(AsyncResult.success({ tasks: [] }));
+    expect(h.unjudged()).toBe("");
+    h.registry.dispose();
+  });
+
+  it("names a reconnected host until its tasks load again, since they may have changed", () => {
+    const h = setup(AsyncResult.success({ tasks: [] }));
+    h.connect([local]);
+    // Its rows and its tasks are as of the same moment.
+    expect(h.unjudged()).toBe("");
+    h.connect([local, remote]);
+    expect(h.unjudged()).toBe("remote");
+    h.load(AsyncResult.success({ tasks: [runTask] }));
+    expect(h.unjudged()).toBe("");
+    expect(h.keys()).toEqual(["remote:run-1"]);
+    h.registry.dispose();
   });
 });

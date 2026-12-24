@@ -19,6 +19,7 @@ import {
   voiceListedShells,
   voiceThreadItems,
   voiceThreadState,
+  type ListedThreads,
   type VoiceMachine,
   type VoiceReads,
   type VoiceThreadItem,
@@ -62,12 +63,6 @@ export function onVoiceThreadsChanged(listener: () => void): () => void {
   return appAtomRegistry.subscribe(environmentThreadShells.visibleThreadShellsAtom, listener);
 }
 
-interface ListedThreads {
-  readonly keys: ReadonlySet<string>;
-  /** Environments whose threads are left out until their automations are known. */
-  readonly unjudged: ReadonlySet<string>;
-}
-
 let listed: ListedThreads | undefined;
 /** Threads this session started: Thomas asked for them aloud, whatever rule hides them. */
 const launched = new Set<string>();
@@ -94,7 +89,7 @@ function threadItems(shells: readonly EnvironmentThreadShell[]): VoiceThreadItem
 
 export const voiceModeReads: VoiceReads = {
   machines,
-  items: () => threadItems(voiceListedShells(readVisibleThreadShells(), listed?.keys, launched)),
+  items: () => threadItems(voiceListedShells(readVisibleThreadShells(), listed, launched)),
   reachable: () => threadItems(readVisibleThreadShells()),
   read: async (environmentId, threadId) => {
     const result = await executeAtomQuery(

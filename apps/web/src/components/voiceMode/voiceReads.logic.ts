@@ -138,19 +138,30 @@ export const threadItemKey = (environmentId: string, threadId: string) =>
 
 const isoOrUndefined = (value: string | null | undefined) => value ?? undefined;
 
+export interface ListedThreads {
+  /** `environmentId:threadId` of each thread Home lists. */
+  readonly keys: ReadonlySet<string>;
+  /** Environments whose threads are left out until their automations are known. */
+  readonly unjudged: ReadonlySet<string>;
+}
+
 /**
- * The threads voice may bring up. `listed` is what Home lists (`environmentId:threadId`), or
+ * The threads voice may bring up. `listed` is what Home lists, or
  * undefined until its rules have run. A thread they haven't judged is left out unless it waits on
  * Thomas, which no rule hides, or this session `launched` it.
  */
 export function voiceListedShells(
   shells: readonly EnvironmentThreadShell[],
-  listed: ReadonlySet<string> | undefined,
+  listed: ListedThreads | undefined,
   launched: ReadonlySet<string>,
 ): readonly EnvironmentThreadShell[] {
   return shells.filter((shell) => {
     const key = threadItemKey(shell.environmentId, shell.id);
-    return listed?.has(key) === true || launched.has(key) || automationThreadNeedsUser(shell);
+    return (
+      (listed?.keys.has(key) === true && !listed.unjudged.has(shell.environmentId)) ||
+      launched.has(key) ||
+      automationThreadNeedsUser(shell)
+    );
   });
 }
 

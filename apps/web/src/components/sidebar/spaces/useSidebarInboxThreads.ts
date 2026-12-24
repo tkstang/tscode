@@ -18,7 +18,7 @@ import {
 import { compileHiddenFilters, isAutomationsSpaceHeld } from "./sidebarSpaces.logic";
 import { useSidebarSpaceScope } from "../sidebarHost";
 import { useSidebarSpacesStore } from "./sidebarSpacesStore";
-import { useAutomationThreadKeys, useUnindexedEnvironmentIds } from "./useAutomationThreadKeys";
+import { useAutomationThreadKeys, useUnjudgedEnvironmentIds } from "./useAutomationThreadKeys";
 import type { SpaceRouteReveal } from "./useSpaceRouteReveal";
 
 export interface SidebarInboxHiding {
@@ -173,10 +173,10 @@ export function useHomeThreadFilter(): {
   const threads = useThreadsWithReplyAsks(useQuietThreadShells());
   const projectNamesOf = useSidebarProjectNamesOf();
   const { rows, toggles } = useSidebarFilterRows({ threads, projectNamesOf });
-  const unindexed = useUnindexedEnvironmentIds({ rowEnvironmentIds: environmentIdsOf(threads) });
+  const unjudged = useUnjudgedEnvironmentIds({ rowEnvironmentIds: environmentIdsOf(threads) });
   return {
     threads,
     filteredKeys: resolveSpacelessFilteredKeys(rows, toggles),
-    unjudgedEnvironmentIds: toggles.showAutomations ? [] : unindexed,
+    unjudgedEnvironmentIds: toggles.showAutomations ? [] : unjudged,
   };
 }

@@ -17,12 +17,10 @@ function ListedThreads() {
   const { threads, filteredKeys, unjudgedEnvironmentIds } = useHomeThreadFilter();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hands Home's listed threads to the voice session, which runs outside React
   useEffect(() => {
-    const unjudged = new Set(unjudgedEnvironmentIds);
     setVoiceListedThreads({
-      unjudged,
+      unjudged: new Set(unjudgedEnvironmentIds),
       keys: new Set(
         threads
-          .filter((thread) => !unjudged.has(thread.environmentId))
           .map((thread) => threadItemKey(thread.environmentId, thread.id))
           .filter((key) => !filteredKeys.has(key)),
       ),
