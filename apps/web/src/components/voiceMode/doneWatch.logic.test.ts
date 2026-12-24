@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { DoneWatches, type DoneWatch } from "./doneWatch.logic";
+import { DoneWatches } from "./doneWatch.logic";
 import type { VoiceReadFailure, VoiceThreadItem, VoiceThreadState } from "./voiceReads.logic";
 
 type Run = VoiceThreadState["runs"][number];
 const run = (ordinal: number, status: Run["status"], userMessageId = `m${ordinal}`): Run => ({
+  id: `r${ordinal}`,
   ordinal,
   status,
   userMessageId,
@@ -49,9 +50,7 @@ function setup(title = "Retry webhooks") {
     answer =
       typeof runs === "string" ? runs : { messages: [], questions: [], items: [], runs, ...extra };
     watches.check();
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
+    for (let turn = 0; turn < 12; turn += 1) await Promise.resolve();
   };
   return { watches, notes, show, reads: () => reads };
 }
@@ -79,49 +78,86 @@ describe("telling Thomas when work is done", () => {
     expect(h.notes).toEqual([]);
   });
 
-  it.each<[string, DoneWatch]>([
-    ["a steered message, which joins the running turn", { ...THREAD, messageId: "x", joins: true }],
-    ["an answer, which resumes the turn that asked", { ...THREAD, answered: "req-1" }],
-  ])("follows the turn under way for %s", async (_, watch) => {
+  it("follows a steered message into the turn it joined, though later ones have started", async () => {
     const h = setup();
-    await h.show("working", [run(1, "completed"), run(2, "running")]);
-    h.watches.add(watch);
-    await h.show("finished", [run(1, "completed"), run(2, "failed"), run(3, "queued")]);
+    await h.show("working", [run(2, "running")]);
+    h.watches.add({ ...THREAD, messageId: "steer" });
+    await h.show("failed", [run(2, "completed"), run(3, "failed")], {
+      items: [{ type: "user_message", at: "1", messageId: "steer", runId: "r2", collapsed: false }],
+    });
     expect(h.notes).toHaveLength(1);
-    expect(h.notes[0]).toContain('"Retry webhooks" failed.');
+    expect(h.notes[0]).toContain('"Retry webhooks" finished.');
+  });
+
+  it("keeps to the turn that asked, though it finished and the next began before the first read", async () => {
+    const h = setup();
+    await h.show("failed", [run(2, "completed"), run(3, "failed")]);
+    h.watches.add({ ...THREAD, ordinal: 2, answered: "req-1" });
+    await h.show("failed", [run(2, "completed"), run(3, "failed")]);
+    expect(h.notes).toHaveLength(1);
+    expect(h.notes[0]).toContain('"Retry webhooks" finished.');
+  });
+
+  it("keeps to a message's run when a restart gives that run another message", async () => {
+    const h = setup();
+    await h.show("working", [run(1, "running", "mine")]);
+    h.watches.add({ ...THREAD, messageId: "mine" });
+    await h.show("working", [run(1, "running", "mine")]);
+    await h.show("finished", [run(1, "completed", "steered-later")]);
+    expect(h.notes).toHaveLength(1);
+  });
+
+  it("speaks once for watches that share a run, and again for one asked for since", async () => {
+    const h = setup();
+    await h.show("working", [run(1, "running", "mine")]);
+    await h.watches.addThread("studio", "retry");
+    h.watches.add({ ...THREAD, messageId: "mine" });
+    await h.show("input", [run(1, "waiting", "mine")], QUESTION("req-1"));
+    expect(h.notes).toHaveLength(1);
+    expect(h.watches.size).toBe(0);
+    h.watches.add({ ...THREAD, ordinal: 1, answered: "req-1" });
+    await h.show("finished", [run(1, "completed", "mine")]);
+    expect(h.notes).toHaveLength(2);
   });
 
   it("reports a new question, but not the one just answered", async () => {
     const h = setup();
     await h.show("input", [run(1, "waiting")], QUESTION("req-1"));
-    h.watches.add({ ...THREAD, answered: "req-1" });
+    h.watches.add({ ...THREAD, ordinal: 1, answered: "req-1" });
     await h.show("input", [run(1, "waiting")], QUESTION("req-1"));
     expect(h.notes).toEqual([]);
     await h.show("input", [run(1, "waiting")], QUESTION("req-2"));
     expect(h.notes[0]).toContain("is waiting for Thomas to answer a question.");
   });
 
-  it("reads once to start and then only when the thread stops, trying again after a failed read", async () => {
+  it("reads once to start, then only when the thread stops", async () => {
     const h = setup();
     await h.show("working", [run(1, "running", "mine")]);
     h.watches.add({ ...THREAD, messageId: "mine" });
     await h.show("working", [run(1, "running", "mine")]);
     await h.show("working", [run(1, "running", "mine")]);
     expect(h.reads()).toBe(1);
+    await h.show("finished", [run(1, "completed", "mine")]);
+    expect(h.reads()).toBe(2);
+  });
+
+  it("tries a failed read once more, since the thread's row may never change again", async () => {
+    const h = setup();
+    await h.show("working", [run(1, "running", "mine")]);
+    h.watches.add({ ...THREAD, messageId: "mine" });
     await h.show("finished", "thread-unavailable");
+    expect(h.reads()).toBe(3);
     expect(h.notes).toEqual([]);
     await h.show("finished", [run(1, "completed", "mine")]);
     expect(h.notes).toHaveLength(1);
   });
 
-  it("watches a thread already working, once, and refuses one with nothing under way", async () => {
+  it("watches everything a working thread has to do, and refuses one with nothing under way", async () => {
     const h = setup();
     await h.show("quiet", [run(1, "completed")]);
     expect(await h.watches.addThread("studio", "retry")).toEqual({ error: "nothing-running" });
     await h.show("working", [run(2, "running"), run(3, "queued")]);
     expect(await h.watches.addThread("studio", "retry")).toEqual({ watching: true });
-    expect(await h.watches.addThread("studio", "retry")).toEqual({ watching: true });
-    expect(h.watches.size).toBe(1);
     // Everything it still had to do, so the queued turn too.
     await h.show("finished", [run(2, "completed"), run(3, "queued")]);
     expect(h.notes).toEqual([]);

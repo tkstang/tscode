@@ -70,6 +70,13 @@ describe("a session's measurements", () => {
     });
   });
 
+  it("keeps no text the key endpoint gives as a model", () => {
+    const measure = new SessionMeasure();
+    measure.observe({ type: "started" });
+    measure.observe({ type: "model", model: "Payroll, or a credential" });
+    expect(measure.observe(ENDED)?.model).toBe("unknown");
+  });
+
   it("counts an error that isn't a closed code without keeping its words", () => {
     const measure = new SessionMeasure();
     measure.observe({ type: "started" });

@@ -54,12 +54,14 @@ describe("reading a launched skill's result (decision V4)", () => {
       ),
       runs: [
         {
+          id: "r2",
           ordinal: 2,
           status: "completed",
           userMessageId: "m3",
           completedAt: "2026-12-19T09:04:00.000Z",
         },
         {
+          id: "r1",
           ordinal: 1,
           status: "completed",
           userMessageId: "m1",

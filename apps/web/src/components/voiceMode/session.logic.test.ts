@@ -516,6 +516,35 @@ describe("the voice session (voice design §1, §3)", () => {
       h.session.stop("button");
     });
 
+    it("counts a turn that began before a note went out, though the server says so later, as noted", async () => {
+      const h = harness({ playback: "none" });
+      await h.live();
+      const frame = () => h.session.audio(Buffer.alloc(40 * 48));
+      h.session.note("A skill finished.");
+      await vi.advanceTimersByTimeAsync(1_490);
+      frame();
+      await vi.advanceTimersByTimeAsync(10);
+      expect(h.transport.of("response.create")).toHaveLength(1);
+      h.transport.emit({ type: "response.created", response: { id: "resp_note" } });
+      h.transport.emit({
+        type: "input_audio_buffer.speech_started",
+        item_id: "u1",
+        audio_start_ms: 0,
+      });
+      expect(h.session.currentTurn()).toEqual({ id: "u1", notedSince: true });
+      h.transport.emit({ type: "input_audio_buffer.speech_stopped", item_id: "u1" });
+      // Begun after the note, a turn is his own again.
+      await vi.advanceTimersByTimeAsync(1_000);
+      frame();
+      h.transport.emit({
+        type: "input_audio_buffer.speech_started",
+        item_id: "u2",
+        audio_start_ms: 40,
+      });
+      expect(h.session.currentTurn()).toEqual({ id: "u2", notedSince: false });
+      h.session.stop("button");
+    });
+
     it("drops waiting notes when the session ends", async () => {
       const h = harness();
       await h.live();

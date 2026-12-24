@@ -114,7 +114,9 @@ const ACT_WORDS: Record<Exclude<VoiceActRequest["kind"], "launch">, string> = {
 
 // One for the page: an act in its undo delay still sends after End unless undone.
 const acts = new VoiceActs(voiceModeSender, actLabel, {
-  note: (text) => session.note(text),
+  note: (text, owner) => {
+    if (owner === sessionOwner) session.note(text);
+  },
   changed: () => set({ acts: acts.views() }),
   skillLaunched: (launch, owner) => {
     if (owner === undefined || owner !== sessionOwner || !voiceModeRunning()) return;

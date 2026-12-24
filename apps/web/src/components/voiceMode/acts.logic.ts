@@ -18,8 +18,16 @@ const OPPOSITE: Partial<Record<VoiceActRequest["kind"], VoiceActRequest["kind"]>
 const KEPT = 3;
 
 export type SendResult =
-  /** A launch names the thread it created (or may have, when unknown); a message, its ID. */
-  | { readonly outcome: "sent"; readonly threadId?: string; readonly messageId?: string }
+  /**
+   * A launch names the thread it created (or may have, when unknown); a message, its ID; an answer,
+   * the run that asked.
+   */
+  | {
+      readonly outcome: "sent";
+      readonly threadId?: string;
+      readonly messageId?: string;
+      readonly runOrdinal?: number;
+    }
   | { readonly outcome: "refused"; readonly code: string }
   /** It may have reached T3: never send it again. */
   | { readonly outcome: "unknown"; readonly threadId?: string };
@@ -77,8 +85,8 @@ interface Act {
 }
 
 export interface ActsOptions {
-  /** A system note to the model, when a session is live. */
-  readonly note: (text: string) => void;
+  /** A system note to the model, when the session that asked for the act is still live. */
+  readonly note: (text: string, owner: object | undefined) => void;
   readonly changed: () => void;
   /** A skill run left the page (sent, or maybe): its session can watch the thread finish. */
   readonly skillLaunched?: (
@@ -252,10 +260,12 @@ export class VoiceActs implements GateSubmitter<VoiceActRequest> {
     if (result.outcome === "refused") {
       this.#options.note(
         `Not sent: ${act.request.kind} was refused (${result.code}). Tell Thomas nothing was sent.`,
+        act.owner,
       );
     } else if (result.outcome === "unknown") {
       this.#options.note(
         `It's unknown whether T3 received the ${act.request.kind}. Tell Thomas to check in T3; it won't be sent again.`,
+        act.owner,
       );
     }
   }
@@ -293,8 +303,12 @@ function doneWatch(
     const { threadId } = sent;
     return threadId === undefined ? undefined : { environmentId, threadId, ...message };
   }
-  if (request.kind === "answer") return { ...request.target, answered: request.requestId };
-  if (request.kind === "steer") return { ...request.target, ...message, joins: true };
+  if (request.kind === "answer") {
+    const { runOrdinal: ordinal } = sent;
+    return ordinal === undefined
+      ? undefined
+      : { ...request.target, ordinal, answered: request.requestId };
+  }
   return { ...request.target, ...message };
 }
 

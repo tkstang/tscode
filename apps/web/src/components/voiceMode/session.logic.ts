@@ -314,6 +314,8 @@ class Live {
   assistantText = "";
   outputSeq = 0;
   captionSeq = 0;
+  /** When system notes last went to the model. */
+  notedAt: number | undefined;
   /** System notes waiting for quiet, oldest first. */
   notes: string[] = [];
   noteTimer: ReturnType<typeof setTimeout> | undefined;
@@ -689,7 +691,8 @@ export class VoiceSession {
           assistantWords: normalizeSpoken(live.assistantText),
           ...(live.assistantEndAt === undefined ? {} : { assistantEndAt: live.assistantEndAt }),
           overAssistant,
-          notedSince: false,
+          // He may have begun before a note went out, and the server says so only afterwards.
+          notedSince: live.notedAt !== undefined && (onset === undefined || onset <= live.notedAt),
           settled: settled.promise,
           settle: settled.resolve,
         };
@@ -814,6 +817,7 @@ export class VoiceSession {
     }
     // The model may act on what a note says; only a new turn of Thomas's can prompt an act again.
     if (live.lastTurn !== undefined) live.lastTurn.notedSince = true;
+    live.notedAt = this.#now();
     // What follows answers the notes, so it isn't a slow reply to an earlier turn.
     live.turnEndedAt = undefined;
     for (const text of live.notes.splice(0)) {

@@ -1,6 +1,6 @@
 // Custom (tkstang/voice): what a voice session measures about itself. See
 // fork/features/voice-internals.md.
-import type { ResponseUsage } from "./realtime.logic";
+import { REALTIME_MODELS, type RealtimeModel, type ResponseUsage } from "./realtime.logic";
 
 /**
  * Numbers and closed codes only, by construction: no event carries words, titles, arguments,
@@ -41,7 +41,7 @@ export interface MeasureStats {
 export interface SessionMeasures {
   readonly v: 1;
   readonly startedAt: string;
-  readonly model?: string;
+  readonly model?: RealtimeModel | "unknown";
   readonly ended: string;
   readonly seconds: number;
   readonly startMs: Partial<Record<StartStep, number>>;
@@ -95,7 +95,7 @@ const EMPTY_TOKENS = {
 export class SessionMeasure {
   readonly #now: () => number;
   #startedAt = 0;
-  #model: string | undefined;
+  #model: RealtimeModel | "unknown" | undefined;
   #startMs: Partial<Record<StartStep, number>> = {};
   #turns = 0;
   #overAssistant = 0;
@@ -128,7 +128,8 @@ export class SessionMeasure {
         this.#startMs[event.step] = Math.round(event.ms);
         return undefined;
       case "model":
-        this.#model = event.model;
+        // The key endpoint names it, so only a model voice knows is kept.
+        this.#model = REALTIME_MODELS.find((model) => model === event.model) ?? "unknown";
         return undefined;
       case "turn":
         this.#turns += 1;

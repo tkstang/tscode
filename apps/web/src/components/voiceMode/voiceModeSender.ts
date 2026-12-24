@@ -22,7 +22,7 @@ import { threadTriagePermitted } from "../../state/use-orchestration-command";
 import type { ActSender, SendResult } from "./acts.logic";
 import type { VoiceActRequest } from "./intents.logic";
 import { voiceModeReads } from "./voiceModeReads";
-import { questionSignature } from "./voiceReads.logic";
+import { activeRun, questionSignature } from "./voiceReads.logic";
 import { snoozeInstant } from "./window.logic";
 
 const TRIAGE: ReadonlySet<VoiceActRequest["kind"]> = new Set([
@@ -111,12 +111,16 @@ export const voiceModeSender: ActSender = {
         const answers: Record<string, string | string[]> = {};
         for (const [id, value] of Object.entries(request.answers))
           answers[id] = typeof value === "string" ? value : [...value];
-        return outcome(
+        const run = activeRun(now);
+        const result = outcome(
           await runAtomCommand(appAtomRegistry, threadEnvironment.respondToUserInput, {
             environmentId,
             input: { threadId, requestId: request.requestId as RuntimeRequestId, answers },
           }),
         );
+        return result.outcome === "sent" && run !== undefined
+          ? { ...result, runOrdinal: run.ordinal }
+          : result;
       }
       case "reply":
       case "steer": {
