@@ -2853,6 +2853,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       searchResultsListRef.current !== null || pointerOutsideThreadList(point)
         ? null
         : nestDrop.release(point);
+    // Never a place in the order instead, which the lit row said it isn't.
+    if (nestTarget === "gone") return true;
     if (nestTarget !== null) {
       applyNestDrop(nestTarget);
       return true;

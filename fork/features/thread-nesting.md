@@ -112,7 +112,7 @@ don't nest by dragging.
   their height, not to where the drag began, which would jump a list that has scrolled since.
 - Where the user put a thread is saved per device as `placed`, and `startedBy` answers with it first.
   A drop can't put a thread under one it started. Going back by Undo or the menu can, so that ends the
-  other thread's place instead (`endCircle`).
+  newest other place in the circle instead (`endCircle`).
 
 ## Base and upgrade
 

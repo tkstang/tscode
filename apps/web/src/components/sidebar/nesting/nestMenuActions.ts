@@ -15,20 +15,28 @@ import {
 
 type NestActionId = "detach-thread" | "nest-thread";
 
-/** Going back under a thread that was put under this one since: the later wish wins. */
+/**
+ * Going back under a thread can close a circle, where neither would list under the other. The later
+ * wish wins: the newest other place in it ends, or without one, the thread that started from here
+ * lists by itself.
+ */
 function endCircle(key: string) {
   const { links } = useLaunchLinksStore.getState();
-  const { placed, detached } = useThreadNestingStore.getState();
-  const seen = new Set<string>();
-  let circle: string | null = null;
-  let next: string | null | undefined = key;
-  do {
-    next = placed[next] ?? (detached.includes(next) ? null : links[next]);
-    if (next == null || seen.has(next)) return;
-    seen.add(next);
-    if (next !== key && placed[next] !== undefined) circle ??= next;
-  } while (next !== key);
-  if (circle !== null) removeNestPlace(circle);
+  for (;;) {
+    const { placed, detached } = useThreadNestingStore.getState();
+    const above = (child: string) =>
+      placed[child] ?? (detached.includes(child) ? null : (links[child] ?? null));
+    const others: string[] = [];
+    let next = above(key);
+    for (; next !== null && next !== key && !others.includes(next); next = above(next)) {
+      others.push(next);
+    }
+    const last = others.at(-1);
+    if (next !== key || last === undefined) return;
+    const newest = Object.keys(placed).findLast((child) => others.includes(child));
+    if (newest === undefined) setThreadDetached(last, true);
+    else removeNestPlace(newest);
+  }
 }
 function putBack(key: string, before: Parameters<typeof restoreNestPlace>[1]) {
   restoreNestPlace(key, before);

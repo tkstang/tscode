@@ -9,6 +9,7 @@ import { cdp, page, userEvent } from "vite-plus/test/browser";
 import "~/components/ChatView";
 import {
   answerRpc,
+  deleteFakeThread,
   dispatchedCommands,
   ENVIRONMENT_ID,
   type FakeDriver,
@@ -331,4 +332,25 @@ it("a hold after the list scrolled keeps it there, with the lit row in sight", a
   await userEvent.keyboard("{Escape}");
   await mouse("mouseReleased", to, false);
   expect(savedPlaces()).toEqual({});
+});
+
+it("letting go over a thread that went away during the hold does nothing", async () => {
+  localStorage.clear();
+  using _nesting = freshNesting();
+  const open = threadWithHistory("open", 1);
+  const other = threadWithHistory("other", 1);
+  const mine = threadWithHistory("mine", 1);
+  using _environment = installFakeEnvironment([open, other, mine], { acceptCommands: true });
+  await page.viewport(1400, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/${open.id}`);
+  await vi.waitFor(() => expect(rowOf(mine.id)).not.toBeNull());
+  const target = centerOf(rowOf(other.id));
+  await dragTo(centerOf(rowOf(mine.id)), target);
+  await expect.element(page.getByText(`Nest under ${other.title}`)).toBeVisible();
+  deleteFakeThread(other.id);
+  await vi.waitFor(() => expect(rowOf(other.id)).toBeNull());
+  await mouse("mouseReleased", target, false);
+  await expect.element(page.getByText(/^Nest under/)).not.toBeInTheDocument();
+  expect(savedPlaces()).toEqual({});
+  expect(sent()).toEqual([]);
 });

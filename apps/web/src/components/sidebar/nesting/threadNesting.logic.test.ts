@@ -299,11 +299,34 @@ it("a drop nests under the row's own parent, never under what the dragged thread
   expect(drop("x", "a", "x")).toBeNull();
 });
 
-it("putting a thread back under its starter ends the starter's place under it", () => {
-  useLaunchLinksStore.setState({ links: { child: "starter" } });
-  useThreadNestingStore.setState({ detached: ["child"], placed: { starter: "child", x: "child" } });
-  threadNestActions({ key: "child", title: "Child", parentKey: undefined }).handle("nest-thread");
-  expect(useThreadNestingStore.getState()).toMatchObject({ detached: [], placed: { x: "child" } });
-  useLaunchLinksStore.setState({ links: {} });
-  useThreadNestingStore.setState({ placed: {} });
+it("putting a thread back under another ends the newest place that would close a circle", () => {
+  const putBack = (
+    links: Record<string, string>,
+    placed: Record<string, string>,
+    detached = ["key"],
+  ) => {
+    useLaunchLinksStore.setState({ links });
+    useThreadNestingStore.setState({ detached, placed });
+    threadNestActions({ key: "key", title: "Key", parentKey: undefined }).handle("nest-thread");
+    const after = useThreadNestingStore.getState();
+    useLaunchLinksStore.setState({ links: {} });
+    useThreadNestingStore.setState({ detached: [], placed: {} });
+    return { placed: after.placed, detached: after.detached };
+  };
+  expect(putBack({ key: "s" }, { s: "key", x: "key" })).toEqual({
+    placed: { x: "key" },
+    detached: [],
+  });
+  // The older place, of the starter under a third thread, stays.
+  expect(putBack({ key: "s" }, { s: "t", t: "key" })).toEqual({ placed: { s: "t" }, detached: [] });
+  // Without that newest place, who started the third thread can still close it.
+  expect(putBack({ key: "s", t: "key" }, { s: "t", t: "key" })).toEqual({
+    placed: {},
+    detached: [],
+  });
+  // Only links besides its own place: what it started lists by itself.
+  expect(putBack({ s: "key" }, { key: "s" }, [])).toEqual({
+    placed: { key: "s" },
+    detached: ["s"],
+  });
 });
