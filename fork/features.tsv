@@ -32,3 +32,4 @@ voice	t3code:custom:voice-mode:v1
 section-split	open-section-as-split
 one-build	-
 fork-docs	-
+nest-follow	-

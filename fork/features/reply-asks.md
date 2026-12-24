@@ -38,7 +38,8 @@ them to, so for those this is a safety net.
 - A new run or settling clears it. Snoozing moves the thread out until it wakes.
 - The row menu's **Not blocked on me** clears a wrong guess for that reply (dec_ivd3v4sgkddl).
   **Blocked on me** brings it back.
-- What T3 knows for certain wins over the wording: an open card, an approval, a guest's message, work still
+- What T3 knows for certain wins over the wording: an open card, an approval, a request from a thread's
+  subagent, a guest's message, work still
   running in the background, or a plan the same run proposed.
 - **Show blocked in Needs you**, on by default and per device, turns all of it off, so only real requests
   list: right-click or ⌘-click the Needs you heading, or use Settings › Custom T3 › Sidebar, as Thomas asked,
@@ -54,7 +55,7 @@ them to, so for those this is a safety net.
 Thread shells carry no message text (`latestVisibleMessage` is always null), so `replyAsksReader.ts` reads
 `getThreadProjection` with `runs`, `messages` and `plans`, the bounded read Home's Overview uses: no chat
 subscription and no visit mark. Each window reads once per finished run, three at a time, and the first
-answer is kept in `localStorage["tkstang:reply-asks:v1"]` (the newest 1,000 threads). A read that fails or
+answer is kept in `localStorage["tkstang:reply-asks:v2"]` (the newest 1,000 threads). A read that fails or
 finds no reply is tried three times, 30 seconds apart, and again after a reconnect.
 `replyAsks.logic.ts` holds the wording rules. It is plain pattern matching on the device: no model reads the
 reply.

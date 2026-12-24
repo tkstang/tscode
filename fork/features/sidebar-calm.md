@@ -56,9 +56,8 @@ Calm adds the machine icon to them. In groups there, rows drop to one line.
 
 ## Known gaps
 
-- **Group headings still show their pull request count.** Thomas said on 2026-12-22 that they don't
-  need it, and dec_wmrp3fb5rna7 says groups don't show it. It was in the approved design but was never
-  built; `SidebarThreadGroup.tsx` draws it in every mode.
+- Group headings show no pull request count (dec_wmrp3fb5rna7, in the `t3-home-design` Meta), since
+  Thomas found it noise. The change is on `one-build`.
 - Project folder headings keep their colored icon in Zen.
 - Search results look the same in every mode.
 - On a thread that just woke from snooze, hover shows two alarm icons: the mark, and upstream's
