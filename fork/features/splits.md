@@ -2,14 +2,14 @@
 
 Saved splits show up to six threads at once as a grid of rows and columns. The route decides
 what is on screen: a routed thread that belongs to a saved split shows that split with its pane
-focused, and any other thread shows alone, exactly as upstream shows it. The focused pane is
-upstream's normal routed chat, with its right panel and terminal. The other panes are upstream's
-embedded ChatView, the mode pop-outs and side chats use.
+focused, and any other thread shows alone, as upstream shows it. The focused pane is upstream's
+normal routed chat, with its right panel and terminal. The other panes are upstream's embedded
+ChatView, the mode pop-outs and side chats use.
 
 Threads open in a split by dragging them onto the chat (from the sidebar or the command palette), by
 Option-clicking them in the sidebar, or all at once from a selection or a group
 ([open-as-split.md](open-as-split.md)). A pane can be expanded over the grid and brought back, or the
-split closed down to one thread.
+grid collapsed to one thread, which offers it again for an hour.
 
 Thomas asked for splits on 2026-12-10: at least two columns by drag and drop, ideally four or six panes
 with sizes they can drag. It had to stay easy to carry on a fork. The community pull requests they
