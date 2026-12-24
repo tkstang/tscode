@@ -2,15 +2,15 @@
 
 A personal fork of [T3 Code](https://github.com/pingdotgg/t3code) that ships only a web client. The
 official desktop app loads it through **View → Use Custom Frontend…**; the servers, desktop shell and mobile
-apps stay stock. It is rebuilt for each nightly Thomas moves to, and not meant for general use.
+apps stay stock. It is made for one person and not meant for general use.
 
 **Why a fork.** Thomas runs many agent threads at once, across several Macs, for work and personal projects.
 The stock sidebar lists them together, and it was hard to see which ones needed an answer. Almost everything
 here serves three aims: show what needs Thomas, hide what doesn't matter now, and act on many threads without
 opening each one.
 
-**Why web only.** Work that also changed the server, desktop or wire contracts would have to be merged by hand
-into every nightly, and would stop matching the official app. Settings the fork adds therefore live in the
+**Why web only.** Work that also changed the server, desktop or wire contracts would conflict with
+every nightly, and would stop matching the official app. Settings the fork adds therefore live in the
 browser storage of each device, never on the server.
 
 ## Features
@@ -70,50 +70,73 @@ after an upgrade.
 
 ## How the work is organized
 
-- **One build.** `tkstang/custom-<nightly>` holds every feature and is the only build Thomas runs. No feature
-  gets a build of its own ([one-build.md](features/one-build.md)).
-- **One branch per feature per nightly,** `tkstang/<feature>-<nightly>`, merged in the order of
-  `features.tsv`. Start new work from the current custom branch, then merge it back. Don't put a change in a
-  merge commit: moving to the next nightly would drop it.
+- **`main` is the app** (dec_scwjbvc4u46v). It is upstream at one nightly plus everything on this page, and every
+  installed build comes from it. The nightly must match the T3 version Thomas runs:
+  `git describe --tags --abbrev=0 --match 'v*nightly*'` names it.
+- **Work on a short branch from `main`, in its own worktree.** Squash a feature or fix into one commit that says
+  what it does, so it can be reverted, and merge it once its checks and review pass. Delete the branch after.
+- **Pushing and installing don't wait for Thomas to test** (dec_pyvzhfi2wm2d, dec_ifqq7qznyfsw). What he hasn't
+  tried goes on the testing list in the `custom-t3` Meta.
 - **Feature pages change with the code,** in the same commit. Before changing how a feature behaves, read its
-  page and check the decision it cites.
+  page and check the decision it cites. Many pages name a `tkstang/<feature>-<nightly>` branch: until 2026-12-24
+  each feature had one per nightly. Those branches are history; the `custom: … (tkstang/<feature>)` comments in
+  the code still mark what belongs to a feature.
 - **Decisions live in Metas,** Thomas's private decision record: `custom-t3` for the fork, `t3-home-design`
   for the December 2026 sidebar redesign and Home's next design, `switchboard` for the services voice and Home
   read. The `dec_…` IDs on each page point there. Ask Thomas before reversing one.
+- **Keep upstream's files close to upstream's.** New code goes in the fork's own files, and an edit in an
+  upstream file stays a line or two. That is what keeps updates cheap.
 - **Fork tests go in fork-owned files,** next to the fork's code. Tests added to upstream's files conflict on
-  ports. Some upstream files still hold ours, and `port-review.sh` lists them; move them out when a port
-  conflicts there. A test that needs upstream's private setup may stay.
+  updates. Some upstream files still hold ours, and `port-review.sh` lists them; move them out when one
+  conflicts. A test that needs upstream's private setup may stay.
 - **T3's own name and links stay.** This frontend runs inside the official app, so there is no rebranding. Only
   a link that would send a problem in the fork to upstream is wrong here.
 - **English only.** New text isn't translated, because regenerating the catalogs would conflict with every
   nightly. The i18n check fails as a result, and that is accepted.
 - **This repository is public.** Keep private names, machine addresses and accounts out of pages, tests and
   commit messages.
+- **The phone app is apart for now,** on its own branch.
 
-## Moving to a new nightly
+## Moving to a newer nightly
 
-Thomas updates T3 first, then the fork follows the version that was installed. `dry-run.sh` shows what will
-conflict, `port-review.sh` lists what can break without a conflict, `port.sh` moves the branches, `check.sh` runs everything, and `stage.sh` copies the build to the
-desktop. Turn on `git config rerere.enabled true` so earlier conflict resolutions replay. For a conflict that
-needed judgment, add a dated line under "## Ports" in that feature's page: the file, what upstream changed, and
-how the fork's change was kept. The feature pages list what to check afterwards.
+When Thomas wants something in it, not on a schedule (dec_ogolgcbsb3g3). T3's updater installs only the newest
+nightly and its database moves one way, so T3 is updated first and the fork follows the version it got.
 
-A clean merge proves little, so the review also goes through `port-review.sh`:
+1. `fork/dry-run.sh <tag>` shows what will conflict. The daily check does the same for the newest nightly, in the
+   issue "Nightly dry run".
+2. On a branch from `main`, `git merge --no-ff <tag>`. Resolve the conflicts in the merge commit and nothing
+   else; each further fix is its own commit. Turn on `git config rerere.enabled true`. For a conflict that needed
+   judgment, add a dated line under "## Ports" in that feature's page.
+3. Go through `fork/port-review.sh <tag>`. A clean merge proves little:
+   - Change each new or changed setting and confirm it still does something you can see, also in what the fork
+     replaced: the sidebar, split panes, Home and the voice panel.
+   - Open each entry point it lists, such as the command palette, a menu or a shortcut.
+   - Read the files both sides changed. Judge each new outside link.
+   - Disable each listed GitHub workflow that has no check for upstream's repository.
+4. `fork/check.sh`, an independent review, then merge into `main` with a merge commit, never squashed: the next
+   update needs that history.
 
-- Change each new or changed setting and confirm it still does something you can see, also in what the fork
-  replaced: the sidebar, split panes, Home and the voice panel.
-- Open each entry point it lists, such as the command palette, a menu or a shortcut, in the combined app.
-- Read the files both sides changed. Judge each new outside link.
+When upstream ships its own version of a fork feature, decide which stays and remove the other in one commit.
+
+## Installing a build
+
+From a clean `main`, run `fork/check.sh`, which also builds, then `fork/install.sh <ssh-host>` and push the tag it
+made. Thomas reloads T3 to see it. To go back, choose the newest `custom-<nightly>-backup-…` folder under
+**View → Use Custom Frontend…**, or build an `installed/…` tag. **View → Restore Bundled Frontend** is T3's own.
+
+For a live preview, run `vp run dev:web` (or `vp run dev:web --share` for a trusted tailnet) and open the printed
+URL with **View → Use Custom Frontend…**. For a remote one, compare the fingerprint with the one in the terminal
+first: the page runs with the desktop's permissions. See
+[the loader guide](../docs/user/custom-frontends.md).
 
 ## Scripts
 
-Nothing here ships in the app.
+Nothing here ships in the app. Each script's header says how to call it.
 
-- `resolve-spaces-needs-input.py`: once settled the `Sidebar.tsx` conflict between Spaces and Needs Input. Its hunks have not matched since 6431; use `git rerere` or resolve by hand (see [spaces.md](features/spaces.md)).
 - `check.sh`: format, lint, types, client-runtime and web tests, and the web build.
-- `stage.sh <ssh-host> <nightly>`: copies the build to `~/Code/t3-frontends/custom-<nightly>` on the host and checks it, after `check-build.sh` passes. It refuses a folder that already exists, and afterwards keeps only the builds for the three newest nightlies and the newest backup.
-- `check-build.sh <nightly>`: confirms every feature in `features.tsv` is merged into HEAD as `tkstang/<feature>-<nightly>` and that the web build contains the feature's marker string and is newer than HEAD.
-- `dry-run.sh <new-tag> [<old-nightly>]`: trial-merges each feature branch and the combined branch onto a new nightly tag with `git merge-tree`, changing nothing. It names the first feature that conflicts, lists the files, and prints the "Ports" notes of the conflicting features' docs.
-- `port-review.sh <new-tag> [<old-nightly>] [<branch>] [<path>...]`: lists upstream's new settings and what reads them, changed defaults and shortcuts, new or shared entry points, new outside links, files both sides changed, and fork files upstream moved. Changes nothing. Give a branch and paths to use it for another client, such as `apps/mobile`.
-- `port.sh <old-nightly> <new-tag> all|plan|pick|merge`: moves each feature to a new nightly in `features.tsv` order, cherry-picking its own commits onto the new tag, onto the feature it was built on, or onto the new combined branch, then merging it into the combined branch. It stops on a conflict; the script's header says how to resume.
-- `features.tsv`: the features in assembly order, with each one's build marker.
+- `check-build.sh`: confirms the web build is newer than HEAD and holds every marker in `features.tsv`. Give a new
+  feature a row there.
+- `install.sh`: puts the build on a Mac, keeps the two newest backups, and tags the commit.
+- `dry-run.sh`: trial-merges a nightly and lists the conflicts, changing nothing.
+- `port-review.sh`: lists what a nightly can break without a conflict. Give a branch and paths to use it for another
+  client, such as `apps/mobile`.

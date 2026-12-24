@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Full check of the combined branch. Prints each result and exits non-zero if any failed.
+# Full check of the app. Prints each result and exits non-zero if any failed.
 # `effect-tsgo vp check` is also the type check. Tests use the global vp: the local one loads
 # Vitest twice when the path's capitalisation differs from the real folder's.
 cd "${0:A:h}/.." || exit 1

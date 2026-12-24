@@ -1,5 +1,5 @@
-# Fork only (tkstang/tscode): trial-merges the fork's newest combined build onto upstream's
-# newest nightly with fork/dry-run.sh and keeps one issue, "Nightly dry run", up to date. It
+# Fork only (tkstang/tscode): trial-merges upstream's newest nightly into main with
+# fork/dry-run.sh and keeps one issue, "Nightly dry run", up to date. It
 # changes no branch. A new nightly adds a comment, so GitHub notifies the owner.
 name: Fork nightly dry run
 
@@ -23,43 +23,29 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Fetch upstream nightlies and the fork's branches
+      - name: Fetch upstream nightlies
         run: |
           sudo apt-get install -y -qq zsh > /dev/null
           git remote add upstream https://github.com/pingdotgg/t3code.git
           git fetch -q --no-tags upstream '+refs/tags/*:refs/tags/*'
-          git fetch -q origin '+refs/heads/tkstang/*:refs/heads/tkstang/*'
 
       - name: Dry run
         id: run
         run: |
           tag=$(git tag -l 'v*-nightly.*' --sort=-creatordate | head -1)
-          old=$(git for-each-ref --format='%(refname:short)' 'refs/heads/tkstang/custom-*' |
-            sed 's/.*custom-//' | grep -E '^[0-9]+$' | sort -n | tail -1)
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           {
             echo "<!-- tag: $tag -->"
-            if [ "${tag##*.}" = "$old" ]; then
-              echo "\`tkstang/custom-$old\` is on the newest nightly, \`$tag\`. Nothing to try."
-            else
-              # The script lives on the fork's branches, not on main.
-              mkdir -p fork
-              if ! git show "tkstang/custom-$old:fork/dry-run.sh" > fork/dry-run.sh; then
-                echo "\`tkstang/custom-$old\` has no \`fork/dry-run.sh\`; a newer nightly, \`$tag\`, is out."
-                echo
-                echo "Checked $(date -u +%Y-%m-%dT%H:%MZ) in [this run]($run_url)."
-                exit 0
-              fi
-              set +e
-              zsh fork/dry-run.sh "$tag" "$old" > dry-run.txt 2>&1
-              status=$?
-              set -e
-              if [ "$status" -eq 0 ]; then echo "**Clean.** \`$tag\` takes the fork without conflicts."
-              else echo "**Conflicts.** Moving to \`$tag\` will need work; details below."; fi
-              echo
-              cat dry-run.txt
-            fi
+            set +e
+            zsh fork/dry-run.sh "$tag" HEAD > dry-run.txt 2>&1
+            status=$?
+            set -e
+            if [ "$status" -eq 0 ]; then echo "**Clean.** \`main\` takes \`$tag\` without conflicts, or has it."
+            elif [ "$status" -eq 1 ]; then echo "**Conflicts.** Moving to \`$tag\` will need work; details below."
+            else echo "**The dry run failed.**"; fi
+            echo
+            sed 's/into HEAD/into main/' dry-run.txt
             echo
             echo "Checked $(date -u +%Y-%m-%dT%H:%MZ) in [this run]($run_url)."
           } > report.md

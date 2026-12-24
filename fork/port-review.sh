@@ -1,22 +1,18 @@
 #!/bin/zsh
 # Lists what a move to a new nightly can break without a merge conflict, for the review step.
-#   fork/port-review.sh <new-tag> [<old-nightly>] [<branch>] [<path>...]
-# Compares upstream's changes since the old nightly with the files the fork edits. The branch
-# defaults to tkstang/custom-<old-nightly>, the paths to the web client. Read-only; run it before
-# or after the port. It names places to look at and never fails: judging them is the review's job.
+#   fork/port-review.sh <new-tag> [<branch>] [<path>...]
+# Compares upstream's changes since the nightly <branch> is on with the files the fork edits. The
+# branch defaults to main, the paths to the web client. Read-only; run it before or after the
+# merge. It names places to look at and never fails: judging them is the review's job.
 cd "${0:A:h}/.." || exit 1
-new=$1 old=${2:-}
+new=$1 branch=${2:-main}
 git rev-parse -q --verify "$new^{commit}" > /dev/null ||
-  { echo "usage: fork/port-review.sh <new-tag> [<old-nightly>] [<branch>] [<path>...] (fetch tags first)"; exit 2; }
-if [[ -z $old ]]; then
-  old=$(git for-each-ref --format='%(refname:short)' 'refs/heads/tkstang/custom-*' |
-    sed 's/.*custom-//' | grep -E '^[0-9]+$' | grep -vx "${new##*.}" | sort -n | tail -1)
-fi
-branch=${3:-tkstang/custom-$old}
-paths=(${@:4})
+  { echo "usage: fork/port-review.sh <new-tag> [<branch>] [<path>...] (fetch tags first)"; exit 2; }
+paths=(${@:3})
 (( ${#paths} )) || paths=(apps/web packages/client-runtime)
-from=$(git describe --tags --abbrev=0 --match "*nightly*.$old" "$branch") ||
-  { echo "no branch $branch on nightly $old"; exit 2; }
+# Without <new>, so that it also works once the merge is in <branch>.
+from=$(git describe --tags --abbrev=0 --match 'v*nightly*' --exclude "$new" "$branch") ||
+  { echo "no nightly in $branch"; exit 2; }
 tests=(':(glob)**/*.test.ts' ':(glob)**/*.test.tsx')
 notests=(':(exclude,glob)**/*.test.ts' ':(exclude,glob)**/*.test.tsx')
 
@@ -62,6 +58,13 @@ echo "\n## Outside links upstream added"
 git diff $from $new -- $paths $notests ':(exclude,glob)**/translations/**' |
   grep '^+' | grep -oE 'https?://[A-Za-z0-9.:/#?=&_%-]+' |
   grep -vE '^https?://(localhost|127\.|10\.|192\.168\.|[^/]*example\.|[^/]*\.(test|local|invalid)([:/]|$))' | sort -u
+
+echo "\n## GitHub workflows upstream added or changed that run on a push or a schedule"
+echo "One without a check for upstream's repository would run in the fork: disable it there."
+git diff --name-only --diff-filter=AM $from $new -- .github/workflows | while read -r f; do
+  git show "$new:$f" | awk '/^on:/ { on = 1; next } /^[^ #]/ { on = 0 } on' | grep -qE '^ +(push|schedule):' || continue
+  git show "$new:$f" | grep -qE "github.repository(_owner)? ==" && echo "  $f (has a check)" || echo "* $f"
+done
 
 echo "\n## Files the fork edits that upstream moved or deleted"
 git diff --name-status --diff-filter=DR $from $new -- $paths |
