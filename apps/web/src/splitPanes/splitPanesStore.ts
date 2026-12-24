@@ -6,20 +6,25 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { resolveStorage } from "../lib/storage";
 import { randomUUID } from "../lib/utils";
 import {
-  dissolveSplit,
+  type CollapsedSplit,
+  collapseSplit,
   EMPTY_SPLIT_PANES_STATE,
   findSplitForThread,
   panesOf,
+  reconcileCollapsed,
   reconcileSplits,
+  resumableSplit,
   routeSurvivor,
   type PaneLifecycleVerdict,
   placeThreads,
   removeThreadFromSplits,
   replacePane,
+  sanitizeCollapsedSplits,
   sanitizeSplitPanesState,
   setSplitRoot,
   splitKeepsRoute,
   type SplitPanesState,
+  stillCollapsed,
 } from "./splitPanes.logic";
 import type { PaneNode, Placement } from "./splitTree";
 
@@ -38,12 +43,16 @@ interface SplitPanesStore extends SplitPanesState {
    * split takes in a thread, and when the pane is no longer in a split.
    */
   readonly expandedKey: string | null;
+  /** Grids the user collapsed to one thread, which that thread can bring back for a while. */
+  readonly collapsed: ReadonlyArray<CollapsedSplit>;
   setExpanded: (ref: ScopedThreadRef | null) => void;
   /**
    * Applies one pane's lifecycle verdict. When that pane is the routed one, also records where the
    * route goes next, in the same write, so no render sees the route outside the split.
    */
   reconcile: (ref: ScopedThreadRef, verdict: PaneLifecycleVerdict, routed: boolean) => void;
+  /** The same for grids that are collapsed. Apart, since closing a pane also uses `reconcile`. */
+  reconcileCollapsed: (ref: ScopedThreadRef, verdict: PaneLifecycleVerdict) => void;
   clearRouteForward: () => void;
   /** Opens the dropped threads around `anchor`, and returns how many got a pane there. */
   place: (
@@ -55,8 +64,12 @@ interface SplitPanesStore extends SplitPanesState {
   removeThread: (ref: ScopedThreadRef) => void;
   /** Saves a resize of `from`; ignored once the split no longer has that layout. */
   setRoot: (splitId: string, from: PaneNode, root: PaneNode) => void;
-  /** Closes the split, which leaves the routed thread on its own. */
-  dissolve: (splitId: string) => void;
+  /** Ends the split, which leaves `kept`, the routed thread, on its own. */
+  collapseGrid: (splitId: string, kept: ScopedThreadRef) => void;
+  /** Brings back the grid that was collapsed to `kept`. */
+  resumeGrid: (kept: ScopedThreadRef) => void;
+  /** Forgets that grid: its time is up. */
+  forgetGrid: (kept: ScopedThreadRef) => void;
 }
 
 /** `expandedKey` while its pane is still in one of `splits`. */
@@ -72,6 +85,7 @@ export const useSplitPanesStore = create<SplitPanesStore>()(
       ...EMPTY_SPLIT_PANES_STATE,
       routeForward: null,
       expandedKey: null,
+      collapsed: [],
       setExpanded: (ref) => {
         const expandedKey = ref === null ? null : scopedThreadKey(ref);
         if (get().expandedKey !== expandedKey) set({ expandedKey });
@@ -90,6 +104,10 @@ export const useSplitPanesStore = create<SplitPanesStore>()(
           ...(survivor === null ? {} : { routeForward: { fromKey: key, to: survivor } }),
         });
       },
+      reconcileCollapsed: (ref, verdict) => {
+        const collapsed = reconcileCollapsed(get().collapsed, ref, verdict);
+        if (collapsed !== get().collapsed) set({ collapsed });
+      },
       clearRouteForward: () => {
         if (get().routeForward !== null) set({ routeForward: null });
       },
@@ -107,8 +125,20 @@ export const useSplitPanesStore = create<SplitPanesStore>()(
       },
       setRoot: (splitId, from, root) =>
         set({ splits: setSplitRoot(get(), splitId, from, root).splits }),
-      dissolve: (splitId) =>
-        set({ splits: dissolveSplit(get(), splitId).splits, expandedKey: null }),
+      collapseGrid: (splitId, kept) =>
+        set({
+          ...collapseSplit(get(), get().collapsed, splitId, kept, Date.now()),
+          expandedKey: null,
+        }),
+      resumeGrid: (kept) => {
+        const { splits, collapsed } = get();
+        const entry = resumableSplit({ splits }, collapsed, kept);
+        if (entry !== null) set({ splits: [...splits, entry.split], expandedKey: null });
+      },
+      forgetGrid: (kept) => {
+        const key = scopedThreadKey(kept);
+        set({ collapsed: get().collapsed.filter((entry) => scopedThreadKey(entry.kept) !== key) });
+      },
     }),
     {
       name: "t3code-fork:split-panes:v1",
@@ -116,11 +146,22 @@ export const useSplitPanesStore = create<SplitPanesStore>()(
         resolveStorage(typeof window !== "undefined" ? window.localStorage : undefined),
       ),
       version: 1,
-      partialize: (state) => ({ splits: state.splits }),
-      merge: (persisted, current) => ({ ...current, ...sanitizeSplitPanesState(persisted) }),
+      partialize: ({ splits, collapsed }) => ({ splits, collapsed }),
+      merge: (persisted, current) => ({
+        ...current,
+        ...sanitizeSplitPanesState(persisted),
+        collapsed: sanitizeCollapsedSplits(persisted, Date.now()),
+      }),
     },
   ),
 );
+
+// Here and not in each action: any way a kept thread gets into a split makes its old grid moot.
+useSplitPanesStore.subscribe((state, previous) => {
+  if (state.splits === previous.splits) return;
+  const collapsed = stillCollapsed(state.collapsed, state);
+  if (collapsed !== state.collapsed) useSplitPanesStore.setState({ collapsed });
+});
 
 /**
  * For upstream's archive and delete: whether a saved split takes the route when `ref`, the routed

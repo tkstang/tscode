@@ -153,7 +153,12 @@ async function openSplit(
     router,
     [Symbol.asyncDispose]: async () => {
       await app[Symbol.asyncDispose]();
-      useSplitPanesStore.setState({ splits: [], routeForward: null, expandedKey: null });
+      useSplitPanesStore.setState({
+        splits: [],
+        routeForward: null,
+        expandedKey: null,
+        collapsed: [],
+      });
       environment[Symbol.dispose]();
     },
   };
@@ -677,7 +682,7 @@ it("a pane expands over the grid and goes back to it, or closes the other panes"
   alone();
 });
 
-it("collapsing the grid from any pane ends the split and keeps that pane's thread alone", async () => {
+it("the grid collapses to any of its panes, and that thread brings it back", async () => {
   const threads = ["a", "b", "c"].map((name) => threadWithHistory(`thread-collapse-${name}`, 1));
   const refs = threads.map((thread) => scopeThreadRef(ENVIRONMENT_ID, thread.id));
   const [refA, refB, refC] = [refs[0]!, refs[1]!, refs[2]!];
@@ -690,6 +695,17 @@ it("collapsing the grid from any pane ends the split and keeps that pane's threa
   expect(routedId(app)).toBe(refC.threadId);
   expect(document.querySelector("[data-split-grid]")).toBeNull();
   expect(paneButton(document, "Collapse grid")).toBeNull();
+
+  // Only the thread it was collapsed to offers it.
+  await userEvent.click(sidebarRow(refB)!);
+  await vi.waitFor(() => expect(routedId(app)).toBe(refB.threadId));
+  expect(paneButton(document, "Resume grid")).toBeNull();
+  await userEvent.click(sidebarRow(refC)!);
+  await vi.waitFor(() => expect(paneButton(document, "Resume grid")).not.toBeNull());
+  await userEvent.click(paneButton(document, "Resume grid")!);
+  await vi.waitFor(() => expect(layout()).toBe("a | b | c"));
+  expect(routedId(app)).toBe(refC.threadId);
+  expect(paneButton(document, "Resume grid")).toBeNull();
 });
 
 it("a thread dropped on an expanded pane lands beside it in the grid", async () => {

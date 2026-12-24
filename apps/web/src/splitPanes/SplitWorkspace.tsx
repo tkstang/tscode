@@ -20,12 +20,13 @@ import {
   findSplitForThread,
   panesOf,
   refsWithRoom,
+  resumableSplit,
   routeSurvivor,
   type SavedSplit,
 } from "./splitPanes.logic";
 import { SplitDivider } from "./SplitDivider";
 import { SplitDropOverlay } from "./SplitDropOverlay";
-import { SplitPaneControls } from "./SplitPaneControls";
+import { ResumeGridControl, SplitPaneControls } from "./SplitPaneControls";
 import { type ComposerCaret, restoreComposerCaret, SplitSecondaryPane } from "./SplitSecondaryPane";
 import { SplitLifecycleReconciler, usePaneLifecycle } from "./SplitLifecycle";
 import { SPLIT_COPY } from "./copy";
@@ -88,6 +89,12 @@ export function SplitAwareThreadRouteView(props: {
     }
   }, [expandedKey, routeKey, routedSplit, setExpanded]);
 
+  const collapsedAt = useSplitPanesStore((state) =>
+    wide && shownRef !== null
+      ? (resumableSplit(state, state.collapsed, shownRef)?.at ?? null)
+      : null,
+  );
+
   useOptionClickToSplit(wide && !background ? shownRef : null);
 
   return (
@@ -104,6 +111,7 @@ export function SplitAwareThreadRouteView(props: {
       ) : null}
       <SplitWorkspace
         split={wide ? shownSplit : null}
+        collapsedAt={collapsedAt}
         routeRef={shownRef}
         target={shownTarget}
         background={background}
@@ -177,12 +185,14 @@ const PANE_CLASS =
   "absolute flex min-h-0 min-w-0 flex-col overflow-hidden [contain:layout] data-[split-inner-x=true]:before:absolute data-[split-inner-x=true]:before:inset-y-0 data-[split-inner-x=true]:before:left-0 data-[split-inner-x=true]:before:z-40 data-[split-inner-x=true]:before:w-px data-[split-inner-x=true]:before:bg-border data-[split-inner-y=true]:after:absolute data-[split-inner-y=true]:after:inset-x-0 data-[split-inner-y=true]:after:top-0 data-[split-inner-y=true]:after:z-40 data-[split-inner-y=true]:after:h-px data-[split-inner-y=true]:after:bg-border data-[split-inner-y=true]:[&_.drag-region]:[-webkit-app-region:initial]! [&>[data-slot=sidebar-inset]]:h-full!";
 
 // Makes room for the split's controls at the end of upstream's header, or of its right panel's tabs:
-// three in a grid, two while the pane is expanded.
+// three in a grid, two while the pane is expanded, one to bring a collapsed grid back.
 const PANE_CONTROLS_CLASS = "[--split-controls-right:var(--workspace-controls-right)]";
 const GRID_CONTROLS_CLASS =
   "[&>[data-slot=sidebar-inset]]:[--workspace-controls-right:calc(var(--split-controls-right)+5.125rem)] [&_[data-chat-header]]:pr-23.5! [&_[data-right-panel-tabbar]]:pr-48.5!";
 const EXPANDED_CONTROLS_CLASS =
   "[&>[data-slot=sidebar-inset]]:[--workspace-controls-right:calc(var(--split-controls-right)+3.5rem)] [&_[data-chat-header]]:pr-17! [&_[data-right-panel-tabbar]]:pr-42!";
+const RESUME_CONTROL_CLASS =
+  "[&>[data-slot=sidebar-inset]]:[--workspace-controls-right:calc(var(--split-controls-right)+1.875rem)] [&_[data-chat-header]]:pr-10.5! [&_[data-right-panel-tabbar]]:pr-35.5!";
 // In a grid the details card never fits: it would move between panes with the focus and reflow
 // each chat. Upstream then opens it from its header button, as in any narrow chat.
 const NO_DETAILS_CARD_CLASS =
@@ -197,16 +207,21 @@ const MINIMAP_CLASS = "[&_[data-chat-column]]:[--chat-header-height:0px]!";
  */
 function SplitWorkspace(props: {
   readonly split: SavedSplit | null;
+  /** When the grid this thread can bring back was collapsed. */
+  readonly collapsedAt: number | null;
   readonly routeRef: ScopedThreadRef | null;
   readonly target: ThreadRouteTarget;
   readonly background: boolean;
   readonly droppable: boolean;
 }) {
-  const { split, routeRef, target, background, droppable } = props;
+  const { split, collapsedAt, routeRef, target, background, droppable } = props;
   const routeKey = routeRef === null ? null : scopedThreadKey(routeRef);
   const expandedKey = useSplitPanesStore((state) => state.expandedKey);
   const setExpanded = useSplitPanesStore((state) => state.setExpanded);
-  const dissolve = useSplitPanesStore((state) => state.dissolve);
+  const collapseGrid = useSplitPanesStore((state) => state.collapseGrid);
+  const resumeGrid = useSplitPanesStore((state) => state.resumeGrid);
+  const forgetGrid = useSplitPanesStore((state) => state.forgetGrid);
+  const onResumeExpire = useStableCallback(() => routeRef !== null && forgetGrid(routeRef));
   // A drag brings the grid back while it lasts, so a thread is dropped on the layout it changes.
   const dragging = useThreadContextDragActive() && droppable;
   const expanded = split !== null && expandedKey === routeKey && !dragging;
@@ -224,7 +239,7 @@ function SplitWorkspace(props: {
     if (split !== null && routeKey === scopedThreadKey(ref)) setExpanded(ref);
   });
   const collapseGridTo = useStableCallback((ref: ScopedThreadRef) => {
-    if (split !== null && routeKey === scopedThreadKey(ref)) dissolve(split.id);
+    if (split !== null && routeKey === scopedThreadKey(ref)) collapseGrid(split.id, ref);
   });
   const routedPaneRef = useRef<HTMLDivElement>(null);
   const restoreCaret = useStableCallback((ref: ScopedThreadRef, caret: ComposerCaret) => {
@@ -293,7 +308,9 @@ function SplitWorkspace(props: {
             {...paneProps(
               routeKey,
               split === null
-                ? undefined
+                ? collapsedAt === null
+                  ? undefined
+                  : cn(PANE_CONTROLS_CLASS, RESUME_CONTROL_CLASS)
                 : cn(
                     PANE_CONTROLS_CLASS,
                     expanded
@@ -319,18 +336,26 @@ function SplitWorkspace(props: {
               <ThreadRouteView target={target} background={background} />
             )}
             {grid === null || routeRef === null ? null : <RoutedPaneGrip threadRef={routeRef} />}
-            {split === null || routeRef === null ? null : (
+            {routeRef === null || (split === null && collapsedAt === null) ? null : (
               // Fixed like upstream's own controls: to the window, or to the pane in a grid.
               <div className="fixed top-(--workspace-controls-top) right-(--split-controls-right) z-50 flex h-[var(--workspace-topbar-height)] items-center">
-                {expanded ? (
+                {split === null ? (
+                  collapsedAt === null ? null : (
+                    <ResumeGridControl
+                      collapsedAt={collapsedAt}
+                      onResume={() => resumeGrid(routeRef)}
+                      onExpire={onResumeExpire}
+                    />
+                  )
+                ) : expanded ? (
                   <SplitPaneControls
                     onBackToGrid={() => setExpanded(null)}
-                    onCollapseGrid={() => dissolve(split.id)}
+                    onCollapseGrid={() => collapseGrid(split.id, routeRef)}
                   />
                 ) : (
                   <SplitPaneControls
                     onExpand={() => setExpanded(routeRef)}
-                    onCollapseGrid={() => dissolve(split.id)}
+                    onCollapseGrid={() => collapseGrid(split.id, routeRef)}
                     // As when its thread is archived: the route goes on to the next pane.
                     onClose={() => reconcile(routeRef, { kind: "remove" }, true)}
                   />

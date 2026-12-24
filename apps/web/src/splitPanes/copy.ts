@@ -9,6 +9,7 @@ export const SPLIT_COPY = {
   expandPane: "Expand pane",
   backToGrid: "Back to grid",
   collapseGrid: "Collapse grid",
+  resumeGrid: "Resume grid",
   closePane: "Close pane",
   resizePanes: "Resize panes",
   splitPane: {

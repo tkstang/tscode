@@ -64,15 +64,20 @@ export function usePaneLifecycle(ref: ScopedThreadRef | null): PaneLifecycle {
 /**
  * Keeps every saved split in step with authoritative lifecycle state: an archived or deleted
  * thread leaves its split, and a thread moved to a connected host is swapped in place for the
- * thread it continues as. Covers all saved splits, not only the one on screen, whenever a thread
- * route is shown.
+ * thread it continues as. Covers all saved splits and collapsed grids, not only the one on screen,
+ * whenever a thread route is shown.
  */
 export function SplitLifecycleReconciler(props: { readonly routeKey: string | null }) {
   const splits = useSplitPanesStore((state) => state.splits);
-  return splits.flatMap(panesOf).map((pane) => {
-    const key = scopedThreadKey(pane);
-    return <PaneLifecycleProbe key={key} paneRef={pane} routed={key === props.routeKey} />;
-  });
+  const collapsed = useSplitPanesStore((state) => state.collapsed);
+  const panes = new Map(
+    [...splits, ...collapsed.map((entry) => entry.split)]
+      .flatMap(panesOf)
+      .map((pane) => [scopedThreadKey(pane), pane]),
+  );
+  return [...panes].map(([key, pane]) => (
+    <PaneLifecycleProbe key={key} paneRef={pane} routed={key === props.routeKey} />
+  ));
 }
 
 function PaneLifecycleProbe(props: {
@@ -82,12 +87,15 @@ function PaneLifecycleProbe(props: {
   const { paneRef, routed } = props;
   const { verdict } = usePaneLifecycle(paneRef);
   const reconcile = useSplitPanesStore((state) => state.reconcile);
+  const reconcileCollapsed = useSplitPanesStore((state) => state.reconcileCollapsed);
   // Layout phase: the store changes before any passive effect, such as upstream's handoff
   // follower or its navigate-home on a missing thread, can move the route. Reapplying a verdict
   // is a no-op once the pane has left, so the effect need not tell verdicts apart.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- applies an authoritative archive, delete or move to the saved split
   useLayoutEffect(() => {
-    if (verdict !== null) reconcile(paneRef, verdict, routed);
-  }, [paneRef, reconcile, routed, verdict]);
+    if (verdict === null) return;
+    reconcile(paneRef, verdict, routed);
+    reconcileCollapsed(paneRef, verdict);
+  }, [paneRef, reconcile, reconcileCollapsed, routed, verdict]);
   return null;
 }
