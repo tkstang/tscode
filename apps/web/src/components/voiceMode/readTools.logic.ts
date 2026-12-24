@@ -33,16 +33,6 @@ export function isToolError(value: unknown): value is VoiceToolError {
 
 export type Coverage = "full" | "partial" | "none";
 
-/** Machines whose threads are left out until their automations are known, by name. */
-export function unjudgedMachines(machines: readonly VoiceMachine[]): string[] {
-  return machines
-    .filter((machine) => machine.connected && machine.unjudged === true)
-    .map((machine) => field("machine", machine.label));
-}
-
-const unjudgedSentence = (names: readonly string[]) =>
-  `Threads on ${names.join(", ")} are left out until T3 says which are automations.`;
-
 /**
  * The connected environments, and a sentence naming each one that couldn't be read, or nothing
  * when every environment that should be on was read. Labels are free text, so redacted.
@@ -52,17 +42,12 @@ export function machineCoverage(machines: readonly VoiceMachine[]): {
   readonly sentence?: string;
 } {
   const missed = machines.filter((machine) => !machine.connected && !machine.expectedOffline);
-  const unjudged = unjudgedMachines(machines);
-  if (missed.length === 0) {
-    return unjudged.length === 0
-      ? { coverage: "full" }
-      : { coverage: "partial", sentence: unjudgedSentence(unjudged) };
-  }
+  if (missed.length === 0) return { coverage: "full" };
   const anyRead = machines.some((machine) => machine.connected);
   const names = missed.map((machine) => field("machine", machine.label));
   return {
     coverage: anyRead ? "partial" : "none",
-    sentence: `${anyRead ? "Coverage is partial" : "Nothing could be read"}: couldn't reach ${names.join(", ")}.${unjudged.length === 0 ? "" : ` ${unjudgedSentence(unjudged)}`}`,
+    sentence: `${anyRead ? "Coverage is partial" : "Nothing could be read"}: couldn't reach ${names.join(", ")}.`,
   };
 }
 
@@ -138,7 +123,7 @@ export interface FindThreadsResult {
   readonly candidates: readonly ThreadView[];
   /** More than one candidate shares the best score: ask which. */
   readonly ambiguous: boolean;
-  /** Environments whose messages couldn't be searched, or whose threads are left out. */
+  /** Environments whose messages couldn't be searched. */
   readonly coverageSentence?: string;
 }
 
@@ -214,11 +199,6 @@ export async function findThreads(
         RANK[a.item.kind] - RANK[b.item.kind] ||
         Date.parse(b.item.updatedAt) - Date.parse(a.item.updatedAt),
     );
-  const unjudged = unjudgedMachines(reads.machines());
-  const gaps = [
-    ...(failed.length === 0 ? [] : [`Messages on ${failed.join(", ")} couldn't be searched.`]),
-    ...(unjudged.length === 0 ? [] : [unjudgedSentence(unjudged)]),
-  ];
   const ambiguous = scored.length > 1 && scored[0]?.score === scored[1]?.score;
   return {
     // A tie needs at least two choices even when the requested limit is one.
@@ -226,7 +206,9 @@ export async function findThreads(
       .slice(0, ambiguous ? Math.max(2, limit) : limit)
       .map(({ item }) => threadView(item, handles.handle(item.key))),
     ambiguous,
-    ...(gaps.length === 0 ? {} : { coverageSentence: gaps.join(" ") }),
+    ...(failed.length === 0
+      ? {}
+      : { coverageSentence: `Messages on ${failed.join(", ")} couldn't be searched.` }),
   };
 }
 

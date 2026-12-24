@@ -252,27 +252,6 @@ describe("threads Thomas hides", () => {
     expect(JSON.stringify([found, recapped])).not.toContain("Payroll");
   });
 
-  it("are said to be left out while a machine's automations aren't known", async () => {
-    const unjudged = {
-      ...reads,
-      machines: () =>
-        machines
-          .filter((machine) => machine.connected)
-          .map((machine) => ({ ...machine, unjudged: true as const })),
-    };
-    const gap = /[Tt]hreads on Studio, Server are left out until T3 says which are automations\.$/u;
-    expect(getAttention({}, unjudged, new HandleTable())).toMatchObject({
-      coverage: "partial",
-      coverageSentence: expect.stringMatching(gap),
-    });
-    expect(await findThreads({ description: "docs" }, unjudged, new HandleTable())).toMatchObject({
-      coverageSentence: expect.stringMatching(gap),
-    });
-    expect(
-      await getActivity({ window: { hours: 48 } }, unjudged, new HandleTable(), recap),
-    ).toMatchObject({ coverage: "partial", coverageSentence: expect.stringMatching(gap) });
-  });
-
   it("stay within reach once raised, so answering one that waited doesn't lose it", async () => {
     const handles = new HandleTable();
     const waiting = { ...hidden, kind: "input" as const };

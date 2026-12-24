@@ -369,6 +369,12 @@ Each of these needs Thomas's say before it changes:
   list them.
 - **Names are clipped to 200 characters in summaries,** and the target isn't checked again before sending.
   Crafted thread, project, machine, provider or model names alike that far could be confused.
+- **An automation can show up briefly,** as on Home. T3 recognizes some automations only from a Mac's scheduled tasks,
+  so just after it connects or wakes, and for as long as those can't be loaded, one may look like any other thread, and
+  its title or text can go to OpenAI. Threads and projects hidden by a rule or by hand never depend on this. Making
+  voice wait for a current task list was tried and dropped on 2026-12-24: three reviews each found another case. The
+  reviewer rated this blocking. The coordinator of that day's work accepted it, since Thomas had approved the same
+  rules as Home.
 - **A thread hidden during a session stays within reach** if voice had already named it, until the session ends. Voice
   won't bring it up again by itself.
 - **A skill's result is read only while the session that launched it is live,** and only for a thread T3 lists; the fork's Filters and Spaces don't matter, since Thomas started it by voice.

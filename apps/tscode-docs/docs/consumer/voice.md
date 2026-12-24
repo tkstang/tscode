@@ -94,7 +94,7 @@ codes are kept, on this device. What you said, thread names and messages are nev
 - It can't approve permission requests or see screenshots. Do those in the thread.
 - Threads you hide in the sidebar, by a rule or one at a time, stay out of what's waiting, searches, counts and
   recaps, as they do on Home. So do automations, unless you show them or pin them. A hidden thread still comes up while it needs
-  you, and voice can finish what you started with it. Starting voice from a hidden thread works as usual. Just after T3 connects to a Mac, voice may say that Mac's threads are left out until it knows which are automations.
+  you, and voice can finish what you started with it. Starting voice from a hidden thread works as usual. Just after a Mac connects or wakes, voice may briefly bring up an automation, as Home does.
 - It knows T3 threads only, not sessions in other apps, and it works in English.
 - It won't send a message over 2,000 characters, or one that seems to contain a password or token.
 

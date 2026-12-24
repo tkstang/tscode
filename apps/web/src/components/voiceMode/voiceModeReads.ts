@@ -19,7 +19,6 @@ import {
   voiceListedShells,
   voiceThreadItems,
   voiceThreadState,
-  type ListedThreads,
   type VoiceMachine,
   type VoiceReads,
   type VoiceThreadItem,
@@ -45,7 +44,6 @@ function machines(): VoiceMachine[] {
       label: resolveEnvironmentNickname(nicknames, summary.environmentId, summary.environmentLabel),
       connected: summary.connectionState === "connected",
       expectedOffline: summary.isExpectedOffline === true,
-      ...(listed?.unjudged.has(summary.environmentId) ? { unjudged: true as const } : {}),
     }));
 }
 
@@ -63,7 +61,7 @@ export function onVoiceThreadsChanged(listener: () => void): () => void {
   return appAtomRegistry.subscribe(environmentThreadShells.visibleThreadShellsAtom, listener);
 }
 
-let listed: ListedThreads | undefined;
+let listed: ReadonlySet<string> | undefined;
 /** Threads this session started: Thomas asked for them aloud, whatever rule hides them. */
 const launched = new Set<string>();
 
@@ -71,7 +69,7 @@ export const listLaunchedThread = (key: string) => void launched.add(key);
 export const forgetLaunchedThreads = () => launched.clear();
 
 /** What Home lists now, from `VoiceModeThreadFilter`; undefined while voice isn't running. */
-export function setVoiceListedThreads(next: ListedThreads | undefined): void {
+export function setVoiceListedThreads(next: ReadonlySet<string> | undefined): void {
   listed = next;
 }
 
