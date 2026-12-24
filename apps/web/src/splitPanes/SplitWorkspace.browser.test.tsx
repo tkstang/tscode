@@ -671,11 +671,26 @@ it("a pane expands over the grid and goes back to it, or closes the other panes"
 
   await userEvent.click(paneButton(slotOf(refC), "Expand pane")!);
   await vi.waitFor(alone);
-  await userEvent.click(paneButton(document, "Close other panes")!);
-  await vi.waitFor(() => expect(paneButton(document, "Close other panes")).toBeNull());
+  await userEvent.click(paneButton(document, "Collapse grid")!);
+  await vi.waitFor(() => expect(paneButton(document, "Collapse grid")).toBeNull());
   expect(layout()).toBe("none");
   expect(routedId(app)).toBe(refC.threadId);
   alone();
+});
+
+it("collapsing the grid from any pane ends the split and keeps that pane's thread alone", async () => {
+  const threads = ["a", "b", "c"].map((name) => threadWithHistory(`thread-collapse-${name}`, 1));
+  const refs = threads.map((thread) => scopeThreadRef(ENVIRONMENT_ID, thread.id));
+  const [refA, refB, refC] = [refs[0]!, refs[1]!, refs[2]!];
+  using _style = useAppCss();
+  await using app = await openSplit(threads, rowOf([refA, refB, refC]), refA);
+
+  // One click from a pane that isn't the focused one.
+  await userEvent.click(paneButton(slotOf(refC), "Collapse grid")!);
+  await vi.waitFor(() => expect(layout()).toBe("none"));
+  expect(routedId(app)).toBe(refC.threadId);
+  expect(document.querySelector("[data-split-grid]")).toBeNull();
+  expect(paneButton(document, "Collapse grid")).toBeNull();
 });
 
 it("a thread dropped on an expanded pane lands beside it in the grid", async () => {

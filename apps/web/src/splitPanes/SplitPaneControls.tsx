@@ -1,4 +1,4 @@
-import { Maximize2Icon, Minimize2Icon, SquareIcon, XIcon } from "lucide-react";
+import { Grid2x2XIcon, Maximize2Icon, Minimize2Icon, XIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Button } from "../components/ui/button";
@@ -6,14 +6,21 @@ import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
 import { SPLIT_COPY } from "./copy";
 
 /**
- * At the end of every pane's header: expand the pane over the whole split, and close it. While a
- * pane is expanded: go back to the grid, or close the other panes and keep this thread alone.
+ * At the end of every pane's header: expand the pane over the whole split, collapse the grid to
+ * this pane, which ends the split, and close the pane. While it is expanded: go back to the grid,
+ * or collapse it.
  */
 export function SplitPaneControls(
-  props:
+  props: { readonly onCollapseGrid: () => void } & (
     | { readonly onExpand: () => void; readonly onClose: () => void }
-    | { readonly onBackToGrid: () => void; readonly onCloseOthers: () => void },
+    | { readonly onBackToGrid: () => void }
+  ),
 ) {
+  const collapseGrid = (
+    <PaneControl label={SPLIT_COPY.collapseGrid} onClick={props.onCollapseGrid}>
+      <Grid2x2XIcon />
+    </PaneControl>
+  );
   return (
     <div className="flex shrink-0 items-center gap-0.5 [-webkit-app-region:no-drag]">
       {"onBackToGrid" in props ? (
@@ -21,15 +28,14 @@ export function SplitPaneControls(
           <PaneControl label={SPLIT_COPY.backToGrid} onClick={props.onBackToGrid}>
             <Minimize2Icon />
           </PaneControl>
-          <PaneControl label={SPLIT_COPY.closeOthers} onClick={props.onCloseOthers}>
-            <SquareIcon />
-          </PaneControl>
+          {collapseGrid}
         </>
       ) : (
         <>
           <PaneControl label={SPLIT_COPY.expandPane} onClick={props.onExpand}>
             <Maximize2Icon />
           </PaneControl>
+          {collapseGrid}
           <PaneControl label={SPLIT_COPY.closePane} onClick={props.onClose}>
             <XIcon />
           </PaneControl>
