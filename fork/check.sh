@@ -17,6 +17,7 @@ web() { (cd apps/web && "$bin/vp" test run); }
 step check checks
 step runtime-tests runtime
 step web-tests web
+step space-service node --test fork/mobile-sync/server.test.ts
 step build fork/build.sh
 echo "commit $(git rev-parse HEAD)$(git diff --quiet HEAD || echo ' plus uncommitted changes')"
 echo "logs   $logs"

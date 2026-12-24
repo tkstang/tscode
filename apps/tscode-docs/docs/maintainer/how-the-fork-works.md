@@ -16,7 +16,8 @@ opening each one.
 
 **Why web only.** Work that also changed the server, desktop or wire contracts would conflict with
 every nightly, and would stop matching the official app. Settings the fork adds therefore live in the
-browser storage of each device, never on the server.
+browser storage of each device. [Publish Spaces](features/mobile-spaces.md) can send a copy to a separate
+service if you enable it. The T3 server stays unchanged.
 
 ## Rules
 

@@ -7,7 +7,7 @@ description: "What each script in the fork folder does."
 
 They live in `fork/`. Nothing here ships in the app. Each script's header says how to call it.
 
-- `check.sh`: format, lint, types, client-runtime and web tests, and the web build.
+- `check.sh`: format, lint, types, client-runtime, web and Space service tests, and the web build.
 - `build.sh`: the web build alone. It records the commit it was built from.
 - `check-build.sh`: confirms the web build is of HEAD and holds every marker in `features.tsv`. Give a new
   feature a row there.

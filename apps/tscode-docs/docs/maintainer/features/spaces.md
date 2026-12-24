@@ -36,11 +36,11 @@ one below carries its ID (`dec_…`). Read them there with `metas orient custom-
 
 ## How it is stored
 
-Per device, in localStorage. Spaces, their order and members, the picked Space and the swipe switch are
+Each device keeps its own selection. [Publish Spaces](mobile-spaces.md) can share permanent definitions
+and filters with the phone. The desktop stores its data in localStorage. Spaces, their order and members, the picked Space and the swipe switch are
 under `t3code:custom:sidebar-spaces:v1`, with the filter settings of sidebar attention. What older
 builds don't know, such as icons and temporary Spaces, is under `t3code:custom:space-dots:v1`. The
-project filter a Space writes to stays in upstream's own storage: `sessionStorage["t3code:sidebar-project-scope:v1"]` for each tab, seeded from the device-wide `t3code:ui-state:v1`. Nothing
-syncs between devices or reaches the server. Another window of the same app picks up changes through
+project filter a Space writes to stays in upstream's own storage: `sessionStorage["t3code:sidebar-project-scope:v1"]` for each tab, seeded from the device-wide `t3code:ui-state:v1`. Another window of the same app picks up changes through
 the `storage` event.
 
 ## Updating T3
@@ -142,8 +142,8 @@ Space-scoped.
 
 ## Known gaps
 
-- **Spaces don't follow Thomas to another Mac.** Everything is per device. On 2026-12-14 they asked
-  whether this data would need to be synced, as something to start thinking through. Nothing is decided.
+- **Spaces stay separate on each Mac.** The optional phone publisher has one writer. It does not
+  copy definitions into other desktop profiles.
 - A Space that holds a project lists that project's threads whatever their group. Their group's heading
   then shows with only those threads under it, which looks as if the group were in the Space. It
   confused Thomas on 2026-12-16; adding the group to the Space is the way out.
@@ -153,7 +153,7 @@ Space-scoped.
 
 All under `apps/web/src/`:
 
-- `components/sidebar/spaces/sidebarSpaces.logic.ts`: Space model, held selection,
+- `components/sidebar/spaces/sidebarSpaces.logic.ts` re-exports the shared Space model, held selection,
   scope keys, Unspaced, the open-thread row, swipe tracker, row membership.
 - `components/sidebar/spaces/sidebarSpacesStore.ts`: Zustand store and both storage keys.
 - `components/sidebar/spaces/SidebarSpaceBar.tsx`: the Space's name with its drop-down, the

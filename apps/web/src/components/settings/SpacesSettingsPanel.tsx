@@ -7,6 +7,12 @@ import { useQuietThreadShells } from "~/state/entities";
 import { threadIdOfKey } from "../sidebar/spaces/sidebarSpaces.logic";
 import { useSidebarSpacesStore } from "../sidebar/spaces/sidebarSpacesStore";
 import { moveSpaceBy } from "../sidebar/spaces/spaceDots.logic";
+import {
+  configureSpacePublisher,
+  republishSpaces,
+  usePublisherStatus,
+} from "../sidebar/spaces/spacePublisher";
+import { Input } from "../ui/input";
 import { SpaceDotChoices } from "../sidebar/spaces/SpaceDotSettings";
 import { Button } from "../ui/button";
 import { Switch } from "../ui/switch";
@@ -36,6 +42,7 @@ export function SpacesSettingsPanel() {
       <SpaceDotsSection />
       <AutomationsSpaceSection />
       <SpaceSwitchingSection />
+      <SpacePublisherSection />
     </SettingsPageContainer>
   );
 }
@@ -369,6 +376,109 @@ function SpaceSwitchingSection() {
         Swipe to switch Spaces
         <Switch checked={enabled} onCheckedChange={(checked) => setEnabled(checked === true)} />
       </label>
+    </SettingsSection>
+  );
+}
+
+const publishingMessages = {
+  off: "Publishing is off.",
+  waiting: "Waiting for settings to load.",
+  incomplete:
+    "Publishing paused. Reload this window and check your saved Spaces and filters. If they look right, edit a Space to save them again.",
+  empty: "Publishing paused. Add a permanent Space to publish from this profile.",
+  publishing: "Publishing…",
+  published: "Published. Changes will be sent automatically.",
+  unavailable: "Can’t reach the endpoint. Retrying automatically.",
+  rejected: "The endpoint rejected the update. Check its address, permissions and write token.",
+  storage: "Can’t access publishing settings on this device.",
+  invalid:
+    "Enter an HTTPS URL ending in /spaces without credentials, query or fragment, and a valid write token. HTTP is allowed on loopback only.",
+  oversized:
+    "This update exceeds the 1 MiB snapshot limit. Reduce the saved Spaces or filter rules.",
+  unsupported: "Use the desktop app or a secure browser with Web Locks to publish.",
+};
+
+function SpacePublisherSection() {
+  const { enabled, status } = usePublisherStatus();
+  const [saving, setSaving] = useState(false);
+  return (
+    <SettingsSection
+      id="publish-spaces"
+      title="Publish Spaces"
+      description="Use one profile to send permanent Spaces and their members, project paths, grouping settings, hidden items and rules, and the Automations Space setting to a trusted endpoint. This profile saves the write token. Stopping leaves the last published copy in place."
+    >
+      <div className="grid gap-3 p-3 text-sm">
+        <p role="status" className="text-muted-foreground">
+          {publishingMessages[status]}
+        </p>
+        {enabled ? (
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={saving || status === "publishing"}
+              onClick={republishSpaces}
+            >
+              Publish now
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost-destructive"
+              disabled={saving}
+              onClick={async () => {
+                setSaving(true);
+                await configureSpacePublisher(null);
+                setSaving(false);
+              }}
+            >
+              Stop and forget token
+            </Button>
+          </div>
+        ) : status !== "unsupported" ? (
+          <form
+            autoComplete="off"
+            className="grid gap-3"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              const form = event.currentTarget;
+              const data = new FormData(form);
+              setSaving(true);
+              await configureSpacePublisher({
+                endpoint: String(data.get("endpoint") ?? ""),
+                token: String(data.get("token") ?? "").trim(),
+              });
+              setSaving(false);
+            }}
+          >
+            <label className="grid gap-1">
+              Endpoint URL ending in /spaces
+              <Input
+                name="endpoint"
+                type="url"
+                required
+                spellCheck={false}
+                autoCapitalize="none"
+                font="mono"
+              />
+            </label>
+            <label className="grid gap-1">
+              Write token
+              <Input
+                name="token"
+                type="password"
+                required
+                autoComplete="new-password"
+                spellCheck={false}
+              />
+            </label>
+            <div>
+              <Button type="submit" size="sm" disabled={saving}>
+                Start publishing
+              </Button>
+            </div>
+          </form>
+        ) : null}
+      </div>
     </SettingsSection>
   );
 }

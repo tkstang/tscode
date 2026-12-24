@@ -11,16 +11,16 @@ where its parts are and what a change can break. For what it does, read [The pho
 ## Find the code
 
 The phone app is on its own branch, `tkstang/mobile-local-6683`, which is only on the build machine and not on GitHub.
-None of the paths below are on `main` yet.
+The publisher, snapshot service and shared Space definitions live on `main`. The app and phone list stay on the phone branch.
 
-| Path | Holds |
-| --- | --- |
-| `apps/mobile/fork-config/ts-code/` | The app's identity: Expo config, icon, their tests and the build README |
-| `apps/mobile/src/features/mobileSpaces/` | The Space bar, filters, Space sync form, Captains screen and Blocked checks |
-| `packages/client-runtime/src/mobileSpaces/` | The rules and types that the web and phone share |
-| `apps/web/src/components/sidebar/spaces/spacePublisher*` | The Mac side: **Publish Spaces** in the Spaces settings |
-| `fork/mobile-sync/` | The optional snapshot service, with its own README |
-| `fork/features/mobile-spaces.md` | The feature page: setup, behavior, porting and checks. On `main`, feature pages are now in [Features](features/index.md) |
+| Path                                                     | Holds                                                                       |
+| -------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `apps/mobile/fork-config/ts-code/`                       | The app's identity: Expo config, icon, their tests and the build README     |
+| `apps/mobile/src/features/mobileSpaces/`                 | The Space bar, filters, Space sync form, Captains screen and Blocked checks |
+| `packages/client-runtime/src/mobileSpaces/`              | The rules and types that the web and phone share                            |
+| `apps/web/src/components/sidebar/spaces/spacePublisher*` | The Mac side: **Publish Spaces** in the Spaces settings                     |
+| `fork/mobile-sync/`                                      | The optional snapshot service, with its own README                          |
+| [Publish Spaces](features/mobile-spaces.md)              | Snapshot format, publisher behavior and checks                              |
 
 ## Build it
 
@@ -55,9 +55,10 @@ config stops if it finds an EAS build.
 
 ## Take care with the shared parts
 
-- **The sidebar's rules move.** On the phone branch, the rules for Spaces, automations, captains and Blocked live in
-  `client-runtime`, and the web files that held them re-export them. A fix made at the old web path on `main` has to
-  be carried into the shared copy when the branches meet. Git may not do that for you.
+- **The sidebar shares its Space definitions.** Both branches use the same `sidebarSpaces.logic.ts` in
+  `packages/client-runtime/src/mobileSpaces`. The phone branch also moves automation, project naming,
+  captain and Blocked rules there. When merging, carry any changes to those rules from their web paths
+  into their shared copies.
 - **`packages/client-runtime/src/state/threadListLayout.ts` is upstream's.** The fork adds an optional `mobileSpaces`
   input there. Without it, the list must behave as upstream's does.
 - **The snapshot has two ends.** The Mac publishes it, and the service and the phone both parse it with

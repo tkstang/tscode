@@ -46,15 +46,20 @@ activity. Tap one to open its conversation, where its latest report is. See [Cap
 
 ## Get your Spaces onto the phone
 
-The phone reads your Spaces from a small service you run. Your Mac sends them there, and the phone picks them up.
+Use a desktop build that includes **Publish Spaces**. Publishing is off until you turn it on.
+Choose just one Mac to send your Spaces to a private service you run. The phone reads a copy from there.
 
 1. On one Mac, open **Settings › Custom T3 › Spaces**, find **Publish Spaces**, enter the service's full
-   `https://` address, ending in `/spaces`, and the write token, and choose **Start publishing**. This setting isn't in the regular desktop build yet.
+   `https://` address, ending in `/spaces`, and the write token, and choose **Start publishing**.
 2. On the phone, tap the Space name, then **Space sync**. Enter the same address as
    the **Snapshot URL**, and the **Phone read token**, which is a different token. Then tap **Save Space sync settings**.
 
-Publishing sends your permanent Spaces, what is in them, the folders of their projects and your hidden rules. Use only a
-service you trust and run yourself.
+The Mac sends permanent Spaces, their members, project paths, grouping settings, hidden items and rules,
+and the Automations Space setting. Temporary Spaces and the selected Space stay on the device.
+Only use a service you trust. The desktop profile saves the write token.
+
+Choose **Publish now** to resend the current copy. **Stop and forget token** stops future updates and leaves
+the last copy on the service. **Disconnect** in Space sync removes the phone's connection.
 
 If the service can't be reached, the phone keeps using the last Spaces it received. Without Space sync, you still
 have **All Spaces**, **Needs you** and **Captains**.

@@ -29,7 +29,7 @@ updated T3 and something looks wrong, go back to T3's own version until there is
 
 ## Good to know
 
-- The settings TS Code adds are under **Settings › Custom T3**. They stay on each device and don't sync.
+- The settings TS Code adds are under **Settings › Custom T3**. They stay on each device unless you turn on [Publish Spaces](phone.md#get-your-spaces-onto-the-phone) to share Spaces and filters with your phone.
 - Your Spaces, splits and filters are kept when you switch back, and are there again when you return.
 - Everything TS Code adds is in English only.
 

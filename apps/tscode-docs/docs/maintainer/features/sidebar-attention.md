@@ -30,8 +30,8 @@ carries its ID (`dec_…`). Read them there with `metas orient custom-t3 --part 
 
 Every setting on this page (nicknames, rules, explicit hides, Filters toggles, the
 Automations switch) is stored per device in localStorage under
-`t3code:custom:sidebar-spaces:v1`, next to the Spaces themselves. Nothing syncs
-between devices or reaches the server.
+`t3code:custom:sidebar-spaces:v1`, next to the Spaces themselves. [Publish Spaces](mobile-spaces.md)
+can share explicit hides, rules and the Automations switch with a phone. Nicknames and view toggles stay local.
 
 ## Updating T3
 

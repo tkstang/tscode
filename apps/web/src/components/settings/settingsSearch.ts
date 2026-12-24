@@ -452,6 +452,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("swipe trackpad gesture switch spaces keyboard"), CUSTOM_T3_LABEL],
   },
   {
+    id: "publish-spaces",
+    title: msg("Publish Spaces"),
+    to: "/settings/spaces",
+    searchTerms: [msg("phone sync snapshot endpoint write token"), CUSTOM_T3_LABEL],
+  },
+  {
     id: "home-reader-endpoint",
     title: msg("Home: Switchboard endpoint"),
     to: "/settings/home",

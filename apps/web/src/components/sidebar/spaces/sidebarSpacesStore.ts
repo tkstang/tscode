@@ -56,45 +56,105 @@ function readKey(key: string): unknown {
   }
 }
 
-function read(): SidebarSpacesState & SpaceDotSettings {
-  const { openDot, temporaryDots, ...dots } = decodeSpaceDots(readKey(SPACE_DOTS_STORAGE_KEY));
-  const state = sanitizeSidebarSpacesState(
-    readKey(SIDEBAR_SPACES_STORAGE_KEY),
-    dots.temporary.map((space) => space.id),
-  );
-  return { ...state, spaces: joinStoredSpaces(state.spaces, dots), openDot, temporaryDots };
+export function readSpaceSources() {
+  return {
+    sidebar: readKey(SIDEBAR_SPACES_STORAGE_KEY),
+    dots: readKey(SPACE_DOTS_STORAGE_KEY),
+  };
 }
 
-function write(state: SidebarSpacesState & SpaceDotSettings) {
+function read() {
+  const sources = readSpaceSources();
+  const { openDot, temporaryDots, ...dots } = decodeSpaceDots(sources.dots);
+  const state = sanitizeSidebarSpacesState(
+    sources.sidebar,
+    dots.temporary.map((space) => space.id),
+  );
+  const removedLast =
+    !!sources.sidebar &&
+    typeof sources.sidebar === "object" &&
+    "removedLast" in sources.sidebar &&
+    sources.sidebar.removedLast === true &&
+    !state.spaces.length;
+  return {
+    ...state,
+    spaces: joinStoredSpaces(state.spaces, dots),
+    openDot,
+    temporaryDots,
+    removedLast,
+  };
+}
+
+function write(state: SidebarSpacesStore, previous: SidebarSpacesStore) {
   if (typeof window === "undefined") return;
-  const { permanent, dots } = splitStoredSpaces(state.spaces);
+  const view = {
+    selection: state.selection,
+    swipeEnabled: state.swipeEnabled,
+    environmentNicknames: state.environmentNicknames,
+    showHiddenThreads: state.showHiddenThreads,
+    showHiddenProjects: state.showHiddenProjects,
+    showAutomations: state.showAutomations,
+    needsInputEverySpace: state.needsInputEverySpace,
+    blockedEverySpace: state.blockedEverySpace,
+    workingEverySpace: state.workingEverySpace,
+  };
+  const dotSettings = { openDot: state.openDot, temporaryDots: state.temporaryDots };
   try {
+    // Switching views (including automatic selection repair at startup) must not
+    // rewrite a damaged definition from the sidebar's lenient in-memory copy.
+    if (
+      state.spaces === previous.spaces &&
+      state.hiddenRules === previous.hiddenRules &&
+      state.hiddenProjectKeys === previous.hiddenProjectKeys &&
+      state.hiddenThreadKeys === previous.hiddenThreadKeys &&
+      state.automationsSpaceEnabled === previous.automationsSpaceEnabled
+    ) {
+      const raw = window.localStorage.getItem(SIDEBAR_SPACES_STORAGE_KEY);
+      if (raw !== null) {
+        const sidebar: unknown = JSON.parse(raw);
+        if (!sidebar || typeof sidebar !== "object" || Array.isArray(sidebar)) return;
+        window.localStorage.setItem(
+          SIDEBAR_SPACES_STORAGE_KEY,
+          JSON.stringify({ ...sidebar, ...view }),
+        );
+        if (state.openDot !== previous.openDot || state.temporaryDots !== previous.temporaryDots) {
+          const dots: unknown = JSON.parse(
+            window.localStorage.getItem(SPACE_DOTS_STORAGE_KEY) ?? '{"spaces":{},"temporary":[]}',
+          );
+          if (!dots || typeof dots !== "object" || Array.isArray(dots)) return;
+          window.localStorage.setItem(
+            SPACE_DOTS_STORAGE_KEY,
+            JSON.stringify({ ...dots, ...dotSettings }),
+          );
+        }
+        return;
+      }
+      if (window.localStorage.getItem(SPACE_DOTS_STORAGE_KEY) !== null) return;
+    }
+
+    const { permanent, dots } = splitStoredSpaces(state.spaces);
+    // A failed second write must remain recognizable after a restart.
+    const revision = randomUUID();
     window.localStorage.setItem(
       SIDEBAR_SPACES_STORAGE_KEY,
       JSON.stringify({
+        revision,
+        removedLast: state.removedLast && !permanent.length,
         spaces: permanent,
-        selection: state.selection,
-        swipeEnabled: state.swipeEnabled,
-        environmentNicknames: state.environmentNicknames,
         hiddenRules: state.hiddenRules,
         hiddenProjectKeys: state.hiddenProjectKeys,
         hiddenThreadKeys: state.hiddenThreadKeys,
-        showHiddenThreads: state.showHiddenThreads,
-        showHiddenProjects: state.showHiddenProjects,
-        showAutomations: state.showAutomations,
-        needsInputEverySpace: state.needsInputEverySpace,
-        blockedEverySpace: state.blockedEverySpace,
-        workingEverySpace: state.workingEverySpace,
         automationsSpaceEnabled: state.automationsSpaceEnabled,
-      } satisfies SidebarSpacesState),
+        ...view,
+      } satisfies SidebarSpacesState & { revision: string; removedLast: boolean }),
     );
     window.localStorage.setItem(
       SPACE_DOTS_STORAGE_KEY,
       JSON.stringify({
+        revision,
         ...dots,
-        openDot: state.openDot,
-        temporaryDots: state.temporaryDots,
-      } satisfies StoredSpaceDots),
+        ...dotSettings,
+      } satisfies StoredSpaceDots & { revision: string }),
     );
   } catch {}
 }
@@ -108,6 +168,7 @@ export type SidebarFilterKey =
   | "workingEverySpace";
 
 interface SidebarSpacesStore extends SidebarSpacesState, SpaceDotSettings {
+  readonly removedLast: boolean;
   addSpace: (
     name: string,
     projectKeys: ReadonlyArray<string>,
@@ -171,7 +232,10 @@ export const useSidebarSpacesStore = create<SidebarSpacesStore>((set, get) => ({
       ...(groupIds?.length ? { groupIds } : {}),
       ...(temporary ? { temporary } : {}),
     };
-    set((state) => ({ spaces: withSpaceColors(orderSpaces([...state.spaces, space])) }));
+    set((state) => ({
+      spaces: withSpaceColors(orderSpaces([...state.spaces, space])),
+      removedLast: !!temporary && state.removedLast,
+    }));
     return id;
   },
   addUnspaced: () => {
@@ -183,7 +247,7 @@ export const useSidebarSpacesStore = create<SidebarSpacesStore>((set, get) => ({
     let name = "Unspaced";
     for (let n = 2; names.has(name.toLowerCase()); n++) name = `Unspaced ${n}`;
     const id = makeSpaceId(name, spaces);
-    set({ spaces: [{ id, name, projectKeys: [], rest: true }, ...spaces] });
+    set({ spaces: [{ id, name, projectKeys: [], rest: true }, ...spaces], removedLast: false });
     return id;
   },
   toggleMember: (id, field, key) =>
@@ -226,6 +290,9 @@ export const useSidebarSpacesStore = create<SidebarSpacesStore>((set, get) => ({
     }
     set((state) => ({
       spaces: withoutSpace(state.spaces, id),
+      removedLast: state.spaces.some((space) => !space.temporary)
+        ? state.spaces.every((space) => space.temporary || space.id === id)
+        : state.removedLast,
       selection: state.selection?.spaceId === id ? null : state.selection,
       narrowing: state.narrowing?.spaceId === id ? null : state.narrowing,
     }));
@@ -256,6 +323,7 @@ export const useSidebarSpacesStore = create<SidebarSpacesStore>((set, get) => ({
       if (!space || space.rest || !!space.temporary === temporary) return state;
       const { temporary: _temporary, keepDot: _keepDot, ...rest } = space;
       return {
+        removedLast: false,
         spaces: settleTakes(
           orderSpaces([
             ...state.spaces.filter((candidate) => candidate.id !== id),
@@ -355,8 +423,8 @@ export const useSidebarSpacesStore = create<SidebarSpacesStore>((set, get) => ({
 // Set while taking over another window's change, which is stored already. Writing it back between
 // the two keys' events would store half of that change.
 let adoptingStored = false;
-useSidebarSpacesStore.subscribe((state) => {
-  if (!adoptingStored) write(state);
+useSidebarSpacesStore.subscribe((state, previous) => {
+  if (!adoptingStored) write(state, previous);
 });
 
 // Leaving the held Space by any path (Show all projects, a filter change, another window) ends

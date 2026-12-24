@@ -1,9 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
+import { createMemoryStorage } from "~/lib/storage";
 import { useUiStateStore } from "~/uiStateStore";
 import { DEFAULT_SIDEBAR_SPACES_STATE } from "./sidebarSpaces.logic";
 import { threadSpaceActions } from "./SpaceMembershipMenu";
-import { useSidebarSpacesStore } from "./sidebarSpacesStore";
+import { readSpaceSources, useSidebarSpacesStore } from "./sidebarSpacesStore";
 import { narrowingAfterStoredChange, type SpaceNarrowing } from "./spaceNarrowing.logic";
 
 const KEYS = ["stoa", "vault"];
@@ -120,4 +121,33 @@ describe("the thread row's Add to Space menu", () => {
     });
     expect(threadSpaceActions("env-1:t-1").item).toBeNull();
   });
+});
+
+it("authorizes an empty publication only when Delete removes the final permanent Space", () => {
+  store().removeSpace("work");
+  expect(store().removedLast).toBe(false);
+  store().setTemporary("personal", true);
+  expect(store().removedLast).toBe(false);
+  store().setTemporary("personal", false);
+  store().removeSpace("personal");
+  expect(store().removedLast).toBe(true);
+  store().addUnspaced();
+  expect(store().removedLast).toBe(false);
+});
+
+it("keeps damaged raw membership visible to the publisher during automatic selection repair", () => {
+  const storage = createMemoryStorage();
+  vi.stubGlobal("window", { localStorage: storage });
+  try {
+    const spaces = [personal, { ...work, projectKeys: ["pmc", null] }];
+    storage.setItem("t3code:custom:sidebar-spaces:v1", JSON.stringify({ spaces, revision: "a" }));
+    storage.setItem("t3code:custom:space-dots:v1", JSON.stringify({ revision: "b" }));
+    store().setSelection({ spaceId: personal.id, appliedKeys: ["vault"] });
+    expect(readSpaceSources()).toMatchObject({
+      sidebar: { spaces, revision: "a", selection: { appliedKeys: ["vault"] } },
+      dots: { revision: "b" },
+    });
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
