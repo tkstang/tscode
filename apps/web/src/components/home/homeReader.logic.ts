@@ -240,7 +240,13 @@ export function readerNotes(input: {
       notes.push("Switchboard couldn’t read Orc. Its sessions may be out of date.");
     else if (warning.code === "rows-dropped")
       notes.push(`Some sessions on the ${warning.machine} didn’t fit in its report.`);
-    else if (appName !== undefined)
+    else if (appName !== undefined && warning.code === "partial-read") {
+      // With a last good read, some of the rows shown are from that one.
+      const older = warning.lastOkAt === undefined ? "" : " Its rows may be out of date.";
+      notes.push(
+        `Some ${appName} sessions on the ${warning.machine} couldn’t be read fully.${older}`,
+      );
+    } else if (appName !== undefined)
       notes.push(
         `Couldn’t read ${appName} on the ${warning.machine}. Its rows may be out of date.`,
       );
