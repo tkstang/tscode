@@ -12,6 +12,7 @@ import {
   decodeNestingSettings,
   isRowShown,
   nestThreads,
+  withNestedBeside,
 } from "./threadNesting.logic";
 
 const NOW = "2026-01-02T00:00:00.000Z";
@@ -86,6 +87,13 @@ describe("nestThreads", () => {
     expect(nested([], links, { hosts: [[b], [a]] })).toEqual(["b", "a"]);
     // The pin holds the starter's place, not that of what it started.
     const pin = { pinnedAt: NOW };
+    // One without an arrow can't say how many more there are, so the one above it does.
+    const [q, e] = [thread("q"), thread("e")];
+    expect(nested([e, q], { ...links, a: "q", e: "q", c: "a" }, { hosts: [[c], [a, b]] })).toEqual([
+      "c",
+      "a > b*",
+      "q > e (away c,a)",
+    ]);
     expect(nested([], links, { hosts: [[], [thread("b", pin), c, a]] })).toEqual(["b > c*", "a"]);
   });
 
@@ -167,15 +175,16 @@ it("shows every listed thread exactly once, whatever nests", () => {
       chance(70) ? partition.workingThreads : [],
     ];
     const hosts = hostSections.flat();
-    const { sections, carried, nests, parentKeys, busyKeys } = nestThreads({
+    const nesting = nestThreads({
       sections: before,
       away,
       hosts: hostSections,
       keyOf,
       startedBy: (key) => (detached.has(key) ? null : (links.get(key) ?? null)),
     });
+    const { sections, carried, nests, parentKeys, busyKeys } = nesting;
     const withCarried = (rows: readonly EnvironmentThreadShell[]) =>
-      rows.flatMap((row) => [row, ...(carried.get(keyOf(row)) ?? [])]);
+      withNestedBeside(nesting, rows, keyOf);
     const listed = withCarried([...hosts, ...sections.flat()]);
     const byKey = new Map(listed.map((row) => [keyOf(row), row]));
 

@@ -138,7 +138,7 @@ export function nestThreads<T extends NestableThread>(input: {
     let next = startedBy(keyOf(thread));
     // Past a waiting or working one that shows no count, to one that does.
     const isPassed = (key: string) =>
-      !listed.has(key) || ((listed.get(key)?.section ?? 0) < 0 && !nests.has(key));
+      !listed.has(key) || ((listed.get(key)?.section ?? 0) < 0 && !nests.get(key)?.nested.length);
     while (next !== null && !seen.has(next) && isPassed(next)) {
       seen.add(next);
       next = startedBy(next);
@@ -165,6 +165,20 @@ export function nestThreads<T extends NestableThread>(input: {
     parentKeys,
     busyKeys,
   };
+}
+
+/** `rows` of a section, with what lists under each right after it, also from another section. */
+export function withNestedBeside<T>(
+  { nests, busyKeys, carried }: Pick<ThreadNesting<T>, "nests" | "busyKeys" | "carried">,
+  rows: readonly T[],
+  keyOf: (thread: T) => string,
+): readonly T[] {
+  if (carried.size === 0 && busyKeys.size === 0) return rows;
+  return rows.flatMap((row) => {
+    const key = keyOf(row);
+    if (busyKeys.has(key)) return [];
+    return [row, ...(nests.get(key)?.busy ?? []), ...(carried.get(key) ?? [])];
+  });
 }
 
 /**

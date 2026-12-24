@@ -4,7 +4,12 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import { useEffect, useState } from "react";
 
 import { mayHaveLaunchLink, requestLaunchLinks, useLaunchLinksStore } from "./launchLinks";
-import { isRowShown, nestThreads, type ThreadNesting } from "./threadNesting.logic";
+import {
+  isRowShown,
+  nestThreads,
+  type ThreadNesting,
+  withNestedBeside,
+} from "./threadNesting.logic";
 import { setNestsUnfolded, useThreadNestingStore } from "./threadNestingStore";
 
 type Thread = EnvironmentThreadShell;
@@ -61,15 +66,7 @@ export function useThreadNesting(input: {
   return {
     ...nesting,
     /** `rows` of a section, with what lists under each right after it, also from another section. */
-    withCarried: (rows: readonly Thread[]) =>
-      nesting.carried.size === 0 && nesting.busyKeys.size === 0
-        ? rows
-        : rows.flatMap((row) => {
-            const key = keyOf(row);
-            return nesting.busyKeys.has(key)
-              ? []
-              : [row, ...(nesting.nests.get(key)?.busy ?? []), ...(nesting.carried.get(key) ?? [])];
-          }),
+    withCarried: (rows: readonly Thread[]) => withNestedBeside(nesting, rows, keyOf),
   };
 }
 
@@ -86,12 +83,12 @@ export function useShownThreads(input: {
   const unfoldedKeys = useThreadNestingStore((state) => state.unfolded);
   // The open thread unfolds its parent, until the user folds it while that thread is open.
   const [foldedFor, setFoldedFor] = useState<string | null>(null);
-  const openParentKey =
-    openThreadKey === null || busyKeys.has(openThreadKey)
-      ? undefined
-      : parentKeys.get(openThreadKey);
+  // One that waits or works shows anyway, so it unfolds nothing.
+  const openParentKey = openThreadKey === null ? undefined : parentKeys.get(openThreadKey);
+  const unfoldsParent = openThreadKey !== null && !busyKeys.has(openThreadKey);
   const unfolded = new Set(unfoldedKeys);
-  if (openParentKey !== undefined && foldedFor !== openThreadKey) unfolded.add(openParentKey);
+  if (openParentKey !== undefined && unfoldsParent && foldedFor !== openThreadKey)
+    unfolded.add(openParentKey);
   const shown = new Set(
     input.threadKeys.filter((key) =>
       isRowShown({
