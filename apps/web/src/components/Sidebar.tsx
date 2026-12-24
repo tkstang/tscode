@@ -821,6 +821,7 @@ function useSidebarThreads(input: {
   const elsewhereCount = needsInputAcross.elsewhereKeys.size + workingAcross.elsewhereKeys.size;
   // custom: started threads right after the one they list under (tkstang/thread-nesting)
   const nesting = useThreadNesting({
+    threads,
     enabled: folderGroups === null,
     filteredKeys: input.filteredKeys,
     pinned: scopedPartition.pinnedThreads,
@@ -1583,7 +1584,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const folderMoveRowRef = useRef<HTMLElement | null>(null);
   const dragScrollRef = useRef<{
     readonly viewport: Element;
-    readonly top: number;
+    // custom: a held drag moves it (tkstang/thread-nesting)
+    top: number;
     readonly labelHeight: number;
     outside: boolean;
   } | null>(null);
@@ -2648,6 +2650,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     canHold: (key) => nestsHere(key) && !sidebarFilters.filteredKeys.has(key),
     parentKeys: nesting.parentKeys,
     startedBy: nesting.startedBy,
+    isOwnHeading: (key, headingKey) => {
+      const section = sectionByThreadKey.get(key);
+      if (section === "working") return headingKey === "shelf:working";
+      if (section === "needsInput") return headingKey === "shelf:needs-input";
+      return outlines.get(key)?.id === headingKey;
+    },
   });
   const applyNestDrop = useStableCallback((target: NestDropTarget) => {
     const { draggedKey, parentKey } = target;
@@ -2656,7 +2664,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (parentKey === null) return detachThread(draggedKey, thread.title);
     if (!checkThreadOperations([thread], undefined, messages)) return;
     const section = sectionByThreadKey.get(draggedKey);
-    const waits = section === "needsInput" || section === "working";
+    // A quiet one lists there only with its parent, and goes to the new one at once.
+    const quiet = nesting.parentKeys.has(draggedKey) && !nesting.busyKeys.has(draggedKey);
+    const waits = !quiet && (section === "needsInput" || section === "working");
     void nestThreadUnder({
       key: draggedKey,
       parentKey,
@@ -2782,6 +2792,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const nestTarget = outsideList ? null : nestDrop.move(point, moveThreadContextDrag);
     const contextDrag = outsideList || nestTarget !== null;
     const scroll = dragScrollRef.current;
+    // custom: the list stays where it was scrolled to, less the labels' room it loses
+    if (nestTarget !== null && scroll && !scroll.outside)
+      scroll.top = Math.max(0, scroll.viewport.scrollTop - scroll.labelHeight);
     const updateDragState = () =>
       setDragState((current) =>
         current === null || current.contextDrag === contextDrag

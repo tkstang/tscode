@@ -19,6 +19,8 @@ const NO_LINKS = {};
 
 /** Custom (tkstang/thread-nesting): the list with started threads under their starter. */
 export function useThreadNesting(input: {
+  /** Every loaded thread. One put under a thread that is gone goes by who started it again. */
+  readonly threads: readonly Thread[];
   /** Project folders list flat rows. */
   readonly enabled: boolean;
   /** Filtered rows that list only while they are open. Rows nested there would go with them. */
@@ -55,8 +57,20 @@ export function useThreadNesting(input: {
   }, [request]);
   const placed = useThreadNestingStore((state) => state.placed);
   const detached = new Set(detachedKeys);
+  const places = new Set(enabled ? Object.values(placed) : []);
+  const present = new Set(
+    places.size === 0
+      ? []
+      : input.threads.flatMap((thread) =>
+          thread.archivedAt === null && places.has(keyOf(thread)) ? [keyOf(thread)] : [],
+        ),
+  );
+  const placeOf = (key: string) => {
+    const place = enabled ? placed[key] : undefined;
+    return place !== undefined && present.has(place) ? place : undefined;
+  };
   const startedBy = (key: string) =>
-    (enabled ? placed[key] : undefined) ??
+    placeOf(key) ??
     (detached.has(key) ? null : ((links as Readonly<Record<string, string | null>>)[key] ?? null));
   const nesting = nestThreads<Thread>({
     sections: [input.pinned, input.active],

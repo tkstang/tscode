@@ -43,7 +43,8 @@ A thread that an agent started from another thread lists under that thread.
   (dec_ydsgqv2b62lt in `custom-t3`, 2026-12-24). The row lights up and the drag says "Nest under …".
   Moving on makes it a plain drag again, and a drag that doesn't stop still reorders. It joins the
   other thread's group, or leaves its own if that one has none. This works for any thread, whoever
-  started it, and wins over the recorded link. Over a nested row it means that row's parent.
+  started it, and wins over the recorded link while that other thread is there. Over a nested row it
+  means that row's parent. While the pointer scrolls the list from its edge, no hold begins.
 - **Drag a nested thread out of its nest** to list it by itself, as Detach does. Thomas asked for a
   drop on the group's title; a drop anywhere else in the list does it too, since Working and
   ungrouped threads have no such title. Both drops have Undo.
@@ -107,7 +108,11 @@ don't nest by dragging.
   `Sidebar.tsx` treats the drag like one outside the list, so the rows go back to their places and
   nothing sorts. In Pinned and Active the rows have moved aside by then, so the row dnd-kit has the
   drag over is the target there, not the one under the pointer.
+- Sorting shows section labels that the list loses during a hold. The scroll position is set back by
+  their height, not to where the drag began, which would jump a list that has scrolled since.
 - Where the user put a thread is saved per device as `placed`, and `startedBy` answers with it first.
+  A drop can't put a thread under one it started. Going back by Undo or the menu can, so that ends the
+  other thread's place instead (`endCircle`).
 
 ## Base and upgrade
 

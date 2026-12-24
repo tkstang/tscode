@@ -26,6 +26,8 @@ interface NestDropInput {
   readonly canHold: (key: string) => boolean;
   readonly parentKeys: ReadonlyMap<string, string>;
   readonly startedBy: (key: string) => string | null;
+  /** Whether the heading is the one the thread lists under, of its group or section. */
+  readonly isOwnHeading: (key: string, headingKey: string) => boolean;
 }
 
 /** Held this still over a thread, a drag means that thread and not a place between two. */
@@ -37,6 +39,8 @@ const DRIFT_PX = 12;
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const rowElement = (key: string) =>
   document.querySelector<HTMLElement>(`[data-app-sidebar] [data-sidebar-row="${CSS.escape(key)}"]`);
+const scrollTopOf = (key: string) =>
+  rowElement(key)?.closest('[data-slot="scroll-area-viewport"]')?.scrollTop ?? 0;
 const contains = (rect: DOMRect, { x, y }: Point) =>
   x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
 
@@ -100,8 +104,8 @@ function createNestDrop() {
     const nest = rowElement(parentKey)?.closest("li")?.getBoundingClientRect();
     if (nest === undefined || contains(nest, point)) return null;
     const key = keyAt(point);
-    const isHeading = key !== null && input?.sectionOf(key) === undefined;
-    return { draggedKey, parentKey: null, highlightKey: isHeading ? key : null };
+    const lights = key !== null && input?.isOwnHeading(draggedKey, key);
+    return { draggedKey, parentKey: null, highlightKey: lights ? key : null };
   };
   const stays = (point: Point) => {
     if (held === null) return false;
@@ -113,6 +117,22 @@ function createNestDrop() {
     clearTimeout(timer);
     timer = undefined;
     anchor = null;
+  };
+  const startHold = (point: Point, onHold: (point: Point) => void) => {
+    stopHold();
+    anchor = point;
+    const scrollTop = draggedKey === null ? 0 : scrollTopOf(draggedKey);
+    timer = setTimeout(() => {
+      // Still at the list's edge, the pointer is scrolling it and means no row yet.
+      if (draggedKey !== null && scrollTopOf(draggedKey) !== scrollTop) {
+        startHold(point, onHold);
+        return;
+      }
+      const found = underTarget(point);
+      if (found === null) return;
+      held = { target: found, at: point };
+      onHold(point);
+    }, HOLD_MS);
   };
 
   return {
@@ -134,16 +154,7 @@ function createNestDrop() {
       let target = held !== null && stays(point) ? held.target : null;
       if (target === null) {
         held = null;
-        if (anchor === null || distance(anchor, point) > STILL_PX) {
-          stopHold();
-          anchor = point;
-          timer = setTimeout(() => {
-            const found = underTarget(point);
-            if (found === null) return;
-            held = { target: found, at: point };
-            onHold(point);
-          }, HOLD_MS);
-        }
+        if (anchor === null || distance(anchor, point) > STILL_PX) startHold(point, onHold);
         target = outTarget(point);
       }
       light(target?.highlightKey ?? null);
@@ -151,7 +162,14 @@ function createNestDrop() {
     },
     parentOf: (key: string) => input?.parentKeys.get(key) ?? null,
     /** What the release at `point` does. */
-    release: (point: Point) => (held !== null && stays(point) ? held.target : outTarget(point)),
+    release(point: Point): NestDropTarget | null {
+      if (held === null || !stays(point)) return outTarget(point);
+      const { draggedKey: key, parentKey } = held.target;
+      // The thread can have been settled or moved while the drag was held over it.
+      const holds =
+        input !== null && parentKey !== null && resolveNestParent(key, parentKey, input) !== null;
+      return holds ? held.target : null;
+    },
     /** Outside the list the drag means something else. */
     leave() {
       stopHold();
