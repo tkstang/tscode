@@ -1,7 +1,7 @@
 import { minuteTick } from "@t3tools/client-runtime/clock";
 import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { KeybindingCommand, ScopedThreadRef } from "@t3tools/contracts";
-import { Navigate, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import {
   useEffect,
   useLayoutEffect,
@@ -25,7 +25,11 @@ import { cn } from "../lib/utils";
 import { visibleClock } from "../lib/visibleClock";
 import { registerCommands } from "../shortcuts/dispatcher";
 import { readThreadShell, useQuietThreadShell } from "../state/entities";
-import { buildThreadRouteParams, type ThreadRouteTarget } from "../threadRoutes";
+import {
+  buildDraftThreadRouteParams,
+  buildThreadRouteParams,
+  type ThreadRouteTarget,
+} from "../threadRoutes";
 import {
   canStillResume,
   findSplitForThread,
@@ -35,6 +39,9 @@ import {
   routeSurvivor,
   type SavedSplit,
 } from "./splitPanes.logic";
+import { paneTarget, useDraftPane, useDraftRouteRef } from "./draftPane";
+import { NavigateToPane } from "./NavigateToPane";
+import { NewBesideShortcut } from "./NewBesideShortcut";
 import { SplitDivider } from "./SplitDivider";
 import { SplitDropOverlay } from "./SplitDropOverlay";
 import { ResumeGridControl, SplitPaneControls } from "./SplitPaneControls";
@@ -65,7 +72,10 @@ export function SplitAwareThreadRouteView(props: {
 }) {
   const { target, background } = props;
   const wide = !useMediaQuery("max-md");
-  const routeRef = target.kind === "server" ? target.threadRef : null;
+  // custom: a draft can be a pane too (tkstang/new-beside)
+  const draftRef = useDraftRouteRef(target.kind === "draft" ? target.draftId : null);
+  useDraftPane(draftRef);
+  const routeRef = target.kind === "server" ? target.threadRef : draftRef;
   const routeKey = routeRef === null ? null : scopedThreadKey(routeRef);
   const routedSplit = useSplitPanesStore((state) =>
     routeRef === null ? null : findSplitForThread(state, routeRef),
@@ -79,8 +89,7 @@ export function SplitAwareThreadRouteView(props: {
   // The survivor shows at once, in the same workspace, so the other panes stay mounted. Under
   // Settings or Usage the URL is the modal's, so the route follows once the thread's route returns.
   const shownRef = forwardTo ?? routeRef;
-  const shownTarget: ThreadRouteTarget =
-    forwardTo === null ? target : { kind: "server", threadRef: forwardTo };
+  const shownTarget: ThreadRouteTarget = forwardTo === null ? target : paneTarget(forwardTo);
   const shownSplit = useSplitPanesStore((state) =>
     shownRef === null ? null : findSplitForThread(state, shownRef),
   );
@@ -110,7 +119,9 @@ export function SplitAwareThreadRouteView(props: {
   const readCanResume = () => collapsedAt !== null && canStillResume(collapsedAt, Date.now());
   const canResume = useSyncExternalStore(clock.subscribe, readCanResume, readCanResume);
 
-  useOptionClickToSplit(wide && !background ? shownRef : null);
+  // A draft on its own takes no other panes. The shortcut is how it gets beside a thread.
+  const takesPanes = wide && !background && (target.kind === "server" || shownSplit !== null);
+  useOptionClickToSplit(takesPanes ? shownRef : null);
 
   return (
     <>
@@ -118,11 +129,7 @@ export function SplitAwareThreadRouteView(props: {
       {forwardTo !== null && !background ? (
         // The routed pane's thread left its split (archived, deleted or moved): the route goes to
         // the pane that takes its place, instead of upstream's missing-thread view sending it home.
-        <Navigate
-          to="/$environmentId/$threadId"
-          params={buildThreadRouteParams(forwardTo)}
-          replace
-        />
+        <NavigateToPane pane={forwardTo} />
       ) : null}
       <SplitWorkspace
         split={wide ? shownSplit : null}
@@ -130,7 +137,12 @@ export function SplitAwareThreadRouteView(props: {
         routeRef={shownRef}
         target={shownTarget}
         background={background}
-        droppable={wide && !background}
+        droppable={takesPanes}
+      />
+      <NewBesideShortcut
+        anchor={background ? null : shownRef}
+        wide={wide}
+        roomBeside={roomBeside}
       />
     </>
   );
@@ -244,9 +256,15 @@ function SplitWorkspace(props: {
   const removeThread = useSplitPanesStore((state) => state.removeThread);
   const reconcile = useSplitPanesStore((state) => state.reconcile);
   const setRoot = useSplitPanesStore((state) => state.setRoot);
-  const focusPane = useStableCallback((ref: ScopedThreadRef) =>
-    navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(ref) }),
-  );
+  const focusPane = useStableCallback((ref: ScopedThreadRef) => {
+    const pane = paneTarget(ref);
+    return pane.kind === "draft"
+      ? navigate({
+          to: "/draft/$draftId",
+          params: buildDraftThreadRouteParams(pane.draftId),
+        })
+      : navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(ref) });
+  });
   // Only once the pane has the route: another navigation may have overtaken the one it asked for.
   const expandRouted = useStableCallback((ref: ScopedThreadRef) => {
     if (split !== null && routeKey === scopedThreadKey(ref)) setExpanded(ref);
@@ -340,11 +358,7 @@ function SplitWorkspace(props: {
             )}
             {/* Under a modal the route stays put; the forward runs when the thread's route returns. */}
             {survivor !== null && !background ? (
-              <Navigate
-                to="/$environmentId/$threadId"
-                params={buildThreadRouteParams(survivor)}
-                replace
-              />
+              <NavigateToPane pane={survivor} />
             ) : (
               <ThreadRouteView target={target} background={background} />
             )}

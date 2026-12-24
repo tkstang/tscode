@@ -9,6 +9,7 @@ import { startPaletteThreadDrag } from "../components/CommandPalette.drag";
 import { BackgroundThreadContext, HiddenThreadContext } from "../components/chat/backgroundThread";
 import { PoppedOutThreadState } from "../components/ThreadPopoutHost";
 import { toastManager } from "../components/ui/toast";
+import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { ComposerHandleContext } from "../composerHandleContext";
 import { useDiffPanelStore } from "../diffPanelStore";
 import type { SideChatParentPanel } from "../lib/sideChatPane";
@@ -21,6 +22,7 @@ import { isThreadRouteSnapshotAuthoritative } from "../threadRoutes";
 import { cn } from "../lib/utils";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "../workspaceTitlebar";
 import { SPLIT_COPY } from "./copy";
+import { useDraftIdOfPane } from "./draftPane";
 import { usePaneLifecycle } from "./SplitLifecycle";
 import { SplitPaneControls } from "./SplitPaneControls";
 
@@ -106,6 +108,7 @@ export function SplitSecondaryPane(props: {
   // updates the saved split in the same commit. A thread hidden by a view filter only hides here:
   // filters change often, and the saved split should survive them.
   const { renderState, verdict } = usePaneLifecycle(threadRef);
+  const draftId = useDraftIdOfPane(threadRef);
   const hostUnavailable =
     renderState === "unreachable"
       ? SPLIT_COPY.hostUnreachable
@@ -169,14 +172,20 @@ export function SplitSecondaryPane(props: {
           onClick={() => onFocus()}
           // The same drag as a sidebar thread's, so the split's drop layer moves this pane.
           onPointerDown={(event) => {
-            startPaletteThreadDrag(event.nativeEvent, threadRef, shell?.title ?? SPLIT_COPY.thread);
+            startPaletteThreadDrag(
+              event.nativeEvent,
+              threadRef,
+              shell?.title ?? (draftId === null ? SPLIT_COPY.thread : SPLIT_COPY.newThread),
+            );
           }}
         >
-          {shell?.title ?? SPLIT_COPY.thread}
+          {shell?.title ?? (draftId === null ? SPLIT_COPY.thread : SPLIT_COPY.newThread)}
         </button>
         <SplitPaneControls onExpand={onExpand} onCollapseGrid={onCollapseGrid} onClose={onRemove} />
       </div>
-      {hidden ? (
+      {draftId !== null ? (
+        <UnsentDraft draftId={draftId} />
+      ) : hidden ? (
         <p className="p-3 text-xs text-muted-foreground">{SPLIT_COPY.hiddenByFilter}</p>
       ) : hostUnavailable !== null ? (
         <p className="p-3 text-xs text-muted-foreground" data-split-pane-unavailable>
@@ -201,6 +210,27 @@ export function SplitSecondaryPane(props: {
           </BackgroundThreadContext>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Custom (tkstang/new-beside): an embedded chat can't be a draft, so this shows its text instead. */
+function UnsentDraft(props: { readonly draftId: DraftId }) {
+  const prompt = useComposerDraftStore((store) => store.getComposerDraft(props.draftId)?.prompt);
+  return (
+    <div
+      className="flex min-h-0 flex-1 cursor-text flex-col justify-end gap-2 p-4"
+      data-split-draft
+    >
+      <p className="text-xs text-muted-foreground">{SPLIT_COPY.notSent}</p>
+      {prompt ? (
+        <p
+          dir="auto"
+          className="line-clamp-6 rounded-lg border border-border p-3 text-sm break-words whitespace-pre-wrap"
+        >
+          {prompt}
+        </p>
+      ) : null}
     </div>
   );
 }

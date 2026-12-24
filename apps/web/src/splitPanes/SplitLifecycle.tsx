@@ -13,6 +13,7 @@ import {
   resolveThreadRouteRenderState,
   type ThreadRouteRenderState,
 } from "../threadRoutes";
+import { useDraftIdOfPane } from "./draftPane";
 import { panesOf, type PaneLifecycleVerdict } from "./splitPanes.logic";
 import { useSplitPanesStore } from "./splitPanesStore";
 
@@ -35,17 +36,20 @@ export function usePaneLifecycle(ref: ScopedThreadRef | null): PaneLifecycle {
     environmentUnreachableAtom(ref?.environmentId ?? null),
   );
   const connected = useConnectedEnvironmentIds();
+  // custom: a thread that is not sent yet is only here (tkstang/new-beside)
+  const isDraft = useDraftIdOfPane(ref) !== null;
+  const readsDetail = shell === null && ref !== null && !isDraft;
   // Only an unlisted thread (archived, deleted, or not yet listed) needs its own detail read.
   const unlistedDetail = useEnvironmentThread(
-    shell === null && ref !== null ? ref.environmentId : null,
-    shell === null && ref !== null ? ref.threadId : null,
+    readsDetail ? ref.environmentId : null,
+    readsDetail ? ref.threadId : null,
   );
   const renderState = resolveThreadRouteRenderState({
     bootstrapComplete: isThreadRouteSnapshotAuthoritative(shellStatus),
     serverThreadExists: shell !== null,
     serverThreadDeleted: shell?.deletedAt != null,
     unlistedThreadDetail: unlistedDetail,
-    draftThreadExists: false,
+    draftThreadExists: isDraft,
     environmentUnreachable,
   });
   const handoff = shell?.handoff;
