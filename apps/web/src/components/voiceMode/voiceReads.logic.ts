@@ -46,6 +46,8 @@ export interface VoiceMachine {
   readonly connected: boolean;
   /** Normally off (a laptop that sleeps): not named as a gap. */
   readonly expectedOffline: boolean;
+  /** Its threads are left out: which are hidden automations isn't known yet. */
+  readonly unjudged?: true;
 }
 
 export interface VoiceQuestion {
@@ -139,17 +141,17 @@ const isoOrUndefined = (value: string | null | undefined) => value ?? undefined;
 /**
  * The threads voice may bring up. `listed` is what Home lists (`environmentId:threadId`), or
  * undefined until its rules have run. A thread they haven't judged is left out unless it waits on
- * Thomas, which no rule hides.
+ * Thomas, which no rule hides, or this session `launched` it.
  */
 export function voiceListedShells(
   shells: readonly EnvironmentThreadShell[],
   listed: ReadonlySet<string> | undefined,
+  launched: ReadonlySet<string>,
 ): readonly EnvironmentThreadShell[] {
-  return shells.filter(
-    (shell) =>
-      listed?.has(threadItemKey(shell.environmentId, shell.id)) === true ||
-      automationThreadNeedsUser(shell),
-  );
+  return shells.filter((shell) => {
+    const key = threadItemKey(shell.environmentId, shell.id);
+    return listed?.has(key) === true || launched.has(key) || automationThreadNeedsUser(shell);
+  });
 }
 
 /** Every live thread, classified by Home's rules; working and quiet threads after. */

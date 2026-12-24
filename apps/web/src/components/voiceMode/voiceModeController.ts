@@ -23,7 +23,12 @@ import { voiceClock } from "./voiceClock";
 import { resolveLaunchTarget } from "./voiceModeLaunch";
 import { voiceModeSender } from "./voiceModeSender";
 import { startVoiceAudio, type VoiceAudio } from "./voiceModeAudio";
-import { onVoiceThreadsChanged, voiceModeReads } from "./voiceModeReads";
+import {
+  forgetLaunchedThreads,
+  listLaunchedThread,
+  onVoiceThreadsChanged,
+  voiceModeReads,
+} from "./voiceModeReads";
 import { skillResultNote, skillWatchStep, type SkillWatch } from "./skillResults.logic";
 import { recordVoiceMeasures } from "./voiceModeMeasures";
 import { readVoiceModeSettings } from "./voiceModeSettings";
@@ -118,9 +123,11 @@ const acts = new VoiceActs(voiceModeSender, actLabel, {
     if (owner === sessionOwner) session.note(text);
   },
   changed: () => set({ acts: acts.views() }),
-  skillLaunched: (launch, owner) => {
+  launched: ({ skill, ...thread }, owner) => {
     if (owner === undefined || owner !== sessionOwner || !voiceModeRunning()) return;
-    skillWatches.push({ ...launch, seenWorking: false });
+    listLaunchedThread(threadItemKey(thread.environmentId, thread.threadId));
+    if (skill === undefined) return;
+    skillWatches.push({ ...thread, skill, seenWorking: false });
     checkWatches();
   },
   tellWhenDone: (watch, owner) => {
@@ -169,6 +176,7 @@ function checkSkillWatches() {
 }
 
 function clearWatches() {
+  forgetLaunchedThreads();
   skillWatches = [];
   doneWatches?.clear();
   doneWatches = undefined;

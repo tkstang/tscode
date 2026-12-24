@@ -8,7 +8,14 @@ import {
   type ExcerptView,
 } from "./fields.logic";
 import type { HandleTable } from "./handles.logic";
-import { objectArgs, overlap, words, type Coverage, type VoiceToolError } from "./readTools.logic";
+import {
+  objectArgs,
+  overlap,
+  unjudgedMachines,
+  words,
+  type Coverage,
+  type VoiceToolError,
+} from "./readTools.logic";
 import type {
   VoiceReadFailure,
   VoiceReads,
@@ -74,6 +81,8 @@ export interface ActivityGaps {
   readonly failedReads: number;
   readonly unread: number;
   readonly historyIncomplete: number;
+  /** Machines whose threads are left out until their automations are known. */
+  readonly unjudged: readonly string[];
 }
 
 export interface ActivityResult {
@@ -147,7 +156,10 @@ export async function getActivity(
   let failedReads = 0;
   let unread = 0;
   let historyIncomplete = 0;
+  // Read after the threads were: Thomas may have hidden one meanwhile.
+  const listed = only === undefined ? new Set(reads.items().map((item) => item.key)) : undefined;
   chosen.forEach((candidate, index) => {
+    if (listed?.has(candidate.item.key) === false) return;
     const state = states[index];
     if (state === undefined) {
       unread += 1;
@@ -169,6 +181,7 @@ export async function getActivity(
     failedReads,
     unread,
     historyIncomplete,
+    unjudged: only === undefined ? unjudgedMachines(machines) : [],
   };
   const coverage: Coverage = !anyRead
     ? "none"
@@ -176,7 +189,8 @@ export async function getActivity(
         gaps.truncated > 0 ||
         failedReads > 0 ||
         unread > 0 ||
-        historyIncomplete > 0
+        historyIncomplete > 0 ||
+        gaps.unjudged.length > 0
       ? "partial"
       : "full";
   const sentence = activityCoverageSentence(coverage, gaps, maxThreads);
@@ -334,6 +348,10 @@ export function activityCoverageSentence(
   if (gaps.historyIncomplete > 0)
     parts.push(
       `${gaps.historyIncomplete} ${plural(gaps.historyIncomplete, "thread")} may have activity in this window that T3 didn't send`,
+    );
+  if (gaps.unjudged.length > 0)
+    parts.push(
+      `threads on ${gaps.unjudged.join(", ")} are left out until T3 says which are automations`,
     );
   const lead =
     coverage === "none"

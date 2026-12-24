@@ -18,7 +18,7 @@ import {
 import { compileHiddenFilters, isAutomationsSpaceHeld } from "./sidebarSpaces.logic";
 import { useSidebarSpaceScope } from "../sidebarHost";
 import { useSidebarSpacesStore } from "./sidebarSpacesStore";
-import { useAutomationThreadKeys } from "./useAutomationThreadKeys";
+import { useAutomationThreadKeys, useUnindexedEnvironmentIds } from "./useAutomationThreadKeys";
 import type { SpaceRouteReveal } from "./useSpaceRouteReveal";
 
 export interface SidebarInboxHiding {
@@ -133,6 +133,9 @@ export function useSidebarInboxThreads(input: {
   };
 }
 
+const environmentIdsOf = (threads: ReadonlyArray<EnvironmentThreadShell>): EnvironmentId[] =>
+  [...new Set(threads.map((thread) => thread.environmentId))].toSorted();
+
 /** The compiled hidden rules and Filters toggles, and every thread described for them. */
 function useSidebarFilterRows(input: {
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
@@ -144,9 +147,7 @@ function useSidebarFilterRows(input: {
   const showHiddenProjects = useSidebarSpacesStore((state) => state.showHiddenProjects);
   const showHiddenThreads = useSidebarSpacesStore((state) => state.showHiddenThreads);
   const showAutomations = useSidebarSpacesStore((state) => state.showAutomations);
-  const rowEnvironmentIds = [
-    ...new Set(input.threads.map((thread) => thread.environmentId)),
-  ].toSorted() as EnvironmentId[];
+  const rowEnvironmentIds = environmentIdsOf(input.threads);
   const automationKeys = useAutomationThreadKeys({ rowEnvironmentIds });
   const filters = compileHiddenFilters({ hiddenRules, hiddenProjectKeys, hiddenThreadKeys });
   const rows = describeSidebarFilterRows(input.threads, {
@@ -161,14 +162,21 @@ function useSidebarFilterRows(input: {
 /**
  * Custom (tkstang/home-hidden): what the sidebar's Filters leave out of every Space, for Home and
  * voice (tkstang/voice). Quiet shells, as in the sidebar, so streaming ticks don't re-run the
- * rules; `filteredKeys` judges exactly `threads`.
+ * rules; `filteredKeys` judges exactly `threads`. In `unjudgedEnvironmentIds`, automations are hidden
+ * but can't be told apart yet: Home shows those threads meanwhile, voice doesn't.
  */
 export function useHomeThreadFilter(): {
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
   readonly filteredKeys: ReadonlySet<string>;
+  readonly unjudgedEnvironmentIds: ReadonlyArray<string>;
 } {
   const threads = useThreadsWithReplyAsks(useQuietThreadShells());
   const projectNamesOf = useSidebarProjectNamesOf();
   const { rows, toggles } = useSidebarFilterRows({ threads, projectNamesOf });
-  return { threads, filteredKeys: resolveSpacelessFilteredKeys(rows, toggles) };
+  const unindexed = useUnindexedEnvironmentIds({ rowEnvironmentIds: environmentIdsOf(threads) });
+  return {
+    threads,
+    filteredKeys: resolveSpacelessFilteredKeys(rows, toggles),
+    unjudgedEnvironmentIds: toggles.showAutomations ? [] : unindexed,
+  };
 }

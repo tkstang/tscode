@@ -2,7 +2,7 @@ import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it } from "vite-plus/test";
 
-import { AUTOMATION_KEYS_SEPARATOR, makeAutomationKeysAtomFamily } from "./automationKeysAtom";
+import { AUTOMATION_KEYS_SEPARATOR, makeAutomationAtoms } from "./automationKeysAtom";
 import type { AutomationShellInput, AutomationTaskInput } from "./automationThreads.logic";
 
 const projectId = ProjectId.make("project-1");
@@ -40,7 +40,7 @@ type TaskResult = AsyncResult.AsyncResult<
 const keyOf = (rows: EnvironmentId[], connected: EnvironmentId[]) =>
   [rows.join("\n"), connected.join("\n")].join(AUTOMATION_KEYS_SEPARATOR);
 
-describe("makeAutomationKeysAtomFamily", () => {
+describe("makeAutomationAtoms", () => {
   it("keeps a disconnected host's last task index while its rows are still listed", () => {
     const tasks = new Map<EnvironmentId, Atom.Writable<TaskResult>>([
       [local, Atom.make<TaskResult>(AsyncResult.success({ tasks: [] }))],
@@ -50,7 +50,7 @@ describe("makeAutomationKeysAtomFamily", () => {
       [local, Atom.make<ReadonlyArray<AutomationShellInput>>([])],
       [remote, Atom.make<ReadonlyArray<AutomationShellInput>>([runThread])],
     ]);
-    const family = makeAutomationKeysAtomFamily({
+    const { keys: family } = makeAutomationAtoms({
       tasks: (environmentId) => tasks.get(environmentId)!,
       threads: (environmentId) => threads.get(environmentId)!,
     });
@@ -66,6 +66,22 @@ describe("makeAutomationKeysAtomFamily", () => {
     const unmountDropped = registry.mount(dropped);
     expect([...registry.get(dropped)]).toEqual(["remote:run-1"]);
     unmountDropped();
+    registry.dispose();
+  });
+
+  it("names a host whose tasks haven't loaded, until they do, even when it has none", () => {
+    const tasks = Atom.make<TaskResult>(AsyncResult.initial(true));
+    const atoms = makeAutomationAtoms({
+      tasks: () => tasks,
+      threads: () => Atom.make<ReadonlyArray<AutomationShellInput>>([runThread]),
+    });
+    const registry = AtomRegistry.make();
+    const key = keyOf([local, remote], [remote]);
+    const unmount = registry.mount(atoms.unindexed(key));
+    expect(registry.get(atoms.unindexed(key))).toBe("local\nremote");
+    registry.set(tasks, AsyncResult.success({ tasks: [] }));
+    expect(registry.get(atoms.unindexed(key))).toBe("local");
+    unmount();
     registry.dispose();
   });
 });

@@ -44,6 +44,7 @@ function machines(): VoiceMachine[] {
       label: resolveEnvironmentNickname(nicknames, summary.environmentId, summary.environmentLabel),
       connected: summary.connectionState === "connected",
       expectedOffline: summary.isExpectedOffline === true,
+      ...(listed?.unjudged.has(summary.environmentId) ? { unjudged: true as const } : {}),
     }));
 }
 
@@ -61,11 +62,22 @@ export function onVoiceThreadsChanged(listener: () => void): () => void {
   return appAtomRegistry.subscribe(environmentThreadShells.visibleThreadShellsAtom, listener);
 }
 
-let listed: ReadonlySet<string> | undefined;
+interface ListedThreads {
+  readonly keys: ReadonlySet<string>;
+  /** Environments whose threads are left out until their automations are known. */
+  readonly unjudged: ReadonlySet<string>;
+}
+
+let listed: ListedThreads | undefined;
+/** Threads this session started: Thomas asked for them aloud, whatever rule hides them. */
+const launched = new Set<string>();
+
+export const listLaunchedThread = (key: string) => void launched.add(key);
+export const forgetLaunchedThreads = () => launched.clear();
 
 /** What Home lists now, from `VoiceModeThreadFilter`; undefined while voice isn't running. */
-export function setVoiceListedThreads(keys: ReadonlySet<string> | undefined): void {
-  listed = keys;
+export function setVoiceListedThreads(next: ListedThreads | undefined): void {
+  listed = next;
 }
 
 function threadItems(shells: readonly EnvironmentThreadShell[]): VoiceThreadItem[] {
@@ -82,7 +94,7 @@ function threadItems(shells: readonly EnvironmentThreadShell[]): VoiceThreadItem
 
 export const voiceModeReads: VoiceReads = {
   machines,
-  items: () => threadItems(voiceListedShells(readVisibleThreadShells(), listed)),
+  items: () => threadItems(voiceListedShells(readVisibleThreadShells(), listed?.keys, launched)),
   reachable: () => threadItems(readVisibleThreadShells()),
   read: async (environmentId, threadId) => {
     const result = await executeAtomQuery(
