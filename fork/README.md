@@ -79,6 +79,11 @@ after an upgrade.
 - **Decisions live in Metas,** Thomas's private decision record: `custom-t3` for the fork, `t3-home-design`
   for the December 2026 sidebar redesign and Home's next design, `switchboard` for the services voice and Home
   read. The `dec_…` IDs on each page point there. Ask Thomas before reversing one.
+- **Fork tests go in fork-owned files,** next to the fork's code. Tests added to upstream's files conflict on
+  ports. Some upstream files still hold ours, and `port-review.sh` lists them; move them out when a port
+  conflicts there. A test that needs upstream's private setup may stay.
+- **T3's own name and links stay.** This frontend runs inside the official app, so there is no rebranding. Only
+  a link that would send a problem in the fork to upstream is wrong here.
 - **English only.** New text isn't translated, because regenerating the catalogs would conflict with every
   nightly. The i18n check fails as a result, and that is accepted.
 - **This repository is public.** Keep private names, machine addresses and accounts out of pages, tests and
@@ -87,10 +92,17 @@ after an upgrade.
 ## Moving to a new nightly
 
 Thomas updates T3 first, then the fork follows the version that was installed. `dry-run.sh` shows what will
-conflict, `port.sh` moves the branches, `check.sh` runs everything, and `stage.sh` copies the build to the
+conflict, `port-review.sh` lists what can break without a conflict, `port.sh` moves the branches, `check.sh` runs everything, and `stage.sh` copies the build to the
 desktop. Turn on `git config rerere.enabled true` so earlier conflict resolutions replay. For a conflict that
 needed judgment, add a dated line under "## Ports" in that feature's page: the file, what upstream changed, and
 how the fork's change was kept. The feature pages list what to check afterwards.
+
+A clean merge proves little, so the review also goes through `port-review.sh`:
+
+- Change each new or changed setting and confirm it still does something you can see, also in what the fork
+  replaced: the sidebar, split panes, Home and the voice panel.
+- Open each entry point it lists, such as the command palette, a menu or a shortcut, in the combined app.
+- Read the files both sides changed. Judge each new outside link.
 
 ## Scripts
 
@@ -101,5 +113,6 @@ Nothing here ships in the app.
 - `stage.sh <ssh-host> <nightly>`: copies the build to `~/Code/t3-frontends/custom-<nightly>` on the host and checks it, after `check-build.sh` passes. It refuses a folder that already exists, and afterwards keeps only the builds for the three newest nightlies and the newest backup.
 - `check-build.sh <nightly>`: confirms every feature in `features.tsv` is merged into HEAD as `tkstang/<feature>-<nightly>` and that the web build contains the feature's marker string and is newer than HEAD.
 - `dry-run.sh <new-tag> [<old-nightly>]`: trial-merges each feature branch and the combined branch onto a new nightly tag with `git merge-tree`, changing nothing. It names the first feature that conflicts, lists the files, and prints the "Ports" notes of the conflicting features' docs.
+- `port-review.sh <new-tag> [<old-nightly>] [<branch>] [<path>...]`: lists upstream's new settings and what reads them, new or shared entry points, new outside links, files both sides changed, and fork files upstream moved. Changes nothing. Give a branch and paths to use it for another client, such as `apps/mobile`.
 - `port.sh <old-nightly> <new-tag> all|plan|pick|merge`: moves each feature to a new nightly in `features.tsv` order, cherry-picking its own commits onto the new tag, onto the feature it was built on, or onto the new combined branch, then merging it into the combined branch. It stops on a conflict; the script's header says how to resume.
 - `features.tsv`: the features in assembly order, with each one's build marker.
