@@ -12,7 +12,7 @@ type Thread = EnvironmentThreadShell;
 const keyOf = (thread: Thread) => scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
 const NO_LINKS = {};
 
-/** Custom (tkstang/thread-nesting): Pinned and Active with started threads under their starter. */
+/** Custom (tkstang/thread-nesting): the list with started threads under their starter. */
 export function useThreadNesting(input: {
   /** Project folders list flat rows. */
   readonly enabled: boolean;
@@ -22,6 +22,8 @@ export function useThreadNesting(input: {
   readonly active: readonly Thread[];
   /** The same Space's rows in Needs input and Working. */
   readonly away: readonly Thread[];
+  /** Those of them whose section is open. A closed one would hide what nests there. */
+  readonly hosts: readonly Thread[];
   readonly connectedEnvironmentIds: readonly EnvironmentId[];
 }) {
   const nestingOn = useThreadNestingStore((state) => state.enabled);
@@ -47,14 +49,23 @@ export function useThreadNesting(input: {
     requestLaunchLinks(keys);
   }, [request]);
   const detached = new Set(detachedKeys);
-  return nestThreads<Thread>({
+  const nesting = nestThreads<Thread>({
     sections: [input.pinned, input.active],
     away: input.away,
+    hosts: input.hosts,
     holdsNoRows: input.filteredKeys,
     keyOf,
     startedBy: (key) =>
       detached.has(key) ? null : ((links as Readonly<Record<string, string | null>>)[key] ?? null),
   });
+  return {
+    ...nesting,
+    /** `rows` with what each carries from another section right after it. */
+    withCarried: (rows: readonly Thread[]) =>
+      nesting.carried.size === 0
+        ? rows
+        : rows.flatMap((row) => [row, ...(nesting.carried.get(keyOf(row)) ?? [])]),
+  };
 }
 
 /** Which nested rows show, and the keys of every row drawn in order. */

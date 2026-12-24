@@ -27,6 +27,7 @@ import {
   type FakeDriver,
 } from "../../test/fakeEnvironment";
 import { render } from "../../test/render";
+import { useLaunchLinksStore } from "~/components/sidebar/nesting/launchLinks";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { MessageId, type ScopedThreadRef } from "@t3tools/contracts";
 import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";
@@ -984,6 +985,46 @@ it("the Working heading opens its threads as one split, and no others", async ()
     expect(working.map((thread) => thread.id)).toContain(routedId(app));
   });
   await expect.poll(() => document.querySelectorAll("[data-split-slot]").length).toBe(2);
+});
+
+// Custom (tkstang/thread-nesting)
+it("a group's menu reaches a thread nested under its starter in another section", async () => {
+  const group = { id: "g", name: "Nested group" };
+  const grouped = (id: string) => ({ ...threadWithHistory(id, 1), group });
+  const [quiet, child, base] = ["thread-quiet", "thread-child", "thread-starter"].map(grouped);
+  const starter = {
+    ...base!,
+    runs: base!.runs.map((run) => ({ ...run, status: "running" as const, completedAt: null })),
+  };
+  const [refQuiet, refChild, refStarter] = [quiet!, child!, starter].map((thread) =>
+    scopeThreadRef(ENVIRONMENT_ID, thread.id),
+  );
+  const { links } = useLaunchLinksStore.getState();
+  using _links = { [Symbol.dispose]: () => useLaunchLinksStore.setState({ links }) };
+  useLaunchLinksStore.setState({
+    links: { [scopedThreadKey(refChild!)]: scopedThreadKey(refStarter!) },
+  });
+  localStorage.setItem("t3code:sidebar:working-expanded", "true");
+  using _expanded = {
+    [Symbol.dispose]: () => localStorage.removeItem("t3code:sidebar:working-expanded"),
+  };
+  using _style = useAppCss();
+  await using _app = await openSplit([quiet!, child!, starter], null, refQuiet!, [1600, 1000], {
+    settings: { threadGroupsEnabled: true },
+  });
+
+  await expect.element(page.getByRole("button", { name: /^1 thread it started/ })).toBeVisible();
+  expect(sidebarRow(refChild!)).toBeNull();
+  const item = page.getByRole("menuitem", { name: "Open 3 threads as split" });
+  // The sidebar ignores presses on a row it just moved.
+  await vi.waitFor(
+    async () => {
+      const heading = document.querySelector('[data-sidebar-row="group:active:g"]');
+      await userEvent.click(heading!, { button: "right" });
+      expect(item.query()).not.toBeNull();
+    },
+    { timeout: 5_000 },
+  );
 });
 
 const paneIdsOf = (splits: ReadonlyArray<Parameters<typeof panesOf>[0]>) =>

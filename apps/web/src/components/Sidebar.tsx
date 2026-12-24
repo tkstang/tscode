@@ -824,6 +824,10 @@ function useSidebarThreads(input: {
       flat: folderGroups !== null,
     }),
     away: [...scopedPartition.needsInputThreads, ...scopedPartition.workingThreads],
+    hosts: [
+      ...(needsInputExpanded ? scopedPartition.needsInputThreads : EMPTY_THREADS),
+      ...(workingShelfExpanded ? scopedPartition.workingThreads : EMPTY_THREADS),
+    ],
     connectedEnvironmentIds,
   });
   const [nestedPinned = EMPTY_THREADS, nestedActive = EMPTY_THREADS] = nesting.sections;
@@ -921,23 +925,25 @@ function useSidebarThreads(input: {
             canShowLess: showAll && hidden.length > 0,
           };
         });
+  // custom: with the rows a thread carries from another section (tkstang/thread-nesting)
+  const { withCarried } = nesting;
   const orderedThreads = [
-    ...visibleNeedsInputThreads,
+    ...withCarried(visibleNeedsInputThreads),
     ...(input.spaceVisitorThread ? [input.spaceVisitorThread] : []),
-    ...pinnedThreads,
+    ...withCarried(pinnedThreads),
     ...(projectFolders === null
       ? activeThreads
       : projectFolders.flatMap((folder) => folder.threads)),
-    ...visibleWorkingThreads,
+    ...withCarried(visibleWorkingThreads),
     ...visibleSnoozedThreads,
     ...renderedSettledThreads,
   ];
   const sectionByThreadKey = new Map<string, SidebarSection>();
   for (const [list, section] of [
-    [needsInputThreads, "needsInput"],
-    [pinnedThreads, "pinned"],
+    [withCarried(needsInputThreads), "needsInput"],
+    [withCarried(pinnedThreads), "pinned"],
     [activeThreads, "active"],
-    [workingThreads, "working"],
+    [withCarried(workingThreads), "working"],
     [snoozedThreads, "snoozed"],
     [settledThreads, "settled"],
   ] as const) {
@@ -956,10 +962,10 @@ function useSidebarThreads(input: {
       optimisticDrop === null
         ? partition.searchableThreads
         : [
-            ...needsInputThreads,
-            ...pinnedThreads,
+            ...withCarried(needsInputThreads),
+            ...withCarried(pinnedThreads),
             ...activeThreads,
-            ...workingThreads,
+            ...withCarried(workingThreads),
             ...snoozedThreads,
             ...settledThreads,
           ],
@@ -3229,7 +3235,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     listMotionRef.current?.update(listMotionPass.animate && shelvesUnchanged);
   }, [listMotionPass, shelfLayoutKey]);
   // custom: a row nested under the dragged one can hold its group's place (tkstang/thread-nesting)
-  const nestedKeysOf = (key: string) => (nesting.nests.get(key)?.nested ?? []).map(threadShellKey);
+  // One carried from another section holds no place in this one.
+  const nestedKeysOf = (key: string) =>
+    (nesting.nests.get(key)?.nested ?? [])
+      .filter((thread) => !nesting.carried.get(key)?.includes(thread))
+      .map(threadShellKey);
   const nestedHeirOf = (key: string) => resolveNestedHeir(sidebarListItems, key, nestedKeysOf(key));
   const resolveDropTarget = (activeKey: string, overId: string) =>
     resolveSidebarDropTarget(
@@ -3452,26 +3462,31 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     // custom: the held order names nested rows again, or the drop would read as already changed.
     // Those of a row that leaves its section or group stay behind (tkstang/thread-nesting).
     const leavesSection = sectionByThreadKey.get(activeKey) !== target.section;
-    const leavesNested = leavesSection || target.group !== (activeThread.group?.id ?? null);
+    const leavesGroup = target.group !== (activeThread.group?.id ?? null);
+    const leavesNested = leavesSection || leavesGroup;
+    // Rows it carried from Active are in that section's list again once it lands there.
+    const returning =
+      leavesSection && target.section === "active"
+        ? (nesting.carried.get(activeKey) ?? []).map(threadShellKey)
+        : [];
     const withNested = (order: readonly string[]) => {
       const rows = order.filter((key) => !nesting.parentKeys.has(key));
-      const placed =
-        leavesNested && !leavesSection
-          ? withRowsLeftBehind(rows, {
-              rowKeys: target.section === "pinned" ? pinnedRowKeys : activeRowKeys,
-              movedKey: activeKey,
-              nested: nestedKeysOf(activeKey),
-              placeKeys: (target.section === "pinned" ? pinnedPlaces : activePlaces).map(
-                threadShellKey,
-              ),
-              groupOf: (key) => threadByKey.get(key)?.group?.id ?? null,
-              heir: assignments.find(({ id }) => id === target.heir)?.id,
-            })
-          : rows;
-      return placed.flatMap((key) => [
-        key,
-        ...(key === activeKey && leavesNested ? [] : nestedKeysOf(key)),
-      ]);
+      const placed = leavesGroup
+        ? withRowsLeftBehind(rows, {
+            rowKeys: target.section === "pinned" ? pinnedRowKeys : activeRowKeys,
+            movedKey: activeKey,
+            nested: leavesSection ? returning : nestedKeysOf(activeKey),
+            placeKeys: (target.section === "pinned" ? pinnedPlaces : activePlaces).map(
+              threadShellKey,
+            ),
+            groupOf: (key) => threadByKey.get(key)?.group?.id ?? null,
+            heir: assignments.find(({ id }) => id === target.heir)?.id,
+          })
+        : rows;
+      return placed.flatMap((key) => {
+        if (key !== activeKey || !leavesNested) return [key, ...nestedKeysOf(key)];
+        return leavesGroup ? [key] : [key, ...returning];
+      });
     };
     const drop = {
       key: activeKey,
@@ -3729,10 +3744,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const bulkGroupActions: BulkGroupActions = {
     threadsOf: (groupIds) =>
       [
-        ...needsInputThreads.filter((t) => !needsInputElsewhereKeys.has(threadShellKey(t))),
-        ...pinnedThreads,
+        // custom: with the rows they carry from another section (tkstang/thread-nesting)
+        ...nesting.withCarried(
+          needsInputThreads.filter((t) => !needsInputElsewhereKeys.has(threadShellKey(t))),
+        ),
+        ...nesting.withCarried(pinnedThreads),
         ...activeThreads,
-        ...workingThreads.filter((t) => !workingElsewhereKeys.has(threadShellKey(t))),
+        ...nesting.withCarried(
+          workingThreads.filter((t) => !workingElsewhereKeys.has(threadShellKey(t))),
+        ),
         ...snoozedThreads,
         ...settledThreads,
       ].filter((t) => t.group && groupIds.has(t.group.id)),

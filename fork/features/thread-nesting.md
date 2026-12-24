@@ -24,18 +24,28 @@ A thread that an agent started from another thread lists under that thread.
   listed in Needs you or Working for now. A state equal to the row's own mark is not repeated.
 - **The link is what the server recorded** (`launchedFrom`), never a guess from titles, groups or
   times. Threads started before 2026-12-22 have none and stay where they are.
-- **Both must be listed in the same section and the same group** of the same Space. Otherwise the
-  started thread keeps its own place, as it does while its parent is in Needs you or Working,
-  snoozed or settled.
-- Needs you stays flat, and a working thread follows the Working section, so a thread that waits
-  or works leaves its parent and comes back after.
+- **A quiet started thread goes with its parent** (dec_bouvmr3kv4lz). While the parent is in Needs
+  you or Working, the threads it started list folded under it there, and return with it. Threads
+  that start others are mostly in those two sections, so nesting within one section almost never
+  showed. The heading counts leave them out.
+- A started thread that itself waits or works keeps its own row in Needs you or Working, so folding
+  never hides one, and comes back under its parent after.
+- **Both must be in the same group** of the same Space, or both in none. A started thread also keeps
+  its own place while its parent is snoozed or settled.
+- While Needs you or Working is closed, the quiet threads of its rows stay in their own section, so
+  closing it hides nothing else.
 - **One level deep.** A thread started by a nested one lists under the topmost ancestor in its place.
 - **The open thread always shows.** Its parent unfolds for it. Folding that parent, or collapsing the
   group, leaves the open thread's row and its parent.
 - **Detach from …** (dec_wa25hzu35hw2) in a nested thread's menu lists it by itself on this device,
   with Undo. **Put back under …** reverses it. Moving the thread to another group takes it out of
   the nest too.
-- A group's count still counts every thread in it. Settling a thread leaves the ones it started.
+- A group's count counts the nested threads in its section, not those that went with a parent to
+  Needs you or Working, as it leaves out the parent. A group with nothing else shows no heading
+  until they return. **Send message**, **Settle finished threads**, **Open as split** and **Mark all
+  as read** in a group's menu reach them too. **Settle group**, **Snooze group** and **Pin group** act on
+  the rows under its heading only, as they leave out the parent.
+- Settling a thread leaves the ones it started.
 - Dragging a thread takes the rows shown under it along but orders only that thread. A nested row
   can be dragged out to the composer, not to another place.
 - Jump keys, next and previous thread, and Shift-click ranges skip folded rows.
@@ -44,8 +54,8 @@ A thread that an agent started from another thread lists under that thread.
 
 Agent calls, not decided by Thomas: a pinned thread is never nested, since folding would hide what
 was pinned; a thread whose direct parent is listed elsewhere still nests under an earlier ancestor;
-project folders, Snoozed and Settled don't nest; dragging a thread to another group or section
-leaves the ones it started behind.
+project folders, Snoozed and Settled don't nest; a closed Needs you or Working holds no nested
+threads; dragging a thread to another group leaves the ones it started behind.
 
 ## How it works
 
@@ -55,8 +65,11 @@ leaves the ones it started behind.
   good, also when there is no link. Four reads run at once. One failure stops that machine's reads
   for a minute, then twice as long each time, up to an hour.
 - `nestThreads` runs after the sections are made and sorted. It only moves threads next to their
-  parent inside their own section, so everything that counts or groups the section still sees all
-  of them.
+  parent. Inside their own section they stay in its list, so everything that counts or groups the
+  section still sees them. Those whose parent lists in another section leave their list and come
+  back in `carried`: `withCarried` puts them after that parent where the drawn order is built, and
+  counts, groups and drops of either section don't see them. Anything that acts on
+  every thread of a group, in any section, must use `withCarried` too, or it silently skips them.
 - Nested rows are drawn inside their parent's list item and are not items of the sortable list. A
   drop reads its neighbours' order keys, and a nested row's key belongs to another place in the
   list. `pinnedRows` and `activeRows` in `Sidebar.tsx` are the sections as a drag sees them.
