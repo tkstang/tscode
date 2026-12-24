@@ -176,9 +176,13 @@ function paneStyle(rect: FracRect): CSSProperties {
 const PANE_CLASS =
   "absolute flex min-h-0 min-w-0 flex-col overflow-hidden [contain:layout] data-[split-inner-x=true]:before:absolute data-[split-inner-x=true]:before:inset-y-0 data-[split-inner-x=true]:before:left-0 data-[split-inner-x=true]:before:z-40 data-[split-inner-x=true]:before:w-px data-[split-inner-x=true]:before:bg-border data-[split-inner-y=true]:after:absolute data-[split-inner-y=true]:after:inset-x-0 data-[split-inner-y=true]:after:top-0 data-[split-inner-y=true]:after:z-40 data-[split-inner-y=true]:after:h-px data-[split-inner-y=true]:after:bg-border data-[split-inner-y=true]:[&_.drag-region]:[-webkit-app-region:initial]! [&>[data-slot=sidebar-inset]]:h-full!";
 
-// Makes room for the split's controls at the end of upstream's header, or of its right panel's tabs.
-const PANE_CONTROLS_CLASS =
-  "[--split-controls-right:var(--workspace-controls-right)] [&>[data-slot=sidebar-inset]]:[--workspace-controls-right:calc(var(--split-controls-right)+3.5rem)] [&_[data-chat-header]]:pr-17! [&_[data-right-panel-tabbar]]:pr-42!";
+// Makes room for the split's controls at the end of upstream's header, or of its right panel's tabs:
+// three in a grid, two while the pane is expanded.
+const PANE_CONTROLS_CLASS = "[--split-controls-right:var(--workspace-controls-right)]";
+const GRID_CONTROLS_CLASS =
+  "[&>[data-slot=sidebar-inset]]:[--workspace-controls-right:calc(var(--split-controls-right)+5.125rem)] [&_[data-chat-header]]:pr-23.5! [&_[data-right-panel-tabbar]]:pr-48.5!";
+const EXPANDED_CONTROLS_CLASS =
+  "[&>[data-slot=sidebar-inset]]:[--workspace-controls-right:calc(var(--split-controls-right)+3.5rem)] [&_[data-chat-header]]:pr-17! [&_[data-right-panel-tabbar]]:pr-42!";
 // In a grid the details card never fits: it would move between panes with the focus and reflow
 // each chat. Upstream then opens it from its header button, as in any narrow chat.
 const NO_DETAILS_CARD_CLASS =
@@ -218,6 +222,9 @@ function SplitWorkspace(props: {
   // Only once the pane has the route: another navigation may have overtaken the one it asked for.
   const expandRouted = useStableCallback((ref: ScopedThreadRef) => {
     if (split !== null && routeKey === scopedThreadKey(ref)) setExpanded(ref);
+  });
+  const collapseGridTo = useStableCallback((ref: ScopedThreadRef) => {
+    if (split !== null && routeKey === scopedThreadKey(ref)) dissolve(split.id);
   });
   const routedPaneRef = useRef<HTMLDivElement>(null);
   const restoreCaret = useStableCallback((ref: ScopedThreadRef, caret: ComposerCaret) => {
@@ -287,7 +294,12 @@ function SplitWorkspace(props: {
               routeKey,
               split === null
                 ? undefined
-                : cn(PANE_CONTROLS_CLASS, !expanded && [NO_DETAILS_CARD_CLASS, MINIMAP_CLASS]),
+                : cn(
+                    PANE_CONTROLS_CLASS,
+                    expanded
+                      ? EXPANDED_CONTROLS_CLASS
+                      : [GRID_CONTROLS_CLASS, NO_DETAILS_CARD_CLASS, MINIMAP_CLASS],
+                  ),
             )}
           >
             {grid === null ? null : (
@@ -313,11 +325,12 @@ function SplitWorkspace(props: {
                 {expanded ? (
                   <SplitPaneControls
                     onBackToGrid={() => setExpanded(null)}
-                    onCloseOthers={() => dissolve(split.id)}
+                    onCollapseGrid={() => dissolve(split.id)}
                   />
                 ) : (
                   <SplitPaneControls
                     onExpand={() => setExpanded(routeRef)}
+                    onCollapseGrid={() => dissolve(split.id)}
                     // As when its thread is archived: the route goes on to the next pane.
                     onClose={() => reconcile(routeRef, { kind: "remove" }, true)}
                   />
@@ -339,6 +352,9 @@ function SplitWorkspace(props: {
                       }
                       onRemove={() => removeThread(paneRef)}
                       onExpand={() => void focusPane(paneRef).then(() => expandRouted(paneRef))}
+                      onCollapseGrid={() =>
+                        void focusPane(paneRef).then(() => collapseGridTo(paneRef))
+                      }
                     />
                   </div>
                 );

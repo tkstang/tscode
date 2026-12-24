@@ -93,8 +93,9 @@ export function SplitSecondaryPane(props: {
   readonly onFocus: (caret?: ComposerCaret) => void;
   readonly onRemove: () => void;
   readonly onExpand: () => void;
+  readonly onCollapseGrid: () => void;
 }) {
-  const { threadRef, background, onFocus, onRemove, onExpand } = props;
+  const { threadRef, background, onFocus, onRemove, onExpand, onCollapseGrid } = props;
   const key = scopedThreadKey(threadRef);
   const shell = useQuietThreadShell(threadRef);
   const shellStatus = useEnvironmentShellStatus(threadRef.environmentId);
@@ -173,7 +174,7 @@ export function SplitSecondaryPane(props: {
         >
           {shell?.title ?? SPLIT_COPY.thread}
         </button>
-        <SplitPaneControls onExpand={onExpand} onClose={onRemove} />
+        <SplitPaneControls onExpand={onExpand} onCollapseGrid={onCollapseGrid} onClose={onRemove} />
       </div>
       {hidden ? (
         <p className="p-3 text-xs text-muted-foreground">{SPLIT_COPY.hiddenByFilter}</p>
