@@ -1,13 +1,14 @@
 // Custom (tkstang/thread-nesting): which thread started each listed one. Shells don't carry it, so
-// it is read once from the thread's record and kept on this device; it never changes.
+// it is read once from the server and kept on this device; it never changes.
 import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { createEnvironmentRpcCommand, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import { threadReferenceRef } from "@t3tools/client-runtime/thread-origin";
+import { messageSenderReference, threadReferenceRef } from "@t3tools/client-runtime/thread-origin";
 import {
   type EnvironmentId,
   ORCHESTRATION_V2_WS_METHODS,
   type ScopedThreadRef,
+  TurnItemId,
 } from "@t3tools/contracts";
 import { create } from "zustand";
 
@@ -15,7 +16,7 @@ import { connectionAtomRuntime } from "~/connection/runtime";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { decodeLaunchLinks, type LaunchLinks } from "./threadNesting.logic";
 
-const LAUNCH_LINKS_STORAGE_KEY = "t3code:custom:thread-launch-links:v1";
+const LAUNCH_LINKS_STORAGE_KEY = "t3code:custom:thread-launch-links:v2";
 const MAX_LINKS = 5_000;
 const READS_AT_ONCE = 4;
 const FIRST_RETRY_MS = 60_000;
@@ -46,6 +47,40 @@ const readThreadRecord = createEnvironmentRpcCommand(connectionAtomRuntime, {
   label: "sidebar-launch-link",
   tag: ORCHESTRATION_V2_WS_METHODS.getThreadProjection,
 });
+
+// Servers record `launchedFrom` since nightly 6627. Before, only the first message names its sender.
+const readTurnItem = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "sidebar-launch-sender",
+  tag: ORCHESTRATION_V2_WS_METHODS.getTurnItem,
+});
+
+/** The key of the thread that started this one, null when none did, undefined when a read failed. */
+async function readStarter(ref: ScopedThreadRef): Promise<string | null | undefined> {
+  const { environmentId, threadId } = ref;
+  const options = { reportFailure: false };
+  const record = await runAtomCommand(
+    appAtomRegistry,
+    readThreadRecord,
+    { environmentId, input: { threadId, fields: [] } },
+    options,
+  );
+  if (record._tag !== "Success") return undefined;
+  let starter = record.value.thread.launchedFrom ?? null;
+  if (starter === null) {
+    // A launch gives the thread and its first message one id.
+    const itemId = TurnItemId.make(`turn-item:message:${encodeURIComponent(threadId)}`);
+    const first = await runAtomCommand(
+      appAtomRegistry,
+      readTurnItem,
+      { environmentId, input: { threadId, itemId } },
+      options,
+    );
+    if (first._tag !== "Success") return undefined;
+    const { item } = first.value;
+    starter = item?.type === "user_message" ? messageSenderReference(item) : null;
+  }
+  return starter && scopedThreadKey(threadReferenceRef(starter, environmentId));
+}
 
 const queue: ScopedThreadRef[] = [];
 const asked = new Set<string>();
@@ -86,17 +121,9 @@ async function readQueue() {
   for (let ref = queue.shift(); ref !== undefined; ref = queue.shift()) {
     const key = scopedThreadKey(ref);
     if (paused.get(ref.environmentId)?.over !== false) {
-      const result = await runAtomCommand(
-        appAtomRegistry,
-        readThreadRecord,
-        { environmentId: ref.environmentId, input: { threadId: ref.threadId, fields: [] } },
-        { reportFailure: false },
-      );
-      if (result._tag === "Success") {
-        const { launchedFrom } = result.value.thread;
-        found[key] = launchedFrom
-          ? scopedThreadKey(threadReferenceRef(launchedFrom, ref.environmentId))
-          : null;
+      const starter = await readStarter(ref);
+      if (starter !== undefined) {
+        found[key] = starter;
         failedKeys.delete(key);
         if (paused.get(ref.environmentId)?.over) paused.delete(ref.environmentId);
       } else {

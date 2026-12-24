@@ -33,10 +33,12 @@ const SORT_LABELS: Readonly<Record<ThreadSort, string>> = {
   own: "Your own order",
 };
 
-/** Custom (tkstang/sidebar-sort): the list's order, and folding every group. */
+/** Custom (tkstang/sidebar-sort): the list's order, and folding every group or nested thread. */
 export function SidebarSortMenu(props: {
   /** Folds or unfolds every group heading listed (tkstang/bulk-send). */
   readonly onSetGroupsCollapsed: (collapsed: boolean) => void;
+  /** The same for every thread with others under it (tkstang/thread-nesting). Null without any. */
+  readonly onSetNestsFolded: ((folded: boolean) => void) | null;
 }) {
   const sort = useSidebarSortStore();
   const ownOrder = isOwnOrder(sort);
@@ -103,6 +105,19 @@ export function SidebarSortMenu(props: {
         </MenuItem>
         <MenuItem onClick={() => props.onSetGroupsCollapsed(false)}>
           <MenuItemLabel>Expand all groups</MenuItemLabel>
+        </MenuItem>
+        {/* Leaves collapsed groups closed: their threads show unfolded once the group opens. */}
+        <MenuItem
+          disabled={props.onSetNestsFolded === null}
+          onClick={() => props.onSetNestsFolded?.(true)}
+        >
+          <MenuItemLabel>Collapse all nested threads</MenuItemLabel>
+        </MenuItem>
+        <MenuItem
+          disabled={props.onSetNestsFolded === null}
+          onClick={() => props.onSetNestsFolded?.(false)}
+        >
+          <MenuItemLabel>Expand all nested threads</MenuItemLabel>
         </MenuItem>
       </MenuPopup>
     </Menu>

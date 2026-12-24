@@ -29,16 +29,16 @@ function update(patch: Partial<NestingSettings>) {
   } catch {}
 }
 
-const withKey = (keys: readonly string[], key: string, present: boolean) => {
-  const rest = keys.filter((candidate) => candidate !== key);
-  return present ? [...rest, key].slice(-MAX_KEYS) : rest;
+const withKeys = (keys: readonly string[], changed: readonly string[], present: boolean) => {
+  const rest = keys.filter((candidate) => !changed.includes(candidate));
+  return present ? [...rest, ...changed].slice(-MAX_KEYS) : rest;
 };
 
 export const setNestingEnabled = (enabled: boolean) => update({ enabled });
-export const setNestUnfolded = (key: string, unfolded: boolean) =>
-  update({ unfolded: withKey(useThreadNestingStore.getState().unfolded, key, unfolded) });
+export const setNestsUnfolded = (keys: readonly string[], unfolded: boolean) =>
+  update({ unfolded: withKeys(useThreadNestingStore.getState().unfolded, keys, unfolded) });
 export const setThreadDetached = (key: string, detached: boolean) =>
-  update({ detached: withKey(useThreadNestingStore.getState().detached, key, detached) });
+  update({ detached: withKeys(useThreadNestingStore.getState().detached, [key], detached) });
 
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
   window.addEventListener("storage", (event) => {
