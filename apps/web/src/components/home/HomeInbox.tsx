@@ -72,7 +72,7 @@ import {
   THREAD_COVERAGE_NOTES,
   useHome,
   WAITING_LABEL,
-  WAITING_COLOR,
+  WAITING_VARIANT,
 } from "./HomePage";
 
 type ListSectionId = InboxSectionId | "apps";
@@ -447,16 +447,14 @@ function InboxRowItem(props: {
           aria-hidden
           className={cn(
             "mt-1.5 size-2 shrink-0 rounded-full",
-            row.reason !== null && (failed || row.section === "needs")
-              ? WAITING_COLOR[row.reason].dot
-              : DOT[row.section],
+            failed ? "bg-destructive" : DOT[row.section],
           )}
         />
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-2">
             <span className="min-w-0 flex-1 truncate text-sm font-medium">{row.title}</span>
             {row.reason !== null && row.section === "needs" ? (
-              <Badge variant={WAITING_COLOR[row.reason].badge} size="sm">
+              <Badge variant={WAITING_VARIANT[row.reason]} size="sm">
                 {messages(WAITING_LABEL[row.reason])}
               </Badge>
             ) : null}
@@ -488,7 +486,6 @@ function ReaderRowItem(props: {
     .filter(Boolean)
     .join(" · ");
   const badge = props.row.needsYou ? kindLabel(session.kind) : null;
-  const color = WAITING_COLOR[session.kind === "question" ? "input" : "approval"];
   const ref = useRef<HTMLButtonElement>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the keyboard selection in view as it moves
   useEffect(() => {
@@ -513,14 +510,14 @@ function ReaderRowItem(props: {
           aria-hidden
           className={cn(
             "mt-1.5 size-2 shrink-0 rounded-full",
-            props.row.needsYou ? color.dot : DOT.ready,
+            props.row.needsYou ? DOT.needs : DOT.ready,
           )}
         />
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-2">
             <span className="min-w-0 flex-1 truncate text-sm font-medium">{session.title}</span>
             {badge ? (
-              <Badge variant={color.badge} size="sm">
+              <Badge variant="warning" size="sm">
                 {badge}
               </Badge>
             ) : null}

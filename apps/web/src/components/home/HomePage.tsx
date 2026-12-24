@@ -91,16 +91,15 @@ export const WAITING_LABEL: Record<WaitingReason, string | Msg> = {
   finished: msg({ context: "thread status" })`Done`,
 };
 
-/** A reason's badge and dot, in the colors its sidebar row has. */
-export const WAITING_COLOR = {
-  approval: { badge: "warning", dot: "bg-warning" },
-  input: { badge: "question", dot: "bg-question" },
-  blocked: { badge: "question", dot: "bg-question" },
-  request: { badge: "guest", dot: "bg-guest" },
-  failed: { badge: "error", dot: "bg-destructive" },
-  limited: { badge: "warning", dot: "bg-warning" },
-  finished: { badge: "info", dot: "bg-info" },
-} as const satisfies Record<WaitingReason, { readonly badge: string; readonly dot: string }>;
+export const WAITING_VARIANT: Record<WaitingReason, "warning" | "error" | "info" | "secondary"> = {
+  approval: "warning",
+  input: "warning",
+  blocked: "warning",
+  request: "warning",
+  failed: "error",
+  limited: "error",
+  finished: "info",
+};
 
 // Reuses the pull request page's strings where one says the same thing.
 const PR_LABEL: Record<PullRequestAttention, string | Msg> = {
