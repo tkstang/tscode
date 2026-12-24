@@ -4512,17 +4512,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 }
               />
             )}
-            {/* custom: global attention counts (tkstang/sidebar-attention) */}
-            <SidebarStatusStrip
-              workingCount={
-                // The open thread lists whatever the filters say, so it counts here too.
-                everySpace.workingThreads.filter((thread) => {
-                  const key = threadShellKey(thread);
-                  return key === routeRowThreadKey || !sidebarFilters.filteredKeys.has(key);
-                }).length
-              }
-              needsInputCount={everySpace.needsInputThreads.length}
-            />
+            {/* custom: global attention counts (tkstang/sidebar-attention). Over the captains they
+                would read as a count of that list (tkstang/captains-list). */}
+            {showCaptains ? null : (
+              <SidebarStatusStrip
+                workingCount={
+                  // The open thread lists whatever the filters say, so it counts here too.
+                  everySpace.workingThreads.filter((thread) => {
+                    const key = threadShellKey(thread);
+                    return key === routeRowThreadKey || !sidebarFilters.filteredKeys.has(key);
+                  }).length
+                }
+                needsInputCount={everySpace.needsInputThreads.length}
+              />
+            )}
           </SidebarGroup>
         }
       >
@@ -4608,6 +4611,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           {showCaptains ? (
             <SidebarCaptains
               captains={captains.threads}
+              waitingThreads={everySpace.needsInputThreads}
               scopeGroups={scopeGroups}
               threads={threads}
               now={snoozeNow}
