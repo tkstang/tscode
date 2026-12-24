@@ -62,7 +62,8 @@ have **All Spaces**, **Needs you** and **Captains**.
 ## What it needs
 
 - An iPhone with the test build installed.
-- T3 running on each machine you want to reach, paired directly with the phone.
+- T3 running on each machine you want to reach, paired directly with the phone. In **Add environment**, paste the whole
+  pairing link into the address field, and the code fills itself in.
 - The Space sync service, if you want your Spaces.
 
 ## What it leaves out

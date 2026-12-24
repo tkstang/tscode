@@ -10,7 +10,8 @@ where its parts are and what a change can break. For what it does, read [The pho
 
 ## Find the code
 
-The phone app is on its own branch, `tkstang/mobile-local-6683`. None of the paths below are on `main` yet.
+The phone app is on its own branch, `tkstang/mobile-local-6683`, which is only on the build machine and not on GitHub.
+None of the paths below are on `main` yet.
 
 | Path | Holds |
 | --- | --- |
@@ -24,9 +25,13 @@ The phone app is on its own branch, `tkstang/mobile-local-6683`. None of the pat
 ## Build it
 
 Follow `apps/mobile/fork-config/ts-code/README.md` on the phone branch. It has the environment variables, the
-prebuild commands, the checks and the steps for a new nightly. Its `port-review.sh` example is out of date: the second
-argument is now the phone branch, and the nightly number is gone. Those steps replay the phone commits, while the web
-client [merges nightlies](updating-t3.md). Signing and distribution are separate steps that it does not cover.
+prebuild commands and the checks. Signing and distribution are separate steps that it does not cover.
+
+Its steps for a new nightly are out of date: nothing is replayed any more. Once a nightly is
+[merged into `main`](updating-t3.md):
+
+1. From a checkout of `main`, run the review below. It needs the phone branch as it was before the merge.
+2. Merge `main` into the phone branch.
 
 ```bash
 fork/port-review.sh <new-tag> tkstang/mobile-local-6683 apps/mobile packages/client-runtime packages/shared
