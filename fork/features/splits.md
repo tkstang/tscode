@@ -26,7 +26,8 @@ preference (`mem_…`) instead; read it with `metas record get <id>`.
 > with `replaces` and update this page in the same change.
 
 Saved splits are stored per browser profile in localStorage under
-`t3code-fork:split-panes:v1`. Only the layouts are saved. Which pane is expanded is not saved.
+`t3code-fork:split-panes:v1`. Only the layouts are saved, with grids collapsed
+in the last hour. Which pane is expanded is not saved.
 Nothing syncs between devices or reaches the server.
 
 ## Base and upgrade
@@ -74,7 +75,7 @@ Upgrade checks in the combined app:
   composer.
 - In two long threads scrolled partway up, click from one pane to the other and back. Neither chat
   may jump, not even for a frame; no test covers that.
-- Expand a pane, then use Back to grid. Use Collapse grid on another pane.
+- Expand a pane, then use Back to grid. Use Collapse grid on another pane. Then use Resume grid.
 - Drag a divider. Arrow keys and a double-click on a divider also work.
 - Drag a thread onto a project folder in the sidebar. It moves without a split preview, and an
   expanded pane stays expanded.
@@ -109,6 +110,8 @@ Upgrade checks in the combined app:
 | In a grid the focused pane has a thin primary-colored bar along its top. The lines between panes lie over them and take no space.                                                                                                                                              | Thomas likes seeing which pane is selected (2026-12-23). A border would make a chat a pixel smaller in some panes and lay it out again as the focus moves. | agent call                                                              |
 | A pane moves by dragging its title; the focused pane has a grip at the top center for this. Headers below the top row don't drag the window.                                                                                                                                   | Upstream's header drags the window, so the focused pane needs its own handle (code comment).                                                               | agent call                                                              |
 | Every pane has Expand, Collapse grid and Close at the end of its header. Expand shows the pane alone over its split, which stays saved; Back to grid returns. Collapse grid ends the split and keeps that pane's thread alone.                                                 | Thomas wanted both ways, and to end a grid without closing each pane.                                                                                      | dec_yxrkzhnk6hzl, dec_2opcksvkg2xf                                      |
+| After Collapse grid, the thread that was kept shows Resume grid, also after a reload. It brings back the same panes and sizes, and goes away after 60 minutes or once that thread is in a new split.                                                                           | Thomas asked for a way back that doesn't linger.                                                                                                           | dec_fyn6lldwzw7c (working direction)                                    |
+| Only that thread offers it. Threads that were archived or are in another split by then are left out, and with none left it isn't offered. A new collapse to the same thread replaces it.                                                                                       | A resume must not take apart another split.                                                                                                                | agent call                                                              |
 | Closing the focused pane works like archiving it: the route goes to the next pane. A split left with one pane ends.                                                                                                                                                            | not recorded                                                                                                                                               | agent call                                                              |
 | Expansion ends when another pane of the split takes the route, when a thread is added to the split, or when the pane leaves the split. A thread dragged over an expanded pane brings the grid back while the drag lasts.                                                       | So a thread is dropped on the layout it changes (code comment); a return to the first pane does not expand it again.                                       | agent call                                                              |
 | In a grid the thread-details card is hidden and opens from its header button. Alone or expanded it shows as usual.                                                                                                                                                             | The card would jump between panes with the focus and reflow each chat. Thomas asked whether it should disappear in a split (2026-12-11).                   | dec_umigrl4oajy7 (agent call)                                           |
