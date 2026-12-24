@@ -293,8 +293,8 @@ export async function getThreadStatus(
   }
   const pending = state.pending;
   const signature = questionSignature(state);
-  if (signature === undefined) handles.questionsRead.delete(item.key);
-  else handles.questionsRead.set(item.key, signature);
+  // Kept when nothing is open: a late answer to it must still not reach the next question.
+  if (signature !== undefined) handles.questionsRead.set(item.key, signature);
   return {
     ...base,
     ...(pending === undefined

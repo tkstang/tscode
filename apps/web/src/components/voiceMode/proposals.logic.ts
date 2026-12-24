@@ -281,6 +281,7 @@ async function answerProposal(
       question.multiSelect &&
       question.required &&
       question.minSelections !== undefined &&
+      !(question.mayChooseNone === true && value.length === 0) &&
       (typeof value === "string" || value.length < question.minSelections)
     ) {
       return { ok: false, code: "too-few-options-chosen" };

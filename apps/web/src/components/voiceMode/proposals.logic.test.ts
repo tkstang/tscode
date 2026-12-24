@@ -292,6 +292,9 @@ describe("propose_action", () => {
     await getThreadStatus({ thread: "t1" }, ctx.reads, ctx.handles);
     const answer = { action: "answer", thread: "t1", answers: [{ options: [1] }] };
     expect(await buildProposal(answer, ctx)).toMatchObject({ ok: true });
+    // Finding nothing open in between doesn't make the old answer good for the next question.
+    state = { messages: [], runs: [], questions: [], items: [] };
+    await getThreadStatus({ thread: "t1" }, ctx.reads, ctx.handles);
     state = {
       ...QUESTION,
       pending: {
@@ -310,6 +313,7 @@ describe("propose_action", () => {
       id: "extras",
       multiSelect: true,
       mayChooseNone: true as const,
+      minSelections: 2,
     };
     const ctx = context({
       state: () => ({
@@ -329,6 +333,9 @@ describe("propose_action", () => {
       ok: true,
       proposal: { request: { answers: { backoff: "exp", extras: [] } } },
     });
+    expect(await readBack(answer([first, { question: 2, options: [1] }]), ctx)).toBe(
+      "too-few-options-chosen",
+    );
   });
 
   it("needs a required minimum of options checked, which text can't stand in for", async () => {
