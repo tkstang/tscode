@@ -37,6 +37,17 @@ git diff $from $new -- packages/contracts/src/settings.ts |
   done
 done
 
+# The changed lines of a file, without comments: a nested key or a new default has no name of its own.
+changed() {
+  git diff -U0 $from $new -- $1 | grep -E '^[+-]' | grep -vE '^(\+\+\+|---)|^[+-][[:space:]]*(//|/?\*|$)' |
+    grep -E $2 | sed -E 's/^([+-])[[:space:]]+/\1 /'
+}
+echo "\n## Changed defaults and choices in those settings"
+changed packages/contracts/src/settings.ts 'efault|Literals|optional|^[+-] {3,}[a-z][A-Za-z0-9]*:'
+echo "\n## Changed shortcuts and commands"
+changed packages/shared/src/keybindings.ts 'key:|command:'
+changed packages/contracts/src/keybindings.ts '"[a-z][A-Za-z]*\.[A-Za-z.]+"'
+
 echo "\n## Entry points and settings screens: new ones, and changed ones the fork edits"
 others=0
 while IFS=$'\t' read -r how f; do
@@ -49,7 +60,8 @@ echo "($others more changed that the fork doesn't edit)"
 
 echo "\n## Outside links upstream added"
 git diff $from $new -- $paths $notests ':(exclude,glob)**/translations/**' |
-  grep '^+' | grep -oE 'https?://[A-Za-z0-9./#?=_%-]+' | sort -u
+  grep '^+' | grep -oE 'https?://[A-Za-z0-9.:/#?=&_%-]+' |
+  grep -vE '^https?://(localhost|127\.|10\.|192\.168\.|[^/]*example\.|[^/]*\.(test|local|invalid)([:/]|$))' | sort -u
 
 echo "\n## Files the fork edits that upstream moved or deleted"
 git diff --name-status --diff-filter=DR $from $new -- $paths |

@@ -37,8 +37,8 @@ them, and they stay in their usual places in the list (dec_j6h7p3nvhi7g).
   status mark and the first line or two of its latest finished reply, without headings, tables and
   code. The title opens the thread. The mark answers in place or marks read, as in the list.
 - **Expanding one** shows when its latest report is from and lists the threads that report links to, as
-  one-line rows: those that wait on the user first, then in the report's order. The rows' marks are
-  live, but the list changes only with a new report, which is why the time shows. The first captain
+  one-line rows: those that wait on the user first, then in the report's order. The rows' marks and
+  that order are live, but which threads list changes only with a new report, so its time shows. The first captain
   starts expanded. A reply without links says "No threads in the latest report". Nothing else is used
   to guess which threads belong to a captain.
 - **The status line with the totals of every Space hides in this view,** where it read as a wrong count
