@@ -36,9 +36,16 @@ them, and they stay in their usual places in the list (dec_j6h7p3nvhi7g).
 - **Each captain** has its Space's color on the hat, its title without `[Capt]`, its machine, its
   status mark and the first line or two of its latest finished reply, without headings, tables and
   code. The title opens the thread. The mark answers in place or marks read, as in the list.
-- **Expanding one** lists the threads that reply links to, in its order, as one-line rows. The first
-  captain starts expanded. A reply without links says "No threads in the latest report". Nothing
-  else is used to guess which threads belong to a captain.
+- **Expanding one** shows when its latest report is from and lists the threads that report links to, as
+  one-line rows: those that wait on the user first, then in the report's order. The rows' marks are
+  live, but the list changes only with a new report, which is why the time shows. The first captain
+  starts expanded. A reply without links says "No threads in the latest report". Nothing else is used
+  to guess which threads belong to a captain.
+- **The status line with the totals of every Space hides in this view,** where it read as a wrong count
+  of the list below it. Thomas found both confusing and chose these changes on 2026-12-24
+  (dec_eitxcqyrscqi in `custom-t3`).
+- **Keep it small.** T3 is working on its own coordinator, so Captains gets small, reversible changes only,
+  and no state of its own about who works for whom (dec_tj3hjob67ubh in `custom-t3`).
 
 Agent calls, not decided by Thomas: a captain's link to itself is left out; a linked thread that is
 archived or not loaded shows as a plain link; these rows have no Rename, drag or multi-select, as
