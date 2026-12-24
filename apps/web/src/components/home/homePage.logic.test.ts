@@ -545,7 +545,7 @@ it("shows the final reply of the latest completed run, never a mid-run or failed
   expect(latestReply(settled).working).toBe(false);
 });
 
-it("keeps a report that a stop hook or a steer made the agent add to", () => {
+it("keeps a report that a stop hook made the agent add to, not one a mid-run message followed", () => {
   const at = DateTime.makeUnsafe(NOW);
   const messages = [
     { id: "m0", role: "assistant", runId: "r1", text: "Report 0", streaming: false },
@@ -581,6 +581,10 @@ it("keeps a report that a stop hook or a steer made the agent add to", () => {
       { messageId: "m3", text: "Nothing to ask here." },
     ],
   });
+  const steered = messages.toSpliced(3, 0, { ...messages[2]!, id: "u1", role: "user" });
+  expect(
+    latestReply({ ...projection, messages: steered } as unknown as typeof projection).reply?.text,
+  ).toBe("Nothing to ask here.");
   // Without turn items only the closing message counts, which is what Blocked reads.
   expect(latestReply({ ...projection, turnItems: [] }).reply?.text).toBe("Nothing to ask here.");
 });

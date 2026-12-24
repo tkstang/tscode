@@ -19,6 +19,10 @@ import { latestReply } from "./homePage.logic";
 
 type Reply = NonNullable<ReturnType<typeof latestReply>["reply"]>;
 
+// Work after a report can push it out of the window while the run's closing message stays.
+const fullerReply = (reply: Reply, saved: Reply | null) =>
+  saved?.runId === reply.runId && saved.parts.length > reply.parts.length ? saved : reply;
+
 export const replyKey = (environmentId: EnvironmentId, threadId: ThreadId) =>
   `${environmentId}:${threadId}`;
 
@@ -32,7 +36,8 @@ const latestReplyQuery = createEnvironmentRpcQueryAtomFamily(connectionAtomRunti
   onAnswer: ({ environmentId, input }, projection, registry) =>
     Effect.sync(() => {
       const { reply } = latestReply(projection);
-      if (reply) registry.set(recentReply(replyKey(environmentId, input.threadId)), reply);
+      const recent = recentReply(replyKey(environmentId, input.threadId));
+      if (reply) registry.set(recent, fullerReply(reply, registry.get(recent)));
     }),
   refreshTrigger: ({ environmentId, input }) => {
     const shell = environmentThreadShells.quietThreadShellAtom(
@@ -68,5 +73,6 @@ export function useLatestThreadReply({ environmentId, threadId }: ScopedThreadRe
   );
   const report = query.data ? latestReply(query.data) : null;
   const saved = useAtomValue(recentReply(replyKey(environmentId, threadId)));
-  return { query, reply: report?.reply ?? saved, working: report?.working === true };
+  const reply = report?.reply ? fullerReply(report.reply, saved) : saved;
+  return { query, reply, working: report?.working === true };
 }
