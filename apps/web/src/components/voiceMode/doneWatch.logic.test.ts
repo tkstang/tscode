@@ -107,6 +107,19 @@ describe("telling Thomas when work is done", () => {
     expect(h.notes).toHaveLength(1);
   });
 
+  it("follows a queued steer into the run its message joined, not the placeholder it left", async () => {
+    const h = setup();
+    const joined = { type: "user_message", at: "1", messageId: "steer", runId: "r1" } as const;
+    await h.show("working", [run(1, "starting"), run(2, "queued", "steer")]);
+    h.watches.add({ ...THREAD, messageId: "steer" });
+    await h.show("working", [run(1, "running"), run(2, "cancelled", "steer")]);
+    await h.show("finished", [run(1, "completed"), run(2, "cancelled", "steer")], {
+      items: [{ ...joined, collapsed: false }],
+    });
+    expect(h.notes).toHaveLength(1);
+    expect(h.notes[0]).toContain('"Retry webhooks" finished.');
+  });
+
   it("speaks once for watches that share a run, and again for one asked for since", async () => {
     const h = setup();
     await h.show("working", [run(1, "running", "mine")]);
@@ -118,6 +131,20 @@ describe("telling Thomas when work is done", () => {
     h.watches.add({ ...THREAD, ordinal: 1, answered: "req-1" });
     await h.show("finished", [run(1, "completed", "mine")]);
     expect(h.notes).toHaveLength(2);
+  });
+
+  it("keeps an answer's watch when the question is told of late", async () => {
+    const h = setup();
+    await h.show("working", [run(1, "running", "mine")]);
+    h.watches.add({ ...THREAD, messageId: "mine" });
+    // Both read the same row: the first tells of the question the second has just answered.
+    void h.show("input", [run(1, "waiting", "mine")], QUESTION("req-1"));
+    h.watches.add({ ...THREAD, ordinal: 1, answered: "req-1" });
+    await h.show("input", [run(1, "waiting", "mine")], QUESTION("req-1"));
+    expect(h.notes).toHaveLength(1);
+    await h.show("finished", [run(1, "completed", "mine")]);
+    expect(h.notes).toHaveLength(2);
+    expect(h.notes[1]).toContain("finished.");
   });
 
   it("reports a new question, but not the one just answered", async () => {
