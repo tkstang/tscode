@@ -6,6 +6,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { resolveStorage } from "../lib/storage";
 import { randomUUID } from "../lib/utils";
 import {
+  canStillResume,
   type CollapsedSplit,
   collapseSplit,
   EMPTY_SPLIT_PANES_STATE,
@@ -68,8 +69,6 @@ interface SplitPanesStore extends SplitPanesState {
   collapseGrid: (splitId: string, kept: ScopedThreadRef) => void;
   /** Brings back the grid that was collapsed to `kept`. */
   resumeGrid: (kept: ScopedThreadRef) => void;
-  /** Forgets that grid: its time is up. */
-  forgetGrid: (kept: ScopedThreadRef) => void;
 }
 
 /** `expandedKey` while its pane is still in one of `splits`. */
@@ -133,11 +132,8 @@ export const useSplitPanesStore = create<SplitPanesStore>()(
       resumeGrid: (kept) => {
         const { splits, collapsed } = get();
         const entry = resumableSplit({ splits }, collapsed, kept);
-        if (entry !== null) set({ splits: [...splits, entry.split], expandedKey: null });
-      },
-      forgetGrid: (kept) => {
-        const key = scopedThreadKey(kept);
-        set({ collapsed: get().collapsed.filter((entry) => scopedThreadKey(entry.kept) !== key) });
+        if (entry === null || !canStillResume(entry.at, Date.now())) return;
+        set({ splits: [...splits, entry.split], expandedKey: null });
       },
     }),
     {
@@ -159,7 +155,7 @@ export const useSplitPanesStore = create<SplitPanesStore>()(
 // Here and not in each action: any way a kept thread gets into a split makes its old grid moot.
 useSplitPanesStore.subscribe((state, previous) => {
   if (state.splits === previous.splits) return;
-  const collapsed = stillCollapsed(state.collapsed, state);
+  const collapsed = stillCollapsed(state.collapsed, state, Date.now());
   if (collapsed !== state.collapsed) useSplitPanesStore.setState({ collapsed });
 });
 

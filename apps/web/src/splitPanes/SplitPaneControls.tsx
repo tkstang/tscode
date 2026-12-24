@@ -1,10 +1,9 @@
 import { Grid2x2Icon, Grid2x2XIcon, Maximize2Icon, Minimize2Icon, XIcon } from "lucide-react";
-import { type ReactNode, useLayoutEffect } from "react";
+import type { ReactNode } from "react";
 
 import { Button } from "../components/ui/button";
 import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
 import { SPLIT_COPY } from "./copy";
-import { RESUME_GRID_MS } from "./splitPanes.logic";
 
 /**
  * At the end of every pane's header: expand the pane over the whole split, collapse the grid to
@@ -47,19 +46,7 @@ export function SplitPaneControls(
 }
 
 /** On the thread a grid was collapsed to, in the same place: brings the grid back, for a while. */
-export function ResumeGridControl(props: {
-  readonly collapsedAt: number;
-  readonly onResume: () => void;
-  readonly onExpire: () => void;
-}) {
-  const { collapsedAt, onExpire } = props;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a timer takes the offer away when its time is up
-  useLayoutEffect(() => {
-    const left = collapsedAt + RESUME_GRID_MS - Date.now();
-    if (left <= 0) return onExpire();
-    const timer = setTimeout(onExpire, left);
-    return () => clearTimeout(timer);
-  }, [collapsedAt, onExpire]);
+export function ResumeGridControl(props: { readonly onResume: () => void }) {
   return (
     <div className="flex shrink-0 items-center [-webkit-app-region:no-drag]">
       <PaneControl label={SPLIT_COPY.resumeGrid} onClick={props.onResume}>
