@@ -20,7 +20,8 @@ The **Sort and fold** button sits beside Filters (dec_j4uqo5idpwng).
 - **Sort threads by** Recent activity, Your last message, Name or Your own order.
 - **Sort groups by** Recent activity, Name or Your own order.
 - **Collapse all groups** and **Expand all groups**. Bulk send first put them in the Filters menu.
-- **Nest started threads** is in this menu too ([thread-nesting.md](thread-nesting.md)).
+- **Nest started threads**, and **Collapse** and **Expand all nested threads**, are in this menu too
+  ([thread-nesting.md](thread-nesting.md)).
 
 Your own order is the default for both and is exactly the order the sidebar had before.
 
