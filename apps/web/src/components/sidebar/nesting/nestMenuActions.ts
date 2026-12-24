@@ -7,12 +7,33 @@ import { toastManager } from "../../ui/toast";
 import { useLaunchLinksStore } from "./launchLinks";
 import {
   placeThreadUnder,
+  removeNestPlace,
   restoreNestPlace,
   setThreadDetached,
   useThreadNestingStore,
 } from "./threadNestingStore";
 
 type NestActionId = "detach-thread" | "nest-thread";
+
+/** Going back under a thread that was put under this one since: the later wish wins. */
+function endCircle(key: string) {
+  const { links } = useLaunchLinksStore.getState();
+  const { placed, detached } = useThreadNestingStore.getState();
+  const seen = new Set<string>();
+  let circle: string | null = null;
+  let next: string | null | undefined = key;
+  do {
+    next = placed[next] ?? (detached.includes(next) ? null : links[next]);
+    if (next == null || seen.has(next)) return;
+    seen.add(next);
+    if (next !== key && placed[next] !== undefined) circle ??= next;
+  } while (next !== key);
+  if (circle !== null) removeNestPlace(circle);
+}
+function putBack(key: string, before: Parameters<typeof restoreNestPlace>[1]) {
+  restoreNestPlace(key, before);
+  endCircle(key);
+}
 
 const titleOf = (key: string) => {
   const ref = parseScopedThreadKey(key);
@@ -32,7 +53,7 @@ export function detachThread(key: string, title: string) {
     actionProps: {
       children: "Undo",
       onClick: () => {
-        restoreNestPlace(key, before);
+        putBack(key, before);
         toastManager.close(toast);
       },
     },
@@ -63,7 +84,8 @@ export async function nestThreadUnder(input: {
   const [from, to] = [thread.group ?? null, parent.group ?? null];
   const moves = from?.id !== to?.id;
   if (moves && !(await setGroup(ref, { from, to }))) {
-    restoreNestPlace(key, before);
+    // Unless it was detached or put elsewhere while the server answered.
+    if (useThreadNestingStore.getState().placed[key] === parentKey) putBack(key, before);
     return;
   }
   const toast = toastManager.add({
@@ -74,7 +96,7 @@ export async function nestThreadUnder(input: {
       children: "Undo",
       onClick: () => {
         toastManager.close(toast);
-        restoreNestPlace(key, before);
+        putBack(key, before);
         if (moves) void setGroup(ref, { from: to, to: from });
       },
     },
@@ -91,7 +113,10 @@ export function threadNestActions(thread: {
   const { enabled, detached, placed } = useThreadNestingStore.getState();
   const startedBy = useLaunchLinksStore.getState().links[thread.key];
   // One put under a thread can list elsewhere for now, as while only one of them works.
-  const nestedUnder = thread.parentKey ?? (enabled ? placed[thread.key] : undefined);
+  // One that is gone has no title, and the thread goes by who started it again.
+  const place = enabled ? placed[thread.key] : undefined;
+  const nestedUnder =
+    thread.parentKey ?? (place !== undefined && titleOf(place) !== null ? place : undefined);
   const parentTitle = titleOf(nestedUnder ?? startedBy ?? "");
   const items: ReadonlyArray<ContextMenuItem<NestActionId>> =
     parentTitle === null
@@ -106,6 +131,7 @@ export function threadNestActions(thread: {
     handle(id: string | null): id is NestActionId {
       if (id === "nest-thread") {
         setThreadDetached(thread.key, false);
+        endCircle(thread.key);
         return true;
       }
       if (id !== "detach-thread") return false;

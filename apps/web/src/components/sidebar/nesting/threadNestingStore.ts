@@ -47,6 +47,7 @@ export const setThreadDetached = (key: string, detached: boolean) =>
     detached: withKeys(useThreadNestingStore.getState().detached, [key], detached),
     ...(detached ? { placed: withoutPlace(key) } : {}),
   });
+export const removeNestPlace = (key: string) => update({ placed: withoutPlace(key) });
 /** Lists a thread under another, folded open so it stays in sight. */
 export const placeThreadUnder = (key: string, parentKey: string) => {
   const { detached, unfolded } = useThreadNestingStore.getState();

@@ -302,3 +302,33 @@ it("a working thread nests under another in Working, but not one under what it h
   expect(isNested(area.id)).toBe(false);
   expect(isNested(task.id)).toBe(true);
 });
+
+it("a hold after the list scrolled keeps it there, with the lit row in sight", async () => {
+  localStorage.clear();
+  using _nesting = freshNesting();
+  const threads = Array.from({ length: 30 }, (_, index) => threadWithHistory(`row-${index}`, 1));
+  using _environment = installFakeEnvironment(threads, { acceptCommands: true });
+  await page.viewport(1400, 700);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/${threads[0]!.id}`);
+  const rows = () => [...document.querySelectorAll<HTMLElement>('[data-sidebar-row*=":row-"]')];
+  await vi.waitFor(() => expect(rows().length).toBeGreaterThan(8));
+  const viewport = rows()[0]!.closest('[data-slot="scroll-area-viewport"]')!;
+  const from = centerOf(rows()[1]!);
+  const to = { x: from.x, y: 420 };
+  await dragTo(from, to);
+  viewport.scrollTop += 500;
+  await vi.waitFor(() => expect(viewport.scrollTop).toBeGreaterThan(450));
+  const scrolled = viewport.scrollTop;
+
+  await vi.waitFor(() => expect(document.querySelector("[data-nest-over]")).not.toBeNull(), {
+    timeout: 4_000,
+  });
+  // Sorting shows section labels, whose room the list gives back.
+  expect(Math.abs(viewport.scrollTop - scrolled)).toBeLessThan(80);
+  const lit = document.querySelector("[data-nest-over]")!.getBoundingClientRect();
+  expect(lit.bottom).toBeGreaterThan(0);
+  expect(Math.abs(lit.top + lit.height / 2 - to.y)).toBeLessThan(140);
+  await userEvent.keyboard("{Escape}");
+  await mouse("mouseReleased", to, false);
+  expect(savedPlaces()).toEqual({});
+});

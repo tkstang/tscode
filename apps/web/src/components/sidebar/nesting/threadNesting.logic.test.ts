@@ -7,7 +7,9 @@ import { describe, expect, it } from "vite-plus/test";
 import { makeThreadFixture } from "../../../test-fixtures";
 import { GROUP_SORTS, sortSidebarThreads, THREAD_SORTS } from "../sort/sidebarSort.logic";
 import { hideSidebarInboxRows } from "../spaces/automationThreads.logic";
+import { useLaunchLinksStore } from "./launchLinks";
 import { resolveNestParent } from "./nestDrop";
+import { threadNestActions } from "./nestMenuActions";
 import {
   decodeLaunchLinks,
   decodeNestingSettings,
@@ -15,6 +17,7 @@ import {
   nestThreads,
   withNestedBeside,
 } from "./threadNesting.logic";
+import { useThreadNestingStore } from "./threadNestingStore";
 
 const NOW = "2026-01-02T00:00:00.000Z";
 const keyOf = (thread: EnvironmentThreadShell) =>
@@ -294,4 +297,13 @@ it("a drop nests under the row's own parent, never under what the dragged thread
     null,
   ]);
   expect(drop("x", "a", "x")).toBeNull();
+});
+
+it("putting a thread back under its starter ends the starter's place under it", () => {
+  useLaunchLinksStore.setState({ links: { child: "starter" } });
+  useThreadNestingStore.setState({ detached: ["child"], placed: { starter: "child", x: "child" } });
+  threadNestActions({ key: "child", title: "Child", parentKey: undefined }).handle("nest-thread");
+  expect(useThreadNestingStore.getState()).toMatchObject({ detached: [], placed: { x: "child" } });
+  useLaunchLinksStore.setState({ links: {} });
+  useThreadNestingStore.setState({ placed: {} });
 });
