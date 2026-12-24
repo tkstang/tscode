@@ -37,7 +37,7 @@ A thread that an agent started from another thread lists under that thread.
 - **A started thread that itself waits or works** lists under its parent while both are in the same
   section, Needs you or Working, and stays in sight when the parent is folded: folding hides only quiet
   ones (dec_wjzdymsfvujt in `custom-t3`, 2026-12-24). With its parent elsewhere it keeps its own row in its
-  section, and comes back under it after. It counts in its section's heading either way. A parent
+  section, or lists under an earlier ancestor there, and comes back under its parent after. It counts in its section's heading either way. A parent
   with nothing to hide has no arrow.
 - **Both must be in the same group** of the same Space, or both in none. A started thread also keeps
   its own place while its parent is snoozed or settled.
@@ -79,7 +79,8 @@ threads; dragging a thread to another group leaves the ones it started behind.
   parent. Inside their own section they stay in its list, so everything that counts or groups the
   section still sees them. Those whose parent lists in another section leave their list and come
   back in `carried`: `withCarried` puts them after that parent where the drawn order is built, and
-  counts, groups and drops of either section don't see them. Anything that acts on
+  counts, groups and drops of either section don't see them. It also puts a waiting or working
+  one after the parent it lists under. Anything that acts on
   every thread of a group, in any section, must use `withCarried` too, or it silently skips them.
 - Nested rows are drawn inside their parent's list item and are not items of the sortable list. A
   drop reads its neighbours' order keys, and a nested row's key belongs to another place in the
