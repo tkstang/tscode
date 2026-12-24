@@ -26,6 +26,8 @@ take the last listed feature inside that merge as the starting point, and drop t
   open requests only.
 - **The sidebar footer** narrows its buttons sooner, since the Captains hat and the waveform are both there, and
   most when a warning shows beside them.
+- **The startup error page** files its bug report on the fork (`ISSUE_URL` in `apps/web/src/lib/bootError.ts`),
+  since the fork may be what failed. Thomas chose this on 2026-12-24. Its download and triage links stay T3's.
 
 ## Known gaps
 
