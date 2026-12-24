@@ -234,6 +234,8 @@ export function collapseSplit(
   };
 }
 
+export const canStillResume = (at: number, now: number) => now - at < RESUME_GRID_MS;
+
 /** The grid `ref` can bring back, without the threads that are in another split by now. */
 export function resumableSplit(
   state: SplitPanesState,
@@ -247,12 +249,15 @@ export function resumableSplit(
   return split === undefined ? null : { ...entry, split };
 }
 
-/** Forgets grids whose kept thread is in a split again. */
+/** Forgets grids whose kept thread is in a split again, and those past their time. */
 export function stillCollapsed(
   collapsed: ReadonlyArray<CollapsedSplit>,
   state: SplitPanesState,
+  now: number,
 ): ReadonlyArray<CollapsedSplit> {
-  const left = collapsed.filter((entry) => findSplitForThread(state, entry.kept) === null);
+  const left = collapsed.filter(
+    (entry) => canStillResume(entry.at, now) && findSplitForThread(state, entry.kept) === null,
+  );
   return left.length === collapsed.length ? collapsed : left;
 }
 
@@ -425,6 +430,6 @@ export function sanitizeCollapsedSplits(raw: unknown, now: number): ReadonlyArra
       panesOf(split).find(
         (pane) => pane.environmentId === environmentId && pane.threadId === threadId,
       );
-    return split && kept && now - entry.at < RESUME_GRID_MS ? [{ split, kept, at: entry.at }] : [];
+    return split && kept && canStillResume(entry.at, now) ? [{ split, kept, at: entry.at }] : [];
   });
 }

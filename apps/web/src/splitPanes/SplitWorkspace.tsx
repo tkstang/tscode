@@ -1,7 +1,15 @@
+import { minuteTick } from "@t3tools/client-runtime/clock";
 import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { KeybindingCommand, ScopedThreadRef } from "@t3tools/contracts";
 import { Navigate, useNavigate } from "@tanstack/react-router";
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+} from "react";
 
 import { startPaletteThreadDrag } from "../components/CommandPalette.drag";
 import { useThreadContextDragActive } from "../components/chat/threadContextDrag";
@@ -12,11 +20,14 @@ import { useMediaQuery } from "../hooks/useMediaQuery";
 import { useStableCallback } from "../hooks/useStableCallback";
 import { pinShortcutCommand } from "../keybindings";
 import { observeResize } from "../lib/observeResize";
+import { useOwnerWindow } from "../lib/ownerWindow";
 import { cn } from "../lib/utils";
+import { visibleClock } from "../lib/visibleClock";
 import { registerCommands } from "../shortcuts/dispatcher";
 import { readThreadShell, useQuietThreadShell } from "../state/entities";
 import { buildThreadRouteParams, type ThreadRouteTarget } from "../threadRoutes";
 import {
+  canStillResume,
   findSplitForThread,
   panesOf,
   refsWithRoom,
@@ -44,10 +55,9 @@ import {
 import { useSplitPanesStore } from "./splitPanesStore";
 
 /**
- * Drop-in for `ThreadRouteView` in the chat layout. The route decides what shows: a routed thread
- * that belongs to a saved split shows that split with its pane focused; anything else shows exactly
- * what upstream shows. So a sidebar click on a thread in the open split focuses its pane, and a
- * click on any other thread opens its own split or its full view, with no sidebar changes.
+ * Drop-in for `ThreadRouteView` in the chat layout. The route decides what shows: a thread of a saved
+ * split shows that split with its pane focused. Any other shows what upstream shows, plus Resume
+ * grid for a while after a grid was collapsed to it. The sidebar needs no changes for this.
  */
 export function SplitAwareThreadRouteView(props: {
   readonly target: ThreadRouteTarget;
@@ -94,6 +104,11 @@ export function SplitAwareThreadRouteView(props: {
       ? (resumableSplit(state, state.collapsed, shownRef)?.at ?? null)
       : null,
   );
+  // By the clock, which catches up after sleep. Nothing is saved when the time is up: another
+  // window's older copy of the splits would replace the current one.
+  const clock = visibleClock(minuteTick, useOwnerWindow());
+  const readCanResume = () => collapsedAt !== null && canStillResume(collapsedAt, Date.now());
+  const canResume = useSyncExternalStore(clock.subscribe, readCanResume, readCanResume);
 
   useOptionClickToSplit(wide && !background ? shownRef : null);
 
@@ -111,7 +126,7 @@ export function SplitAwareThreadRouteView(props: {
       ) : null}
       <SplitWorkspace
         split={wide ? shownSplit : null}
-        collapsedAt={collapsedAt}
+        canResume={canResume}
         routeRef={shownRef}
         target={shownTarget}
         background={background}
@@ -207,21 +222,19 @@ const MINIMAP_CLASS = "[&_[data-chat-column]]:[--chat-header-height:0px]!";
  */
 function SplitWorkspace(props: {
   readonly split: SavedSplit | null;
-  /** When the grid this thread can bring back was collapsed. */
-  readonly collapsedAt: number | null;
+  /** Whether this thread, alone on screen, can bring back the grid collapsed to it. */
+  readonly canResume: boolean;
   readonly routeRef: ScopedThreadRef | null;
   readonly target: ThreadRouteTarget;
   readonly background: boolean;
   readonly droppable: boolean;
 }) {
-  const { split, collapsedAt, routeRef, target, background, droppable } = props;
+  const { split, canResume, routeRef, target, background, droppable } = props;
   const routeKey = routeRef === null ? null : scopedThreadKey(routeRef);
   const expandedKey = useSplitPanesStore((state) => state.expandedKey);
   const setExpanded = useSplitPanesStore((state) => state.setExpanded);
   const collapseGrid = useSplitPanesStore((state) => state.collapseGrid);
   const resumeGrid = useSplitPanesStore((state) => state.resumeGrid);
-  const forgetGrid = useSplitPanesStore((state) => state.forgetGrid);
-  const onResumeExpire = useStableCallback(() => routeRef !== null && forgetGrid(routeRef));
   // A drag brings the grid back while it lasts, so a thread is dropped on the layout it changes.
   const dragging = useThreadContextDragActive() && droppable;
   const expanded = split !== null && expandedKey === routeKey && !dragging;
@@ -308,9 +321,9 @@ function SplitWorkspace(props: {
             {...paneProps(
               routeKey,
               split === null
-                ? collapsedAt === null
-                  ? undefined
-                  : cn(PANE_CONTROLS_CLASS, RESUME_CONTROL_CLASS)
+                ? canResume
+                  ? cn(PANE_CONTROLS_CLASS, RESUME_CONTROL_CLASS)
+                  : undefined
                 : cn(
                     PANE_CONTROLS_CLASS,
                     expanded
@@ -336,17 +349,11 @@ function SplitWorkspace(props: {
               <ThreadRouteView target={target} background={background} />
             )}
             {grid === null || routeRef === null ? null : <RoutedPaneGrip threadRef={routeRef} />}
-            {routeRef === null || (split === null && collapsedAt === null) ? null : (
+            {routeRef === null || (split === null && !canResume) ? null : (
               // Fixed like upstream's own controls: to the window, or to the pane in a grid.
               <div className="fixed top-(--workspace-controls-top) right-(--split-controls-right) z-50 flex h-[var(--workspace-topbar-height)] items-center">
                 {split === null ? (
-                  collapsedAt === null ? null : (
-                    <ResumeGridControl
-                      collapsedAt={collapsedAt}
-                      onResume={() => resumeGrid(routeRef)}
-                      onExpire={onResumeExpire}
-                    />
-                  )
+                  <ResumeGridControl onResume={() => resumeGrid(routeRef)} />
                 ) : expanded ? (
                   <SplitPaneControls
                     onBackToGrid={() => setExpanded(null)}

@@ -99,6 +99,18 @@ it("a collapsed grid follows its threads: archived ones leave it, a moved one is
   expect(store().collapsed).toEqual([]);
 });
 
+it("a collapsed grid no longer comes back once its time is up, and the next change drops it", () => {
+  expandAOf(a, b);
+  store().collapseGrid("split", a);
+  useSplitPanesStore.setState({
+    collapsed: store().collapsed.map((entry) => ({ ...entry, at: entry.at - RESUME_GRID_MS })),
+  });
+  store().resumeGrid(a);
+  expect(store().splits).toEqual([]);
+  store().place(c, [d], { mode: "half", path: [], side: "right" });
+  expect(store().collapsed).toEqual([]);
+});
+
 it("a saved collapsed grid is read back until its time is up", () => {
   expandAOf(a, b);
   store().collapseGrid("split", a);
