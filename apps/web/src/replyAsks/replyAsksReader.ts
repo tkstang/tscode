@@ -12,7 +12,7 @@ import { latestReply } from "../components/home/homePage.logic";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { liveShellEnvironmentIdsAtom } from "../state/shell";
 import { environmentThreadShells } from "../state/threads";
-import { needsReplyRead, replyAsksUser } from "./replyAsks.logic";
+import { closedQuestion, needsReplyRead, runAsksUser } from "./replyAsks.logic";
 import { recordReplyRead, replyAskKey, useReplyAsksStore } from "./replyAsksStore";
 
 const MAX_READS_AT_ONCE = 3;
@@ -44,7 +44,7 @@ export function startReplyAskReads(registry: AtomRegistry.AtomRegistry): () => v
         environmentId: thread.environmentId,
         input: {
           threadId: thread.id,
-          fields: ["runs", "messages", "plans"],
+          fields: ["runs", "messages", "plans", "runtimeRequests"],
           acceptPrunedOffWindowMessages: true,
         },
       }),
@@ -60,12 +60,18 @@ export function startReplyAskReads(registry: AtomRegistry.AtomRegistry): () => v
     if (current?.latestRun?.runId !== runId) return update();
     skipped.add(readKey);
     const { reply } = result._tag === "Success" ? latestReply(result.value) : { reply: null };
-    if (result._tag === "Success" && reply?.runId === runId) {
+    if (result._tag === "Success" && closedQuestion(result.value, runId) === "lost") {
+      recordReplyRead(replyAskKey(thread), runId, true);
+    } else if (result._tag === "Success" && reply?.runId === runId) {
       // A plan from this run shows as Plan Ready. Older unused ones stay active and say nothing.
       const proposesPlan = result.value.plans.some(
         (plan) => plan.runId === runId && plan.kind === "proposed_plan" && plan.status === "active",
       );
-      recordReplyRead(replyAskKey(thread), runId, !proposesPlan && replyAsksUser(reply.text));
+      recordReplyRead(
+        replyAskKey(thread),
+        runId,
+        !proposesPlan && runAsksUser(result.value, runId, reply.text),
+      );
     } else {
       const attempt = (attempts.get(readKey) ?? 0) + 1;
       attempts.set(readKey, attempt);

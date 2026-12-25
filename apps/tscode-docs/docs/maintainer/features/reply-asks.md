@@ -9,7 +9,7 @@ Code is marked `tkstang/reply-asks`.
 
 A thread that asks something in its reply, without T3's question card, looks finished. This feature
 reads each finished thread's last reply and lists the thread under **Needs you** as **Blocked** when the
-reply asks the user something. Decisions live in the `custom-t3` Meta.
+reply asks the user something, or when its last question closed for another agent's message and wasn't asked again. Decisions live in the `custom-t3` Meta.
 
 It began on 2026-12-23 as a stopgap for Cursor, after a finished pull request that only needed Thomas's
 go-ahead to merge looked the same as a thread that was done. They then asked for a state that covers every
@@ -29,7 +29,7 @@ them to, so for those this is a safety net.
 
 - The section was called Needs input ([needs-input.md](needs-input.md)). Its labels say what kind of answer
   a thread takes: **Input** has a question card, **Approval** has an approval, **Blocked** asked in its
-  reply (dec_ivd3v4sgkddl). T3's own **Needs you** label (a wait on a manual step) is unchanged.
+  reply, or lost its question to a message (dec_ivd3v4sgkddl). T3's own **Needs you** label (a wait on a manual step) is unchanged.
 - **Blocked is not a pending question.** It never sets `hasPendingUserInput`, so messages send normally and
   whatever acts on or skips open question cards ignores it: Bulk send takes a blocked thread
   (dec_ivd3v4sgkddl). Settle finished leaves it alone, since it isn't finished.
@@ -42,6 +42,15 @@ them to, so for those this is a safety net.
 - A new run or settling clears it. Snoozing moves the thread out until it wakes.
 - The row menu's **Not blocked on me** clears a wrong guess for that reply (dec_ivd3v4sgkddl).
   **Blocked on me** brings it back.
+- **A question closed for a message and not asked again** also counts, whatever the reply says. Switchboard can close
+  a question that blocks its agent, to deliver another agent's message, and the agent is told to ask again. If the
+  turn ends without a new question, the thread lists as Blocked, so the question can't silently disappear. Stop
+  doesn't count, and neither does a close the user has since replied to. T3's own records tell these apart
+  (`closedQuestion`): only Switchboard leaves a blocking question cancelled with no answers in a run that completed.
+  Nothing extra is stored.
+- **A question the user closed with the ✕ of [answer notes](answer-notes.md)** doesn't count, even when the reply
+  says it waits on them, until they write. T3's own ✕, on questions the agent works past, changes nothing: that
+  agent goes on and may end on something else it needs.
 - What T3 knows for certain wins over the wording: an open card, an approval, a request from a thread's
   subagent, a guest's message, work still
   running in the background, or a plan the same run proposed.
@@ -60,7 +69,7 @@ them to, so for those this is a safety net.
 ## How it works
 
 Thread shells carry no message text (`latestVisibleMessage` is always null), so `replyAsksReader.ts` reads
-`getThreadProjection` with `runs`, `messages` and `plans`, the bounded read Home's Overview uses: no chat
+`getThreadProjection` with `runs`, `messages`, `plans` and `runtimeRequests`, the bounded read Home's Overview uses: no chat
 subscription and no visit mark. Each window reads once per finished run, three at a time, and the first
 answer is kept in `localStorage["tkstang:reply-asks:v2"]` (the newest 1,000 threads). A read that fails or
 finds no reply is tried three times, 30 seconds apart, and again after a reconnect.
@@ -74,6 +83,9 @@ Whether to show it is `localStorage["tkstang:reply-asks:shown"]` (`"false"`, abs
 
 ## Known gaps
 
+- After the user's own ✕, nothing the reply asks shows until they write, a new question included. The agent was told to
+  end its turn.
+- A run read before an update keeps its old verdict. **Not blocked on me** clears it.
 - Old threads qualify too, so the first look lists many. Settle them or use **Not blocked on me**.
 - The rules match English wording, so they will sometimes be wrong both ways. When unsure they ask: a
   missed question costs more than a false alarm. "Let me know if you want…" is left out on purpose, since

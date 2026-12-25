@@ -205,6 +205,7 @@ it("lists a thread whose last reply asks something as Blocked, until it is dismi
       return Effect.succeed({
         runs: thread.runs,
         plans: [],
+        runtimeRequests: [],
         turnItems: [],
         messages: [
           {

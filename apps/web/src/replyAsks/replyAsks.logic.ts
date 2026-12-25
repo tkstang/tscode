@@ -1,7 +1,9 @@
 // Custom (tkstang/reply-asks): a thread that asks in prose, not with a question card, looks
 // finished. These rules read its last reply and say whether it is blocked on Thomas.
+import { isReplyInText } from "@t3tools/client-runtime/answer-notes";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import { isListedThreadLineage } from "@t3tools/contracts";
+import { isListedThreadLineage, type OrchestrationV2ThreadProjection } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 
 /** What one finished run's last reply said. A newer run makes the record stale. */
 export interface ReplyAskRecord {
@@ -80,6 +82,55 @@ export function replyAsksUser(reply: string): boolean {
 
 function bareText(value: string): string {
   return (value.split("\n", 1)[0] ?? "").replace(/^[\s:*_#`>|—–-]+/, "").trim();
+}
+
+/**
+ * What became of the run's last question, unless the user has written since. "lost": Switchboard
+ * cancelled it to deliver another agent's message, and it wasn't asked again. "set-aside": the user
+ * closed it here to reply in text. See the maintainer page for how T3's records tell them apart.
+ */
+export function closedQuestion(
+  projection: Pick<OrchestrationV2ThreadProjection, "runs" | "messages" | "runtimeRequests">,
+  runId: string,
+): "lost" | "set-aside" | null {
+  const run = projection.runs.find((candidate) => candidate.id === runId);
+  const startedAt = run?.startedAt;
+  if (run?.status !== "completed" || !startedAt) return null;
+  const last = projection.runtimeRequests
+    .filter(
+      (request) =>
+        request.kind === "user_input" &&
+        DateTime.isGreaterThanOrEqualTo(request.createdAt, startedAt),
+    )
+    .toSorted((a, b) => DateTime.Order(a.createdAt, b.createdAt))
+    .at(-1);
+  const closedAt = last?.resolvedAt;
+  if (last?.responseCapability.type !== "live" || last.status !== "resolved" || !closedAt) {
+    return null;
+  }
+  const replied = projection.messages.some(
+    (message) =>
+      message.runId === runId &&
+      message.role === "user" &&
+      message.createdBy === "user" &&
+      // Another agent's message, and what T3 records itself, such as feedback on an approval.
+      message.creationSource !== "mcp" &&
+      message.creationSource !== "server" &&
+      DateTime.isGreaterThan(message.createdAt, closedAt),
+  );
+  if (replied) return null;
+  if (isReplyInText(last.answers)) return "set-aside";
+  return last.decision === "cancel" && last.answers === undefined ? "lost" : null;
+}
+
+/** Whether a finished run waits on the user, from its last question, or else its reply's wording. */
+export function runAsksUser(
+  projection: Parameters<typeof closedQuestion>[0],
+  runId: string,
+  reply: string,
+): boolean {
+  const closed = closedQuestion(projection, runId);
+  return closed === null ? replyAsksUser(reply) : closed === "lost";
 }
 
 type RepliedThread = Pick<

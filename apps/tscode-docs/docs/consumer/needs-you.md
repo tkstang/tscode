@@ -15,7 +15,7 @@ Each row's label says what kind of answer it takes. In Calm and Zen the label is
 | --- | --- |
 | **Input** | An answer to a question. Indigo. |
 | **Approval** | A decision on something it wants to do. Amber. |
-| **Blocked** | A reply. The thread finished, but its last message asks you something. Indigo. |
+| **Blocked** | A reply. The thread finished, but its last message asks you something, or a question closed for another agent's message and wasn't asked again. Indigo. |
 | **Needs you** | A step only you can do, outside the thread. Indigo. |
 | **Request** | A look at a guest's message. |
 
@@ -34,11 +34,13 @@ Text you type beside an option goes to the agent with your pick. In the box and 
 
 If none of the options fit, type your answer without picking one. To talk it over instead, open the thread and click ✕ on the question, if it has one. An agent that was waiting for the answer is told to stop and wait for your next message. Some questions, such as Codex's while it keeps working, close without telling the agent. Either way, what you had typed in the thread moves to the message box. Text typed in the box beside a row stays in that box.
 
+Sometimes a question closes by itself and comes back a moment later. Another agent had sent the thread a message, and the agent asks again once it has read it. Text you had typed in the thread is in the message box; options you had picked are gone. If the agent doesn't ask again, the thread lists as **Blocked**.
+
 For the other labels, and for a few requests that can't be answered in the box, the mark opens the thread. Answer a **Blocked** thread with an ordinary message.
 
 ## Clear a thread that isn't blocked
 
-**Blocked** is a guess from the wording of the reply. When it is wrong, right-click the thread and choose **Not blocked on me**. **Blocked on me** brings it back.
+**Blocked** is mostly a guess from the wording of the reply. When it is wrong, right-click the thread and choose **Not blocked on me**. **Blocked on me** brings it back.
 
 To stop listing blocked threads, right-click or ⌘-click the **Needs you** heading and turn off **Show blocked in Needs you**. It is on by default. The same switch is in the sidebar's **Filters** menu and in **Settings → Custom T3 → Sidebar**.
 
