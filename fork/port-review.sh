@@ -61,12 +61,9 @@ git diff $from $new -- $paths $notests ':(exclude,glob)**/translations/**' |
   grep '^+' | grep -oE 'https?://[A-Za-z0-9.:/#?=&_%-]+' |
   grep -vE '^https?://(localhost|127\.|10\.|192\.168\.|[^/]*example\.|[^/]*\.(test|local|invalid)([:/]|$))' | sort -u
 
-echo "\n## GitHub workflows upstream added or changed that run on a push or a schedule"
-echo "One without a check for upstream's repository would run in the fork: disable it there."
-git diff --name-only --diff-filter=AM $from $new -- .github/workflows | while read -r f; do
-  git show "$new:$f" | awk '/^on:/ { on = 1; next } /^[^ #]/ { on = 0 } on' | grep -qE '^ +(push|schedule):' || continue
-  git show "$new:$f" | grep -qE "github.repository(_owner)? ==" && echo "  $f (checks the repository somewhere; confirm it covers every job)" || echo "* $f"
-done
+echo "\n## GitHub workflows and actions upstream added or changed"
+echo "The fork keeps all of T3's workflows switched off. Check each on the Actions page."
+git diff --name-only --diff-filter=AM $from $new -- .github/workflows .github/actions | sed 's/^/* /'
 
 echo "\n## Files the fork edits that upstream moved or deleted"
 git diff --name-status --diff-filter=DR $from $new -- $paths |

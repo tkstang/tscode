@@ -8,6 +8,18 @@ description: "What each script in the fork folder does."
 They live in `fork/`. Nothing here ships in the app. Each script's header says how to call it.
 
 - `check.sh`: format, lint, types, client-runtime, web and Space service tests, and the web build.
+
+## Checks on GitHub
+
+`.github/workflows/fork-check.yml` ("Fork check") runs the same checks on GitHub's own machines for each push to `main`,
+`tkstang/**` or `fix/**` (dec_ub2jxof6zans). Before merging a branch, it must have **succeeded for that branch's latest commit**. A
+skipped or older run proves nothing, and GitHub doesn't enforce it.
+
+- It runs on pushes, not pull requests, so nobody without push access can start it. Don't copy outside changes to a
+  branch here before reading them.
+- It has no secrets and only reads the repository. Don't add a self-hosted runner: any workflow could then use it.
+- Besides it, only **Fork docs** and **Fork nightly dry run** are on. All of T3's own workflows are switched off in the
+  repository's Actions page. GitHub lists a new one only after its first event, so look again after each T3 update.
 - `build.sh`: the web build alone. It records the commit it was built from.
 - `check-build.sh`: confirms the web build is of HEAD and holds every marker in `features.tsv`. Give a new
   feature a row there.

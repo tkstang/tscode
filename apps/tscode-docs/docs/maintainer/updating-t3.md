@@ -26,8 +26,9 @@ can't go back to match an older build. To keep the gap short:
      replaced: the sidebar, split panes, Home and the voice panel.
    - Open each entry point it lists, such as the command palette, a menu or a shortcut.
    - Read the files both sides changed. Judge each new outside link.
-   - Disable each listed GitHub workflow that has no check for upstream's repository.
-4. `fork/check.sh`, an independent review, then merge into `main` with a merge commit, never squashed: the next
+   - Switch off every new or changed workflow of T3's, whatever starts it: some can write to issues or pull requests. See
+     [Checks on GitHub](scripts.md#checks-on-github).
+4. A successful Fork check for the branch's latest commit, an independent review, then merge into `main` with a merge commit, never squashed: the next
    update needs that history.
 
 T3's own guide in `docs/user/custom-frontends.md` tells agents to rebase a fork. Don't rebase this one: `main` is
