@@ -23,6 +23,7 @@ to check after an update. Read the page before changing the feature, and change 
 
 - [Spaces](spaces.md) - Named sets of projects, groups and threads, and how the sidebar shows one at a time.
 - [Publish Spaces](mobile-spaces.md) - How one desktop profile shares permanent Spaces with a phone.
+- [Groups inside groups](group-nesting.md) - Two levels of thread groups: how they list, fold and move, and where the link is kept.
 - [Proposed Spaces in chat](space-proposals.md) - A box in a chat message that lists Space changes an agent suggests, with Apply and Undo.
 - [Space dots](space-dots.md) - The Space drop-down and dots: switching, styling, ordering and temporary Spaces.
 - [Space windows](space-window.md) - One Space in its own window.

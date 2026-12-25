@@ -40,6 +40,16 @@ A thread that another thread started lists under it, folded, when both are in th
 
 After each drop, the notice has **Undo**. To list every thread by itself, turn off **Nest started threads**.
 
+## Put a group inside another
+
+Open a group's menu (**⋯**, or right-click its heading) and choose **Put inside**. It then lists under that group and folds with it. **Take out of** in the same menu undoes it. Groups go two levels deep.
+
+- **Fold everything under a group:** Shift-click its heading.
+- **Move a group:** choose **Move up** or **Move down**, or drag an outer group. Both sorts must be **Your own order**.
+- In a Space, both groups have to be in it. Otherwise the inner one lists by itself, with the outer name in front.
+
+This is saved on this device. Your phone still lists the groups separately.
+
 ## Hide threads you don't want to see
 
 - **One thread:** right-click it and choose **Hide thread**.

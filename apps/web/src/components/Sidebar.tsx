@@ -370,6 +370,15 @@ import {
 } from "./sidebar/nesting/nestedDrop.logic";
 import { NestedRows } from "./sidebar/nesting/NestedRows";
 import { useShownThreads, useThreadNesting } from "./sidebar/nesting/useThreadNesting";
+// custom: groups inside groups (tkstang/group-nesting)
+import {
+  canPutInside,
+  liveGroupLinks,
+  withKeysInPlace,
+  withSiblingsReordered,
+} from "./sidebar/nesting/groupNesting.logic";
+import { placeGroup } from "./sidebar/nesting/groupMenuActions";
+import { useGroupNesting } from "./sidebar/nesting/useGroupNesting";
 import { SidebarCaptains } from "./sidebar/captains/SidebarCaptains";
 import { useCaptainsView } from "./sidebar/captains/useCaptainsView";
 import {
@@ -836,9 +845,18 @@ function useSidebarThreads(input: {
     ],
     connectedEnvironmentIds,
   });
-  const [nestedPinned = EMPTY_THREADS, nestedActive = EMPTY_THREADS] = nesting.sections;
+  const [threadNestedPinned = EMPTY_THREADS, threadNestedActive = EMPTY_THREADS] = nesting.sections;
+  // custom: the threads of an inner group list inside its outer one (tkstang/group-nesting)
+  const groupNesting = useGroupNesting({
+    enabled: folderGroups === null,
+    pinned: threadNestedPinned,
+    active: threadNestedActive,
+    away: [...scopedPartition.needsInputThreads, ...scopedPartition.workingThreads],
+  });
+  const { pinned: nestedPinned, active: nestedActive } = groupNesting;
   const isTopRow = (thread: EnvironmentThreadShell) =>
-    !nesting.parentKeys.has(threadShellKey(thread));
+    !nesting.parentKeys.has(threadShellKey(thread)) &&
+    !groupNesting.innerKeys.has(threadShellKey(thread));
   const partition = {
     ...scopedPartition,
     pinnedThreads: nestedPinned,
@@ -958,6 +976,7 @@ function useSidebarThreads(input: {
   return {
     ...partition,
     nesting,
+    groupNesting,
     // What a drag sees: nested rows move with their parent and hold no place of their own.
     pinnedRows: nestedPinned.filter(isTopRow),
     activeRows: nestedActive.filter(isTopRow),
@@ -1980,6 +1999,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     activePlaces,
     everySpace,
     nesting,
+    groupNesting,
     pinnedRows,
     activeRows,
   } = useSidebarThreads({
@@ -2035,6 +2055,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       threadKeys: allOrderedThreadKeys,
       settledThreads,
       loadedThreads: threads,
+      groupNesting,
     });
   // custom: the rows drawn, which keys and ranges follow (tkstang/thread-nesting)
   const { orderedThreadKeys, shownKeys, shownNested, unfoldedKeys, setNestsFolded } =
@@ -2061,6 +2082,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const toggleThreadNest = useStableCallback((key: string) =>
     foldNests([key], unfoldedKeys.has(key)),
   );
+  // custom: Shift folds everything under a heading with it (dec_2ai3oiizcthc, tkstang/group-nesting)
+  const foldGroupTree = (outline: Parameters<typeof SidebarThreadGroup>[0]["outline"]) => {
+    const folded = !(outline.folded ?? outline.collapsed);
+    const members = [...(outline.innerMembers ?? []), ...outline.members];
+    const keys = new Set(members.map(threadShellKey));
+    foldNests(
+      foldableNestKeys.filter((key) => keys.has(key)),
+      folded,
+    );
+    setGroupsCollapsed(
+      new Set([outline.group.id, ...members.flatMap(({ group }) => (group ? [group.id] : []))]),
+      folded,
+      outline.section,
+    );
+  };
   const pinnedByGroup = pinnedThreadsByGroup(threads);
   const groupPinTargets = (outline: Parameters<typeof SidebarThreadGroup>[0]["outline"]) =>
     threadGroupPinTargets(
@@ -2625,8 +2661,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     dragState?.contextDrag === true ||
     dragState?.activeSection === "working" ||
     dragState?.activeSection === "needsInput" ||
-    // custom: a nested row has no place to give another (tkstang/thread-nesting)
-    (dragState !== null && nesting.parentKeys.has(dragState.activeKey));
+    // custom: a nested row has no place to give another (tkstang/thread-nesting, tkstang/group-nesting)
+    (dragState !== null &&
+      (nesting.parentKeys.has(dragState.activeKey) ||
+        groupNesting.innerKeys.has(dragState.activeKey)));
   const dragTargetSection = isContextDrag ? null : (dragState?.targetSection ?? null);
   // custom: a drag held over a thread nests under it, one out of a nest leaves it (tkstang/thread-nesting)
   const nestsHere = (key: string) => {
@@ -2644,6 +2682,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     sorts: (key) =>
       reordersRows &&
       !nesting.parentKeys.has(key) &&
+      !groupNesting.innerKeys.has(key) &&
       (sectionByThreadKey.get(key) === "active" || sectionByThreadKey.get(key) === "pinned"),
     sectionOf: (key) => sectionByThreadKey.get(key),
     canNest: (key) => nestsHere(key) && threadByKey.get(key)?.pinnedAt == null,
@@ -3042,6 +3081,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       viewport &&
       reordersRows &&
       !nesting.parentKeys.has(activeKey) &&
+      !groupNesting.innerKeys.has(activeKey) &&
       activeSection !== "working" &&
       activeSection !== "needsInput" &&
       !draggedGroup
@@ -3170,30 +3210,42 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       ),
   );
   const sidebarListItemsFresh = ((): readonly SidebarListItem[] => {
+    const headingItem = (
+      outline: Parameters<typeof SidebarThreadGroup>[0]["outline"],
+    ): SidebarListItem => {
+      const inner = (groupNesting.inner.get(outline.id) ?? [])
+        // A folded outer group keeps the open thread's row, and the heading it is under.
+        .filter((rows) => !outline.collapsed || outlines.get(threadShellKey(rows[0]!))?.active)
+        .map((rows) => rowsOf(rows, outline.section, true));
+      return {
+        kind: "group",
+        key: outline.id,
+        section: outline.section,
+        group: outline.group.id,
+        ...((outline.folded ?? outline.collapsed) ? { collapsed: true as const } : {}),
+        ...(inner.length > 0 ? { inner } : {}),
+      };
+    };
     const rowsOf = (
       list: readonly EnvironmentThreadShell[],
       section: SidebarSection,
+      inner = false,
     ): SidebarListItem[] =>
       list.flatMap((thread): SidebarListItem[] => {
         const key = scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
         if (nesting.parentKeys.has(key)) return [];
         const outline = outlines.get(key);
+        // custom: inner groups list in their outer one's heading (tkstang/group-nesting)
+        if (!inner && groupNesting.innerKeys.has(key)) {
+          const empty = groupOutlines.get(groupNesting.emptyOuterAt.get(key) ?? "");
+          return empty ? [headingItem(empty)] : [];
+        }
         const nestedKeys = shownNested.get(key);
         const nested = nestedKeys?.length ? { nested: nestedKeys } : {};
         if (!outline) return [{ kind: "thread", key, section, ...nested }];
         const group = outline.group.id;
         return [
-          ...(outline.members[0] === thread
-            ? [
-                {
-                  kind: "group" as const,
-                  key: outline.id,
-                  section,
-                  group,
-                  ...(outline.collapsed ? { collapsed: true as const } : {}),
-                },
-              ]
-            : []),
+          ...(outline.members[0] === thread ? [headingItem(outline)] : []),
           {
             kind: "thread",
             key,
@@ -3283,21 +3335,23 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     return items;
   })();
   // Preserve the list while streamed updates leave order unchanged to retain row memoization.
-  const sidebarListItemsKey = sidebarListItemsFresh
-    .map((item) =>
-      item.kind === "marker"
-        ? item.marker
-        : item.section +
-          ":" +
-          item.key +
-          (item.kind === "thread" && item.group
-            ? ":" + item.group + (item.hidden ? ":hidden" : "")
-            : item.kind === "group" && item.collapsed
-              ? ":collapsed"
-              : "") +
-          (item.kind === "thread" && item.nested ? ">" + item.nested.join(">") : ""),
-    )
-    .join("\n");
+  const listItemKey = (item: SidebarListItem): string =>
+    item.kind === "marker"
+      ? item.marker
+      : item.section +
+        ":" +
+        item.key +
+        (item.kind === "thread" && item.group
+          ? ":" + item.group + (item.hidden ? ":hidden" : "")
+          : item.kind === "group" && item.collapsed
+            ? ":collapsed"
+            : "") +
+        (item.kind === "thread" && item.nested ? ">" + item.nested.join(">") : "") +
+        // custom: (tkstang/group-nesting)
+        (item.kind === "group" && item.inner
+          ? "{" + item.inner.flat().map(listItemKey).join(";") + "}"
+          : "");
+  const sidebarListItemsKey = sidebarListItemsFresh.map(listItemKey).join("\n");
   const [sidebarListItemsState, setSidebarListItems] = useState(sidebarListItemsFresh);
   const [sidebarListItemsKeyState, setSidebarListItemsKeyState] = useState(sidebarListItemsKey);
   let sidebarListItems = sidebarListItemsState;
@@ -3316,11 +3370,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           item.kind !== "marker" &&
           (item.key === dragState.activeKey ||
             (item.kind === "thread" && item.nested?.includes(dragState.activeKey))),
-      )
+      ) &&
+      // custom: a row of an inner group is no item of the list (tkstang/group-nesting)
+      !groupNesting.innerKeys.has(dragState.activeKey)
     ) {
       cancelThreadDrag();
     }
-  }, [cancelThreadDrag, dragState, sidebarListItems]);
+  }, [cancelThreadDrag, dragState, groupNesting.innerKeys, sidebarListItems]);
   // Only order, section, or draft changes need layout reads and motion.
   const listMotionLayoutKey = [
     sidebarListItemsKey,
@@ -3358,9 +3414,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       .filter((thread) => !nesting.carried.get(key)?.includes(thread))
       .map(threadShellKey);
   const nestedHeirOf = (key: string) => resolveNestedHeir(sidebarListItems, key, nestedKeysOf(key));
+  // custom: an outer heading with no thread of its own here bounds no drop and takes none
+  // (tkstang/group-nesting)
+  const dropItems = sidebarListItems.filter(
+    (item) => item.kind !== "group" || !groupNesting.emptyOuter.has(item.key),
+  );
   const resolveDropTarget = (activeKey: string, overId: string) =>
     resolveSidebarDropTarget(
-      withHeirListed(sidebarListItems, activeKey, nestedHeirOf(activeKey)),
+      withHeirListed(dropItems, activeKey, nestedHeirOf(activeKey)),
       activeKey,
       overId,
     );
@@ -3389,14 +3450,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     connectedEnvironmentIds.map((environmentId) => ({ environmentId })),
     AuthOrchestrationOperateScope,
   );
-  const {
-    pinnedKeysById,
-    pinnedStoredKeysById,
-    activeKeysById,
-    activeBaseKeysById,
-    reorderableKeys,
-  } = deriveSidebarReorderKeys({
-    enabled: dragState !== null,
+  const reorderInput = {
     threads: listedThreads,
     pinnedThreads: pinnedRows,
     activeThreads: activeRows,
@@ -3409,12 +3463,57 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     threadByKey,
     listedThreadByKey,
     operableEnvironments,
-  });
+  };
+  const reorderKeys = deriveSidebarReorderKeys({ enabled: dragState !== null, ...reorderInput });
+  const { pinnedStoredKeysById, activeBaseKeysById, reorderableKeys } = reorderKeys;
   // custom: the order a drop works with leaves nested rows out (tkstang/thread-nesting)
   const pinnedRowKeys = pinnedRows.map(threadShellKey);
   const activeRowKeys = activeRows.map(threadShellKey);
   const draggedKey = dragState?.activeKey;
   const dragActivationY = dragState?.activationY;
+  // custom: apart from planDrop, for a move from the group's menu (tkstang/group-nesting)
+  const planGroupDrop = (
+    outline: Parameters<typeof SidebarThreadGroup>[0]["outline"],
+    target: NonNullable<ReturnType<typeof resolveSidebarDropTarget>>,
+    keys: ReturnType<typeof deriveSidebarReorderKeys>,
+    order: readonly string[],
+    current: readonly string[],
+  ) => {
+    const pinned = target.section === "pinned";
+    if (order.every((key, index) => key === current[index])) return null;
+    // Unpinned members of a pinned group follow its pinned members and hold no place of their own.
+    // Members away in Working keep a place in the section, so they move with the group.
+    const members = (pinned ? pinnedPlaces : activePlaces).filter(
+      (member) => member.group?.id === outline.group.id && (!pinned || member.pinnedAt != null),
+    );
+    const assignments = planSidebarGroupMove({
+      members: members.map(threadShellKey),
+      target,
+      keysById: pinned ? keys.pinnedKeysById : keys.activeKeysById,
+      reorderableKeys: keys.reorderableKeys,
+    });
+    // The drop is held on a listed member; the first member may be away in Working.
+    const listedKeys = new Set(current);
+    const thread = members.find((member) => listedKeys.has(threadShellKey(member))) ?? members[0];
+    if (!assignments || !thread) return null;
+    return {
+      target,
+      thread,
+      source: outline.section,
+      group: undefined,
+      outline,
+      plan: pinned
+        ? ({ kind: "reorder-pinned", order, assignments } as const)
+        : ({
+            kind: "move-active",
+            order,
+            assignments,
+            unpin: false,
+            unsettle: false,
+            unsnooze: false,
+          } as const),
+    };
+  };
   // What dropping the dragged row on `overId` does. Null when the drop changes nothing.
   const planDrop = (activeKey: string, overId: string) => {
     const nestedHeir = nestedHeirOf(activeKey);
@@ -3423,40 +3522,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const outline = groupOutlines.get(activeKey);
     if (outline) {
       const pinned = target.section === "pinned";
-      const order = pinned ? target.pinnedOrder : target.activeOrder;
-      const current = pinned ? pinnedRowKeys : activeRowKeys;
-      if (order.every((key, index) => key === current[index])) return null;
-      // Unpinned members of a pinned group follow its pinned members and hold no place of their own.
-      // Members away in Working keep a place in the section, so they move with the group.
-      const members = (pinned ? pinnedPlaces : activePlaces).filter(
-        (member) => member.group?.id === outline.group.id && (!pinned || member.pinnedAt != null),
+      return planGroupDrop(
+        outline,
+        target,
+        reorderKeys,
+        pinned ? target.pinnedOrder : target.activeOrder,
+        pinned ? pinnedRowKeys : activeRowKeys,
       );
-      const assignments = planSidebarGroupMove({
-        members: members.map(threadShellKey),
-        target,
-        keysById: pinned ? pinnedKeysById : activeKeysById,
-        reorderableKeys,
-      });
-      // The drop is held on a listed member; the first member may be away in Working.
-      const listedKeys = new Set(current);
-      const thread = members.find((member) => listedKeys.has(threadShellKey(member))) ?? members[0];
-      if (!assignments || !thread) return null;
-      return {
-        target,
-        thread,
-        source: outline.section,
-        group: undefined,
-        plan: pinned
-          ? ({ kind: "reorder-pinned", order, assignments } as const)
-          : ({
-              kind: "move-active",
-              order,
-              assignments,
-              unpin: false,
-              unsettle: false,
-              unsnooze: false,
-            } as const),
-      };
     }
     const thread = threadByKey.get(activeKey);
     const listed = sectionByThreadKey.get(activeKey);
@@ -3538,7 +3610,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       )
         return null;
     }
-    return { target, thread, source, group, plan };
+    return { target, thread, source, group, plan, outline: undefined };
   };
   const dndCollisionDetection =
     draggedKey === undefined
@@ -3552,8 +3624,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     // dnd-kit publishes `over` in an effect, one commit behind the measured collisions.
     const overId = event.collisions?.[0]?.id ?? event.over?.id;
     const planned = overId === undefined ? null : planDrop(String(event.active.id), String(overId));
-    if (planned === null) return;
-    const { plan, target, thread: activeThread, group } = planned;
+    if (planned !== null) applyDrop(planned, pinnedStoredKeysById);
+  };
+  const applyDrop = (
+    planned: NonNullable<ReturnType<typeof planDrop>>,
+    storedPinnedKeys: ReadonlyMap<string, string | null>,
+  ) => {
+    const { plan, target, thread: activeThread, group, outline: movedOutline } = planned;
     const activeKey = threadShellKey(activeThread);
     const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
     if (plan.kind === "settle" && settlingThreadKeysRef.current.has(activeKey)) return;
@@ -3601,10 +3678,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             heir: assignments.find(({ id }) => id === target.heir)?.id,
           })
         : rows;
-      return placed.flatMap((key) => {
+      const listed = placed.flatMap((key) => {
         if (key !== activeKey || !leavesNested) return [key, ...nestedKeysOf(key)];
         return leavesGroup ? [key] : [key, ...returning];
       });
+      // custom: and the threads of inner groups, which a drop never moves (tkstang/group-nesting)
+      const known = new Set(listed);
+      return withKeysInPlace(
+        listed,
+        (target.section === "pinned" ? pinnedKeys : activeKeys).filter(
+          (key) => known.has(key) || groupNesting.innerKeys.has(key),
+        ),
+        // A heading moves every row of its group, also the unpinned ones in Pinned.
+        movedOutline ? new Set(movedOutline.members.map(threadShellKey)) : new Set([activeKey]),
+      );
     };
     const drop = {
       key: activeKey,
@@ -3629,7 +3716,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       keysAtDrop:
         target.section === "active"
           ? new Map([...threadByKey].map(([key, thread]) => [key, thread.activeOrderKey ?? null]))
-          : pinnedStoredKeysById,
+          : storedPinnedKeys,
       assignedKeys: new Map(assignments.map(({ id, orderKey }) => [id, orderKey])),
       ...(group ? { group } : {}),
     };
@@ -3735,6 +3822,113 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         );
       }
     })();
+  };
+  // custom: a group's place from its menu (tkstang/group-nesting)
+  const siblingHeadings = (outline: Parameters<typeof SidebarThreadGroup>[0]["outline"]) => {
+    const headings = sidebarListItems.filter(
+      (item): item is Extract<SidebarListItem, { kind: "group" }> =>
+        item.kind === "group" && item.section === outline.section,
+    );
+    if (outline.outerId === undefined)
+      return headings.filter(({ key }) => !groupNesting.emptyOuter.has(key));
+    const rows = headings.find(({ key }) => key === outline.outerId)?.inner?.flat() ?? [];
+    return rows.filter((item) => item.kind === "group");
+  };
+  const moveGroup = (
+    outline: Parameters<typeof SidebarThreadGroup>[0]["outline"],
+    step: -1 | 1,
+  ) => {
+    const { id, outerId, section } = outline;
+    if (!reordersRows || (section !== "pinned" && section !== "active")) return;
+    const siblings = siblingHeadings(outline);
+    const over = siblings[siblings.findIndex(({ key }) => key === id) + step];
+    if (!over) return;
+    const isInner = outerId !== undefined;
+    const isRow = (thread: EnvironmentThreadShell) =>
+      !nesting.parentKeys.has(threadShellKey(thread));
+    const keys = deriveSidebarReorderKeys({
+      enabled: true,
+      ...reorderInput,
+      // Beside its siblings, a group whose first thread is away stands at that one's place too.
+      ...(isInner
+        ? { pinnedThreads: pinnedThreads.filter(isRow), activeThreads: activeThreads.filter(isRow) }
+        : {}),
+    });
+    const pinned = section === "pinned";
+    if (!isInner) {
+      const target = resolveSidebarDropTarget(dropItems, id, over.key);
+      if (target === null) return;
+      const planned = planGroupDrop(
+        outline,
+        target,
+        keys,
+        pinned ? target.pinnedOrder : target.activeOrder,
+        pinned ? pinnedRowKeys : activeRowKeys,
+      );
+      if (planned) applyDrop(planned, keys.pinnedStoredKeysById);
+      return;
+    }
+    // Among the groups of one outer group, as if the section listed only those.
+    const inner = sidebarListItems.flatMap((item) =>
+      item.kind === "group" && item.key === outerId ? (item.inner?.flat() ?? []) : [],
+    );
+    const rows: SidebarListItem[] = [
+      { kind: "marker", marker: "pinned-header" },
+      ...(pinned ? [] : [{ kind: "marker", marker: "pinned-divider" } as const]),
+      ...inner,
+      { kind: "marker", marker: "settled-header" },
+    ];
+    const target = resolveSidebarDropTarget(rows, id, over.key);
+    if (target === null) return;
+    const moved = pinned ? target.pinnedOrder : target.activeOrder;
+    const current = pinned ? pinnedKeys : activeKeys;
+    const planned = planGroupDrop(
+      outline,
+      target,
+      keys,
+      withSiblingsReordered(
+        current.filter((key) => !nesting.parentKeys.has(key)),
+        moved,
+      ),
+      current.filter((key) => !nesting.parentKeys.has(key)),
+    );
+    if (planned) applyDrop(planned, keys.pinnedStoredKeysById);
+  };
+  const groupPlacement = (outline: Parameters<typeof SidebarThreadGroup>[0]["outline"]) => {
+    if (outline.section !== "pinned" && outline.section !== "active") return null;
+    const siblings = siblingHeadings(outline);
+    const at = siblings.findIndex(({ key }) => key === outline.id);
+    const moves = reordersRows && optimisticDrop === null && outline.members.length > 0;
+    const { id: groupId } = outline.group;
+    const outer = outline.outerId === undefined ? null : groupOutlines.get(outline.outerId);
+    const links = liveGroupLinks(
+      groupNesting.links,
+      new Set(
+        threads.flatMap(({ group, archivedAt }) =>
+          group && archivedAt === null ? [group.id] : [],
+        ),
+      ),
+    );
+    return {
+      choices: [...groupOutlines.values()]
+        .filter(
+          ({ group, section }) =>
+            section === outline.section && canPutInside(links, groupId, group.id),
+        )
+        .map(({ group }) => ({ id: group.id, name: group.name })),
+      outerName: outer?.group.name ?? outline.outerName ?? null,
+      canMoveUp: moves && at > 0,
+      canMoveDown: moves && at >= 0 && at < siblings.length - 1,
+      onPutInside: (outerId: string) => {
+        const into = [...groupOutlines.values()].find(({ group }) => group.id === outerId);
+        if (!into) return;
+        // Folded, the outer group would hide what was just put there.
+        setGroupsCollapsed(new Set([outerId]), false, outline.section);
+        placeGroup(outline.group, into.group);
+      },
+      onTakeOut: () => placeGroup(outline.group, null),
+      onMove: (step: -1 | 1) => moveGroup(outline, step),
+    };
   };
   const performSnooze = async (
     threadRef: ScopedThreadRef,
@@ -5265,18 +5459,38 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         onFileDropDraft={handleFileDrop}
                       />,
                     ];
-                    for (const item of sidebarListItems) {
+                    // custom: a heading takes the rows of its inner groups, drawn before it (tkstang/group-nesting)
+                    const innerRows = new Map<string, { id: string; rows: ReactNode[] }[]>();
+                    const drawn = sidebarListItems.flatMap((item) => {
+                      if (item.kind !== "group" || !item.inner) return [{ item, into: items }];
+                      const inner = item.inner.map((rows) => ({
+                        id: rows.find((row) => row.kind === "group")!.key,
+                        rows: [] as ReactNode[],
+                      }));
+                      innerRows.set(item.key, inner);
+                      return [
+                        ...item.inner.flatMap((rows, index) =>
+                          rows.map((row) => ({ item: row, into: inner[index]!.rows })),
+                        ),
+                        { item, into: items },
+                      ];
+                    });
+                    for (const { item, into } of drawn) {
                       if (item.kind === "group") {
                         const outline = groupOutlines.get(item.key);
                         if (!outline) continue;
                         const pinTargets = groupPinTargets(outline);
-                        items.push(
+                        into.push(
                           <SidebarThreadGroup
                             key={outline.id}
                             outline={outline}
                             tint={groupTintEnabled ? groupIconColor(outline.group.icon) : undefined}
                             canEdit={canOperateThreads(outline.members)}
-                            canSettle={canOperateThreads(outline.members, true)}
+                            canSettle={
+                              outline.members.length > 0 && canOperateThreads(outline.members, true)
+                            }
+                            inner={innerRows.get(outline.id)}
+                            placement={() => groupPlacement(outline)}
                             canPin={
                               pinTargets.length > 0 &&
                               pinTargets.every((member) =>
@@ -5288,6 +5502,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             contextDrag={isContextDrag}
                             draggable={
                               (item.section === "pinned" || item.section === "active") &&
+                              outline.outerId === undefined &&
+                              outline.members.length > 0 &&
                               optimisticDrop === null
                             }
                             timestampFormat={timestampFormat}
@@ -5297,7 +5513,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               for (const member of outline.members)
                                 attemptUnsnooze(scopeThreadRef(member.environmentId, member.id));
                             }}
-                            onToggle={() => toggleGroup(outline.section, outline.group.id)}
+                            onToggle={(all) =>
+                              all
+                                ? foldGroupTree(outline)
+                                : toggleGroup(outline.section, outline.group.id)
+                            }
                             bulk={bulkGroupActions}
                             onSettle={() => {
                               if (!checkThreadOperations(outline.members, true, messages)) return;
@@ -5355,7 +5575,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         // Folders draw active rows in their own place below.
                         if (projectFolders !== null && item.section === "active") continue;
                         if (!item.hidden)
-                          items.push(
+                          into.push(
                             renderThreadRow(
                               threadByKey.get(item.key)!,
                               // custom: the Space's visitor draws as a plain open row (tkstang/space-visitor)

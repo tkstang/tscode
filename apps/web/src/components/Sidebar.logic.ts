@@ -274,6 +274,8 @@ export type SidebarListItem =
       readonly section: SidebarSection;
       readonly group: string;
       readonly collapsed?: true;
+      /** Custom (tkstang/group-nesting): the groups inside it, drawn in it as nested rows are. */
+      readonly inner?: ReadonlyArray<readonly SidebarListItem[]>;
     }
   | { readonly kind: "marker"; readonly marker: SidebarListMarker };
 
