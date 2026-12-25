@@ -1,7 +1,8 @@
 // Custom (tkstang/voice): `take_action`'s proposals, ported from Switchboard src/core/voice/proposals.ts at
 // 782442c. The page builds the exact request and writes the read-back from resolved fields;
 // nothing here sends anything. See fork/features/voice.md.
-import type { ModelSelection, RuntimeMode } from "@t3tools/contracts";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 
 import { field } from "./fields.logic";
 import type { GateProposal } from "./gate.logic";

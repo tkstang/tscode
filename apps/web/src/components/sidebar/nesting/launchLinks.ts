@@ -4,12 +4,9 @@ import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/e
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { createEnvironmentRpcCommand, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { messageSenderReference, threadReferenceRef } from "@t3tools/client-runtime/thread-origin";
-import {
-  type EnvironmentId,
-  ORCHESTRATION_V2_WS_METHODS,
-  type ScopedThreadRef,
-  TurnItemId,
-} from "@t3tools/contracts";
+import { type EnvironmentId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
 import { create } from "zustand";
 
 import { connectionAtomRuntime } from "~/connection/runtime";

@@ -1,4 +1,4 @@
-import type { ThreadGroup } from "@t3tools/contracts";
+import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 
 /** Custom (tkstang/thread-nesting): threads another thread started, listed under it. */
 interface NestableThread {

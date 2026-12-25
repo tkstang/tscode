@@ -1,6 +1,7 @@
 // Custom (tkstang/voice): the exact T3 request each voice act becomes, ported from Switchboard
 // src/core/voice/intents.ts at 782442c. See fork/features/voice.md.
-import type { ModelSelection, RuntimeMode } from "@t3tools/contracts";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 
 import { maskSecrets } from "./redact.logic";
 import type { VoiceQuestion } from "./voiceReads.logic";

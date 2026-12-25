@@ -3,14 +3,12 @@ import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
 import { sessionDeniesScope } from "@t3tools/client-runtime/state/session";
-import {
-  AuthOrchestrationOperateScope,
-  type EnvironmentId,
-  type ProviderInstanceId,
-  type ServerProviderSkill,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProviderSkill } from "@t3tools/contracts/server";
 import { projectScriptCwd } from "@t3tools/shared/projectScripts";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { environmentPresentations } from "~/state/presentation";

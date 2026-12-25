@@ -8,7 +8,7 @@ import type {
   ThreadPendingUserInput,
 } from "@t3tools/client-runtime/state/thread-requests";
 import type { ThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
-import type { RuntimeRequestId } from "@t3tools/contracts";
+import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 
 /** What a waiting row's mark does. `requestId` is null when only the thread itself can answer. */
 export interface SidebarRowWait {

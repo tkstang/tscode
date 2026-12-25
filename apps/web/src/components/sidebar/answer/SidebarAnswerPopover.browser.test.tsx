@@ -1,5 +1,5 @@
 import "~/index.css";
-import { EventId, NodeId, RuntimeRequestId, TurnItemId } from "@t3tools/contracts";
+import { EventId, NodeId, RuntimeRequestId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import type * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import { expect, it, vi } from "vite-plus/test";

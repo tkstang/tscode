@@ -2,7 +2,7 @@
 // Custom (tkstang/overview-send): ask the Overview thread a follow-up without leaving Home.
 // See fork/features/overview-send.md.
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { ArrowUpIcon, ListPlusIcon, Undo2Icon } from "lucide-react";
 import { useRef, useState } from "react";
 

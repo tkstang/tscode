@@ -1,7 +1,7 @@
 // Custom (tkstang/space-window): the other windows this page draws into, thread pop-outs and Space
 // windows alike, for the app-wide surfaces (menus, dialogs, toasts, clipboard) that pick a window.
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 
 import { type DraftId, type DraftThreadState, useComposerDraftStore } from "./composerDraftStore";
 import {

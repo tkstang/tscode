@@ -7,7 +7,7 @@ import { SidebarMenu, SidebarProvider } from "../../ui/sidebar";
 import { SpaceProjectScopeMenu } from "./SpaceProjectScopeMenu";
 import { useSidebarSpacesStore } from "./sidebarSpacesStore";
 import { DEFAULT_SIDEBAR_SPACES_STATE, resolveHeldSelection } from "./sidebarSpaces.logic";
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
 const KEYS = ["space-empty:personal"];
 

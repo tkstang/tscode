@@ -1,14 +1,10 @@
 // Home page panels derived purely from state the web client already holds: thread shells
 // (subscribed for the sidebar) and each environment's live scheduled-task list.
 // No server change: every field read here is in the 6042 shell and scheduled-task contracts.
-import type {
-  EnvironmentId,
-  OrchestrationV2ThreadProjection,
-  ProjectId,
-  ScheduledTask,
-  ThreadId,
-  ThreadPullRequestLink,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
+import type { ScheduledTask } from "@t3tools/contracts/scheduledTask";
+import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { EnvironmentShellStatus } from "@t3tools/client-runtime/state/shell";

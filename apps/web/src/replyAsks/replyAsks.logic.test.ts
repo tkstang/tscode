@@ -1,8 +1,6 @@
-import {
-  type OrchestrationV2ThreadProjection,
-  ProviderInstanceId,
-  RunId,
-} from "@t3tools/contracts";
+import { RunId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { replyInTextAnswers } from "@t3tools/client-runtime/answer-notes";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";

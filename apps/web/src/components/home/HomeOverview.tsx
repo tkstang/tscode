@@ -2,7 +2,7 @@
 // Custom (tkstang/home-inbox): Home's first page shows the latest reply of one thread Thomas
 // picks, his chief-of-staff captain, as the bird's-eye view (Thomas, 2026-12-19, C1/C2).
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 
 import { useQuietThreadShell } from "../../state/entities";
 import ChatMarkdown from "../ChatMarkdown";

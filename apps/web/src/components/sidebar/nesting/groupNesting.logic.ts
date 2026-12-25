@@ -1,4 +1,4 @@
-import type { ThreadGroup } from "@t3tools/contracts";
+import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 
 /**
  * Custom (tkstang/group-nesting): thread groups inside groups, two levels deep. T3 stores one flat

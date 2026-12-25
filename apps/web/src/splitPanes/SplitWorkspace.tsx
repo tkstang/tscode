@@ -1,6 +1,7 @@
 import { minuteTick } from "@t3tools/client-runtime/clock";
 import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { KeybindingCommand, ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { KeybindingCommand } from "@t3tools/contracts/keybindings";
 import { useNavigate } from "@tanstack/react-router";
 import {
   useEffect,

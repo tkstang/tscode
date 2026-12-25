@@ -2,7 +2,7 @@
 // Custom (tkstang/sidebar-answer): answers a waiting thread beside its sidebar row, with the cards
 // Home's Inbox uses. See fork/features/sidebar-answer.md.
 import { useAtomValue } from "@effect/atom-react";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import * as Option from "effect/Option";
 import { SquareArrowOutUpRightIcon } from "lucide-react";
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from "react";

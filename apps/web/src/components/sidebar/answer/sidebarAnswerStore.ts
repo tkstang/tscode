@@ -1,7 +1,8 @@
 // Custom (tkstang/sidebar-answer): the one open answer popover. It lives apart from the rows, so a
 // row that moves, re-renders or leaves the list takes nothing with it.
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { RuntimeRequestId, ScopedThreadRef } from "@t3tools/contracts";
+import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { create } from "zustand";
 
 import { useOwnerWindow } from "~/lib/ownerWindow";

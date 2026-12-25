@@ -1,10 +1,6 @@
 import "~/index.css";
-import {
-  MessageId,
-  NodeId,
-  ORCHESTRATION_V2_WS_METHODS,
-  RuntimeRequestId,
-} from "@t3tools/contracts";
+import { MessageId, NodeId, RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
+import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
 import type * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

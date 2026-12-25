@@ -1,4 +1,4 @@
-import type { ProjectIconOverride } from "@t3tools/contracts";
+import type { ProjectIconOverride } from "@t3tools/contracts/project";
 
 /**
  * Custom (not upstream): a Space is a named set of project filter keys, written through the

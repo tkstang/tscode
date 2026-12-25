@@ -3,7 +3,10 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
 import { derivePendingThreadRequests } from "@t3tools/client-runtime/state/thread-requests";
-import type { OrchestrationV2RunStatus, OrchestrationV2ThreadProjection } from "@t3tools/contracts";
+import type {
+  OrchestrationV2RunStatus,
+  OrchestrationV2ThreadProjection,
+} from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 
 import { deriveWaitingForYou } from "../home/homePage.logic";

@@ -1,5 +1,5 @@
 import * as runtime from "@t3tools/client-runtime/state/runtime";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { VoiceActs, UNDO_DELAY_MS } from "./acts.logic";

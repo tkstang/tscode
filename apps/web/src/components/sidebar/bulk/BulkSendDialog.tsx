@@ -3,7 +3,7 @@
 // fork/features/bulk-send.md.
 import { useAtomValue } from "@effect/atom-react";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
-import type { ServerProviderSkill } from "@t3tools/contracts";
+import type { ServerProviderSkill } from "@t3tools/contracts/server";
 import { detectComposerTrigger, replaceTextRange } from "@t3tools/shared/composerTrigger";
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
 import { XIcon } from "lucide-react";

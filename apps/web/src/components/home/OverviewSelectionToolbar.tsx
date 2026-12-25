@@ -4,9 +4,9 @@
 // See fork/features/overview-send.md.
 import {
   ASSISTANT_CITATION_MAX_TEXT_LENGTH,
-  MessageId,
   type AssistantCitation,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/assistantCitations";
+import { MessageId } from "@t3tools/contracts/baseSchemas";
 import { MessagesSquareIcon, QuoteIcon, SendIcon } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 

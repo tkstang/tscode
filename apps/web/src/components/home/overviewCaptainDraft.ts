@@ -1,6 +1,6 @@
 // Custom (tkstang/overview-send): the floating composer's state lives beyond its mount.
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { create } from "zustand";
 
 import type { SendOutcome } from "./overviewSend";

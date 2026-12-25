@@ -7,14 +7,9 @@ import {
   resolveThreadListRowStatus,
   type ThreadListRowStatusInput,
 } from "@t3tools/client-runtime/state/thread-status";
-import {
-  scheduledTaskThreadMode,
-  type EnvironmentId,
-  type OrchestrationV2ThreadShell,
-  type ProjectId,
-  type ScheduledTask,
-  type ThreadId,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import { scheduledTaskThreadMode, type ScheduledTask } from "@t3tools/contracts/scheduledTask";
 
 import type { HiddenClassification, HiddenFilterSubject } from "./sidebarSpaces.logic";
 

@@ -5,8 +5,8 @@ import {
   createEnvironmentRpcQueryAtomFamily,
   executeAtomQuery,
 } from "@t3tools/client-runtime/state/runtime";
-import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts";
-import type { AtomRegistry } from "effect/reactivity";
+import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
 import { latestReply } from "../components/home/homePage.logic";
 import { connectionAtomRuntime } from "../connection/runtime";

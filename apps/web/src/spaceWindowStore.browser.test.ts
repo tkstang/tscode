@@ -9,7 +9,7 @@ import {
   setSpaceWindowTarget,
   useSpaceWindowStore,
 } from "./spaceWindowStore";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 
 const loadChat = () =>
   Promise.resolve({

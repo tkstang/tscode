@@ -11,7 +11,7 @@ import {
   isProviderWorkspaceSnapshotPending,
   type ServerProvider,
   type ServerProviderSkill,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/server";
 import { matchInlineSkills } from "@t3tools/shared/inlineSkills";
 
 export const countOf = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;

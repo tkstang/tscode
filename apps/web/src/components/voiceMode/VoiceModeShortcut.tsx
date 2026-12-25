@@ -1,7 +1,7 @@
 // Custom (tkstang/voice): Mod+Shift+Space starts or ends voice, and Esc ends it. Follows
 // HomeShortcut. See fork/features/voice.md.
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 

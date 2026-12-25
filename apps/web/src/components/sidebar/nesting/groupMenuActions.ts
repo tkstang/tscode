@@ -1,5 +1,5 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
-import type { ThreadGroup } from "@t3tools/contracts";
+import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 
 import { toastManager } from "../../ui/toast";
 import { refuseFollowedEdit } from "../spaces/spaceFollow";

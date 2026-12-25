@@ -1,6 +1,6 @@
 // Custom (tkstang/space-window): what lets a second Sidebar run in a Space window. See
 // fork/features/space-window.md.
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { createContext, use } from "react";
 
 import type { ThreadRouteTarget } from "~/threadRoutes";

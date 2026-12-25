@@ -2,7 +2,10 @@
 // finished. These rules read its last reply and say whether it is blocked on Thomas.
 import { isReplyInText } from "@t3tools/client-runtime/answer-notes";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import { isListedThreadLineage, type OrchestrationV2ThreadProjection } from "@t3tools/contracts";
+import {
+  isListedThreadLineage,
+  type OrchestrationV2ThreadProjection,
+} from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 
 /** What one finished run's last reply said. A newer run makes the record stale. */

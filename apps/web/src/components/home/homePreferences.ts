@@ -1,6 +1,6 @@
 // Client-only preferences for the custom Home page. Kept in localStorage, not server settings,
 // so the official server never sees an unknown setting key.
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   matchesKeybindingShortcut,
   parseKeybindingShortcut,

@@ -2,7 +2,7 @@
  * Custom (tkstang/space-dots): what a Space looks like, temporary Spaces, the groups a permanent
  * Space took, and which dots show. See fork/features/space-dots.md.
  */
-import { ProjectIconOverride } from "@t3tools/contracts";
+import { ProjectIconOverride } from "@t3tools/contracts/project";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 

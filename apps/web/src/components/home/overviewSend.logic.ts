@@ -1,5 +1,7 @@
 // Custom (tkstang/overview-send): what a ⌘-clicked Overview line answers. See fork/features/overview-send.md.
-import type { EnvironmentId, RuntimeMode, ScopedThreadRef } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import {
   guessThreadLinkRef,
   parseThreadLinkHref,

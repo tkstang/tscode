@@ -2,10 +2,10 @@
 // Custom (tkstang/space-window): draws each Space window. See fork/features/space-window.md.
 import { useAtomValue } from "@effect/atom-react";
 import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
-import type { ScopedProjectRef } from "@t3tools/contracts";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import { type NavigateOptions, RouterContextProvider, useRouter } from "@tanstack/react-router";
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 

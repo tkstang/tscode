@@ -4,7 +4,8 @@ import { cdp, page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 
-import { MessageId, ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts";
+import { MessageId } from "@t3tools/contracts/baseSchemas";
+import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
 import * as Effect from "effect/Effect";
 import * as primaryAuth from "~/environments/primary/auth";
 import { useReplyAsksStore } from "~/replyAsks/replyAsksStore";

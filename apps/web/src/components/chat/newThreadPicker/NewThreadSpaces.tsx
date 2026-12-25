@@ -1,6 +1,8 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import type { EnvironmentId, ScopedProjectRef, ThreadGroup } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
+import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import { LayersIcon, ListTreeIcon } from "lucide-react";
 
 import { useComposerDraftStore, type DraftId } from "~/composerDraftStore";

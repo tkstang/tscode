@@ -4,7 +4,8 @@
 // Filters hide (Thomas, 2026-12-20, D3).
 import { useSuperpins } from "../sidebar/superpin/superpinStore";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { ContextMenuItem, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ContextMenuItem } from "@t3tools/contracts/ipc";
 import { ChevronDownIcon } from "lucide-react";
 
 import { useQuietThreadShell, useQuietThreadShells } from "../../state/entities";

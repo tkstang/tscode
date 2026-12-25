@@ -1,4 +1,5 @@
-import { ProjectIconOverride, SidebarProjectGroupingMode } from "@t3tools/contracts";
+import { ProjectIconOverride } from "@t3tools/contracts/project";
+import { SidebarProjectGroupingMode } from "@t3tools/contracts/settings";
 import * as Equal from "effect/Equal";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";

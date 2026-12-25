@@ -9,8 +9,8 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { hasUnseenCompletion } from "@t3tools/client-runtime/state/thread-status";
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 
 import { showThreadUndoNotice } from "~/hooks/showThreadUndoNotice";
 import { appAtomRegistry } from "~/rpc/atomRegistry";

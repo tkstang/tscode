@@ -1,6 +1,6 @@
 // Custom (tkstang/voice): where a launch by voice goes, and the model and mode a new thread there
 // starts with, as the new-thread button would choose them. See fork/features/voice.md.
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 

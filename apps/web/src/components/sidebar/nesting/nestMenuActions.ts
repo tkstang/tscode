@@ -1,6 +1,8 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { ContextMenuItem, ScopedThreadRef, ThreadGroup } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ContextMenuItem } from "@t3tools/contracts/ipc";
+import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 
 import { readThreadShell } from "~/state/entities";
 import { toastManager } from "../../ui/toast";

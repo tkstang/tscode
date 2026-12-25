@@ -29,7 +29,8 @@ import {
 import { render } from "../../test/render";
 import { useLaunchLinksStore } from "~/components/sidebar/nesting/launchLinks";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { MessageId, type ScopedThreadRef } from "@t3tools/contracts";
+import { MessageId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";
 import { panesOf } from "./splitPanes.logic";
 import { useSplitPanesStore } from "./splitPanesStore";

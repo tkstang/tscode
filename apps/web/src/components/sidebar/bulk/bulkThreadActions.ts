@@ -2,7 +2,7 @@
 // Custom (tkstang/bulk-send): what the sidebar's thread menus add, one thread or several.
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { ContextMenuItem } from "@t3tools/contracts";
+import type { ContextMenuItem } from "@t3tools/contracts/ipc";
 
 import { clearSidebarSelection } from "~/groupSelectionStore";
 import { isUnreadThread, markThreads } from "./bulkRead";

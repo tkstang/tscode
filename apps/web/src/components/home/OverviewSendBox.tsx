@@ -1,7 +1,8 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 // Custom (tkstang/overview-send): the box Overview opens to answer a thread or ask the captain.
 // See fork/features/overview-send.md.
-import type { AssistantCitation, ScopedThreadRef } from "@t3tools/contracts";
+import type { AssistantCitation } from "@t3tools/contracts/assistantCitations";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { XIcon } from "lucide-react";
 import { useState } from "react";
 

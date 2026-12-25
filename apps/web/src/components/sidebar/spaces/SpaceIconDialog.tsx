@@ -1,6 +1,6 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 // Custom (tkstang/space-dots): every icon, any emoji or letters for a Space, with T3's own picker.
-import type { ProjectIconOverride } from "@t3tools/contracts";
+import type { ProjectIconOverride } from "@t3tools/contracts/project";
 import { useState } from "react";
 
 import { textDirection } from "~/textDirection";

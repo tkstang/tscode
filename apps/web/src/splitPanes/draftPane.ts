@@ -1,7 +1,8 @@
 // Custom (tkstang/new-beside): a thread that is not sent yet as a split pane. Its draft already has
 // the id the thread will get, so the pane needs no change once it is sent.
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { ProjectId, ScopedThreadRef } from "@t3tools/contracts";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useLayoutEffect, useState } from "react";
 
 import { type DraftId, useComposerDraftStore } from "../composerDraftStore";

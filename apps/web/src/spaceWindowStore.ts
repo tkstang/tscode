@@ -1,5 +1,5 @@
 // Custom (tkstang/space-window): a Space in its own window. See fork/features/space-window.md.
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { isMacPlatform } from "@t3tools/shared/keybindings";
 import { create } from "zustand";
 

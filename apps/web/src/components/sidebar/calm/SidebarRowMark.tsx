@@ -1,6 +1,6 @@
 import { CircleIcon } from "lucide-react";
 import type { MouseEvent as ReactMouseEvent, PointerEvent, ReactNode } from "react";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 
 import { cn } from "~/lib/utils";
 import { SharedTooltipTrigger } from "../../ui/shared-tooltip";
