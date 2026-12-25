@@ -101,6 +101,7 @@ export interface VoiceThreadState {
         readonly requestId: string;
         /** False when the run can't take an answer any more (`not_resumable`). */
         readonly answerable: boolean;
+        readonly responseMode?: "message";
         readonly questions: readonly VoiceQuestion[];
       }
     | { readonly kind: "needs-you-in-app" };
@@ -254,6 +255,9 @@ export function voiceThreadState(projection: OrchestrationV2ThreadProjection): V
             kind: "question" as const,
             requestId: question.requestId,
             answerable: question.responseCapability !== "not_resumable",
+            ...(question.responseCapability === "message"
+              ? { responseMode: "message" as const }
+              : {}),
             questions: question.questions.map((entry) => ({
               id: entry.id,
               header: entry.header,

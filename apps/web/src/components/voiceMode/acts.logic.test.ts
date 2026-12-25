@@ -91,6 +91,21 @@ describe("voice acts (decision V3)", () => {
     ]);
   });
 
+  it("reports a sent answer that has no way to track completion", async () => {
+    const { acts, watched, notes } = setup([{ outcome: "sent" }]);
+    await acts.submitConfirmed({
+      kind: "answer",
+      target: TARGET,
+      requestId: "req-1",
+      signature: "s",
+      answers: {},
+      tellWhenDone: true,
+    });
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(watched).toEqual([]);
+    expect(notes[0]).toMatch(/answer was sent.*cannot watch/i);
+  });
+
   it("names the session that asked when a held act fails, so a later one isn't told", async () => {
     const { acts, notes } = setup([{ outcome: "refused", code: "gone" }, { outcome: "unknown" }]);
     await acts.submitConfirmed(REPLY, OWNER);

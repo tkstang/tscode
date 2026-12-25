@@ -43,9 +43,9 @@ Four things follow from that shape:
 - **The voice model does no coding.** It reads short excerpts, talks, and asks for acts. Work is done by the
   thread's own agent, which sees an ordinary message, answer or new thread.
 - **Voice doesn't hear back by itself.** `take_action` returns once a message is waiting to be sent, not when the
-  agent has answered. Voice is told later only when a held act was refused or its outcome is unknown, when the
-  panel's Undo worked or had an unknown outcome, when a skill it launched stops, or when work Thomas asked to
-  hear about is done ([Watching for the end](#watching-for-the-end)). For anything else Thomas has to ask.
+  agent has answered. Voice is told later only when a held act was refused, its outcome is unknown or an answer cannot be watched,
+  when the panel's Undo worked or had an unknown outcome, when a skill it launched stops, or when work
+  Thomas asked to hear about is done ([Watching for the end](#watching-for-the-end)). For anything else Thomas has to ask.
 - **There is no MCP and no server tool** in the path. An agent can't drive voice, and voice can't call an agent's
   tools.
 - **Everything ends with the page.** Closing or reloading it drops the session, its transcript and any act still in
@@ -352,7 +352,10 @@ calls `watch_thread` for work already under way. `doneWatch.logic.ts` then waits
 - **A message or launch:** the run made for it, found by message ID, even while it is queued behind another.
 - **A steered message:** the run its turn item names, since it joins one already under way. It can wait first as
   a queued run that T3 cancels when the message moves, so where the message is now always wins.
-- **An answer:** the run that was asking, read just before the answer is sent.
+- **An answer:** a live question follows the run that asked it, read just before sending. For an
+  asynchronous question, follow the server's `async-answer:<requestId>` message. It can start a new
+  run or join one already in progress. If neither a message nor a run can be identified at send time,
+  voice reports that the answer was sent but cannot be watched.
 - **`watch_thread`:** the last run the thread still has to do, so queued ones count.
 
 The thread is read once at the start, then only when its row has changed and it isn't working, so a long run

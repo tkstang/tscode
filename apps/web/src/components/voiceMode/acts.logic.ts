@@ -20,7 +20,7 @@ const KEPT = 3;
 export type SendResult =
   /**
    * A launch names the thread it created (or may have, when unknown); a message, its ID; an answer,
-   * the run that asked.
+   * its dispatched message ID or the live run that asked.
    */
   | {
       readonly outcome: "sent";
@@ -256,6 +256,12 @@ export class VoiceActs implements GateSubmitter<VoiceActRequest> {
     if (result.outcome === "sent" && asksToBeTold(request)) {
       const watch = doneWatch(request, result);
       if (watch !== undefined) this.#options.tellWhenDone?.(watch, act.owner);
+      else if (request.kind === "answer") {
+        this.#options.note(
+          "The answer was sent, but I cannot watch for completion. Let the user know.",
+          act.owner,
+        );
+      }
     }
     if (result.outcome === "refused") {
       this.#options.note(
@@ -304,6 +310,8 @@ function doneWatch(
     return threadId === undefined ? undefined : { environmentId, threadId, ...message };
   }
   if (request.kind === "answer") {
+    if (sent.messageId !== undefined)
+      return { ...request.target, ...message, answered: request.requestId };
     const { runOrdinal: ordinal } = sent;
     return ordinal === undefined
       ? undefined
