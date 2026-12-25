@@ -66,7 +66,11 @@ export function OverviewSendBox(props: {
       <div className="mb-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
         <span>To</span>
         {request.targets.length > 1 ? (
-          <Select value={to} onValueChange={(value) => value !== null && setTo(value)}>
+          <Select
+            value={to}
+            onValueChange={(value) => value !== null && setTo(value)}
+            disabled={state === "sending"}
+          >
             <SelectTrigger aria-label="Send to" className="w-auto min-w-0" size="sm">
               <SelectValue>{target.title}</SelectValue>
             </SelectTrigger>
@@ -96,6 +100,7 @@ export function OverviewSendBox(props: {
           <button
             type="button"
             aria-label="Remove the quote"
+            disabled={state === "sending"}
             className="cursor-pointer self-start hover:text-foreground"
             onClick={() => setQuote(null)}
           >
@@ -107,6 +112,7 @@ export function OverviewSendBox(props: {
         autoFocus
         size="sm"
         value={text}
+        readOnly={state === "sending"}
         aria-label={`Message to ${target.title}`}
         placeholder={quote ? `Ask ${target.title}…` : "Write a message…"}
         onFocus={(event) => {

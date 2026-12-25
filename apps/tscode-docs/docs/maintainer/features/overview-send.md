@@ -44,6 +44,8 @@ item's targets by walking up through list items to the nearest thread chip; chip
 in `data-markdown-copy`, parsed with `parseThreadLinkHref`. `overviewSend.logic.ts` turns a choice's
 lead and its parents' leads into the prefill. `OverviewSendBox.tsx` sends with
 `startComposerTurn` in queue mode and treats an unknown outcome apart from a failure.
+Reopening the same choice or citation keeps the draft and any warning. A different selection
+gets a fresh box even at the same spot. The text, quote and recipient stay locked during a send.
 `OverviewSelectionToolbar.tsx` uses upstream's `observeSelectionActions` and `useSideChat`. A send or side chat for a thread this client hasn't loaded uses the narrowest permission mode, never full access.
 `OverviewCaptainBox.tsx` sits beside the report in `HomeOverview.tsx`, sticky inside the page's
 scroller so it takes up its own room at the end; `threadsMentioned` finds its targets in the report's
@@ -60,14 +62,16 @@ captain, so they outlive the composer. Sent marks are keyed by captain, run, the
 - Sent marks are per device.
 - If the target's machine goes offline in the middle of a send, T3 waits for it to come back with no
   time limit. Until then that captain's composer stays locked, even after leaving Home; a reload
-  unlocks it and drops the draft.
+  unlocks it and drops the draft. The inline reply box also stays locked while waiting. Closing
+  it or opening a different reply discards its draft and any later failure won't be shown.
 
 ## Key files
 
 - `apps/web/src/components/home/OverviewSendSurface.tsx`, `OverviewSendBox.tsx`,
   `OverviewSelectionToolbar.tsx`, `OverviewCaptainBox.tsx`, `overviewCaptainDraft.ts`,
   `overviewSend.ts`,
-  `overviewSend.logic.ts` (tests in `overviewSend.logic.test.ts`); the wiring in `HomeOverview.tsx`
+  `overviewSend.logic.ts` (tests in `overviewSend.logic.test.ts` and
+  `OverviewSendSurface.browser.test.tsx`), the wiring in `HomeOverview.tsx`
   and the reply's message id in `homePage.logic.ts`.
 
 Storage, per device: `localStorage["t3code:custom:overview-sent:v1"]` (sent key to `{at, to}`,

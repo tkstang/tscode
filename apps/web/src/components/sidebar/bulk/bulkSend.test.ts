@@ -14,6 +14,7 @@ import {
   openBulkSend,
   runBulkSend,
   SEND_TIMEOUT_MS,
+  startBulkSendOver,
   useBulkSendStore,
 } from "./bulkSendStore";
 
@@ -149,6 +150,45 @@ describe("sending", () => {
     expect(store().text).toBe("");
   });
 
+  it("keeps a replacement draft when closing after an unconfirmed send", async () => {
+    const { run, send } = setup({ [b]: "unknown" });
+    await run();
+    editBulkSend("next message");
+    closeBulkSend();
+    openBulkSend([a, b]);
+    expect(store().text).toBe("next message");
+    editBulkSend("hello");
+    send.mockClear();
+    expect(await run()).toBeNull();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("retries only the missing delivery when a failed rewrite is undone", async () => {
+    const { run, send, outcomes } = setup({ [b]: "failed", [c]: "unknown" });
+    await run();
+    closeBulkSend();
+    openBulkSend([a, b, c]);
+    editBulkSend("rewrite");
+    outcomes[a] = "failed";
+    outcomes[c] = "failed";
+    send.mockClear();
+    await run();
+    expect(send).toHaveBeenCalledTimes(3);
+
+    editBulkSend("hello");
+    outcomes[b] = "sent";
+    send.mockClear();
+    await run();
+    expect(send.mock.calls).toEqual([[b, "hello"]]);
+    expect(await run()).toBeNull();
+
+    startBulkSendOver();
+    editBulkSend("hello");
+    send.mockClear();
+    await run();
+    expect(send).toHaveBeenCalledTimes(3);
+  });
+
   it("keeps a failed message when closed, and skips threads that have it when opened again", async () => {
     const { run, send, sentTo } = setup({ [b]: "failed" });
     await run();
@@ -158,6 +198,26 @@ describe("sending", () => {
     send.mockClear();
     await run();
     expect(sentTo()).toEqual([b]);
+  });
+
+  it("remembers both versions after a partial rewrite and another reopen", async () => {
+    const { run, send } = setup({ [b]: "failed", [c]: "unknown" });
+    await run();
+    closeBulkSend();
+    openBulkSend([a, b, c]);
+    editBulkSend("rewrite");
+    await run();
+    editBulkSend("hello");
+    closeBulkSend();
+    openBulkSend([a, b, c]);
+    send.mockClear();
+    await run();
+    expect(send.mock.calls).toEqual([[b, "hello"]]);
+    editBulkSend("");
+    editBulkSend("rewrite");
+    send.mockClear();
+    await run();
+    expect(send.mock.calls).toEqual([[b, "rewrite"]]);
   });
 
   it("sends a changed message to every thread it is opened for, and counts only that send", async () => {

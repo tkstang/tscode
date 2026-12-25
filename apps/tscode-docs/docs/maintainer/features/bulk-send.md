@@ -73,10 +73,12 @@ Every thread is sent to at once and keeps its own result. When all went out, the
 one notice. After a failure it stays open with the text, and **Retry** goes to the failed threads
 only. An unconfirmed send is never repeated, since it may have arrived. **New message** starts over,
 and so does emptying the box. A kept message counts as delivered only while its text is unchanged:
-opened for other threads and rewritten, it goes to all of them.
+opened for other threads and rewritten, it goes to all of them. If that rewrite fails and you
+restore the original text, Retry still skips threads that got or may have got the original.
 
-A message survives closing the dialog until it is sent or emptied, in this window until reload. A
-send goes on if the dialog is closed; a failure then shows a notice that opens it again.
+A message survives closing the dialog until it is sent or emptied, in this window until reload.
+That includes text typed after an unconfirmed send. A send goes on if the dialog is closed.
+A failure then shows a notice that opens it again.
 
 Agent calls, not decided by Thomas: snoozed threads stay out of Settle finished; a kept message
 skips threads that already have it when the composer opens for other threads.
@@ -84,8 +86,8 @@ skips threads that already have it when the composer opens for other threads.
 ## How it works
 
 - `bulkSendStore.ts` runs the send outside React. Its `sending` flag is set in the same tick as the
-  send starts, which is what stops a second Enter. `results` holds what became of the message in
-  each thread, and only a thread with no result, or a failed one, can receive it.
+  send starts, which is what stops a second Enter. Within a draft, each thread keeps its delivery
+  history by message text so a partial rewrite can't erase an earlier delivery.
 - It sends one attempt with `resendAfterSocketLoss: false`, unlike Overview. A lost connection is
   then "unknown" at once. With resends, a second drop could report a delivered message as failed,
   and Retry would send it twice. It also skips `startComposerTurn`, which subscribes to each

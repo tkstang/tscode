@@ -111,7 +111,8 @@ function BulkSendDialog() {
     // Edited before a retry: this thread keeps the text it was sent.
     const changed =
       (result === "sent" || result === "queued") &&
-      (sentTexts[target.key] ?? text.trim()) !== text.trim();
+      !message.earlier[target.key]?.has(text.trim()) &&
+      sentTexts[target.key] !== text.trim();
     const skipped = due.has(target.key) ? skipReason({ ...target, named }) : null;
     return {
       target,

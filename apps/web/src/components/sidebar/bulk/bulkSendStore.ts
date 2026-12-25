@@ -21,10 +21,8 @@ interface BulkSendState {
   readonly results: Readonly<Record<string, SendResult>>;
   /** The text each of those threads was sent. */
   readonly sentTexts: Readonly<Record<string, string>>;
-  /** What a kept message did before the dialog opened again. It counts only for that same text. */
-  readonly earlier: Readonly<
-    Record<string, { readonly text: string; readonly result: SendResult }>
-  >;
+  /** Deliveries before the dialog reopened, by thread and exact message text. */
+  readonly earlier: Readonly<Record<string, ReadonlyMap<string, SendResult>>>;
 }
 
 const NO_DRAFT = { text: "", pickedSkills: [], results: {}, sentTexts: {}, earlier: {} } as const;
@@ -42,14 +40,12 @@ let lastOpenId = 0;
 
 /** What each thread got, or may have got, and the text it was. */
 function deliveries(state: BulkSendState): BulkSendState["earlier"] {
-  return {
-    ...state.earlier,
-    ...Object.fromEntries(
-      Object.entries(state.results)
-        .filter(([, result]) => result !== "failed" && result !== "skipped")
-        .map(([key, result]) => [key, { text: state.sentTexts[key]!, result }]),
-    ),
-  };
+  const earlier = { ...state.earlier };
+  for (const [key, result] of Object.entries(state.results)) {
+    if (result === "failed" || result === "skipped") continue;
+    earlier[key] = new Map(earlier[key]).set(state.sentTexts[key]!, result);
+  }
+  return earlier;
 }
 
 export function openBulkSend(threadKeys: ReadonlyArray<string>) {
@@ -77,10 +73,11 @@ export function openBulkSend(threadKeys: ReadonlyArray<string>) {
 export const reopenBulkSend = () => set({ openId: ++lastOpenId });
 
 export function closeBulkSend() {
-  const { sending, results } = get();
-  const outcomes = Object.values(results);
-  // Everything that could go out has, so there is no draft to keep.
-  const done = !sending && outcomes.length > 0 && !outcomes.includes("failed");
+  const state = get();
+  const done =
+    !state.sending &&
+    Object.values(state.sentTexts).includes(state.text.trim()) &&
+    !Object.values(currentResults(state)).includes("failed");
   set({ openId: null, ...(done ? NO_DRAFT : {}) });
 }
 
@@ -109,11 +106,13 @@ export function currentResults(
   state: Pick<BulkSendState, "text" | "results" | "earlier">,
 ): Readonly<Record<string, SendResult>> {
   const text = state.text.trim();
-  const kept = Object.entries(state.earlier).filter(([, sent]) => sent.text === text);
-  return {
-    ...Object.fromEntries(kept.map(([key, { result }]) => [key, result])),
-    ...state.results,
-  };
+  const results = { ...state.results };
+  // A failed rewrite can't undo delivery of the text restored for Retry.
+  for (const [key, history] of Object.entries(state.earlier)) {
+    const delivered = history.get(text);
+    if (delivered) results[key] = delivered;
+  }
+  return results;
 }
 
 /** The threads the next send goes to: all of them at first, then only the ones that failed. */
