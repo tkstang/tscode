@@ -191,7 +191,7 @@ interface SidebarSpacesStore extends SidebarSpacesState, SpaceDotSettings {
   /** Move groups into a permanent Space, out of the others (`takeGroups`). */
   takeGroups: (id: string, groups: ReadonlyArray<TakenGroup>) => void;
   /** Make a temporary Space permanent, or undo that; its groups then stay in their own Space. */
-  setTemporary: (id: string, temporary: boolean) => void;
+  setTemporary: (id: string, temporary: boolean, reason?: "undo-promotion") => void;
   /** Record the picked Space and the scope keys written for it; null for All or a manual filter. */
   setSelection: (selection: SidebarSpaceSelection | null) => void;
   moveSpace: (id: string, direction: -1 | 1) => void;
@@ -339,13 +339,16 @@ export const useSidebarSpacesStore = create<SidebarSpacesStore>((set, get) => ({
       const spaces = takeGroups(state.spaces, id, groups);
       return { spaces, narrowing: pruneSpaceNarrowing(state.narrowing, spaces) };
     }),
-  setTemporary: (id, temporary) =>
+  setTemporary: (id, temporary, reason) =>
     set((state) => {
       const space = state.spaces.find((candidate) => candidate.id === id);
       if (!space || space.rest || !!space.temporary === temporary) return state;
       const { temporary: _temporary, keepDot: _keepDot, ...rest } = space;
       return {
-        removedLast: false,
+        removedLast:
+          temporary &&
+          reason === "undo-promotion" &&
+          state.spaces.every((other) => other.temporary || other.id === id),
         spaces: settleTakes(
           orderSpaces([
             ...state.spaces.filter((candidate) => candidate.id !== id),

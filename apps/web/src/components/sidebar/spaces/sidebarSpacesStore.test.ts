@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
+import { toastManager } from "~/components/ui/toast";
 import { createMemoryStorage } from "~/lib/storage";
 import { useUiStateStore } from "~/uiStateStore";
 import { DEFAULT_SIDEBAR_SPACES_STATE } from "./sidebarSpaces.logic";
 import { threadSpaceActions } from "./SpaceMembershipMenu";
 import { readSpaceSources, useSidebarSpacesStore } from "./sidebarSpacesStore";
+import { makeSpacePermanent } from "./spaceActions";
 import { narrowingAfterStoredChange, type SpaceNarrowing } from "./spaceNarrowing.logic";
+import { publishSpaceSnapshot, storedSpaceSnapshot } from "./spacePublisher.logic";
 
 const KEYS = ["stoa", "vault"];
 const personal = {
@@ -33,7 +36,11 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  useSidebarSpacesStore.setState({ ...DEFAULT_SIDEBAR_SPACES_STATE, narrowing: null });
+  useSidebarSpacesStore.setState({
+    ...DEFAULT_SIDEBAR_SPACES_STATE,
+    removedLast: false,
+    narrowing: null,
+  });
   useUiStateStore.getState().setSidebarProjectScopeKeys([]);
 });
 
@@ -123,7 +130,7 @@ describe("the thread row's Add to Space menu", () => {
   });
 });
 
-it("authorizes an empty publication only when Delete removes the final permanent Space", () => {
+it("allows Delete but not ordinary conversion to clear the last published Space", () => {
   store().removeSpace("work");
   expect(store().removedLast).toBe(false);
   store().setTemporary("personal", true);
@@ -133,6 +140,50 @@ it("authorizes an empty publication only when Delete removes the final permanent
   expect(store().removedLast).toBe(true);
   store().addUnspaced();
   expect(store().removedLast).toBe(false);
+});
+
+it("withdraws the last published Space when Make permanent is undone", async () => {
+  using toast = vi.spyOn(toastManager, "add").mockReturnValue("notice");
+  const put = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
+  vi.stubGlobal("window", { localStorage: createMemoryStorage() });
+  vi.stubGlobal("fetch", put);
+  let last = "new";
+  const publish = async () => {
+    const snapshot = storedSpaceSnapshot(store(), readSpaceSources(), {
+      sidebarProjectGroupingMode: "separate",
+      sidebarProjectGroupingOverrides: {},
+    });
+    if (!snapshot) return;
+    await publishSpaceSnapshot(snapshot, {
+      last,
+      save: (next) => {
+        last = next;
+      },
+      signal: new AbortController().signal,
+      stale: () => false,
+      sending: () => {},
+      readProfile: async () => ({ endpoint: "https://sync.example/spaces", token: "test" }),
+    });
+  };
+  try {
+    useSidebarSpacesStore.setState({ spaces: [{ ...work, temporary: true }] });
+    makeSpacePermanent(work.id);
+    await publish();
+    expect(put).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(put.mock.calls[0]?.[1]?.body)).spaces).toMatchObject([
+      { id: work.id },
+    ]);
+    toast.mock.calls[0]?.[0].actionProps?.onClick?.({} as never);
+    expect(store().spaces[0]?.temporary).toBe(true);
+    await publish();
+    expect(put).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(String(put.mock.calls[1]?.[1]?.body)).spaces).toEqual([]);
+    last = "new";
+    await publish();
+    expect(put).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 it("keeps damaged raw membership visible to the publisher during automatic selection repair", () => {

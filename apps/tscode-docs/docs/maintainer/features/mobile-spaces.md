@@ -19,7 +19,8 @@ allowed origins and separate read and write tokens. Treat the snapshot as privat
 The version 1 snapshot contains permanent Spaces and their membership, grouping mode and overrides,
 hidden items and rules, and the Automations Space switch. It excludes thread messages, temporary Spaces,
 device selection and Blocked dismissals. A new profile cannot publish an empty list. Removing the last
-permanent Space from an active publisher can clear the list.
+permanent Space from an active publisher can clear the list. This includes using Undo after making
+the only permanent Space from a temporary one.
 
 ## What to preserve
 
