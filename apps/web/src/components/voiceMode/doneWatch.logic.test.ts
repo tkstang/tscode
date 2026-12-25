@@ -1,7 +1,17 @@
-import { describe, expect, it } from "vite-plus/test";
+import * as runtime from "@t3tools/client-runtime/state/runtime";
+import { AsyncResult } from "effect/reactivity";
+import { describe, expect, it, vi } from "vite-plus/test";
 
+import { VoiceActs, UNDO_DELAY_MS } from "./acts.logic";
+import { voiceModeReads } from "./voiceModeReads";
+import { voiceModeSender } from "./voiceModeSender";
 import { DoneWatches } from "./doneWatch.logic";
-import type { VoiceReadFailure, VoiceThreadItem, VoiceThreadState } from "./voiceReads.logic";
+import {
+  questionSignature,
+  type VoiceReadFailure,
+  type VoiceThreadItem,
+  type VoiceThreadState,
+} from "./voiceReads.logic";
 
 type Run = VoiceThreadState["runs"][number];
 const run = (ordinal: number, status: Run["status"], userMessageId = `m${ordinal}`): Run => ({
@@ -85,6 +95,62 @@ describe("telling Thomas when work is done", () => {
     await h.show("failed", [run(2, "completed"), run(3, "failed")], {
       items: [{ type: "user_message", at: "1", messageId: "steer", runId: "r2", collapsed: false }],
     });
+    expect(h.notes).toHaveLength(1);
+    expect(h.notes[0]).toContain('"Retry webhooks" finished.');
+  });
+
+  it("watches the follow-up message when the asking turn already ended", async () => {
+    const h = setup();
+    const asking = run(1, "completed");
+    const state = {
+      messages: [],
+      questions: [],
+      items: [],
+      runs: [asking],
+      pending: {
+        kind: "question",
+        requestId: "late",
+        responseMode: "message",
+        answerable: true,
+        questions: [],
+      },
+    } as const;
+    await h.show("input", [asking], state);
+    using _read = vi.spyOn(voiceModeReads, "read").mockResolvedValue(state);
+    using _command = vi
+      .spyOn(runtime, "runAtomCommand")
+      .mockResolvedValue(AsyncResult.success(undefined));
+    const acts = new VoiceActs(
+      { refusal: () => undefined, send: voiceModeSender.send },
+      () => "Answer",
+      {
+        changed: () => {},
+        note: (text) => h.notes.push(text),
+        tellWhenDone: (watch) => h.watches.add(watch),
+      },
+    );
+    vi.useFakeTimers();
+    try {
+      await acts.submitConfirmed({
+        kind: "answer",
+        target: THREAD,
+        requestId: "late",
+        signature: questionSignature(state)!,
+        answers: { color: "Blue" },
+        tellWhenDone: true,
+      });
+      await vi.advanceTimersByTimeAsync(UNDO_DELAY_MS);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(acts.views()).toMatchObject([{ state: "sent" }]);
+    await h.show("finished", [asking, run(2, "completed")]);
+    expect(h.notes).toEqual([]);
+    await h.show("input", [asking, run(3, "running", "async-answer:late")], {
+      pending: { ...state.pending, requestId: "other-async-question" },
+    });
+    expect(h.notes).toEqual([]);
+    await h.show("finished", [asking, run(3, "completed", "async-answer:late")]);
     expect(h.notes).toHaveLength(1);
     expect(h.notes[0]).toContain('"Retry webhooks" finished.');
   });

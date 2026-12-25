@@ -20,7 +20,8 @@ The version 1 snapshot contains permanent Spaces and their membership, grouping 
 hidden items and rules, and the Automations Space switch. It excludes thread messages, temporary Spaces,
 device selection and Blocked dismissals. Which group sits inside which goes in a second document at `/groups`,
 because installed iPhone builds reject a snapshot with a field they don't know. A new profile cannot publish an empty list. Removing the last
-permanent Space from an active publisher can clear the list. Group links are sent once there has been one.
+permanent Space from an active publisher can clear the list, as can Undo after making the only permanent Space from a temporary one.
+Group links are sent once there has been one.
 
 ## What to preserve
 

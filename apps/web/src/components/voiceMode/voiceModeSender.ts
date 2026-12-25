@@ -111,16 +111,19 @@ export const voiceModeSender: ActSender = {
         const answers: Record<string, string | string[]> = {};
         for (const [id, value] of Object.entries(request.answers))
           answers[id] = typeof value === "string" ? value : [...value];
-        const run = activeRun(now);
         const result = outcome(
           await runAtomCommand(appAtomRegistry, threadEnvironment.respondToUserInput, {
             environmentId,
             input: { threadId, requestId: request.requestId as RuntimeRequestId, answers },
           }),
         );
-        return result.outcome === "sent" && run !== undefined
-          ? { ...result, runOrdinal: run.ordinal }
-          : result;
+        if (result.outcome !== "sent") return result;
+        // The orchestrator dispatches async answers as messages, queued or steered.
+        if (now.pending?.kind === "question" && now.pending.responseMode === "message") {
+          return { ...result, messageId: `async-answer:${request.requestId}` };
+        }
+        const run = activeRun(now);
+        return run === undefined ? result : { ...result, runOrdinal: run.ordinal };
       }
       case "reply":
       case "steer": {

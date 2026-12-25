@@ -18,6 +18,7 @@ step check checks
 step runtime-tests runtime
 step web-tests web
 step space-service node --test fork/mobile-sync/server.test.ts
+step install-tag zsh fork/install-tag.test.sh
 step build fork/build.sh
 echo "commit $(git rev-parse HEAD)$(git diff --quiet HEAD || echo ' plus uncommitted changes')"
 echo "logs   $logs"

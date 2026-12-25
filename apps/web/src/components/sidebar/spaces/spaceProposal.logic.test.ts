@@ -59,6 +59,22 @@ describe("Space proposals", () => {
     ]);
   });
 
+  it("rejects taking a group also added by an edit in either order, but allows copies", () => {
+    const edit = { do: "edit", space: "Personal", add: { groups: ["g-docs"] } };
+    const create = { do: "create", name: "New", groups: ["g-docs"] };
+    const original = [personal];
+    for (const changes of [
+      [edit, create],
+      [create, edit],
+    ]) {
+      const result = plan(changes, original);
+      expect(result.problem).not.toBeNull();
+      expect(result.spaces).toBe(original);
+    }
+    expect(plan([edit, { ...create, temporary: true }]).problem).toBeNull();
+    expect(plan([edit, create], [{ ...personal, temporary: true }]).problem).toBeNull();
+  });
+
   it("lists a repeated member once, or publishing to the phone would stop", () => {
     const { spaces, cards } = plan([
       {

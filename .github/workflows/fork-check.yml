@@ -47,6 +47,7 @@ jobs:
             browser: 4/4
           - name: Build
             run: |
+              zsh fork/install-tag.test.sh
               zsh fork/build.sh
               zsh fork/check-build.sh
     steps:

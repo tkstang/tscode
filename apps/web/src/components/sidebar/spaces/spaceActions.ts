@@ -129,7 +129,7 @@ export function makeSpacePermanent(id: string) {
     groupIds.length > 0 ? movedNotice(groupIds.length) : "It now keeps its place and its dot.",
     () => {
       const current = useSidebarSpacesStore.getState();
-      current.setTemporary(id, true);
+      current.setTemporary(id, true, "undo-promotion");
       if (space.keepDot) current.setKeepDot(id, true);
     },
   );

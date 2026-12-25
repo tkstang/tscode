@@ -75,8 +75,8 @@ function stopped(entry: Entry, state: VoiceThreadState, row: string): Stop | und
   if (runNotStarted(run) || state.pending === undefined) return undefined;
   if (state.pending.kind === "needs-you-in-app")
     return { words: "needs Thomas to approve something in T3", key: `${run.id} approval ${row}` };
-  const { requestId } = state.pending;
-  return requestId === entry.watch.answered
+  const { requestId, responseMode } = state.pending;
+  return responseMode === "message" || requestId === entry.watch.answered
     ? undefined
     : { words: "is waiting for Thomas to answer a question", key: `${run.id} asked ${requestId}` };
 }

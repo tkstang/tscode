@@ -21,9 +21,8 @@ trap 'rm -r -- $copy' EXIT
 cp -Rc $dist/ $copy/
 dist=$copy
 grep -qx "Commit: $commit" $dist/BUILD-INFO.txt || { echo "the build changed meanwhile; not installed"; exit 1; }
-git fetch -q $remote '+refs/tags/installed/*:refs/tags/installed/*'
-last=$(git tag -l "installed/$nightly-*" | sed 's/.*-//' | sort -n | tail -1)
-tag=installed/$nightly-$(( ${last:-0} + 1 ))
+source fork/install-tag.sh
+tag=$(next_install_tag "$remote" "$nightly")
 name=custom-$nightly stamp=$(date +%Y%m%d%H%M%S)
 incoming=$name-incoming-$stamp
 
@@ -55,9 +54,10 @@ exit 1
 SWAP
 echo "installed $name on $host at ${commit[1,10]}"
 
-git tag $tag $commit && git push -q $remote refs/tags/$tag ||
-  { echo "The build is live, but its tag isn't on GitHub: git tag $tag $commit; git push $remote $tag"; exit 1; }
-echo "tagged  $tag"
+publish_install_tag "$remote" "$tag" "$commit" || {
+  echo "The build is live, but its recovery tag is unconfirmed. Check installed/$nightly-* on $remote for $commit before retrying."
+  exit 1
+}
 
 ssh $host zsh -s <<'PRUNE'
 cd ~/Code/t3-frontends || exit 0

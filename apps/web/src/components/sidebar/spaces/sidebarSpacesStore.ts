@@ -1,7 +1,7 @@
 import { randomUUID } from "~/lib/utils";
 import { useUiStateStore } from "~/uiStateStore";
 import * as Equal from "effect/Equal";
-import { create } from "zustand";
+import { create, type StateCreator } from "zustand";
 import type { SpaceSnapshot } from "@t3tools/client-runtime/mobile-spaces/snapshot";
 
 import {
@@ -194,7 +194,7 @@ interface SidebarSpacesStore extends SidebarSpacesState, SpaceDotSettings {
   /** Move groups into a permanent Space, out of the others (`takeGroups`). */
   takeGroups: (id: string, groups: ReadonlyArray<TakenGroup>) => void;
   /** Make a temporary Space permanent, or undo that; its groups then stay in their own Space. */
-  setTemporary: (id: string, temporary: boolean) => void;
+  setTemporary: (id: string, temporary: boolean, reason?: "undo-promotion") => void;
   /** Record the picked Space and the scope keys written for it; null for All or a manual filter. */
   setSelection: (selection: SidebarSpaceSelection | null) => void;
   moveSpace: (id: string, direction: -1 | 1) => void;
@@ -237,249 +237,254 @@ function editsFollowed(state: SidebarSpacesStore, next: Partial<SidebarSpacesSto
   );
 }
 
-export const useSidebarSpacesStore = create<SidebarSpacesStore>((setAny, get) => {
-  // Every edit made here. A followed or another window's copy arrives through `setState` instead.
-  const set = (
-    edit:
-      | Partial<SidebarSpacesStore>
-      | ((state: SidebarSpacesStore) => Partial<SidebarSpacesStore>),
-  ) =>
-    setAny((state) => {
-      const next = typeof edit === "function" ? edit(state) : edit;
-      return editsFollowed(state, next) && refuseFollowedEdit() ? state : next;
-    });
-  return {
-    ...read(),
-    addSpace: (name, projectKeys, groupIds, temporary) => {
-      const trimmed = name.trim();
-      if (trimmed === "" || (!temporary && refuseFollowedEdit())) return null;
-      // A temporary Space's id is never one an older build could make from a name.
-      const id = temporary ? `temporary:${randomUUID()}` : makeSpaceId(trimmed, get().spaces);
-      const space: SidebarSpace = {
-        id,
-        name: trimmed,
-        projectKeys: [...projectKeys],
-        ...(groupIds?.length ? { groupIds } : {}),
-        ...(temporary ? { temporary } : {}),
-      };
-      set((state) => ({
-        spaces: withSpaceColors(orderSpaces([...state.spaces, space])).map((colored) =>
-          // Giving an older Space its first color is an edit too, which a followed copy can't take.
-          useSpaceFollow.getState().following && !colored.temporary
-            ? (state.spaces.find((current) => current.id === colored.id) ?? colored)
-            : colored,
-        ),
-        removedLast: !!temporary && state.removedLast,
-      }));
-      return id;
-    },
-    addUnspaced: () => {
-      const { spaces } = get();
-      // Keep an existing "everything else" Space, including its name and position.
-      const existing = spaces.find((space) => space.rest);
-      if (existing) return existing.id;
-      if (refuseFollowedEdit()) return null;
-      const names = new Set(spaces.map((space) => space.name.toLowerCase()));
-      let name = "Unspaced";
-      for (let n = 2; names.has(name.toLowerCase()); n++) name = `Unspaced ${n}`;
-      const id = makeSpaceId(name, spaces);
-      set({ spaces: [{ id, name, projectKeys: [], rest: true }, ...spaces], removedLast: false });
-      return id;
-    },
-    toggleMember: (id, field, key) =>
-      set((state) => {
-        const toggled = state.spaces.map((space) => {
-          if (space.id !== id || space.rest) return space;
-          const keys = space[field] ?? [];
-          return {
-            ...space,
-            [field]:
-              field === "threadKeys"
-                ? toggleThreadKey(keys, key)
-                : keys.includes(key)
-                  ? keys.filter((k) => k !== key)
-                  : [...keys, key],
-          };
-        });
-        // A group its owner lets go of lists again where it was (tkstang/space-dots).
-        const spaces = settleTakes(toggled);
-        // A member taken out of the Space leaves the narrowing too, so re-adding it doesn't narrow.
-        return { spaces, narrowing: pruneSpaceNarrowing(state.narrowing, spaces) };
-      }),
-    updateSpaceKeys: (id, projectKeys) =>
-      set((state) => {
-        const spaces = state.spaces.map((space) =>
-          space.id === id ? { ...space, projectKeys: [...projectKeys] } : space,
-        );
-        return { spaces, narrowing: pruneSpaceNarrowing(state.narrowing, spaces) };
-      }),
-    replaceSpaces: (spaces) => {
-      const kept = new Set(spaces.map((space) => space.id));
-      const gone = new Set(
-        get()
-          .spaces.map((space) => space.id)
-          .filter((id) => !kept.has(id)),
-      );
-      const ui = useUiStateStore.getState();
-      const held = resolveHeldSelection(get(), ui.sidebarProjectScopeKeys)?.space.id;
-      // Leave a Space that goes away for All, as removeSpace does.
-      if (held !== undefined && gone.has(held)) ui.setSidebarProjectScopeKeys([]);
-      set((state) => ({
-        spaces,
-        removedLast:
-          !spaces.some((space) => !space.temporary) &&
-          (state.removedLast || state.spaces.some((space) => !space.temporary)),
-        selection: state.selection && gone.has(state.selection.spaceId) ? null : state.selection,
-        narrowing: pruneSpaceNarrowing(state.narrowing, spaces),
-      }));
-    },
-    renameSpace: (id, name) =>
-      set((state) => ({
-        spaces: state.spaces.map((space) =>
-          space.id === id && name.trim() !== "" ? { ...space, name: name.trim() } : space,
-        ),
-      })),
-    removeSpace: (id) => {
-      // Before the filter below leaves the Space.
-      if (!get().spaces.find((space) => space.id === id)?.temporary && refuseFollowedEdit()) return;
-      const ui = useUiStateStore.getState();
-      if (resolveHeldSelection(get(), ui.sidebarProjectScopeKeys)?.space.id === id) {
-        ui.setSidebarProjectScopeKeys([]);
-      }
-      set((state) => ({
-        spaces: withoutSpace(state.spaces, id),
-        removedLast: state.spaces.some((space) => !space.temporary)
-          ? state.spaces.every((space) => space.temporary || space.id === id)
-          : state.removedLast,
-        selection: state.selection?.spaceId === id ? null : state.selection,
-        narrowing: state.narrowing?.spaceId === id ? null : state.narrowing,
-      }));
-    },
-    setSpaceLook: (id, { icon, color }) =>
-      set((state) => ({
-        spaces: state.spaces.map((space) => {
-          if (space.id !== id) return space;
-          const { icon: _icon, color: _color, ...rest } = space;
-          return { ...rest, ...(icon ? { icon } : {}), ...(color ? { color } : {}) };
+/** Every edit the store makes. A followed or another window's copy arrives through `setState`. */
+const refusingFollowedEdits =
+  (creator: StateCreator<SidebarSpacesStore>): StateCreator<SidebarSpacesStore> =>
+  (set, get, api) =>
+    creator(
+      (edit) =>
+        set((state) => {
+          const next = typeof edit === "function" ? edit(state) : edit;
+          return editsFollowed(state, next) && refuseFollowedEdit() ? state : next;
         }),
-      })),
-    setKeepDot: (id, keepDot) =>
-      set((state) => ({
-        spaces: state.spaces.map((space) =>
-          space.id === id && space.temporary ? { ...space, keepDot } : space,
-        ),
-      })),
-    setDotSettings: (settings) => set(settings),
-    takeGroups: (id, groups) =>
-      set((state) => {
-        const spaces = takeGroups(state.spaces, id, groups);
-        return { spaces, narrowing: pruneSpaceNarrowing(state.narrowing, spaces) };
-      }),
-    setTemporary: (id, temporary) =>
-      set((state) => {
-        const space = state.spaces.find((candidate) => candidate.id === id);
-        if (!space || space.rest || !!space.temporary === temporary) return state;
-        const { temporary: _temporary, keepDot: _keepDot, ...rest } = space;
+      get,
+      api,
+    );
+
+const createStore: StateCreator<SidebarSpacesStore> = (set, get) => ({
+  ...read(),
+  addSpace: (name, projectKeys, groupIds, temporary) => {
+    const trimmed = name.trim();
+    if (trimmed === "" || (!temporary && refuseFollowedEdit())) return null;
+    // A temporary Space's id is never one an older build could make from a name.
+    const id = temporary ? `temporary:${randomUUID()}` : makeSpaceId(trimmed, get().spaces);
+    const space: SidebarSpace = {
+      id,
+      name: trimmed,
+      projectKeys: [...projectKeys],
+      ...(groupIds?.length ? { groupIds } : {}),
+      ...(temporary ? { temporary } : {}),
+    };
+    set((state) => ({
+      spaces: withSpaceColors(orderSpaces([...state.spaces, space])).map((colored) =>
+        // Giving an older Space its first color is an edit too, which a followed copy can't take.
+        useSpaceFollow.getState().following && !colored.temporary
+          ? (state.spaces.find((current) => current.id === colored.id) ?? colored)
+          : colored,
+      ),
+      removedLast: !!temporary && state.removedLast,
+    }));
+    return id;
+  },
+  addUnspaced: () => {
+    const { spaces } = get();
+    // Keep an existing "everything else" Space, including its name and position.
+    const existing = spaces.find((space) => space.rest);
+    if (existing) return existing.id;
+    if (refuseFollowedEdit()) return null;
+    const names = new Set(spaces.map((space) => space.name.toLowerCase()));
+    let name = "Unspaced";
+    for (let n = 2; names.has(name.toLowerCase()); n++) name = `Unspaced ${n}`;
+    const id = makeSpaceId(name, spaces);
+    set({ spaces: [{ id, name, projectKeys: [], rest: true }, ...spaces], removedLast: false });
+    return id;
+  },
+  toggleMember: (id, field, key) =>
+    set((state) => {
+      const toggled = state.spaces.map((space) => {
+        if (space.id !== id || space.rest) return space;
+        const keys = space[field] ?? [];
         return {
-          removedLast: false,
-          spaces: settleTakes(
-            orderSpaces([
-              ...state.spaces.filter((candidate) => candidate.id !== id),
-              // A group it took may list in a later owner by now; a temporary Space shows it anyway.
-              temporary
-                ? {
-                    ...rest,
-                    temporary,
-                    groupIds: [
-                      ...new Set([
-                        ...(rest.groupIds ?? []),
-                        ...(rest.takes ?? []).map((take) => take.groupId),
-                      ]),
-                    ],
-                  }
-                : rest,
-            ]),
-          ),
+          ...space,
+          [field]:
+            field === "threadKeys"
+              ? toggleThreadKey(keys, key)
+              : keys.includes(key)
+                ? keys.filter((k) => k !== key)
+                : [...keys, key],
         };
+      });
+      // A group its owner lets go of lists again where it was (tkstang/space-dots).
+      const spaces = settleTakes(toggled);
+      // A member taken out of the Space leaves the narrowing too, so re-adding it doesn't narrow.
+      return { spaces, narrowing: pruneSpaceNarrowing(state.narrowing, spaces) };
+    }),
+  updateSpaceKeys: (id, projectKeys) =>
+    set((state) => {
+      const spaces = state.spaces.map((space) =>
+        space.id === id ? { ...space, projectKeys: [...projectKeys] } : space,
+      );
+      return { spaces, narrowing: pruneSpaceNarrowing(state.narrowing, spaces) };
+    }),
+  replaceSpaces: (spaces) => {
+    const kept = new Set(spaces.map((space) => space.id));
+    const gone = new Set(
+      get()
+        .spaces.map((space) => space.id)
+        .filter((id) => !kept.has(id)),
+    );
+    const ui = useUiStateStore.getState();
+    const held = resolveHeldSelection(get(), ui.sidebarProjectScopeKeys)?.space.id;
+    // Leave a Space that goes away for All, as removeSpace does.
+    if (held !== undefined && gone.has(held)) ui.setSidebarProjectScopeKeys([]);
+    set((state) => ({
+      spaces,
+      removedLast:
+        !spaces.some((space) => !space.temporary) &&
+        (state.removedLast || state.spaces.some((space) => !space.temporary)),
+      selection: state.selection && gone.has(state.selection.spaceId) ? null : state.selection,
+      narrowing: pruneSpaceNarrowing(state.narrowing, spaces),
+    }));
+  },
+  renameSpace: (id, name) =>
+    set((state) => ({
+      spaces: state.spaces.map((space) =>
+        space.id === id && name.trim() !== "" ? { ...space, name: name.trim() } : space,
+      ),
+    })),
+  removeSpace: (id) => {
+    // Before the filter below leaves the Space.
+    if (!get().spaces.find((space) => space.id === id)?.temporary && refuseFollowedEdit()) return;
+    const ui = useUiStateStore.getState();
+    if (resolveHeldSelection(get(), ui.sidebarProjectScopeKeys)?.space.id === id) {
+      ui.setSidebarProjectScopeKeys([]);
+    }
+    set((state) => ({
+      spaces: withoutSpace(state.spaces, id),
+      removedLast: state.spaces.some((space) => !space.temporary)
+        ? state.spaces.every((space) => space.temporary || space.id === id)
+        : state.removedLast,
+      selection: state.selection?.spaceId === id ? null : state.selection,
+      narrowing: state.narrowing?.spaceId === id ? null : state.narrowing,
+    }));
+  },
+  setSpaceLook: (id, { icon, color }) =>
+    set((state) => ({
+      spaces: state.spaces.map((space) => {
+        if (space.id !== id) return space;
+        const { icon: _icon, color: _color, ...rest } = space;
+        return { ...rest, ...(icon ? { icon } : {}), ...(color ? { color } : {}) };
       }),
-    // A sync of the held Space's keys keeps its narrowing; a different Space (or none) drops it.
-    setSelection: (selection) =>
-      set((state) => ({
-        selection,
-        narrowing: selection?.spaceId === state.narrowing?.spaceId ? state.narrowing : null,
-      })),
-    placeSpace: (id, beforeId) =>
-      set((state) => ({ spaces: placeSpace(state.spaces, id, beforeId) })),
-    moveSpace: (id, direction) =>
-      set((state) => {
-        const spaces = moveSpaceBy(state.spaces, id, direction);
-        return spaces === null ? state : { spaces };
-      }),
-    setSwipeEnabled: (swipeEnabled) => set({ swipeEnabled }),
-    setFilter: (filter, value) => set({ [filter]: value }),
-    setAutomationsSpaceEnabled: (automationsSpaceEnabled) =>
-      set((state) => ({
-        automationsSpaceEnabled,
-        // Switching the Space off also leaves it, so switching it back on does not reselect it.
-        selection:
-          !automationsSpaceEnabled && state.selection?.spaceId === AUTOMATIONS_SPACE_ID
-            ? null
-            : state.selection,
-      })),
-    addHiddenRule: (rule) => {
-      const id = randomUUID();
-      set((state) => ({
-        hiddenRules: [
-          ...state.hiddenRules,
-          {
-            target: "thread",
-            pattern: "",
-            caseSensitive: false,
-            enabled: true,
-            action: "hide",
-            ...rule,
-            id,
-          },
-        ],
-      }));
-      return id;
-    },
-    updateHiddenRule: (id, patch) =>
-      set((state) => ({
-        hiddenRules: state.hiddenRules.map((rule) =>
-          rule.id === id ? { ...rule, ...patch } : rule,
+    })),
+  setKeepDot: (id, keepDot) =>
+    set((state) => ({
+      spaces: state.spaces.map((space) =>
+        space.id === id && space.temporary ? { ...space, keepDot } : space,
+      ),
+    })),
+  setDotSettings: (settings) => set(settings),
+  takeGroups: (id, groups) =>
+    set((state) => {
+      const spaces = takeGroups(state.spaces, id, groups);
+      return { spaces, narrowing: pruneSpaceNarrowing(state.narrowing, spaces) };
+    }),
+  setTemporary: (id, temporary, reason) =>
+    set((state) => {
+      const space = state.spaces.find((candidate) => candidate.id === id);
+      if (!space || space.rest || !!space.temporary === temporary) return state;
+      const { temporary: _temporary, keepDot: _keepDot, ...rest } = space;
+      return {
+        removedLast:
+          temporary &&
+          reason === "undo-promotion" &&
+          state.spaces.every((other) => other.temporary || other.id === id),
+        spaces: settleTakes(
+          orderSpaces([
+            ...state.spaces.filter((candidate) => candidate.id !== id),
+            // A group it took may list in a later owner by now; a temporary Space shows it anyway.
+            temporary
+              ? {
+                  ...rest,
+                  temporary,
+                  groupIds: [
+                    ...new Set([
+                      ...(rest.groupIds ?? []),
+                      ...(rest.takes ?? []).map((take) => take.groupId),
+                    ]),
+                  ],
+                }
+              : rest,
+          ]),
         ),
-      })),
-    removeHiddenRule: (id) =>
-      set((state) => ({ hiddenRules: state.hiddenRules.filter((rule) => rule.id !== id) })),
-    setProjectsHidden: (projectKeys, hidden) =>
-      set((state) => ({
-        hiddenProjectKeys: hidden
-          ? [...new Set([...state.hiddenProjectKeys, ...projectKeys])]
-          : state.hiddenProjectKeys.filter((key) => !projectKeys.includes(key)),
-      })),
-    setThreadHidden: (threadKey, hidden) =>
-      set((state) => ({
-        hiddenThreadKeys: hidden
-          ? [...new Set([...state.hiddenThreadKeys, threadKey])]
-          : state.hiddenThreadKeys.filter((key) => key !== threadKey),
-      })),
-    focusedRuleId: null,
-    setFocusedRuleId: (focusedRuleId) => set({ focusedRuleId }),
-    narrowing: null,
-    setNarrowing: (narrowing) => set({ narrowing }),
-    setEnvironmentNickname: (environmentId, nickname) =>
-      set((state) => {
-        const rest = Object.fromEntries(
-          Object.entries(state.environmentNicknames).filter(([id]) => id !== environmentId),
-        );
-        const trimmed = nickname.trim();
-        return {
-          environmentNicknames: trimmed === "" ? rest : { ...rest, [environmentId]: trimmed },
-        };
-      }),
-  };
+      };
+    }),
+  // A sync of the held Space's keys keeps its narrowing; a different Space (or none) drops it.
+  setSelection: (selection) =>
+    set((state) => ({
+      selection,
+      narrowing: selection?.spaceId === state.narrowing?.spaceId ? state.narrowing : null,
+    })),
+  placeSpace: (id, beforeId) =>
+    set((state) => ({ spaces: placeSpace(state.spaces, id, beforeId) })),
+  moveSpace: (id, direction) =>
+    set((state) => {
+      const spaces = moveSpaceBy(state.spaces, id, direction);
+      return spaces === null ? state : { spaces };
+    }),
+  setSwipeEnabled: (swipeEnabled) => set({ swipeEnabled }),
+  setFilter: (filter, value) => set({ [filter]: value }),
+  setAutomationsSpaceEnabled: (automationsSpaceEnabled) =>
+    set((state) => ({
+      automationsSpaceEnabled,
+      // Switching the Space off also leaves it, so switching it back on does not reselect it.
+      selection:
+        !automationsSpaceEnabled && state.selection?.spaceId === AUTOMATIONS_SPACE_ID
+          ? null
+          : state.selection,
+    })),
+  addHiddenRule: (rule) => {
+    const id = randomUUID();
+    set((state) => ({
+      hiddenRules: [
+        ...state.hiddenRules,
+        {
+          target: "thread",
+          pattern: "",
+          caseSensitive: false,
+          enabled: true,
+          action: "hide",
+          ...rule,
+          id,
+        },
+      ],
+    }));
+    return id;
+  },
+  updateHiddenRule: (id, patch) =>
+    set((state) => ({
+      hiddenRules: state.hiddenRules.map((rule) => (rule.id === id ? { ...rule, ...patch } : rule)),
+    })),
+  removeHiddenRule: (id) =>
+    set((state) => ({ hiddenRules: state.hiddenRules.filter((rule) => rule.id !== id) })),
+  setProjectsHidden: (projectKeys, hidden) =>
+    set((state) => ({
+      hiddenProjectKeys: hidden
+        ? [...new Set([...state.hiddenProjectKeys, ...projectKeys])]
+        : state.hiddenProjectKeys.filter((key) => !projectKeys.includes(key)),
+    })),
+  setThreadHidden: (threadKey, hidden) =>
+    set((state) => ({
+      hiddenThreadKeys: hidden
+        ? [...new Set([...state.hiddenThreadKeys, threadKey])]
+        : state.hiddenThreadKeys.filter((key) => key !== threadKey),
+    })),
+  focusedRuleId: null,
+  setFocusedRuleId: (focusedRuleId) => set({ focusedRuleId }),
+  narrowing: null,
+  setNarrowing: (narrowing) => set({ narrowing }),
+  setEnvironmentNickname: (environmentId, nickname) =>
+    set((state) => {
+      const rest = Object.fromEntries(
+        Object.entries(state.environmentNicknames).filter(([id]) => id !== environmentId),
+      );
+      const trimmed = nickname.trim();
+      return {
+        environmentNicknames: trimmed === "" ? rest : { ...rest, [environmentId]: trimmed },
+      };
+    }),
 });
+
+export const useSidebarSpacesStore = create(refusingFollowedEdits(createStore));
 
 /** Takes over another Mac's published Spaces. Temporary Spaces and the view stay this Mac's own. */
 export function adoptFollowedSpaces(snapshot: SpaceSnapshot) {
