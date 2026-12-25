@@ -1,0 +1,66 @@
+import { useEffect, useLayoutEffect, type RefObject } from "react";
+import { clearSidebarSelection } from "~/groupSelectionStore";
+import { useStableCallback } from "~/hooks/useStableCallback";
+import { isEditableFocused } from "~/lib/editableFocus";
+import { registerCommands } from "~/shortcuts/dispatcher";
+import { homeKeysAllowed } from "../home/homeKeys";
+import {
+  returnToThreads,
+  sidebarScrollTop,
+  type SidebarView,
+  useSidebarViewStore,
+} from "./sidebarViewStore";
+
+const viewportOf = (content: HTMLElement | null) =>
+  content?.closest<HTMLElement>("[data-slot=scroll-area-viewport]") ?? null;
+
+export function useSidebarView(input: {
+  readonly contentRef: RefObject<HTMLElement | null>;
+  readonly view: SidebarView;
+  readonly enabled: boolean;
+  readonly isSearching: boolean;
+  readonly onEndSearch: () => void;
+}) {
+  const { contentRef, view, isSearching, enabled } = input;
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- one viewport serves the thread list, Inbox and Captains
+  useLayoutEffect(() => {
+    const viewport = viewportOf(contentRef.current);
+    if (!enabled || !viewport || isSearching) return;
+    viewport.scrollTo({ top: sidebarScrollTop[view] });
+    if (view === "captains") return;
+    const saveTop = () => {
+      sidebarScrollTop[view] = viewport.scrollTop;
+    };
+    viewport.addEventListener("scroll", saveTop);
+    return () => viewport.removeEventListener("scroll", saveTop);
+  }, [contentRef, view, isSearching, enabled]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- handle Escape before the open chat can stop its run
+  useEffect(() => {
+    if (view === "threads" || isSearching) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.isComposing) return false;
+      const { target } = event;
+      const inSidebar =
+        target === document.body ||
+        (target instanceof Element && target.closest("[data-app-sidebar]") !== null);
+      if (!inSidebar || isEditableFocused(target)) return false;
+      event.preventDefault();
+      returnToThreads();
+      return true;
+    };
+    return registerCommands({}, { when: homeKeysAllowed, onKeyDown });
+  }, [view, isSearching]);
+
+  const toggle = (next: Exclude<SidebarView, "threads">) => {
+    if (view === next && !isSearching) return returnToThreads();
+    clearSidebarSelection();
+    useSidebarViewStore.setState({ view: next });
+    if (isSearching) input.onEndSearch();
+  };
+  return {
+    toggleCaptains: useStableCallback(() => toggle("captains")),
+    toggleInbox: useStableCallback(() => toggle("inbox")),
+  };
+}

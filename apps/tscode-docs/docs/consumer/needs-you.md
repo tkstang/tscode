@@ -7,23 +7,40 @@ description: "Find the threads that wait on you, answer them from the sidebar, a
 
 Threads that can't go on without you list in **Needs you**, at the very top of the sidebar. The section shows only while something waits. **Working** lists what is still running, if you have that section turned on.
 
+## Focus on your Inbox
+
+Click the tray between **Home** and **Captains**. **Needs you** lists real requests first and
+**Blocked** lists threads that asked in a reply. Click a row to answer in the thread. You can
+also snooze or settle it, or right-click and choose **Not blocked on me**. Use **Undo** to put it back.
+
+Pick a [Space](spaces.md) from the name beside **Inbox** or the dots below. Inbox remembers its
+own Space. Search looks through the whole Space, even threads that need no answer. The tray
+counts real requests across all Spaces and machines, so it can show a number even in an empty Space.
+
+In **All**, only captains appear under **Blocked** at first. Open **Inbox filters** to include
+other blocked threads or to choose machines. Turning off blocked threads also hides them in the
+regular list.
+
+Click the tray again, click **‹ Inbox**, or press Esc in the sidebar to go back. For previews and
+unread results, open **Home → Inbox**.
+
 ## See what a thread wants
 
 Each row's label says what kind of answer it takes. In Calm and Zen the label is gone, so point at the mark at the end of the row to read it.
 
-| Label | What it wants |
-| --- | --- |
-| **Input** | An answer to a question. Indigo. |
-| **Approval** | A decision on something it wants to do. Amber. |
-| **Blocked** | A reply. The thread finished, but its last message asks you something, or a question closed for another agent's message and wasn't asked again. Indigo. |
-| **Needs you** | A step only you can do, outside the thread. Indigo. |
-| **Request** | A look at a guest's message. |
+| Label         | What it wants                                                                                                                                           |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Input**     | An answer to a question. Indigo.                                                                                                                        |
+| **Approval**  | A decision on something it wants to do. Amber.                                                                                                          |
+| **Blocked**   | A reply. The thread finished, but its last message asks you something, or a question closed for another agent's message and wasn't asked again. Indigo. |
+| **Needs you** | A step only you can do, outside the thread. Indigo.                                                                                                     |
+| **Request**   | A look at a guest's message.                                                                                                                            |
 
 A thread that is working and waiting lists only here.
 
 ## Answer without opening the thread
 
-1. Click the mark at the end of an **Input** or **Approval** row. A box opens beside it with the latest reply and the question or approval.
+1. In the regular sidebar, click the mark at the end of an **Input** or **Approval** row. A box opens beside it with the latest reply and the question or approval.
 2. For a question, pick with 1 to 9 or type an answer, then press ⏎. With several questions, ⏎ goes to the next one and sends after the last. For an approval, use its buttons.
 
 The box closes once your answer is sent. Press Esc or click elsewhere to leave; what you typed is kept. **Open thread** takes you to the full conversation.

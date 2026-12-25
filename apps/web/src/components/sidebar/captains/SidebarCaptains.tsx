@@ -11,11 +11,10 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useGT } from "gt-react";
 import { ChevronDownIcon } from "lucide-react";
-import { type ComponentProps, useEffect, useState } from "react";
+import { type ComponentProps, useState } from "react";
 
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { useClientSettings } from "~/hooks/useSettings";
-import { isEditableFocused } from "~/lib/editableFocus";
 import { cn } from "~/lib/utils";
 import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
 import { useEnvironmentScope } from "~/state/session";
@@ -24,7 +23,6 @@ import { textDirection } from "~/textDirection";
 import { formatDayAwareTimestamp } from "~/timestampFormat";
 import { useUiStateStore } from "~/uiStateStore";
 import { EnvironmentMachineIcon } from "../../EnvironmentMachineIcon";
-import { homeKeysAllowed } from "../../home/homeKeys";
 import { useLatestThreadReply } from "../../home/latestThreadReply";
 import { threadsMentioned } from "../../home/overviewSend.logic";
 import { resolveThreadLastVisitedAt, UNREAD_TITLE_CLASS_NAME } from "../../Sidebar.logic";
@@ -38,12 +36,10 @@ import { useSidebarCalmStore } from "../calm/sidebarCalmStore";
 import { resolveSidebarRowLayout } from "../sidebarRowLayout";
 import { resolveSidebarThreadStatus, SidebarThreadRow, TopStatusIcon } from "../SidebarThreadRow";
 import { resolveSpaceMemberships } from "../spaces/sidebarSpaces.logic";
-import { registerCommands } from "~/shortcuts/dispatcher";
 import { useSuperpins } from "../superpin/superpinStore";
 import { useSidebarSpacesStore } from "../spaces/sidebarSpacesStore";
 import { NEUTRAL_SPACE_COLOR } from "../spaces/spaceDots.logic";
 import { captainName, replyPreview } from "./captains.logic";
-import { closeCaptains } from "./captainsStore";
 import { HatIcon } from "./CaptainsHat";
 
 type RowProps = ComponentProps<typeof SidebarThreadRow>;
@@ -108,23 +104,6 @@ export function SidebarCaptains({
   // A temporary Space only shows threads that stay in their own, so it never colors a hat.
   const ownSpaces = spaces.filter((space) => !space.temporary);
   const memberships = resolveSpaceMemberships(spaces, scopeGroups);
-
-  // Through the dispatcher, which hears a key before the open chat does: there Escape stops the run.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Escape leaves the view from anywhere in the sidebar, or with nothing focused after a click on empty space
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.isComposing) return false;
-      const { target } = event;
-      const inSidebar =
-        target === document.body ||
-        (target instanceof Element && target.closest("[data-app-sidebar]") !== null);
-      if (!inSidebar || isEditableFocused(target)) return false;
-      event.preventDefault();
-      closeCaptains();
-      return true;
-    };
-    return registerCommands({}, { when: homeKeysAllowed, onKeyDown });
-  }, []);
 
   if (captains.length === 0) {
     return (

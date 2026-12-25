@@ -47,12 +47,14 @@ function readShown(): boolean {
 
 interface ReplyAsksState {
   readonly records: ReplyAskRecords;
+  readonly unavailable: ReadonlySet<string>;
   /** Off leaves only real requests in Needs you, and stops reading replies. */
   readonly shown: boolean;
 }
 
 export const useReplyAsksStore = create<ReplyAsksState>(() => ({
   records: read(),
+  unavailable: new Set(),
   shown: readShown(),
 }));
 
@@ -152,6 +154,7 @@ export function replyAskActions(thread: EnvironmentThreadShell) {
       if (record === undefined || (id !== "reply-ask-dismiss" && id !== "reply-ask-restore")) {
         return false;
       }
+      if (latestRecords()[key]?.runId !== record.runId) return true;
       save(key, { ...record, dismissed: id === "reply-ask-dismiss" });
       return true;
     },

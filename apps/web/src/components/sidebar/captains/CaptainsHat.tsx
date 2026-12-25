@@ -5,7 +5,7 @@ import { cn } from "~/lib/utils";
 import { NEEDS_INPUT_INDIGO } from "../../Sidebar.logic";
 import { SharedTooltipTrigger } from "../../ui/shared-tooltip";
 import { SidebarMenuButton, SidebarMenuItem } from "../../ui/sidebar";
-import { useCaptainsStore } from "./captainsStore";
+import { useSidebarViewStore } from "../sidebarViewStore";
 
 export function HatIcon(props: ComponentProps<"svg">) {
   return (
@@ -37,7 +37,7 @@ export function CaptainsHat(props: {
   readonly onToggle: () => void;
 }) {
   const { needInput, needApproval } = props;
-  const open = useCaptainsStore((state) => state.open);
+  const open = useSidebarViewStore((state) => state.view === "captains");
   const verb = (count: number) => (count === 1 ? "needs" : "need");
   const label = [
     "Captains",

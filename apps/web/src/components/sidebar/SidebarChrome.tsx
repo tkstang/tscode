@@ -248,8 +248,10 @@ function SidebarUtilityItem({
 
 const SidebarUtilityMenu = memo(function SidebarUtilityMenu({
   captainsHat,
+  inboxButton,
 }: {
   captainsHat: ReactNode;
+  inboxButton: ReactNode;
 }) {
   const navigate = useNavigate();
   const navigateToMainApp = useNavigateToMainApp();
@@ -297,7 +299,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu({
 
   return (
     // Keep room for undo and updates at the minimum sidebar width.
-    <SidebarMenu className="flex-row items-center @max-[14.5rem]:has-[[data-host-pressure]]:[&_[data-size=icon]]:max-w-6">
+    <SidebarMenu className="flex-row items-center @max-[15rem]:[&>li]:-mx-px @max-[14.5rem]:has-[[data-host-pressure]]:[&_[data-size=icon]]:max-w-6">
       {isOnUtilityPage ? (
         <SidebarMenuItem className="min-w-0 flex-1">
           <SidebarMenuButton onClick={handleBackClick}>
@@ -317,6 +319,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu({
               void navigate({ to: "/home" });
             }}
           />
+          {inboxButton}
           {captainsHat}
           {/* custom: voice mode beside Home (tkstang/voice) */}
           <VoiceModeSidebarItem />
@@ -370,10 +373,12 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu({
 export const SidebarChromeFooter = memo(function SidebarChromeFooter({
   isElectron,
   captainsHat = null,
+  inboxButton = null,
 }: {
   isElectron: boolean;
   /** custom: lists captains; null when no thread is one (tkstang/captains-list) */
   captainsHat?: ReactNode;
+  inboxButton?: ReactNode;
 }) {
   return (
     <SidebarFooter className="@container">
@@ -383,7 +388,7 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter({
         <SidebarUpdateArchitectureWarning />
       </div>
       <div className={cn(isElectron && "drag-region")}>
-        <SidebarUtilityMenu captainsHat={captainsHat} />
+        <SidebarUtilityMenu inboxButton={inboxButton} captainsHat={captainsHat} />
       </div>
     </SidebarFooter>
   );

@@ -1,0 +1,45 @@
+---
+title: "Sidebar Inbox"
+description: "A focused list of requests and blocked threads with its own Space."
+---
+
+# Sidebar Inbox
+
+The tray between Home and Captains replaces the thread list with the two things that can need a reply.
+The aim is to work through them without seeing everything that is running or finished. This follows
+the phone's Inbox (custom-t3 decision dec_jhspoe4qwgfz). [Home's Inbox](home-inbox.md) still has
+previews, unread results and other sections. The regular sidebar keeps [Needs you](needs-input.md).
+
+## What counts
+
+- **Needs you** is called **Needs input** on the phone. It includes questions, approvals, subagent
+  requests and guest messages. **Blocked** holds [requests inferred from a reply](reply-asks.md)
+  (dec_ivd3v4sgkddl). Neither section folds. Each follows the last user message or creation time,
+  newest first. Neither borrows the regular sidebar's folders, pins, groups or sort.
+- The tray counts real requests on every machine, before filtering. Inbox's Space dots and menu
+  count them on selected machines. Only the Blocked heading counts guesses. Hidden items that
+  need a reply still appear (dec_qaklr4zcd3ht). Settled, snoozed and archived threads stay out.
+- Inbox starts in All and remembers its Space on this device. It ignores the ordinary project
+  filter and [Every Space](every-space.md) switches (dec_yaygzmsxodlc). A Space that disappears
+  falls back to All. A Mac following another waits for a current snapshot before forgetting the pick.
+  The machine filter lasts for the session. Search includes non-waiting threads inside the same
+  Space and machine filter, respecting the ordinary visibility switches.
+- The switch to show Blocked is shared with the rest of the Mac (dec_ic3qo4xnb7wc). As on the
+  phone, All shows only blocked captains by default. An Inbox preference includes the rest.
+  The Mac already checks replies in the background, so this preference changes which results list.
+- Click the row to answer in the thread. Right-click replaces long press. Settle, Snooze, selection
+  and Undo use the normal Mac controls. A dismissal and its Undo apply only to that reply.
+
+## Integration and checks
+
+The heading wording, tooltip and keeping Inbox open across Home and Settings are Mac choices.
+The list and Captains share one view in `sidebarViewStore.ts`. The view resets on reload.
+A fixed Space window has neither button. The Inbox uses the all-Spaces partition in `Sidebar.tsx`,
+the phone's section and badge helpers extracted into `client-runtime/src/mobileSpaces/inboxSections.ts`,
+and the regular thread row with dragging, nesting and the inline answer disabled. Keep the order
+for keyboard navigation and range selection tied to the rows actually shown.
+
+After a port, choose different Spaces in the two lists, switch through Captains and search,
+then answer or snooze a request. Check that the counts change and the regular Space stays put.
+Try a hidden request and a blocked reply in the same Space. Dismiss the latter and undo it.
+Check the tray beside both update buttons at minimum width.

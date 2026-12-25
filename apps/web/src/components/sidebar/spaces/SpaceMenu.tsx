@@ -106,6 +106,7 @@ const BackRow = (props: { readonly label: string; readonly onClick: () => void }
 export function SpaceListPage(props: {
   readonly items: readonly SpaceDotItem[];
   readonly activeId: string | null;
+  readonly inbox?: boolean;
   readonly canSaveFilter: boolean;
   readonly onSelect: (id: string) => void;
   readonly onPage: (page: SpaceMenuPage) => void;
@@ -190,18 +191,22 @@ export function SpaceListPage(props: {
         Manage Spaces…
       </Row>
       <Divider />
-      <SwitchRow
-        label="Needs you from all Spaces"
-        checked={needsInputEverySpace}
-        onChange={(checked) => setFilter("needsInputEverySpace", checked)}
-      />
-      {blockedShown ? (
-        <SwitchRow
-          label="Blocked from all Spaces"
-          checked={blockedEverySpace}
-          onChange={(checked) => setFilter("blockedEverySpace", checked)}
-        />
-      ) : null}
+      {props.inbox ? null : (
+        <>
+          <SwitchRow
+            label="Needs you from all Spaces"
+            checked={needsInputEverySpace}
+            onChange={(checked) => setFilter("needsInputEverySpace", checked)}
+          />
+          {blockedShown ? (
+            <SwitchRow
+              label="Blocked from all Spaces"
+              checked={blockedEverySpace}
+              onChange={(checked) => setFilter("blockedEverySpace", checked)}
+            />
+          ) : null}
+        </>
+      )}
       <Row onClick={() => props.onPage({ kind: "dots" })}>
         <span className="flex-1">Dots</span>
         <ChevronRightIcon />

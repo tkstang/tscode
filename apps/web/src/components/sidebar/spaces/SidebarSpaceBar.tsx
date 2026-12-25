@@ -3,7 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { ChevronDownIcon, ChevronLeftIcon, FunnelIcon, XIcon } from "lucide-react";
-import { lazy, Suspense, useEffect, useState, type RefObject } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
 import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
@@ -23,8 +23,9 @@ import {
 } from "../../ui/menu";
 import { Button } from "../../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../../ui/popover";
+import { selectInboxSpace } from "../inbox/useInbox";
 import { SidebarSortMenu } from "../sort/SidebarSortMenu";
-import { closeCaptains, useCaptainsStore } from "../captains/captainsStore";
+import { returnToThreads, useSidebarViewStore } from "../sidebarViewStore";
 import {
   ALL_SPACE_ID,
   AUTOMATIONS_SPACE_ID,
@@ -60,6 +61,8 @@ const SPACE_NAME_CLASS_NAME =
  * the filter changes by other means.
  */
 export function SidebarSpaceBar(props: {
+  readonly inboxSpaceId: string | null;
+  readonly inboxFilters: ReactNode;
   readonly scopeGroups: ReadonlyArray<SidebarProjectSnapshot>;
   readonly projectScopeKeys: ReadonlyArray<string>;
   readonly onSetProjectScopeKeys: (keys: readonly string[]) => void;
@@ -83,7 +86,7 @@ export function SidebarSpaceBar(props: {
 }) {
   const navigate = useNavigate();
   const store = useSidebarSpacesStore();
-  const captainsOpen = useCaptainsStore((state) => state.open);
+  const captainsOpen = useSidebarViewStore((state) => state.view === "captains");
   const [menuOpen, setMenuOpen] = useState(false);
   const [iconSpaceId, setIconSpaceId] = useState<string | null>(null);
   const [page, setPage] = useState<SpaceMenuPage>(LIST_PAGE);
@@ -94,7 +97,8 @@ export function SidebarSpaceBar(props: {
   const persistedScopeKeys = useUiStateStore((ui) => ui.sidebarProjectScopeKeys);
   const setPersistedScopeKeys = useUiStateStore((ui) => ui.setSidebarProjectScopeKeys);
   const pickableKeys = props.scopeGroups.map((group) => group.projectKey);
-  const activeId = resolveActiveSpaceId(store, persistedScopeKeys);
+  const inbox = props.inboxSpaceId !== null;
+  const activeId = props.inboxSpaceId ?? resolveActiveSpaceId(store, persistedScopeKeys);
   const membersByGroupKey = new Map(
     props.scopeGroups.map((group) => [
       group.projectKey,
@@ -119,13 +123,15 @@ export function SidebarSpaceBar(props: {
   const held = resolveHeldSelection(store, persistedScopeKeys);
   const activeSpaceIsEmpty = isHeldSpaceEmpty(held);
   // The drop-down's button marks a narrowing made from the header dropdown.
-  const narrowing = resolveListedHeldSpace(store, persistedScopeKeys)?.narrowing ?? null;
+  const narrowing = inbox
+    ? null
+    : (resolveListedHeldSpace(store, persistedScopeKeys)?.narrowing ?? null);
   const narrowedSpaceId = narrowing?.spaceId ?? null;
   // An empty Space's placeholder is no project, so it is never saved into a Space.
   const savableScopeKeys = props.projectScopeKeys.filter((key) => !isEmptySpaceKey(key));
 
   // A held Space follows its projects as hosts connect and projects are added or claimed.
-  const syncKeys = planSpaceSync(store, persistedScopeKeys, pickableKeys);
+  const syncKeys = inbox ? null : planSpaceSync(store, persistedScopeKeys, pickableKeys);
   const syncKey = syncKeys === null ? null : JSON.stringify(syncKeys);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- rewrites the persisted project scope when the selected Space's live membership changes
   useEffect(() => {
@@ -138,6 +144,13 @@ export function SidebarSpaceBar(props: {
   }, [syncKey, setPersistedScopeKeys]);
 
   const selectSpace = (id: string): boolean => {
+    if (inbox) {
+      selectInboxSpace(id);
+      props.gestureContainerRef.current
+        ?.closest("[data-slot=scroll-area-viewport]")
+        ?.scrollTo({ top: 0 });
+      return true;
+    }
     // Picking any Space, the held one included, lists the whole Space again.
     if (id !== AUTOMATIONS_SPACE_ID || store.automationsSpaceEnabled) store.setNarrowing(null);
     if (id === ALL_SPACE_ID) {
@@ -189,7 +202,10 @@ export function SidebarSpaceBar(props: {
       id,
       space,
       name: space?.name ?? (id === AUTOMATIONS_SPACE_ID ? `Automations` : `All`),
-      needsInput: needsInputBySpace.get(id) ?? 0,
+      needsInput:
+        inbox && id === ALL_SPACE_ID
+          ? props.needsInputThreads.length
+          : (needsInputBySpace.get(id) ?? 0),
     };
   };
   const openMenu = (next: SpaceMenuPage, anchor: Element | null) => {
@@ -273,6 +289,7 @@ export function SidebarSpaceBar(props: {
     return (
       <SpaceListPage
         key="list"
+        inbox={inbox}
         items={[
           ALL_SPACE_ID,
           ...store.spaces.filter((space) => !space.temporary).map((space) => space.id),
@@ -281,7 +298,7 @@ export function SidebarSpaceBar(props: {
         ].map(itemOf)}
         activeId={activeId}
         // While narrowed, the filter the sidebar lists is only part of the Space.
-        canSaveFilter={savableScopeKeys.length > 0 && narrowedSpaceId === null}
+        canSaveFilter={!inbox && savableScopeKeys.length > 0 && narrowedSpaceId === null}
         onSelect={(id) => {
           closeMenu();
           selectSpace(id);
@@ -311,6 +328,17 @@ export function SidebarSpaceBar(props: {
   return (
     <div className="flex items-center gap-1 px-1 pt-1" data-custom="sidebar-space-bar">
       <div className="flex min-w-0 flex-1 items-center gap-1">
+        {inbox ? (
+          <button
+            type="button"
+            aria-label="Back to threads from Inbox"
+            className={SPACE_NAME_CLASS_NAME}
+            onClick={returnToThreads}
+          >
+            <ChevronLeftIcon aria-hidden className="size-3.5 shrink-0" />
+            Inbox
+          </button>
+        ) : null}
         <Popover
           open={menuOpen}
           onOpenChange={(open) => (open ? openMenu(LIST_PAGE, null) : closeMenu())}
@@ -320,7 +348,7 @@ export function SidebarSpaceBar(props: {
             <button
               type="button"
               aria-label="Back to threads from Captains"
-              onClick={closeCaptains}
+              onClick={returnToThreads}
               className={SPACE_NAME_CLASS_NAME}
             >
               <ChevronLeftIcon aria-hidden className="size-3.5 shrink-0" />
@@ -332,7 +360,10 @@ export function SidebarSpaceBar(props: {
                 <button
                   type="button"
                   aria-label={`Spaces, ${activeName}${narrowedSpaceId === null ? "" : `, narrowed`}`}
-                  className={SPACE_NAME_CLASS_NAME}
+                  className={cn(
+                    SPACE_NAME_CLASS_NAME,
+                    inbox && "text-xs font-medium text-sidebar-muted-foreground",
+                  )}
                 />
               }
             >
@@ -374,70 +405,80 @@ export function SidebarSpaceBar(props: {
             <XIcon />
           </Button>
         ) : null}
-        {activeSpaceIsEmpty && !captainsOpen ? (
+        {activeSpaceIsEmpty && !inbox && !captainsOpen ? (
           <span className="shrink-0 px-1 text-2xs text-sidebar-muted-foreground">{`No projects`}</span>
         ) : null}
       </div>
       {/* custom: the list's order, and folding every group (tkstang/sidebar-sort) */}
-      <SidebarSortMenu
-        onSetGroupsCollapsed={props.onSetGroupsCollapsed}
-        onSetNestsFolded={props.onSetNestsFolded}
-      />
-      <Menu>
-        <MenuTrigger
-          render={
-            <button
-              type="button"
-              aria-label={filtersOn ? `Filters, some on` : `Filters`}
-              data-custom="sidebar-filters-button"
-              className={cn(
-                "relative grid size-5 shrink-0 cursor-pointer place-items-center rounded-sm hover:bg-sidebar-row-hover hover:text-sidebar-foreground",
-                filtersOn ? "text-sidebar-foreground" : "text-sidebar-muted-foreground",
-              )}
-            />
-          }
-        >
-          <FunnelIcon className="size-3" />
-          {filtersOn ? (
-            <span
-              aria-hidden
-              className={cn(
-                "absolute end-0 top-0 size-1.5 rounded-full ring-1 ring-sidebar",
-                NEEDS_INPUT_INDIGO.dot,
-              )}
-            />
-          ) : null}
-        </MenuTrigger>
-        <MenuPopup align="end">
-          <MenuGroup>
-            <MenuGroupLabel>{`Filters`}</MenuGroupLabel>
-            {filterSwitch("showHiddenProjects", `Show hidden projects`, props.hiddenProjectCount)}
-            {filterSwitch("showHiddenThreads", `Show hidden threads`, props.hiddenThreadCount)}
-            {filterSwitch("showAutomations", `Show automations`, props.automationCount)}
-            <MenuCheckboxItem
-              variant="switch"
-              checked={blockedShown}
-              onCheckedChange={(checked) => setBlockedThreadsShown(checked === true)}
+      {inbox ? (
+        props.inboxFilters
+      ) : (
+        <>
+          <SidebarSortMenu
+            onSetGroupsCollapsed={props.onSetGroupsCollapsed}
+            onSetNestsFolded={props.onSetNestsFolded}
+          />
+          <Menu>
+            <MenuTrigger
+              render={
+                <button
+                  type="button"
+                  aria-label={filtersOn ? `Filters, some on` : `Filters`}
+                  data-custom="sidebar-filters-button"
+                  className={cn(
+                    "relative grid size-5 shrink-0 cursor-pointer place-items-center rounded-sm hover:bg-sidebar-row-hover hover:text-sidebar-foreground",
+                    filtersOn ? "text-sidebar-foreground" : "text-sidebar-muted-foreground",
+                  )}
+                />
+              }
             >
-              {`Show blocked in Needs you`}
-            </MenuCheckboxItem>
-          </MenuGroup>
-          <MenuSeparator />
-          {/* custom: rows from other Spaces join the held one (tkstang/every-space) */}
-          <MenuGroup>
-            <MenuGroupLabel>{`Every Space`}</MenuGroupLabel>
-            {filterSwitch("needsInputEverySpace", `Needs you from all Spaces`)}
-            {blockedShown ? filterSwitch("blockedEverySpace", `Blocked from all Spaces`) : null}
-            {filterSwitch("workingEverySpace", `Working from all Spaces`)}
-          </MenuGroup>
-          <MenuSeparator />
-          <MenuItem
-            onClick={() => void navigate({ to: "/settings/sidebar", hash: "hidden-threads" })}
-          >
-            <MenuItemLabel>{`Edit hidden rules…`}</MenuItemLabel>
-          </MenuItem>
-        </MenuPopup>
-      </Menu>
+              <FunnelIcon className="size-3" />
+              {filtersOn ? (
+                <span
+                  aria-hidden
+                  className={cn(
+                    "absolute end-0 top-0 size-1.5 rounded-full ring-1 ring-sidebar",
+                    NEEDS_INPUT_INDIGO.dot,
+                  )}
+                />
+              ) : null}
+            </MenuTrigger>
+            <MenuPopup align="end">
+              <MenuGroup>
+                <MenuGroupLabel>{`Filters`}</MenuGroupLabel>
+                {filterSwitch(
+                  "showHiddenProjects",
+                  `Show hidden projects`,
+                  props.hiddenProjectCount,
+                )}
+                {filterSwitch("showHiddenThreads", `Show hidden threads`, props.hiddenThreadCount)}
+                {filterSwitch("showAutomations", `Show automations`, props.automationCount)}
+                <MenuCheckboxItem
+                  variant="switch"
+                  checked={blockedShown}
+                  onCheckedChange={(checked) => setBlockedThreadsShown(checked === true)}
+                >
+                  {`Show blocked in Needs you`}
+                </MenuCheckboxItem>
+              </MenuGroup>
+              <MenuSeparator />
+              {/* custom: rows from other Spaces join the held one (tkstang/every-space) */}
+              <MenuGroup>
+                <MenuGroupLabel>{`Every Space`}</MenuGroupLabel>
+                {filterSwitch("needsInputEverySpace", `Needs you from all Spaces`)}
+                {blockedShown ? filterSwitch("blockedEverySpace", `Blocked from all Spaces`) : null}
+                {filterSwitch("workingEverySpace", `Working from all Spaces`)}
+              </MenuGroup>
+              <MenuSeparator />
+              <MenuItem
+                onClick={() => void navigate({ to: "/settings/sidebar", hash: "hidden-threads" })}
+              >
+                <MenuItemLabel>{`Edit hidden rules…`}</MenuItemLabel>
+              </MenuItem>
+            </MenuPopup>
+          </Menu>
+        </>
+      )}
       {iconSpace ? (
         <Suspense fallback={null}>
           <SpaceIconDialog

@@ -35,7 +35,7 @@ them to, so for those this is a safety net.
   (dec_ivd3v4sgkddl). Settle finished leaves it alone, since it isn't finished.
 - Only the user's own threads: not subagents, side chats, workflow steps or delegated threads, which answer
   to the agent that started them.
-- Everything that counts Needs you counts it: the status strip, the Space dots, the Captains hat and Home's
+- Outside [Sidebar Inbox](sidebar-inbox.md), everything that counts Needs you counts it: the status strip, the Space dots, the Captains hat and Home's
   Inbox tab. Home's Inbox lists it under Needs you with the same label, but has no box to answer it in.
 - Like any waiting thread it lists even when the Filters would hide it (dec_qaklr4zcd3ht), so an automation
   that ends on a question shows with Show automations off.

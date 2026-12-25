@@ -17,7 +17,9 @@ import {
   threadWithHistory,
 } from "../../../../test/fakeEnvironment";
 import { openApp } from "../../../../test/openApp";
-import { closeCaptains } from "./captainsStore";
+import { useReplyAsksStore } from "~/replyAsks/replyAsksStore";
+import { useSidebarSpacesStore } from "../spaces/sidebarSpacesStore";
+import { returnToThreads, useSidebarViewStore } from "../sidebarViewStore";
 
 // The socket is the only fake layer.
 // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- the same fake as upstream's ChatView browser tests, which its config exempts by name
@@ -33,27 +35,29 @@ vi.mock(
   },
 );
 
+const askingThread = (id = "asks") => ({
+  ...threadWithHistory(id, 1),
+  runtimeRequests: [
+    {
+      id: RuntimeRequestId.make(id),
+      nodeId: NodeId.make(id),
+      providerTurnId: null,
+      nativeRequestRef: null,
+      kind: "user_input" as const,
+      status: "pending" as const,
+      responseCapability: { type: "message" as const },
+      createdAt: DateTime.makeUnsafe("2026-03-17T19:12:28.000Z"),
+      resolvedAt: null,
+    },
+  ],
+});
+
 it("lists a report's threads with those that wait on the user first, and counts no others", async () => {
   localStorage.clear();
   const captain = { ...threadWithHistory("captain", 1), title: "[Capt] Chief" };
   const done = threadWithHistory("done", 1);
   const also = threadWithHistory("also", 1);
-  const asks = {
-    ...threadWithHistory("asks", 1),
-    runtimeRequests: [
-      {
-        id: RuntimeRequestId.make("ask"),
-        nodeId: NodeId.make("ask"),
-        providerTurnId: null,
-        nativeRequestRef: null,
-        kind: "user_input" as const,
-        status: "pending" as const,
-        responseCapability: { type: "message" as const },
-        createdAt: DateTime.makeUnsafe("2026-03-17T19:12:28.000Z"),
-        resolvedAt: null,
-      },
-    ],
-  };
+  const asks = askingThread();
   const link = (id: string) => `- [${id}](t3-thread://v2/${ENVIRONMENT_ID}/${id})`;
   using _environment = installFakeEnvironment([captain, done, also, asks]);
   using _reads = answerRpc(ORCHESTRATION_V2_WS_METHODS.getThreadProjection, () =>
@@ -75,7 +79,7 @@ it("lists a report's threads with those that wait on the user first, and counts 
       ],
     }),
   );
-  using _closed = { [Symbol.dispose]: closeCaptains };
+  using _closed = { [Symbol.dispose]: returnToThreads };
   await page.viewport(1400, 900);
   await using _app = await openApp(`/${ENVIRONMENT_ID}/${done.id}`);
 
@@ -91,4 +95,70 @@ it("lists a report's threads with those that wait on the user first, and counts 
   expect(titles).toEqual(["asks", "done", "also"]);
   await expect.element(page.getByText(/^Latest report: .*\d/)).toBeVisible();
   await expect.element(needYou).not.toBeInTheDocument();
+});
+
+it("keeps Inbox scoped independently and counts only real requests through a view switch", async () => {
+  localStorage.clear();
+  const asks = askingThread();
+  const blocked = threadWithHistory("blocked", 1);
+  const done = threadWithHistory("done", 1);
+  const captain = { ...threadWithHistory("lead", 1), title: "[Capt] Lead" };
+  const child = { ...askingThread("child"), sideChatOf: asks.id };
+  using _environment = installFakeEnvironment([asks, child, blocked, done, captain]);
+  const previous = useSidebarSpacesStore.getState();
+  const replies = useReplyAsksStore.getState();
+  const view = useSidebarViewStore.getState();
+  using _cleanup = {
+    [Symbol.dispose]() {
+      returnToThreads();
+      useSidebarViewStore.setState(view);
+      useSidebarSpacesStore.setState(previous);
+      useReplyAsksStore.setState(replies);
+    },
+  };
+  const key = (id: string) => ENVIRONMENT_ID + ":" + id;
+  useSidebarSpacesStore.setState({
+    spaces: [
+      {
+        id: "design",
+        name: "Design",
+        projectKeys: [],
+        threadKeys: [key(blocked.id), key(done.id)],
+      },
+      { id: "garden", name: "Garden", projectKeys: [], threadKeys: [key(asks.id)] },
+    ],
+    hiddenThreadKeys: [key(asks.id), key(blocked.id)],
+    needsInputEverySpace: true,
+    blockedEverySpace: true,
+  });
+  useReplyAsksStore.setState({
+    shown: true,
+    records: {
+      [key(blocked.id)]: { runId: blocked.runs[0]!.id, asks: true },
+    },
+  });
+  await page.viewport(1400, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/${done.id}`);
+  const dot = (name: RegExp) => page.getByRole("button", { name });
+  await dot(/^Garden, 1 needs you/).click();
+  const inbox = dot(/^Sidebar Inbox, 1 request/);
+  await inbox.click();
+  const rows = () =>
+    [...document.querySelectorAll("[data-sidebar-row]")].map((row) =>
+      row.getAttribute("data-sidebar-row"),
+    );
+  await expect.element(page.getByRole("heading", { name: "Needs you · 1" })).toBeVisible();
+  expect(rows()).toEqual([key(asks.id)]);
+  await dot(/^Design$/).click();
+  await expect.element(page.getByRole("heading", { name: "Blocked · 1" })).toBeVisible();
+  expect(rows()).toEqual([key(blocked.id)]);
+  useSidebarViewStore.setState({ inboxExcluded: [ENVIRONMENT_ID] });
+  await expect.element(page.getByText("Nothing needs you in this Space")).toBeVisible();
+  await expect.element(inbox).toBeVisible();
+  await dot(/^Captains/).click();
+  await expect.element(inbox).toHaveAttribute("aria-pressed", "false");
+  await inbox.click();
+  await expect.element(dot(/^Design$/)).toHaveAttribute("aria-pressed", "true");
+  await inbox.click();
+  await expect.element(dot(/^Garden, 1 needs you/)).toHaveAttribute("aria-pressed", "true");
 });

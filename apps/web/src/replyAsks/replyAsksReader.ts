@@ -82,6 +82,10 @@ export function startReplyAskReads(registry: AtomRegistry.AtomRegistry): () => v
           update();
         }, RETRY_DELAY_MS);
         retries.add(retry);
+      } else {
+        useReplyAsksStore.setState((state) => ({
+          unavailable: new Set(state.unavailable).add(readKey),
+        }));
       }
     }
     update();
@@ -112,6 +116,7 @@ export function startReplyAskReads(registry: AtomRegistry.AtomRegistry): () => v
       // A reconnect gives runs that ran out of attempts another go.
       for (const readKey of attempts.keys()) skipped.delete(readKey);
       attempts.clear();
+      useReplyAsksStore.setState({ unavailable: new Set() });
       update();
     }),
   ];

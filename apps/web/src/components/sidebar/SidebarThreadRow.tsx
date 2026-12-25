@@ -926,6 +926,7 @@ type SidebarThreadRowProps = {
   pinningSupported: boolean;
   multiplePullRequestsSupported: boolean;
   isPinned: boolean;
+  inboxRow?: boolean;
   superpin?: boolean;
   superpinned?: boolean;
   sortable?: SortableThreadRowBag | undefined;
@@ -1741,10 +1742,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     endsWithMark && !sortable?.isDragging && props.sweepAction === null ? (
       <SidebarRowMark
         status={markStatus}
-        onToggleRead={canToggleRead ? toggleRead : null}
+        onToggleRead={!props.inboxRow && canToggleRead ? toggleRead : null}
         // custom: a waiting thread's mark answers it (tkstang/sidebar-answer)
         wait={
-          props.preview || pendingSync || !canOperateThread
+          props.inboxRow || props.preview || pendingSync || !canOperateThread
             ? null
             : resolveSidebarRowWait(thread, status)
         }

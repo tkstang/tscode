@@ -42,6 +42,8 @@ function setup() {
               ref={ref}
               fixedHeader={
                 <SidebarSpaceBar
+                  inboxSpaceId={null}
+                  inboxFilters={null}
                   scopeGroups={[]}
                   projectScopeKeys={[]}
                   onSetProjectScopeKeys={(keys) => ui.setSidebarProjectScopeKeys([...keys])}

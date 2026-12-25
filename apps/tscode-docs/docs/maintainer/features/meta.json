@@ -2,6 +2,7 @@
   "title": "Features",
   "pages": [
     "---See what needs you---",
+    "sidebar-inbox",
     "needs-input",
     "reply-asks",
     "working-shelf-slots",

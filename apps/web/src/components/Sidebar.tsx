@@ -347,7 +347,7 @@ import { SidebarAnswerPopover } from "./sidebar/answer/SidebarAnswerPopover";
 // custom: the hat lists captains in place of the threads (tkstang/captains-list)
 import { CaptainsHat } from "./sidebar/captains/CaptainsHat";
 import { resolveCaptains } from "./sidebar/captains/captains.logic";
-import { leaveCaptains } from "./sidebar/captains/captainsStore";
+import { useSidebarViewStore, leaveSidebarView } from "./sidebar/sidebarViewStore";
 // custom: other orders for the main list (tkstang/sidebar-sort)
 import { isOwnOrder, sortSidebarThreads } from "./sidebar/sort/sidebarSort.logic";
 import { useSidebarSortStore } from "./sidebar/sort/sidebarSortStore";
@@ -391,7 +391,11 @@ import {
 import { placeGroup } from "./sidebar/nesting/groupMenuActions";
 import { useGroupNesting } from "./sidebar/nesting/useGroupNesting";
 import { SidebarCaptains } from "./sidebar/captains/SidebarCaptains";
-import { useCaptainsView } from "./sidebar/captains/useCaptainsView";
+import { useSidebarView } from "./sidebar/useSidebarView";
+import { InboxButton, SidebarInbox, undoInboxDismissal } from "./sidebar/inbox/SidebarInbox";
+import { InboxFilters } from "./sidebar/inbox/InboxFilters";
+import { useInbox } from "./sidebar/inbox/useInbox";
+import { countInboxRequests } from "@t3tools/client-runtime/mobile-spaces/inboxSections";
 import {
   SortableThreadRow,
   type SidebarProviderEntry,
@@ -690,6 +694,7 @@ function routeThreadOnly(
 
 // Separate hooks cache maps independently of later Sidebar hooks and preserve dnd-kit inputs.
 function useSidebarThreads(input: {
+  readonly allThreads: readonly EnvironmentThreadShell[];
   readonly projectScopeKey: string | null;
   readonly scopedProjectKeys: ReadonlySet<string> | null;
   readonly serverConfigs: ReadonlySet<EnvironmentId>;
@@ -739,7 +744,7 @@ function useSidebarThreads(input: {
     inboxReturns.getSnapshot,
   );
   // Minute-quantized clocks would delay second-precise snooze wakes by up to a minute.
-  const snoozeWakeClock = useSnoozeWakeClock(threads);
+  const snoozeWakeClock = useSnoozeWakeClock(input.allThreads);
   const [settledShelfExpanded, setSettledShelfExpanded] = useLocalStorage(
     SETTLED_SHELF_EXPANDED_KEY,
     false,
@@ -768,7 +773,7 @@ function useSidebarThreads(input: {
     scopeKey: projectScopeKey,
     count: THREAD_LIST_SETTLED_INITIAL_COUNT,
   });
-  if (settledTail.scopeKey !== projectScopeKey) {
+  if (projectScopeKey !== null && settledTail.scopeKey !== projectScopeKey) {
     setSettledTail({ scopeKey: projectScopeKey, count: THREAD_LIST_SETTLED_INITIAL_COUNT });
   }
   const settledVisibleCount =
@@ -1204,6 +1209,7 @@ function partitionEverySpace(input: {
   return {
     needsInputThreads: partition.needsInputThreads,
     workingThreads: partition.workingThreads,
+    searchableThreads: partition.visibleThreads,
     // custom: what captains are picked from (tkstang/captains-list)
     openThreads: partition.visibleThreads.filter((thread) => thread.settledOverride !== "settled"),
   };
@@ -1431,7 +1437,12 @@ function readRouteThreadKey(router: AnyRouter, host: SidebarHost | null): string
 export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReveal }) {
   const gt = useGT();
   const messages = useMessages();
-  const excludedIds = useUiStateStore((store) => store.sidebarExcludedEnvironmentIds);
+  const sidebarHost = useSidebarHost();
+  const view = useSidebarViewStore((s) => (sidebarHost?.fixedSpace ? "threads" : s.view));
+  const inboxOpen = view === "inbox";
+  const inboxExcluded = useSidebarViewStore((s) => s.inboxExcluded);
+  const savedExcluded = useUiStateStore((store) => store.sidebarExcludedEnvironmentIds);
+  const excludedIds = inboxOpen ? inboxExcluded : savedExcluded;
   const excludedEnvironmentIds = new Set(excludedIds);
   const {
     environments,
@@ -1443,7 +1454,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     projectByKey,
     projectDisplayNameByKey,
     projectIconFallbacksByKey,
-  } = useSidebarLookups(excludedEnvironmentIds);
+  } = useSidebarLookups(inboxOpen ? new Set() : excludedEnvironmentIds);
   const delegatedUnderParent = useDelegatedUnderParent();
   const router = useRouter();
   const { isMobile, setOpenMobile } = useSidebarMobile();
@@ -1539,7 +1550,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // A Settings or Usage modal keeps the thread behind it current.
   const shownRouteTarget = useShownThreadRouteTarget().shownTarget;
   // custom: a Space window's sidebar follows its own open thread, not the route (tkstang/space-window)
-  const sidebarHost = useSidebarHost();
   const ownerWindow = useOwnerWindow();
   const routeTarget = sidebarHost ? sidebarHost.openTarget : shownRouteTarget;
   // Read matches, not location, so this agrees with the params routeTarget reads.
@@ -1651,7 +1661,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     // custom: a Space window's Space is fixed; the stored filter is the main window's (tkstang/space-window)
     if (sidebarHost?.fixedSpace) return;
     clearSelection();
-    leaveCaptains();
+    leaveSidebarView();
     setPersistedProjectScopeKeys(keys);
     scrollSidebarToTop(sidebarContentRef.current);
   });
@@ -1676,19 +1686,25 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const chosenProjectScope = resolveProjectScope(listedProjectScopeKeys);
   const isSearchingThreads = threadSearchQuery.trim().length > 0;
   const showRecentSearches = searchFocused && !isSearchingThreads && recentSearches.length > 0;
-  // custom: captains take the list's place, as search results do (tkstang/captains-list)
-  const captainsView = useCaptainsView({
+  const searching = isSearchingThreads || showRecentSearches;
+  const sidebarView = useSidebarView({
     contentRef: sidebarContentRef,
+    view,
     enabled: !sidebarHost?.fixedSpace,
-    isSearching: isSearchingThreads,
-    onEndSearch: () => changeThreadSearch(""),
+    isSearching: searching,
+    onEndSearch: () => {
+      changeThreadSearch("");
+      setSearchFocused(false);
+    },
   });
-  const showCaptains = captainsView.open && !isSearchingThreads && !showRecentSearches;
-  const showThreadList = !isSearchingThreads && !showRecentSearches && !captainsView.open;
-  // custom: threads whose last reply asks something list in Needs you (tkstang/reply-asks)
-  const allThreads = useThreadsWithReplyAsks(useQuietThreadShells(isSearchingThreads));
+  const showCaptains = view === "captains" && !searching;
+  const showThreadList = view === "threads" && !searching;
+  const showInbox = inboxOpen && !searching;
+  // Inbox and the hat use independent machine filters on the same partition.
+  const shells = useQuietThreadShells(isSearchingThreads);
+  const allThreads = useThreadsWithReplyAsks(shells);
   const threads =
-    excludedEnvironmentIds.size === 0
+    inboxOpen || excludedEnvironmentIds.size === 0
       ? allThreads
       : allThreads.filter((thread) => !excludedEnvironmentIds.has(thread.environmentId));
   // custom: thread groups the split header dropdown lists (tkstang/space-dropdown)
@@ -1784,7 +1800,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const scopedProjectKeys = spaceReveal.held
     ? spaceReveal.scopedProjectKeys
     : chosenOrWidenedProjectKeys;
-  const projectScopeKey = JSON.stringify([projectScopeKeys, excludedIds]);
+  // Inbox resolves all machines. Its temporary project keys must not reset Show more in Settled.
+  const projectScopeKey = inboxOpen ? null : JSON.stringify([projectScopeKeys, savedExcluded]);
   const changeEnvironmentFilter = useStableCallback((next: ReadonlySet<EnvironmentId>) => {
     // custom: a held Space keeps its keys, or the Space would drop; hidden environments
     // leave its listing through the thread filter alone (tkstang/spaces-poc)
@@ -1854,7 +1871,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         )
       : undefined;
   const threadSearch = useThreadSearch(connectedEnvironmentIds, threadSearchQuery, {
-    ...(spaceReveal.acrossProjects || scopedProjectRefs.length === 0
+    ...(inboxOpen || spaceReveal.acrossProjects || scopedProjectRefs.length === 0
       ? {}
       : { projectIdsByEnvironment: groupProjectIdsByEnvironment(scopedProjectRefs) }),
     ...(searchEnvironmentLabels === undefined
@@ -2030,7 +2047,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     visibleWorkingThreads,
     superpins,
     orderedThreadKeys: allOrderedThreadKeys,
-    threadByKey,
+    threadByKey: normalThreadByKey,
     listedThreadByKey,
     settledThreadKeys,
     snoozedThreadKeys,
@@ -2045,6 +2062,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     pinnedRows,
     activeRows,
   } = useSidebarThreads({
+    allThreads,
     projectScopeKey,
     scopedProjectKeys,
     serverConfigs,
@@ -2076,9 +2094,27 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       (scopedProjectGroups.length > 0 || (group.pinned && !group.archived)),
   });
 
-  const captains = resolveCaptains({
-    listed: everySpace.openThreads,
+  const inbox = useInbox({
+    excludedEnvironmentIds,
+    open: inboxOpen,
+    groups: scopeGroups,
     waiting: everySpace.needsInputThreads,
+    automationKeys: sidebarFilters.automationKeys,
+    filteredKeys: sidebarFilters.filteredKeys,
+  });
+  const threadByKey = inboxOpen ? inbox.byKey : normalThreadByKey;
+  // A moved captain's source stays listed when the regular sidebar excludes its destination.
+  const captainSource =
+    inboxOpen && savedExcluded.length
+      ? partitionEverySpace({
+          threads: listedThreads.filter((thread) => !savedExcluded.includes(thread.environmentId)),
+          delegatedUnderParent,
+          clockKey: snoozeNow,
+        })
+      : everySpace;
+  const captains = resolveCaptains({
+    listed: captainSource.openThreads,
+    waiting: captainSource.needsInputThreads,
     filteredKeys: sidebarFilters.filteredKeys,
     keyOf: threadShellKey,
   });
@@ -2113,9 +2149,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     openThreadKey: routeRowThreadKey,
   });
   // A folded group can hide the member row, but never the copy in Pinned.
-  const orderedThreadKeys = superpins.rows.length
-    ? allOrderedThreadKeys.filter((key) => shownKeys.has(key) || superpins.listed.has(key))
-    : normallyShown;
+  const orderedThreadKeys = inboxOpen
+    ? [...inbox.byKey.keys()]
+    : superpins.rows.length
+      ? allOrderedThreadKeys.filter((key) => shownKeys.has(key) || superpins.listed.has(key))
+      : normallyShown;
   const foldNests = (keys: readonly string[], folded: boolean) => {
     // Only rows that go out of sight leave the selection.
     if (folded) {
@@ -2159,7 +2197,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // environment's list does not sit above another's better matches; rows
   // lock in place once multi-environment responses settle or the user navigates.
   const searchCandidates = isSearchingThreads
-    ? filterSearchableThreads(searchableThreads)
+    ? filterSearchableThreads(
+        inboxOpen ? everySpace.searchableThreads.filter(inbox.search) : searchableThreads,
+      )
     : searchableThreads;
   const searchProjectTitleOf = (thread: EnvironmentThreadShell) => {
     const project = projectByKey.get(`${thread.environmentId}:${thread.projectId}`);
@@ -2556,18 +2596,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     wrap = true,
   ): (() => void) | null => {
     if (readRouteThreadKey(router, sidebarHost) !== threadKey) return null;
-    const shell = threadByKeyRef.current.get(threadKey);
+    const shell =
+      threadByKeyRef.current.get(threadKey) ??
+      (inboxOpen ? allThreads.find((thread) => threadShellKey(thread) === threadKey) : undefined);
     const orderedKeys = orderedThreadKeysRef.current;
     const settledKeys = settledThreadKeysRef.current;
     const snoozedKeys = snoozedThreadKeysRef.current;
     const anchorKey = routeThreadKey === threadKey ? routeRowThreadKey : null;
     const currentIndex = orderedKeys.indexOf(anchorKey ?? threadKey);
     const nextCardRefs =
-      currentIndex === -1
+      currentIndex === -1 && !inboxOpen
         ? []
         : [
             ...orderedKeys.slice(currentIndex + 1),
-            ...(wrap ? orderedKeys.slice(0, currentIndex) : []),
+            ...(wrap && currentIndex >= 0 ? orderedKeys.slice(0, currentIndex) : []),
           ].flatMap((key) => {
             const thread = threadByKeyRef.current.get(key);
             return thread &&
@@ -3001,7 +3043,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
   const pointerSensors = useSensors(useSensor(SidebarPointerSensor, pointerSensorOptions));
   // custom: no drag in a Space window, whose drop targets read the main document (tkstang/space-window)
-  const dndSensors = sidebarHost ? NO_DND_SENSORS : pointerSensors;
+  const dndSensors = sidebarHost || inboxOpen ? NO_DND_SENSORS : pointerSensors;
   const sectionByThreadKeyRef = useRef(sectionByThreadKey);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes committed list data to refs read by stable drag and sweep callbacks
   useLayoutEffect(() => {
@@ -3024,7 +3066,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         const thread = threadByKeyRef.current.get(key);
         return (
           thread !== undefined &&
-          sectionByThreadKeyRef.current.get(key) === originSection &&
+          (inboxOpen || sectionByThreadKeyRef.current.get(key) === originSection) &&
           serverConfigs.has(thread.environmentId)
         );
       };
@@ -3300,6 +3342,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       ),
   );
   const sidebarListItemsFresh = ((): readonly SidebarListItem[] => {
+    if (inboxOpen) return [];
     const headingItem = (
       outline: Parameters<typeof SidebarThreadGroup>[0]["outline"],
     ): SidebarListItem => {
@@ -4670,7 +4713,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ),
         );
         if (clicked._tag === "Failure" || clicked.value === null) return;
-        if (askActions.handle(clicked.value)) return;
+        if (askActions.handle(clicked.value)) {
+          if (inboxOpen && clicked.value === "reply-ask-dismiss")
+            undoInboxDismissal(() => askActions.handle("reply-ask-restore"));
+          return;
+        }
         if (bulkActions.handle(clicked.value)) return;
         if (nestActions.handle(clicked.value)) return;
         if (hideActions.handle(clicked.value)) return;
@@ -5030,7 +5077,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               hasProjects={projects.length > 0 || excludedIds.length > 0}
               projectScope={
                 // custom: a Space window's Space is fixed (tkstang/space-window)
-                sidebarHost?.fixedSpace ? null : (
+                sidebarHost?.fixedSpace || inboxOpen ? null : (
                   // custom: split inside a held Space, upstream's menu elsewhere (tkstang/space-dropdown)
                   <SpaceProjectScopeMenu
                     triggerRef={projectScopeTriggerRef}
@@ -5070,6 +5117,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             />
             {scopedProjectGroups.length > 0 &&
             !showEmptyState &&
+            !inboxOpen &&
             !spaceHeld &&
             !sidebarHost?.fixedSpace ? (
               <div className="mt-1 flex px-2">
@@ -5103,12 +5151,32 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             {/* custom: not in a Space window, which shows one Space (tkstang/space-window) */}
             {sidebarHost?.fixedSpace ? null : (
               <SidebarSpaceBar
+                inboxSpaceId={inboxOpen ? inbox.id : null}
+                inboxFilters={
+                  inboxOpen ? (
+                    <InboxFilters
+                      inbox={inbox}
+                      machines={{
+                        environments,
+                        excludedEnvironmentIds,
+                        primaryEnvironmentId,
+                        machineByEnvironmentId: environmentMachineById,
+                        onChange: (next) => {
+                          clearSelection();
+                          clearSearchHighlight();
+                          useSidebarViewStore.setState({ inboxExcluded: [...next] });
+                          scrollSidebarToTop(sidebarContentRef.current);
+                        },
+                      }}
+                    />
+                  ) : null
+                }
                 scopeGroups={scopeGroups}
                 projectScopeKeys={projectScopeKeys}
                 onSetProjectScopeKeys={setProjectScopeKeys}
                 gestureContainerRef={sidebarContentRef}
                 dotsSlot={spaceDotsSlot}
-                needsInputThreads={everySpace.needsInputThreads}
+                needsInputThreads={inboxOpen ? inbox.requests : everySpace.needsInputThreads}
                 filteredKeys={sidebarFilters.filteredKeys}
                 automationKeys={sidebarFilters.automationKeys}
                 hiddenThreadCount={sidebarFilters.hiddenThreadCount}
@@ -5133,7 +5201,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             )}
             {/* custom: global attention counts (tkstang/sidebar-attention). Over the captains they
                 would read as a count of that list (tkstang/captains-list). */}
-            {showCaptains ? null : (
+            {showCaptains || inboxOpen ? null : (
               <SidebarStatusStrip
                 workingCount={
                   // The open thread lists whatever the filters say, so it counts here too.
@@ -5319,7 +5387,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               )}
             </div>
           ) : null}
-          {showThreadList ? (
+          {showThreadList || showInbox ? (
             <DndContext
               sensors={dndSensors}
               autoScroll={isContextDrag ? false : SIDEBAR_AUTO_SCROLL}
@@ -5388,7 +5456,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         section === "active" ||
                         section === "pinned" ||
                         section === "working";
-                      const outline = superpin ? undefined : outlines.get(threadKey);
+                      const outline = superpin || showInbox ? undefined : outlines.get(threadKey);
                       const solo = superpins.solo.has(threadKey);
                       const actionSection = superpin ? sectionByThreadKey.get(threadKey) : section;
                       const renaming =
@@ -5411,7 +5479,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           superpin={superpin}
                           superpinned={superpins.saved.has(threadKey)}
                           contextDrag={isContextDrag}
+                          inboxRow={showInbox}
                           sortableDisabled={
+                            showInbox ||
                             renamingThreadKey === threadKey ||
                             (superpin
                               ? !!sidebarHost || superpins.rows.length < 2
@@ -5428,7 +5498,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 (nesting.parentKeys.get(lastMemberKey) ?? lastMemberKey) ===
                                   threadKey))
                           }
-                          nest={superpin && !solo ? undefined : nesting.nests.get(threadKey)}
+                          nest={
+                            showInbox || (superpin && !solo)
+                              ? undefined
+                              : nesting.nests.get(threadKey)
+                          }
                           nestUnfolded={unfoldedKeys.has(threadKey)}
                           onToggleNest={toggleThreadNest}
                           nestedRows={
@@ -5475,7 +5549,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             outline?.id ??
                             folderRow ??
                             (section === "needsInput"
-                              ? "shelf:needs-input"
+                              ? showInbox
+                                ? undefined
+                                : "shelf:needs-input"
                               : section === "working" ||
                                   section === "snoozed" ||
                                   section === "settled"
@@ -5555,6 +5631,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         />
                       );
                     };
+                    if (showInbox)
+                      return (
+                        <SidebarInbox
+                          threads={threads}
+                          offline={
+                            environments.filter(
+                              (env) =>
+                                !excludedEnvironmentIds.has(env.environmentId) &&
+                                !connectedEnvironmentIds.includes(env.environmentId),
+                            ).length
+                          }
+                          inbox={inbox}
+                          row={(thread) => renderThreadRow(thread, "needsInput")}
+                        />
+                      );
                     const from =
                       isContextDrag || draggedOutline ? null : (dragState?.activeSection ?? null);
                     const items: ReactNode[] = [
@@ -5990,12 +6081,25 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       <SidebarChromeFooter
         isElectron={isElectron}
         // custom: not in a Space window, which shows one Space (tkstang/captains-list)
+        inboxButton={
+          sidebarHost?.fixedSpace ? null : (
+            <InboxButton
+              count={countInboxRequests(
+                threads === allThreads
+                  ? everySpace.searchableThreads
+                  : filterVisibleThreadListThreads(shells, { delegatedUnderParent }),
+                snoozeNow,
+              )}
+              onToggle={sidebarView.toggleInbox}
+            />
+          )
+        }
         captainsHat={
-          !sidebarHost?.fixedSpace && (captains.threads.length > 0 || captainsView.open) ? (
+          !sidebarHost?.fixedSpace && (captains.threads.length > 0 || view === "captains") ? (
             <CaptainsHat
               needInput={captains.needInput}
               needApproval={captains.needApproval}
-              onToggle={captainsView.toggle}
+              onToggle={sidebarView.toggleCaptains}
             />
           ) : null
         }

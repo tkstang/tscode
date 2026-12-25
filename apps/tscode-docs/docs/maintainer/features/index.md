@@ -13,6 +13,7 @@ to check after an update. Read the page before changing the feature, and change 
 
 ### See what needs you
 
+- [Sidebar Inbox](sidebar-inbox.md) - Just requests and blocked threads, with a Space of its own.
 - [Needs Input](needs-input.md) - The section for threads waiting on an answer or approval, and why they go back to their place.
 - [Blocked threads](reply-asks.md) - Finding threads that asked for something in a reply, without a question card.
 - [Working shelf slots](working-shelf-slots.md) - Every working thread in one place, with its place in the list kept.

@@ -27,7 +27,7 @@ A captain is a thread whose title starts with `[Capt]`, in any letter case. Capt
 sidebar view, opened from the hat (dec_uiz2cztxn3hv). There is no Captains Space and no section for
 them, and they stay in their usual places in the list (dec_j6h7p3nvhi7g).
 
-- **The hat** sits after Home and says how many captains need you and how many need approval. Its
+- **The hat** sits after the [Inbox](sidebar-inbox.md) tray and says how many captains need you and how many need approval. Its
   mark is indigo when one has a question or is Blocked on a reply, amber when approvals are all that
   wait. It is hidden while no thread is a captain, unless the Captains view is open, and always in a Space window.
 - **A click swaps the list for Captains.** A second click, "‹ Captains" in the Space drop-down's
@@ -57,7 +57,7 @@ search results don't; a temporary Space never colors a hat.
 
 ## How it works
 
-- `captainsStore.ts` holds whether the view is open and where the list was scrolled. The hat, the
+- `sidebarViewStore.ts` holds the active view and where the lists were scrolled. The hat, the
   Space bar and `Sidebar.tsx` read it separately. The footer gets the hat as an element made from
   two counts, so it renders again only when a count changes.
 - Captains and their waits come from the sidebar's own sections across every Space
