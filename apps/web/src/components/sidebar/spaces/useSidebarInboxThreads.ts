@@ -18,6 +18,7 @@ import {
 import { compileHiddenFilters, isAutomationsSpaceHeld } from "./sidebarSpaces.logic";
 import { useSidebarSpaceScope } from "../sidebarHost";
 import { useSidebarSpacesStore } from "./sidebarSpacesStore";
+import { useSuperpins } from "../superpin/superpinStore";
 import { useAutomationThreadKeys } from "./useAutomationThreadKeys";
 import type { SpaceRouteReveal } from "./useSpaceRouteReveal";
 
@@ -149,7 +150,9 @@ function useSidebarFilterRows(input: {
   ].toSorted() as EnvironmentId[];
   const automationKeys = useAutomationThreadKeys({ rowEnvironmentIds });
   const filters = compileHiddenFilters({ hiddenRules, hiddenProjectKeys, hiddenThreadKeys });
+  const superpins = useSuperpins((state) => state.keys);
   const rows = describeSidebarFilterRows(input.threads, {
+    superpins: new Set(superpins),
     classify: filters.classify,
     automationKeys,
     projectNamesOf: input.projectNamesOf,

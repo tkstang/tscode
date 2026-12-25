@@ -369,6 +369,14 @@ import {
   withRowsLeftBehind,
 } from "./sidebar/nesting/nestedDrop.logic";
 import { NestedRows } from "./sidebar/nesting/NestedRows";
+import { SuperpinRows } from "./sidebar/superpin/SuperpinRows";
+import {
+  selectionOrder,
+  superpinRows,
+  sweepRows,
+  threadKeyOfRow,
+} from "./sidebar/superpin/superpinRows.logic";
+import { isSuperpinned, superpinThread, useSuperpins } from "./sidebar/superpin/superpinStore";
 import { useShownThreads, useThreadNesting } from "./sidebar/nesting/useThreadNesting";
 // custom: groups inside groups (tkstang/group-nesting)
 import {
@@ -829,12 +837,15 @@ function useSidebarThreads(input: {
   );
   const elsewhereCount = needsInputAcross.elsewhereKeys.size + workingAcross.elsewhereKeys.size;
   // custom: started threads right after the one they list under (tkstang/thread-nesting)
+  const superpinKeys = useSuperpins((state) => state.keys);
+  const superpins = superpinRows(superpinKeys, scopedPartition);
   const nesting = useThreadNesting({
+    superpins,
     threads,
     enabled: folderGroups === null,
     filteredKeys: input.filteredKeys,
-    pinned: scopedPartition.pinnedThreads,
-    active: sortSidebarThreads(scopedPartition.activeThreads, sort, {
+    pinned: superpins.pinned,
+    active: sortSidebarThreads(superpins.active, sort, {
       places: scopedPartition.activePlaces,
       flat: folderGroups !== null,
     }),
@@ -951,9 +962,13 @@ function useSidebarThreads(input: {
         });
   // custom: with the rows a thread carries from another section (tkstang/thread-nesting)
   const { withCarried } = nesting;
+  const superpinThreads = superpins.rows.flatMap((thread) =>
+    superpins.solo.has(threadShellKey(thread)) ? withCarried([thread]) : [thread],
+  );
   const orderedThreads = [
     ...withCarried(visibleNeedsInputThreads),
     ...(input.spaceVisitorThread ? [input.spaceVisitorThread] : []),
+    ...superpinThreads,
     ...withCarried(pinnedThreads),
     ...(projectFolders === null
       ? activeThreads
@@ -965,6 +980,7 @@ function useSidebarThreads(input: {
   const sectionByThreadKey = new Map<string, SidebarSection>();
   for (const [list, section] of [
     [withCarried(needsInputThreads), "needsInput"],
+    [withCarried(superpins.hosts), "pinned"],
     [withCarried(pinnedThreads), "pinned"],
     [activeThreads, "active"],
     [withCarried(workingThreads), "working"],
@@ -975,6 +991,7 @@ function useSidebarThreads(input: {
   }
   return {
     ...partition,
+    superpins,
     nesting,
     groupNesting,
     // What a drag sees: nested rows move with their parent and hold no place of their own.
@@ -988,6 +1005,7 @@ function useSidebarThreads(input: {
         ? partition.searchableThreads
         : [
             ...withCarried(needsInputThreads),
+            ...withCarried(superpins.hosts),
             ...withCarried(pinnedThreads),
             ...activeThreads,
             ...withCarried(workingThreads),
@@ -1029,7 +1047,9 @@ function useSidebarThreads(input: {
     renderedSettledThreads,
     visibleSnoozedThreads,
     visibleWorkingThreads,
-    orderedThreadKeys: orderedThreads.map(threadShellKey),
+    orderedThreadKeys: superpins.rows.length
+      ? [...new Set(orderedThreads.map(threadShellKey))]
+      : orderedThreads.map(threadShellKey),
     threadByKey: new Map(orderedThreads.map((thread) => [threadShellKey(thread), thread] as const)),
     // Every listed thread, also those a collapsed shelf does not render. A group move writes keys
     // to members away in Working, which have no row while the shelf is closed.
@@ -1574,6 +1594,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     renamingThreadRef !== null && canOperateRenamingThread
       ? scopedThreadKey(renamingThreadRef)
       : null;
+  const [renameSuperpin, setRenameSuperpin] = useState(false);
   const [renamingTitle, setRenamingTitle] = useState("");
   const renamingOriginalTitleRef = useRef("");
   const settlingThreadKeysRef = useRef(new Set<string>());
@@ -1987,6 +2008,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     renderedSettledThreads,
     visibleSnoozedThreads,
     visibleWorkingThreads,
+    superpins,
     orderedThreadKeys: allOrderedThreadKeys,
     threadByKey,
     listedThreadByKey,
@@ -2058,13 +2080,22 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       groupNesting,
     });
   // custom: the rows drawn, which keys and ranges follow (tkstang/thread-nesting)
-  const { orderedThreadKeys, shownKeys, shownNested, unfoldedKeys, setNestsFolded } =
-    useShownThreads({
-      nesting,
-      threadKeys: allOrderedThreadKeys,
-      outlines,
-      openThreadKey: routeRowThreadKey,
-    });
+  const {
+    orderedThreadKeys: normallyShown,
+    shownKeys,
+    shownNested,
+    unfoldedKeys,
+    setNestsFolded,
+  } = useShownThreads({
+    nesting,
+    threadKeys: allOrderedThreadKeys,
+    outlines,
+    openThreadKey: routeRowThreadKey,
+  });
+  // A folded group can hide the member row, but never the copy in Pinned.
+  const orderedThreadKeys = superpins.rows.length
+    ? allOrderedThreadKeys.filter((key) => shownKeys.has(key) || superpins.listed.has(key))
+    : normallyShown;
   const foldNests = (keys: readonly string[], folded: boolean) => {
     // Only rows that go out of sight leave the selection.
     if (folded) {
@@ -2381,12 +2412,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
 
   // The ref write stops the compiler memoizing this, and every row receives it.
-  const startThreadRename = useStableCallback((threadRef: ScopedThreadRef, title: string) => {
-    if (!readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope)) return;
-    setRenamingThreadRef(threadRef);
-    setRenamingTitle(title);
-    renamingOriginalTitleRef.current = title;
-  });
+  const startThreadRename = useStableCallback(
+    (threadRef: ScopedThreadRef, title: string, fromSuperpin = false) => {
+      if (!readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope)) return;
+      setRenameSuperpin(fromSuperpin === true);
+      setRenamingThreadRef(threadRef);
+      setRenamingTitle(title);
+      renamingOriginalTitleRef.current = title;
+    },
+  );
   const cancelThreadRename = () => setRenamingThreadRef(null);
   const commitThreadRename = (threadRef: ScopedThreadRef, title: string) => {
     const originalTitle = renamingOriginalTitleRef.current;
@@ -2417,11 +2451,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
 
   const readOpensPullRequestsInRightPanel = useStableCallback(() => routeThreadRef !== null);
+  const selectionAnchorRow = useRef<string | null>(null);
   const handleThreadClick = (event: ReactMouseEvent, threadRef: ScopedThreadRef) => {
     if (isSidebarNestedLinkClick(event.target)) return;
     const isMac = isMacPlatform(navigator.platform);
     const isModClick = isMac ? event.metaKey : event.ctrlKey;
     const threadKey = scopedThreadKey(threadRef);
+    const row = event.currentTarget.getAttribute("data-sidebar-row") ?? threadKey;
+    if (isModClick || !event.shiftKey) selectionAnchorRow.current = row;
     const openThreadKey =
       routeRowThreadKey !== null && orderedThreadKeysRef.current.includes(routeRowThreadKey)
         ? routeRowThreadKey
@@ -2433,7 +2470,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     }
     if (event.shiftKey) {
       event.preventDefault();
-      rangeSelectTo(threadKey, orderedThreadKeysRef.current, openThreadKey);
+      const order =
+        superpins.rows.length && threadListRef.current
+          ? selectionOrder(threadListRef.current, selectionAnchorRow.current, row)
+          : orderedThreadKeysRef.current;
+      rangeSelectTo(threadKey, order, openThreadKey);
       return;
     }
     // macOS keeps counting quick clicks across rows, so only the open row's trailing click is a double-click.
@@ -2450,6 +2491,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     }
     navigateToThread(threadRef);
     if (routeThreadKey !== threadKey) return;
+    const fromSuperpin = event.currentTarget.hasAttribute("data-superpin");
     const doc = event.currentTarget.ownerDocument;
     restoreFocusOnThreadReenter(threadRef, doc);
     if (renamingThreadKey === threadKey) return;
@@ -2465,7 +2507,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       // Focus may be back in a terminal, which must not also send F2 to its program.
       keyEvent.preventDefault();
       keyEvent.stopPropagation();
-      startThreadRename(threadRef, thread.title);
+      startThreadRename(threadRef, thread.title, fromSuperpin);
     };
     doc.addEventListener("keydown", onNextKey, true);
     doc.addEventListener("pointerdown", disarm, true);
@@ -2939,6 +2981,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     (threadRef: ScopedThreadRef, action: SidebarSweepAction, event: PointerEvent) => {
       const originKey = scopedThreadKey(threadRef);
       const originSection = sectionByThreadKeyRef.current.get(originKey);
+      const sweep =
+        superpins.rows.length && threadListRef.current
+          ? sweepRows(threadListRef.current, event.target, originKey)
+          : null;
       const canApply = (key: string) => {
         const thread = threadByKeyRef.current.get(key);
         return (
@@ -2952,7 +2998,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       const sweepTo = (key: string | null) => {
         if (key === null || key === targetKey) return;
         targetKey = key;
-        sweptKeys = resolveSidebarSweepKeys(orderedThreadKeysRef.current, originKey, key, canApply);
+        sweptKeys = sweep
+          ? [
+              ...new Set(
+                resolveSidebarSweepKeys(sweep.rows, sweep.origin, key, (id) =>
+                  canApply(threadKeyOfRow(id)),
+                ).map(threadKeyOfRow),
+              ),
+            ]
+          : resolveSidebarSweepKeys(orderedThreadKeysRef.current, originKey, key, canApply);
         setActionSweep({ action, keys: new Set(sweptKeys) });
       };
       dragSensorRef.current = new SidebarPointerSensor({
@@ -2976,7 +3030,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           onDrop: pointerOutsideThreadList,
         },
         onPending: () => {},
-        onStart: () => sweepTo(originKey),
+        onStart: () => sweepTo(sweep?.origin ?? originKey),
         onMove: ({ y }) =>
           sweepTo(threadListRef.current && sidebarThreadKeyAtY(threadListRef.current, y)),
         onEnd: () => {
@@ -3189,6 +3243,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     !hasProjectFolders &&
     spaceVisitorKey === null &&
     needsInputThreads.length +
+      superpins.rows.length +
       pinnedThreads.length +
       activeThreads.length +
       workingThreads.length +
@@ -3278,6 +3333,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       !checkOlder &&
       spaceVisitorKey === null &&
       needsInputThreads.length +
+        superpins.rows.length +
         pinnedThreads.length +
         activeThreads.length +
         workingThreads.length +
@@ -3380,6 +3436,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // Only order, section, or draft changes need layout reads and motion.
   const listMotionLayoutKey = [
     sidebarListItemsKey,
+    superpins.rows
+      .map((thread) => {
+        const key = threadShellKey(thread);
+        return superpins.solo.has(key) ? [key, ...(shownNested.get(key) ?? [])].join(">") : key;
+      })
+      .join("\n"),
     projectFolders
       ?.map(
         (folder) =>
@@ -4117,7 +4179,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         messages,
       );
       const pinnedSelectedThreads = selectedThreads.filter(
-        (thread) => serverConfigs.has(thread.environmentId) && thread.pinnedAt != null,
+        (thread) =>
+          serverConfigs.has(thread.environmentId) &&
+          (thread.pinnedAt != null || isSuperpinned(threadShellKey(thread))),
       );
       const unpinMenuItem = buildBulkUnpinContextMenuItem(
         {
@@ -4443,6 +4507,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       position: { x: number; y: number },
       source: ContextMenuSource,
       fromSearch = false,
+      fromSuperpin = false,
     ) => {
       void (async () => {
         const api = readLocalApi();
@@ -4530,6 +4595,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     : {}),
                   branch: thread.branch ?? null,
                   isPinned,
+                  superpinned: isSuperpinned(threadKey),
                   isSettled,
                   isSnoozed,
                   canSnoozeNow: canSnooze(thread, { now: new Date().toISOString() }),
@@ -4614,6 +4680,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           case "unsnooze":
             attemptUnsnooze(threadRef);
             return;
+          case "superpin":
+            superpinThread(threadKey);
+            return;
           case "pin":
             attemptPin(threadRef);
             return;
@@ -4641,7 +4710,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             return;
           }
           case "rename":
-            startThreadRename(threadRef, thread.title);
+            startThreadRename(threadRef, thread.title, fromSuperpin);
             return;
           case "share-guest":
             openGuestShareDialog(threadRef);
@@ -5274,6 +5343,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       // and whether it ends it (tkstang/thread-nesting)
                       nestedKeys?: readonly string[],
                       nestedIn?: { readonly parentKey: string; readonly last: boolean },
+                      superpin = false,
                     ): ReactNode => {
                       const threadKey = scopedThreadKey(
                         scopeThreadRef(thread.environmentId, thread.id),
@@ -5283,7 +5353,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         section === "active" ||
                         section === "pinned" ||
                         section === "working";
-                      const outline = outlines.get(threadKey);
+                      const outline = superpin ? undefined : outlines.get(threadKey);
+                      const solo = superpins.solo.has(threadKey);
+                      const actionSection = superpin ? sectionByThreadKey.get(threadKey) : section;
+                      const renaming =
+                        renamingThreadKey === threadKey && (solo || renameSuperpin === superpin);
                       const lastMember = outline?.members.at(-1);
                       const lastMemberKey = lastMember && threadShellKey(lastMember);
                       const rowVariant = outline
@@ -5299,10 +5373,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         <MemoSortableThreadRow
                           key={threadKey}
                           sortableId={threadKey}
+                          superpin={superpin}
+                          superpinned={superpins.saved.has(threadKey)}
                           contextDrag={isContextDrag}
                           sortableDisabled={
                             renamingThreadKey === threadKey ||
-                            !draggableThreadKeys.has(threadKey) ||
+                            (superpin
+                              ? !!sidebarHost || superpins.rows.length < 2
+                              : !draggableThreadKeys.has(threadKey) ||
+                                (!!nestedIn && superpins.solo.has(nestedIn.parentKey))) ||
                             optimisticDrop !== null
                           }
                           thread={thread}
@@ -5314,7 +5393,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 (nesting.parentKeys.get(lastMemberKey) ?? lastMemberKey) ===
                                   threadKey))
                           }
-                          nest={nesting.nests.get(threadKey)}
+                          nest={superpin && !solo ? undefined : nesting.nests.get(threadKey)}
                           nestUnfolded={unfoldedKeys.has(threadKey)}
                           onToggleNest={toggleThreadNest}
                           nestedRows={
@@ -5355,7 +5434,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           section={section}
                           filteredHidden={sidebarFilters.dimmedKeys.has(threadKey)}
                           navigationParent={
-                            nestedIn?.parentKey ??
+                            (nestedIn && superpins.solo.has(nestedIn.parentKey)
+                              ? `:superpin:${nestedIn.parentKey}`
+                              : nestedIn?.parentKey) ??
                             outline?.id ??
                             folderRow ??
                             (section === "needsInput"
@@ -5367,9 +5448,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 : undefined)
                           }
                           variantAction={
-                            section === "snoozed"
+                            actionSection === "snoozed"
                               ? "unsnooze"
-                              : section === "settled"
+                              : actionSection === "settled"
                                 ? "unsettle"
                                 : "settle"
                           }
@@ -5377,7 +5458,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           snoozeSupported={serverConfigs.has(thread.environmentId)}
                           pinningSupported={serverConfigs.has(thread.environmentId)}
                           multiplePullRequestsSupported={serverConfigs.has(thread.environmentId)}
-                          isPinned={thread.pinnedAt != null}
+                          isPinned={thread.pinnedAt != null || superpins.saved.has(threadKey)}
                           dropVerb={
                             dragState?.activeKey === threadKey
                               ? resolveSidebarDropVerb(dragState.activeSection, dragTargetSection)
@@ -5424,8 +5505,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           onRenameTitleChange={setRenamingTitle}
                           onCommitRename={commitThreadRename}
                           onCancelRename={cancelThreadRename}
-                          isRenaming={renamingThreadKey === threadKey}
-                          renamingTitle={renamingThreadKey === threadKey ? renamingTitle : ""}
+                          isRenaming={renaming}
+                          renamingTitle={renaming ? renamingTitle : ""}
                           onContextMenu={handleThreadContextMenu}
                           onSettle={attemptSettleStable}
                           onActionSweepStart={startActionSweep}
@@ -5681,6 +5762,26 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               }
                             />,
                           );
+                          if (superpins.rows.length) {
+                            items.push(
+                              <SuperpinRows
+                                key="superpins"
+                                keys={superpins.rows.map(threadShellKey)}
+                              >
+                                {superpins.rows.map((thread) => {
+                                  const key = threadShellKey(thread);
+                                  return renderThreadRow(
+                                    thread,
+                                    "pinned",
+                                    undefined,
+                                    superpins.solo.has(key) ? shownNested.get(key) : undefined,
+                                    undefined,
+                                    true,
+                                  );
+                                })}
+                              </SuperpinRows>,
+                            );
+                          }
                           break;
                         case "space-visitor":
                           items.push(

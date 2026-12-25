@@ -24,6 +24,7 @@ to check after an update. Read the page before changing the feature, and change 
 - [Spaces](spaces.md) - Named sets of projects, groups and threads, and how the sidebar shows one at a time.
 - [Publish Spaces](mobile-spaces.md) - How one desktop profile shares permanent Spaces with a phone.
 - [Follow another Mac](follow-spaces.md) - How a second desktop shows the Spaces one Mac publishes.
+- [Superpins](superpin.md) - Keep a thread at the top of Pinned while its usual row follows the work.
 - [Groups inside groups](group-nesting.md) - Two levels of thread groups: how they list, fold and move, and where the link is kept.
 - [Proposed Spaces in chat](space-proposals.md) - A box in a chat message that lists Space changes an agent suggests, with Apply and Undo.
 - [Space dots](space-dots.md) - The Space drop-down and dots: switching, styling, ordering and temporary Spaces.

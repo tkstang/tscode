@@ -23,6 +23,8 @@ because installed iPhone builds reject a snapshot with a field they don't know. 
 permanent Space from an active publisher can clear the list, as can Undo after making the only permanent Space from a temporary one.
 Group links are sent once there has been one.
 
+[Superpins](superpin.md) travel separately in display order at `/superpins`, so existing readers of `/spaces` keep working.
+
 ## What to preserve
 
 - The publisher in `apps/web/src/components/sidebar/spaces/spacePublisher.ts` waits for settings to load.

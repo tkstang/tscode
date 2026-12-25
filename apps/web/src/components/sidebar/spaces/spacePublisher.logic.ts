@@ -2,6 +2,7 @@ import {
   parseSpaceSnapshot,
   type SpaceSnapshot,
 } from "@t3tools/client-runtime/mobile-spaces/snapshot";
+import type { SuperpinsDocument } from "@t3tools/client-runtime/mobile-spaces/superpins";
 import type { GroupLinksDocument } from "@t3tools/client-runtime/mobile-spaces/groupLinks";
 import type { ProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import { publisherEndpoint } from "@t3tools/client-runtime/mobile-spaces/endpoint";
@@ -72,7 +73,7 @@ export function storedSpaceSnapshot(
 export { publisherEndpoint };
 
 /** The service keeps group links apart: iPhone builds reject a snapshot with fields they don't know. */
-export type SpaceDocument = "spaces" | "groups";
+export type SpaceDocument = "spaces" | "groups" | "superpins";
 
 export function documentUrl(endpoint: string, name: SpaceDocument) {
   return new URL(`/${name}`, endpoint).href;
@@ -102,9 +103,14 @@ export async function publishGroupLinks(
   return publishDocument("groups", { version: 1, outer }, attempt);
 }
 
+export async function publishSuperpins(threadKeys: readonly string[], attempt: PublishAttempt) {
+  if (threadKeys.length === 0 && attempt.last === "new") return "published";
+  return publishDocument("superpins", { version: 1, threadKeys }, attempt);
+}
+
 async function publishDocument(
   name: SpaceDocument,
-  value: SpaceSnapshot | GroupLinksDocument,
+  value: SpaceSnapshot | GroupLinksDocument | SuperpinsDocument,
   attempt: PublishAttempt,
 ) {
   const { last, signal } = attempt;

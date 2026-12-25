@@ -10,6 +10,7 @@ export type ThreadActionMenuId =
   | "new-thread-on-branch"
   | "turn-into-project"
   | "project-settings"
+  | "superpin"
   | "pin"
   | "unpin"
   | "settle"
@@ -116,6 +117,7 @@ export interface ThreadActionMenuState {
   readonly groups?: ReadonlyArray<ThreadGroup>;
   readonly branch: string | null;
   readonly isPinned: boolean;
+  readonly superpinned?: boolean;
   readonly isSettled: boolean;
   readonly autoSettleEnabled: boolean;
   readonly isSnoozed: boolean;
@@ -376,12 +378,14 @@ export function buildSidebarThreadMenuItems(
   const status: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
     ...(state.supports.pinning
       ? [
-          state.isPinned
+          state.isPinned || state.superpinned
             ? {
                 id: "unpin" as const,
                 label: resolve(msg({ context: "verb, unpin the thread" })`Unpin`),
               }
             : { id: "pin" as const, label: resolve(msg({ context: "verb, pin the thread" })`Pin`) },
+          // oxlint-disable-next-line t3code/no-untranslated-copy -- English-only fork
+          ...(state.superpinned === false ? [{ id: "superpin" as const, label: "Superpin" }] : []),
         ]
       : []),
     ...(state.supports.snooze
@@ -571,9 +575,13 @@ export function buildThreadActionMenuItems(
       : []),
     ...(state.supports.pinning
       ? [
-          state.isPinned
+          state.isPinned || state.superpinned
             ? { id: "unpin" as const, label: resolve(msg("Unpin thread")), icon: "pin-off" }
             : { id: "pin" as const, label: resolve(msg("Pin thread")), icon: "pin" },
+          ...(state.superpinned === false
+            ? // oxlint-disable-next-line t3code/no-untranslated-copy -- English-only fork
+              [{ id: "superpin" as const, label: "Superpin thread", icon: "pin" }]
+            : []),
         ]
       : []),
     ...(state.supports.settlement

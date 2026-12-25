@@ -45,6 +45,7 @@ import type { ChatShortcutCommands } from "./useChatShortcuts";
 import { TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR } from "./composerFocusRedirect";
 import { resolveThreadLastVisitedAt } from "../Sidebar.logic";
 import { canMarkLatestRunUnread } from "../threadActionMenu.logic";
+import { useSuperpins } from "../sidebar/superpin/superpinStore";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { type SetStateAction, useRef, useState } from "react";
 import { useNavigate, useRouter } from "@tanstack/react-router";
@@ -235,7 +236,11 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
   });
 
   const serverConfigLoaded = serverConfig !== null;
-  const activeThreadPinned = serverConfigLoaded && activeThreadShell?.pinnedAt != null;
+  const superpinned = useSuperpins(
+    ({ keys }) => activeThreadRef !== null && keys.includes(scopedThreadKey(activeThreadRef)),
+  );
+  const activeThreadPinned =
+    serverConfigLoaded && (activeThreadShell?.pinnedAt != null || superpinned);
   // A clock read in render would stay frozen in the compiler's cache, so the
   // snooze checks read a snapshot that moves when the wake time changes or passes.
   const snoozeClock = new Date(

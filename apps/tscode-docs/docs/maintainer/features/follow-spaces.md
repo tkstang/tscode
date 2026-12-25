@@ -11,13 +11,13 @@ the only writer, and a follower refuses edits to what it copies.
 
 ## What it copies
 
-| Follows the publisher | Stays this Mac's own |
-| --- | --- |
-| Permanent Spaces, with their members, order, colors and icons | Temporary Spaces |
-| Hidden projects, threads and rules | The open Space, narrowing and swipe |
-| The Automations Space switch | Filters, dot settings and machine names |
-| Project grouping | Nested threads and the other **Custom T3** pages |
-| [Groups inside groups](group-nesting.md) | |
+| Follows the publisher                                                 | Stays this Mac's own                             |
+| --------------------------------------------------------------------- | ------------------------------------------------ |
+| Permanent Spaces, with their members, order, colors and icons         | Temporary Spaces                                 |
+| Hidden projects, threads and rules                                    | The open Space, narrowing and swipe              |
+| The Automations Space switch                                          | Filters, dot settings and machine names          |
+| Project grouping                                                      | Nested threads and the other **Custom T3** pages |
+| [Groups inside groups](group-nesting.md) and [superpins](superpin.md) |                                                  |
 
 It reads on load, when the window gets focus, after sleep or reconnecting, and every minute while the window is visible.
 
@@ -25,8 +25,8 @@ It reads on load, when the window gets focus, after sleep or reconnecting, and e
 
 - **A Mac either publishes or follows.** Both use the publisher's Web Lock and its encrypted profile, so one Mac
   can never read back and overwrite its own copy.
-- **Nothing unless both documents can be read.** A 404 for the links means none were ever published, and leaves the ones here
-  alone. The two are published one after the other, so one can be a refresh ahead. An older service answers without CORS headers,
+- **Nothing unless all three documents can be read.** A 404 for group links or superpins leaves the local copy
+  alone. The documents are published one after the other, so one can be a refresh ahead. An older service answers without CORS headers,
   which reads as unreachable: update the service before following.
 - **One window at a time.** A refresh holds a Web Lock and applies its answer only if storage still has the id written when
   following started, so a slow window can't bring back an older copy or undo a stop.

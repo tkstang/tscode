@@ -41,6 +41,7 @@ import { resolveSidebarRowLayout } from "../sidebarRowLayout";
 import { resolveSidebarThreadStatus, SidebarThreadRow, TopStatusIcon } from "../SidebarThreadRow";
 import { resolveSpaceMemberships } from "../spaces/sidebarSpaces.logic";
 import { registerCommands } from "~/shortcuts/dispatcher";
+import { useSuperpins } from "../superpin/superpinStore";
 import { useSidebarSpacesStore } from "../spaces/sidebarSpacesStore";
 import { NEUTRAL_SPACE_COLOR } from "../spaces/spaceDots.logic";
 import { captainName, replyPreview } from "./captains.logic";
@@ -325,6 +326,7 @@ function LinkedThreads({
   readonly report: string;
 }) {
   const { threads, actions } = shared;
+  const superpins = useSuperpins((state) => state.keys);
   const storedLayout = useClientSettings((settings) => settings.sidebarRowLayout);
   const calm = useSidebarCalmStore();
   // One line each, whatever the list shows.
@@ -390,7 +392,8 @@ function LinkedThreads({
             snoozeSupported={configLoaded}
             pinningSupported={configLoaded}
             multiplePullRequestsSupported={configLoaded}
-            isPinned={thread.pinnedAt != null}
+            isPinned={thread.pinnedAt != null || superpins.includes(threadKey)}
+            superpinned={superpins.includes(threadKey)}
             snoozedUntil={snoozed ? (thread.snoozedUntil ?? null) : null}
             wokeAt={threadWokeAt(thread, { now: shared.now })}
             isActive={isActive}

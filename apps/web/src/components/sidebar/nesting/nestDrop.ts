@@ -38,7 +38,10 @@ const DRIFT_PX = 12;
 
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const rowElement = (key: string) =>
-  document.querySelector<HTMLElement>(`[data-app-sidebar] [data-sidebar-row="${CSS.escape(key)}"]`);
+  document.querySelector<HTMLElement>(
+    `[data-app-sidebar] [data-sidebar-row="${CSS.escape(key)}"]`,
+  ) ??
+  document.querySelector<HTMLElement>(`[data-app-sidebar] [data-superpin="${CSS.escape(key)}"]`);
 const scrollTopOf = (key: string) =>
   rowElement(key)?.closest('[data-slot="scroll-area-viewport"]')?.scrollTop ?? 0;
 const contains = (rect: DOMRect, { x, y }: Point) =>
@@ -80,30 +83,45 @@ function createNestDrop() {
     lit = element;
   };
   /** The row or heading under the pointer, past the dragged one that follows it. */
-  const keyAt = (point: Point) => {
+  const rowAt = (point: Point) => {
     for (const element of document.elementsFromPoint(point.x, point.y)) {
-      const key = element.closest<HTMLElement>("[data-sidebar-row]")?.dataset.sidebarRow;
-      if (key !== undefined && key !== draggedKey) return key;
+      const row = element.closest<HTMLElement>("[data-sidebar-row]");
+      const key = row?.dataset.superpin ?? row?.dataset.sidebarRow;
+      if (key !== undefined && key !== draggedKey) {
+        // A superpin and its unfolded children are outside the section sort.
+        const superpinRow = row?.closest<HTMLElement>('li[data-thread-item^=":superpin:"]')?.dataset
+          .threadItem;
+        return { key, superpinRow };
+      }
     }
     return null;
   };
   const underTarget = (point: Point): NestDropTarget | null => {
     if (draggedKey === null || input === null) return null;
-    const at = keyAt(point);
+    const hit = rowAt(point);
+    const at = hit?.key ?? null;
     const section = at === null ? undefined : input.sectionOf(at);
     // Rows that move aside leave the pointer over a gap, so there the sorting says which one it is.
     // Needs you and Working never sort.
     const key =
-      input.sorts(draggedKey) && section !== "needsInput" && section !== "working" ? overKey : at;
+      !hit?.superpinRow &&
+      input.sorts(draggedKey) &&
+      section !== "needsInput" &&
+      section !== "working"
+        ? overKey
+        : at;
     const parentKey = key === null ? null : resolveNestParent(draggedKey, key, input);
-    return parentKey === null ? null : { draggedKey, parentKey, highlightKey: parentKey };
+    if (parentKey === null) return null;
+    const highlightKey =
+      hit?.superpinRow === `:superpin:${parentKey}` ? hit.superpinRow : parentKey;
+    return { draggedKey, parentKey, highlightKey };
   };
   const outTarget = (point: Point): NestDropTarget | null => {
     const parentKey = draggedKey === null ? undefined : input?.parentKeys.get(draggedKey);
     if (draggedKey === null || parentKey === undefined) return null;
     const nest = rowElement(parentKey)?.closest("li")?.getBoundingClientRect();
     if (nest === undefined || contains(nest, point)) return null;
-    const key = keyAt(point);
+    const key = rowAt(point)?.key ?? null;
     const lights = key !== null && input?.isOwnHeading(draggedKey, key);
     return { draggedKey, parentKey: null, highlightKey: lights ? key : null };
   };

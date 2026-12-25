@@ -8,6 +8,7 @@ import {
   persistClientSettingsUpdate,
 } from "~/hooks/useSettings";
 import { randomUUID } from "~/lib/utils";
+import { adoptSuperpins, storedSuperpins } from "../superpin/superpinStore";
 import { adoptGroupLinks, storedGroupLinks } from "../nesting/groupNestingStore";
 import { adoptFollowedSpaces, readSpaceSources, useSidebarSpacesStore } from "./sidebarSpacesStore";
 import {
@@ -72,14 +73,16 @@ export async function configureSpaceFollower(config: { endpoint: string; token: 
 }
 
 /** Whether storage holds the copy too, so a restart won't bring back what was here before. */
-function isSaved({ snapshot, links }: PublishedSpaces) {
+function isSaved({ snapshot, links, superpins }: PublishedSpaces) {
   const stored = storedSpaceSnapshot(
     useSidebarSpacesStore.getState(),
     readSpaceSources(),
     getClientSettings(),
   );
   return (
-    Equal.equals(stored, snapshot) && (!links || Equal.equals(storedGroupLinks(), links.outer))
+    Equal.equals(stored, snapshot) &&
+    (!links || Equal.equals(storedGroupLinks(), links.outer)) &&
+    (!superpins || Equal.equals(storedSuperpins(), superpins.threadKeys))
   );
 }
 
@@ -114,11 +117,12 @@ function restart() {
         // Another window may have stopped following, or started again elsewhere, meanwhile.
         if (signal.aborted || readFollowing() !== started) return;
         if (typeof published === "string") return status(published);
-        const { snapshot, links } = published;
+        const { snapshot, links, superpins } = published;
         // Also when only storage differs, as after a failed save, or for a first empty copy.
         if (isSaved(published)) return status("current");
         adoptFollowedSpaces(snapshot);
         if (links) adoptGroupLinks(links.outer);
+        if (superpins) adoptSuperpins(superpins.threadKeys);
         const settings = getClientSettings();
         if (
           settings.sidebarProjectGroupingMode !== snapshot.projectGrouping ||

@@ -7,12 +7,14 @@ import {
   subscribeClientSettings,
   subscribeClientSettingsHydration,
 } from "~/hooks/useSettings";
+import { storedSuperpins, useSuperpins } from "../superpin/superpinStore";
 import { storedGroupLinks, useGroupNestingStore } from "../nesting/groupNestingStore";
 import { useSidebarSpacesStore, readSpaceSources } from "./sidebarSpacesStore";
 import { FOLLOW_SPACES_STORAGE_KEY } from "./spaceFollow";
 import {
   publisherEndpoint,
   publishGroupLinks,
+  publishSuperpins,
   publishSpaceSnapshot,
   storedSpaceSnapshot,
 } from "./spacePublisher.logic";
@@ -24,6 +26,7 @@ import {
 
 export const SPACE_PUBLISHER_STORAGE_KEY = "t3code:custom:space-publisher:v1";
 const checkpoint = SPACE_PUBLISHER_STORAGE_KEY;
+const pinsCheckpoint = "t3code:custom:space-publisher-superpins:v1";
 const groupsCheckpoint = "t3code:custom:space-publisher-groups:v1";
 type Status =
   | "off"
@@ -86,6 +89,7 @@ export async function configureSpacePublisher(config: { endpoint: string; token:
         await forgetPublisherProfile();
         window.localStorage.removeItem(checkpoint);
         window.localStorage.removeItem(groupsCheckpoint);
+        window.localStorage.removeItem(pinsCheckpoint);
       }
     });
     refresh();
@@ -145,6 +149,12 @@ function refresh() {
       if (links) result = await publishGroupLinks(links, attempt(groupsCheckpoint, lastLinks));
       else if (lastLinks !== "new") result = "incomplete";
     }
+    if (result === "published" && !stale()) {
+      const lastPins = window.localStorage.getItem(pinsCheckpoint) ?? "new";
+      const pins = storedSuperpins();
+      if (pins) result = await publishSuperpins(pins, attempt(pinsCheckpoint, lastPins));
+      else if (lastPins !== "new") result = "incomplete";
+    }
     if (stale() || !result) return;
     status(result);
     if (result === "unavailable" || result === "rejected") {
@@ -167,6 +177,7 @@ function refresh() {
   const unsubscribe = [
     useSidebarSpacesStore.subscribe(changed),
     useGroupNestingStore.subscribe(changed),
+    useSuperpins.subscribe(changed),
     subscribeClientSettings(changed),
     subscribeClientSettingsHydration(changed),
   ];

@@ -82,6 +82,8 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
         if (
           (attribute.name === "id" && element.namespaceURI !== "http://www.w3.org/2000/svg") ||
           attribute.name === "data-thread-item" ||
+          attribute.name === "data-sidebar-row" ||
+          attribute.name === "data-superpin" ||
           attribute.name === "data-thread-selection-safe" ||
           attribute.name === "data-testid"
         ) {

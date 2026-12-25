@@ -416,7 +416,7 @@ function SpacePublisherSection() {
     <SettingsSection
       id="publish-spaces"
       title="Publish Spaces"
-      description="Use one profile to send permanent Spaces and their members, project paths, grouping settings, hidden items and rules, the Automations Space setting and which groups sit inside others to a trusted endpoint. This profile saves the write token. Stopping leaves the last published copy in place."
+      description="Use one profile to send permanent Spaces and their members, project paths, grouping settings, hidden items and rules, the Automations Space setting, group nesting and superpins to a trusted endpoint. This profile saves the write token. Stopping leaves the last published copy in place."
     >
       <div className="grid gap-3 p-3 text-sm">
         <p role="status" className="text-muted-foreground">
@@ -486,7 +486,7 @@ function SpaceFollowerSection() {
     <SettingsSection
       id="follow-spaces"
       title="Follow another Mac"
-      description="Show the Spaces, project grouping, hidden items and rules, and groups inside groups that another Mac publishes. They replace this Mac’s own, and you change them on that Mac. Temporary Spaces, the open Space and the other options on this page stay this Mac’s. Stopping keeps the last copy here."
+      description="Show the Spaces, project grouping, hidden items and rules, groups inside groups and superpins that another Mac publishes. They replace this Mac’s own, and you change them on that Mac. Temporary Spaces, the open Space and the other options on this page stay this Mac’s. Stopping keeps the last copy here."
     >
       <div className="grid gap-3 p-3 text-sm">
         <p role="status" className="text-muted-foreground">

@@ -421,6 +421,23 @@ describe("sidebar drag projection", () => {
     },
   );
 
+  it("leaves room for superpins when dragging the last regular pin near the Active boundary", () => {
+    const strategy = createSidebarSortingStrategy({
+      items: pinned,
+      settledOrder: [],
+      settledExpanded: true,
+    });
+    const args = layout(pinned, "p2", "p2");
+    const rects = args.rects.map((rect, i) =>
+      i === 0 ? rect : { ...rect, top: rect.top + 83, bottom: rect.bottom + 83 },
+    );
+    for (const index of [1, 3, 4]) {
+      expect(strategy({ ...args, rects, activeNodeRect: rects[args.activeIndex]!, index })).toEqual(
+        stationary,
+      );
+    }
+  });
+
   it("updates the projection when the target or measured geometry changes", () => {
     const strategy = createSidebarSortingStrategy({
       items: pinned,

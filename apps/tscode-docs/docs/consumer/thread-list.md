@@ -19,6 +19,8 @@ Right-click the button to pick one. In any look, point at a row for its details.
 
 A green check means finished and unread; click it to mark the thread read. An empty green circle means finished and read; click it to mark the thread unread. Not every read thread has one.
 
+Right-click a thread and choose **Superpin** to keep it at the top of Pinned even while it appears in its group or Working. Drag superpins into order. **Unpin** clears both kinds of pin.
+
 ## Sort and fold
 
 The **Sort and fold** button, beside **Filters**, has:

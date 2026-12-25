@@ -80,6 +80,8 @@ import {
 } from "../spaceWindowStore";
 import { splitTakesRouteOnRemoval } from "../splitPanes/splitPanesStore";
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
+import { isSuperpinned, removeSuperpin } from "~/components/sidebar/superpin/superpinStore";
+import { refuseFollowedEdit } from "~/components/sidebar/spaces/spaceFollow";
 import { showThreadUndoNotice } from "./showThreadUndoNotice";
 import { useAtomCommand } from "../state/use-atom-command";
 import { threadTriagePermitted, useOrchestrationCommand } from "../state/use-orchestration-command";
@@ -1039,17 +1041,31 @@ export function useThreadActions() {
       );
     }
     const thread = readThreadShell(target);
+    const key = scopedThreadKey(target);
+    const superpinned = isSuperpinned(key);
+    if (superpinned && refuseFollowedEdit()) return AsyncResult.failure(Cause.interrupt());
+    const localOnly = superpinned && thread?.pinnedAt == null;
     const undoPlan = ThreadUndo.planThreadUndo("unpin", thread);
     const action = ThreadUndo.begin("pin", scopedThreadKey(target));
-    const result = await unpinThreadMutation({
-      environmentId: target.environmentId,
-      input: { threadId: target.threadId },
-    });
+    const result = localOnly
+      ? AsyncResult.success(undefined)
+      : await unpinThreadMutation({
+          environmentId: target.environmentId,
+          input: { threadId: target.threadId },
+        });
     if (result._tag === "Success" && action.isCurrent()) {
+      const restore = superpinned ? removeSuperpin(key) : null;
+      if (localOnly && !restore) {
+        action.finish();
+        return AsyncResult.failure(Cause.interrupt());
+      }
       showThreadUndoNotice({
         action: "Unpinned",
         claim: action,
-        undo: () => runUndoPlan(target, undoPlan),
+        undo: async () => {
+          if (restore && !restore()) return AsyncResult.failure(Cause.interrupt());
+          return localOnly ? AsyncResult.success(undefined) : runUndoPlan(target, undoPlan);
+        },
         failureTitle: msg("Failed to undo unpin"),
       });
     } else {

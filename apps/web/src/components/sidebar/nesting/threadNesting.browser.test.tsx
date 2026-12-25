@@ -18,6 +18,7 @@ import {
   threadWithHistory,
 } from "../../../../test/fakeEnvironment";
 import { openApp } from "../../../../test/openApp";
+import { useSuperpins } from "../superpin/superpinStore";
 import { useThreadNestingStore } from "./threadNestingStore";
 
 // The socket is the only fake layer.
@@ -185,6 +186,35 @@ const savedPlaces = () =>
   ).placed ?? {};
 const sent = () =>
   dispatchedCommands().flatMap(({ type }) => (type === "thread.visit" ? [] : [type]));
+
+it("moves a superpin past an unfolded nest even when dropped on its last child", async () => {
+  localStorage.clear();
+  const parent = `${ENVIRONMENT_ID}:parent`;
+  const child = `${ENVIRONMENT_ID}:child`;
+  const later = `${ENVIRONMENT_ID}:later`;
+  using _nesting = freshNesting([parent]);
+  useThreadNestingStore.setState({ placed: { [child]: parent } });
+  useSuperpins.setState({ keys: [later, parent] });
+  using _pins = { [Symbol.dispose]: () => useSuperpins.setState({ keys: [] }) };
+  using _environment = installFakeEnvironment(
+    [
+      threadWithHistory("open", 1),
+      threadWithHistory("parent", 1),
+      threadWithHistory("child", 1),
+      threadWithHistory("later", 1),
+    ],
+    { acceptCommands: true },
+  );
+  await page.viewport(1400, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/open`);
+  const card = () => document.querySelector<HTMLElement>(`[data-superpin="${later}"]`)!;
+  await vi.waitFor(() => expect(rowOf("child")?.closest("[data-nested-rows]")).toBeTruthy());
+  const target = centerOf(rowOf("child"));
+  await dragTo(centerOf(card()), target);
+  await mouse("mouseReleased", target, false);
+  await expect.poll(() => useSuperpins.getState().keys).toEqual([parent, later]);
+  expect(sent()).toEqual([]);
+});
 
 it("a drag held over a thread nests under it, in its group; a quick one or one moved on reorders", async () => {
   localStorage.clear();

@@ -58,6 +58,15 @@ export function useActiveRowReveal(
       mountRevealOwed.current = false;
       return undefined;
     }
+    // Keyboard activation should reveal the focused copy, even when its twin mounts first.
+    const focused = row.ownerDocument.activeElement?.closest<HTMLElement>("[data-sidebar-row]");
+    if (
+      focused &&
+      focused !== row &&
+      (focused.dataset.superpin === rowKey ||
+        (row.dataset.superpin === rowKey && focused.dataset.sidebarRow === rowKey))
+    )
+      return undefined;
     let frameId: number | null = null;
     let stopWaiting: (() => void) | null = null;
     const cancel = () => {

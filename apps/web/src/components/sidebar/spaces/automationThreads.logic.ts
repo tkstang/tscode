@@ -196,6 +196,7 @@ export function automationThreadNeedsUser(thread: AutomationAttentionInput): boo
 export interface SidebarFilterThread {
   readonly key: string;
   readonly pinnedAt: string | null;
+  readonly superpinned?: boolean;
   readonly needsUser: boolean;
   readonly automation: boolean;
   readonly hiddenProject: boolean;
@@ -220,7 +221,10 @@ function isFilteredOut(thread: SidebarFilterThread, options: SidebarFilterOption
   return (
     (thread.hiddenProject && !options.showHiddenProjects) ||
     (thread.hiddenThread && !options.showHiddenThreads) ||
-    (thread.automation && !options.showAutomations && thread.pinnedAt === null)
+    (thread.automation &&
+      !options.showAutomations &&
+      thread.pinnedAt === null &&
+      !thread.superpinned)
   );
 }
 
@@ -281,6 +285,7 @@ export function describeSidebarFilterRows<T extends SidebarFilterShell>(
   input: {
     readonly classify: (subject: HiddenFilterSubject) => HiddenClassification;
     readonly automationKeys: ReadonlySet<string>;
+    readonly superpins?: ReadonlySet<string>;
     /** The names the sidebar shows the thread's project under, which project rules test. */
     readonly projectNamesOf: (thread: T) => ReadonlyArray<string>;
   },
@@ -298,6 +303,7 @@ export function describeSidebarFilterRows<T extends SidebarFilterShell>(
       ...classified,
       key,
       pinnedAt: thread.pinnedAt,
+      superpinned: input.superpins?.has(key) ?? false,
       needsUser: automationThreadNeedsUser(thread),
       automation: classified.automation || input.automationKeys.has(key),
       archived: thread.archivedAt !== null,

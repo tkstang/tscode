@@ -27,6 +27,7 @@ export function useThreadNesting(input: {
   readonly filteredKeys: ReadonlySet<string>;
   readonly pinned: readonly Thread[];
   readonly active: readonly Thread[];
+  readonly superpins: { readonly hosts: readonly Thread[]; readonly solo: ReadonlySet<string> };
   /** The same Space's rows in Needs input and Working. */
   readonly away: readonly Thread[];
   /** Those of them whose section is open. A closed one would hide what nests there. */
@@ -41,7 +42,7 @@ export function useThreadNesting(input: {
   const links = enabled ? knownLinks : NO_LINKS;
   const connected = new Set(input.connectedEnvironmentIds);
   const unread = enabled
-    ? [...input.pinned, ...input.active, ...input.away]
+    ? [...input.pinned, ...input.active, ...input.away, ...input.superpins.hosts]
         .filter((thread) => mayHaveLaunchLink(thread) && connected.has(thread.environmentId))
         .map(keyOf)
         .filter((key) => knownLinks[key] === undefined)
@@ -73,12 +74,12 @@ export function useThreadNesting(input: {
     placeOf(key) ??
     (detached.has(key) ? null : ((links as Readonly<Record<string, string | null>>)[key] ?? null));
   const nesting = nestThreads<Thread>({
-    sections: [input.pinned, input.active],
+    sections: [input.pinned, input.active, input.superpins.hosts],
     away: input.away,
     hosts: input.hosts,
     holdsNoRows: input.filteredKeys,
     keyOf,
-    startedBy,
+    startedBy: (key) => (input.superpins.solo.has(key) ? null : startedBy(key)),
   });
   return {
     ...nesting,

@@ -46,7 +46,7 @@ export function refuseFollowedEdit(): boolean {
     type: "info",
     title: "Change this on the Mac you follow",
     description:
-      "This Mac copies its Spaces, hidden items and groups inside groups. To edit them here, stop following in Settings › Spaces.",
+      "This Mac copies its Spaces, hidden items, groups inside groups and superpins. To edit them here, stop following in Settings › Spaces.",
   });
   return true;
 }

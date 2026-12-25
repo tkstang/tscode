@@ -7,6 +7,10 @@ import {
   type SpaceSnapshot,
 } from "@t3tools/client-runtime/mobile-spaces/snapshot";
 
+import {
+  parseSuperpins,
+  type SuperpinsDocument,
+} from "@t3tools/client-runtime/mobile-spaces/superpins";
 import { documentUrl, type SpaceDocument } from "./spacePublisher.logic";
 
 type Failure = "unavailable" | "rejected" | "damaged";
@@ -19,6 +23,7 @@ interface FollowProfile {
 export interface PublishedSpaces {
   readonly snapshot: SpaceSnapshot;
   readonly links: GroupLinksDocument | null;
+  readonly superpins: SuperpinsDocument | null;
 }
 
 /** `null` when nothing is published there yet. */
@@ -52,19 +57,23 @@ async function fetchDocument<T>(
 }
 
 /**
- * Nothing unless both can be read, so a failing service changes nothing here. They are published one
- * after the other, so one can be a refresh ahead. Missing links leave the ones here alone: the
+ * Nothing unless all three can be read, so a failing service changes nothing here. They are published one
+ * after the other, so one can be a refresh ahead. Missing links or superpins leave the ones here alone: the
  * publisher sends them only once there are some.
  */
 export async function fetchPublishedSpaces(
   profile: FollowProfile,
   signal: AbortSignal,
 ): Promise<PublishedSpaces | "empty" | Failure> {
-  const [spaces, groups] = await Promise.all([
+  const [spaces, groups, pins] = await Promise.all([
     fetchDocument(profile, "spaces", parseSpaceSnapshot, signal),
     fetchDocument(profile, "groups", parseGroupLinks, signal),
+    fetchDocument(profile, "superpins", parseSuperpins, signal),
   ]);
   if (typeof spaces === "string") return spaces;
   if (typeof groups === "string") return groups;
-  return spaces.value === null ? "empty" : { snapshot: spaces.value, links: groups.value };
+  if (typeof pins === "string") return pins;
+  return spaces.value === null
+    ? "empty"
+    : { snapshot: spaces.value, links: groups.value, superpins: pins.value };
 }

@@ -927,6 +927,8 @@ type SidebarThreadRowProps = {
   pinningSupported: boolean;
   multiplePullRequestsSupported: boolean;
   isPinned: boolean;
+  superpin?: boolean;
+  superpinned?: boolean;
   sortable?: SortableThreadRowBag | undefined;
   dropVerb: SidebarDropVerb | null;
   dragOverPinned: boolean;
@@ -952,7 +954,7 @@ type SidebarThreadRowProps = {
   timestampFormat: TimestampFormat;
   onThreadClick: (event: ReactMouseEvent, threadRef: ScopedThreadRef) => void;
   onThreadActivate: (threadRef: ScopedThreadRef) => void;
-  onStartRename: (threadRef: ScopedThreadRef, title: string) => void;
+  onStartRename: (threadRef: ScopedThreadRef, title: string, fromSuperpin?: boolean) => void;
   onRenameTitleChange: (title: string) => void;
   onCommitRename: (threadRef: ScopedThreadRef, title: string) => void;
   onCancelRename: () => void;
@@ -962,6 +964,8 @@ type SidebarThreadRowProps = {
     threadRef: ScopedThreadRef,
     position: { x: number; y: number },
     source: ContextMenuSource,
+    fromSearch?: boolean,
+    fromSuperpin?: boolean,
   ) => void;
   onSettle: (threadRef: ScopedThreadRef) => void;
   onActionSweepStart: (
@@ -1079,7 +1083,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const threadRef = scopeThreadRef(thread.environmentId, thread.id);
   const threadKey = scopedThreadKey(threadRef);
   // custom: the open answer popover takes the hover card's place (tkstang/sidebar-answer)
-  const answerOpen = useSidebarAnswerOpen(threadKey);
+  const rowKey = props.superpin ? `:superpin:${threadKey}` : threadKey;
+  const answerOpen = useSidebarAnswerOpen(rowKey);
   const canOperateThread = useEnvironmentScope(thread.environmentId, AuthOrchestrationOperateScope);
   const canTriageThread = !useEnvironmentScopeDenied(
     thread.environmentId,
@@ -1232,7 +1237,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const handleDismissWoke = wokeAt === null ? null : () => onAcknowledgeWoke(threadRef, wokeAt);
   const handleContextMenu = (event: ReactMouseEvent) => {
     event.preventDefault();
-    onContextMenu(threadRef, { x: event.clientX, y: event.clientY }, contextMenuSourceOf(event));
+    onContextMenu(
+      threadRef,
+      { x: event.clientX, y: event.clientY },
+      contextMenuSourceOf(event),
+      false,
+      props.superpin,
+    );
   };
   const handleKeyDown = (event: ReactKeyboardEvent) => {
     if (event.target !== event.currentTarget) return;
@@ -1242,7 +1253,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope)
     ) {
       event.preventDefault();
-      onStartRename(threadRef, thread.title);
+      onStartRename(threadRef, thread.title, props.superpin);
       return;
     }
     if (event.key !== "Enter" && event.key !== " ") return;
@@ -1262,7 +1273,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     }
     if ((event.target as HTMLElement).closest("button, a, input")) return;
     event.preventDefault();
-    onStartRename(threadRef, thread.title);
+    onStartRename(threadRef, thread.title, props.superpin);
   };
   const [isFileDragOver, setIsFileDragOver] = useState(false);
   const fileDropHandlers = onFileDropThreads
@@ -1559,7 +1570,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   ) : null;
   const showPin =
     props.isPinned &&
-    (!oneLine || sortable?.isDragging) &&
+    (!oneLine || props.superpinned || sortable?.isDragging) &&
     (!sortable?.isDragging || (props.dragOverPinned && props.dropVerb === null));
   const pinIndicator = showPin ? (
     props.pinningSupported && canOperateThread && !sortable?.isDragging ? (
@@ -1580,6 +1591,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       >
         <PinIcon
           aria-hidden
+          fill={props.superpinned ? "currentColor" : "none"}
           className="size-3 shrink-0 group-hover/unpin:hidden group-focus-visible/unpin:hidden"
         />
         <PinOffIcon
@@ -2008,7 +2020,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         : props.settlementSupported || (variantAction !== "unsettle" && showSnoozeButton);
     return (
       <li
-        data-thread-item={threadKey}
+        data-thread-item={rowKey}
         data-sidebar-section={props.section}
         data-unread={isUnreadDone ? "true" : undefined}
         data-hidden={props.filteredHidden ? "true" : undefined}
@@ -2062,7 +2074,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               ref={rowRef}
               role="button"
               tabIndex={0}
-              data-sidebar-row={threadKey}
+              data-sidebar-row={rowKey}
+              data-superpin={props.superpin ? threadKey : undefined}
               data-sidebar-parent={props.navigationParent}
               aria-label={accessibility.label}
               aria-current={accessibility.current}
@@ -2292,9 +2305,25 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     );
   }
 
+  const cardAction =
+    variantAction === "unsnooze"
+      ? {
+          label: gt`Wake thread now`,
+          text: gt`Wake`,
+          icon: AlarmClockOffIcon,
+          click: handleUnsnoozeClick,
+        }
+      : variantAction === "unsettle"
+        ? {
+            label: gt`Un-settle thread`,
+            text: gt`Un-settle`,
+            icon: Undo2Icon,
+            click: handleUnsettleClick,
+          }
+        : { label: gt`Settle thread`, text: gt`Settle`, icon: CheckIcon, click: handleSettleClick };
   return (
     <li
-      data-thread-item={threadKey}
+      data-thread-item={rowKey}
       data-sidebar-section={props.section}
       data-unread={isUnreadDone ? "true" : undefined}
       data-hidden={props.filteredHidden ? "true" : undefined}
@@ -2320,7 +2349,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             ref={rowRef}
             role="button"
             tabIndex={0}
-            data-sidebar-row={threadKey}
+            data-sidebar-row={rowKey}
+            data-superpin={props.superpin ? threadKey : undefined}
             data-sidebar-parent={props.navigationParent}
             aria-label={accessibility.label}
             aria-current={accessibility.current}
@@ -2427,7 +2457,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         <XIcon className="size-3.5" />
                       </SharedTooltipTrigger>
                     ) : null}
-                    {showSnoozeButton ? (
+                    {variantAction === "settle" && showSnoozeButton ? (
                       <SnoozeMenuButton
                         open={snoozeMenuOpen}
                         onOpenChange={setSnoozeMenuOpen}
@@ -2443,20 +2473,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         render={
                           <button
                             type="button"
-                            aria-label={gt`Settle thread`}
-                            onClick={handleSettleClick}
+                            aria-label={cardAction.label}
+                            onClick={cardAction.click}
                             onPointerDown={handleActionPointerDown}
                             className="-mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground hover:text-foreground"
                           />
                         }
-                        label={
-                          <>
-                            <T>Settle thread</T>
-                          </>
-                        }
+                        label={cardAction.label}
                       >
-                        <CheckIcon className="size-3.5" />
-                        {oneLine ? null : <T>Settle</T>}
+                        <cardAction.icon className="size-3.5" />
+                        {oneLine ? null : cardAction.text}
                       </SharedTooltipTrigger>
                     ) : null}
                   </span>

@@ -9,6 +9,7 @@ import { useOwnerWindow } from "~/lib/ownerWindow";
 export interface SidebarAnswerTarget {
   readonly threadRef: ScopedThreadRef;
   readonly threadKey: string;
+  readonly rowKey: string;
   /** The request the row showed. The popover answers this one and no other. */
   readonly requestId: RuntimeRequestId;
   /** The window whose sidebar was clicked: a Space window lists threads the main one may too. */
@@ -36,18 +37,19 @@ export function toggleSidebarAnswer(
   if (view === null) return;
   const threadKey = scopedThreadKey(threadRef);
   const { target, open } = useSidebarAnswerStore.getState();
-  if (open && target?.threadKey === threadKey && target.view === view) return closeSidebarAnswer();
   const row = mark.closest("[data-sidebar-row]") ?? mark;
+  const rowKey = row.getAttribute("data-sidebar-row") ?? threadKey;
+  if (open && target?.rowKey === rowKey && target.view === view) return closeSidebarAnswer();
   useSidebarAnswerStore.setState({
     open: true,
-    target: { threadRef, threadKey, requestId, view, rect: row.getBoundingClientRect() },
+    target: { threadRef, threadKey, rowKey, requestId, view, rect: row.getBoundingClientRect() },
   });
 }
 
 /** Whether this window's popover is open for the thread; only its own row re-renders. */
-export function useSidebarAnswerOpen(threadKey: string): boolean {
+export function useSidebarAnswerOpen(rowKey: string): boolean {
   const view = useOwnerWindow();
   return useSidebarAnswerStore(
-    ({ open, target }) => open && target?.threadKey === threadKey && target.view === view,
+    ({ open, target }) => open && target?.rowKey === rowKey && target.view === view,
   );
 }

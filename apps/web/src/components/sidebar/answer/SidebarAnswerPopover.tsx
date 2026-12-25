@@ -69,7 +69,7 @@ export function SidebarAnswerPopover(props: {
           pressed
             .closest("[data-row-mark]")
             ?.closest("[data-sidebar-row]")
-            ?.getAttribute("data-sidebar-row") === target.threadKey
+            ?.getAttribute("data-sidebar-row") === target.rowKey
         )
           return details.cancel();
         closeSidebarAnswer();
@@ -87,7 +87,7 @@ export function SidebarAnswerPopover(props: {
         // Back to the row it was opened from, wherever that row is now.
         finalFocus={() =>
           view.document.querySelector<HTMLElement>(
-            `[data-sidebar-row="${CSS.escape(target.threadKey)}"] button[data-row-mark]`,
+            `[data-sidebar-row="${CSS.escape(target.rowKey)}"] button[data-row-mark]`,
           ) ?? true
         }
         aria-label="Answer the thread"

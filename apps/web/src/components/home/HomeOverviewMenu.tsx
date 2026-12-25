@@ -2,6 +2,7 @@
 // Custom (tkstang/home-inbox): choosing the thread Overview shows. Any thread's right-click menu
 // sets it, and Overview's Change menu lists pinned threads on every Mac, whatever the sidebar's
 // Filters hide (Thomas, 2026-12-20, D3).
+import { useSuperpins } from "../sidebar/superpin/superpinStore";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { ContextMenuItem, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { ChevronDownIcon } from "lucide-react";
@@ -53,7 +54,12 @@ export function threadOverviewActions(thread: {
 /** Pinned threads on every connected Mac, plus the current choice when it is not pinned. */
 export function useOverviewChoices() {
   const current = useOverviewThread((state) => state.thread);
-  const pinned = useQuietThreadShells().filter((thread) => thread.pinnedAt != null);
+  const superpins = new Set(useSuperpins((state) => state.keys));
+  const pinned = useQuietThreadShells().filter(
+    (thread) =>
+      thread.pinnedAt != null ||
+      (thread.archivedAt === null && superpins.has(threadKey(thread.environmentId, thread.id))),
+  );
   const currentShell = useQuietThreadShell(
     current ? scopeThreadRef(current.environmentId, current.threadId) : null,
   );

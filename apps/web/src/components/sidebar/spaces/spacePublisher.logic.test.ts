@@ -4,6 +4,7 @@ import { DEFAULT_SIDEBAR_SPACES_STATE } from "./sidebarSpaces.logic";
 import {
   publisherEndpoint,
   publishGroupLinks,
+  publishSuperpins,
   publishSpaceSnapshot,
   storedSpaceSnapshot,
 } from "./spacePublisher.logic";
@@ -136,27 +137,33 @@ it("never seeds empty, suppresses unchanged PUTs and repairs an uncertain write 
   expect(request.mock.lastCall?.[1]?.body).toBe(JSON.stringify(empty));
 });
 
-it("sends group links to their own address, and only once there has been one", async () => {
+it("sends links and superpins to their own addresses, and only once there has been one", async () => {
   const request = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
   vi.stubGlobal("fetch", request);
   let last = "new";
-  const publish = (outer: Record<string, string>) =>
-    publishGroupLinks(outer, {
-      last,
-      save: (next) => {
-        last = next;
-      },
-      signal: new AbortController().signal,
-      stale: () => false,
-      sending: () => {},
-      readProfile: async () => ({ endpoint: "https://sync.example/spaces", token: "test-only" }),
-    });
+  const attempt = () => ({
+    last,
+    save: (next: string) => {
+      last = next;
+    },
+    signal: new AbortController().signal,
+    stale: () => false,
+    sending: () => {},
+    readProfile: async () => ({ endpoint: "https://sync.example/spaces", token: "test-only" }),
+  });
+  const publish = (outer: Record<string, string>) => publishGroupLinks(outer, attempt());
   expect(await publish({})).toBe("published");
   expect(request).not.toHaveBeenCalled();
   await publish({ models: "tools" });
   await publish({});
+  last = "new";
+  await publishSuperpins([], attempt());
+  await publishSuperpins(["a:thread"], attempt());
+  await publishSuperpins([], attempt());
   expect(request.mock.calls.map(([url, init]) => [url, init?.body])).toEqual([
     ["https://sync.example/groups", '{"version":1,"outer":{"models":"tools"}}'],
     ["https://sync.example/groups", '{"version":1,"outer":{}}'],
+    ["https://sync.example/superpins", '{"version":1,"threadKeys":["a:thread"]}'],
+    ["https://sync.example/superpins", '{"version":1,"threadKeys":[]}'],
   ]);
 });

@@ -2,7 +2,8 @@
 // Custom (tkstang/home-inbox): Home's Inbox page. Sections on the left, the selected thread's
 // preview on the right, answered and triaged without leaving Home.
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { useSuperpins } from "../sidebar/superpin/superpinStore";
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
   isAtomCommandInterrupted,
@@ -538,6 +539,11 @@ function useRowActions(
     unsnoozeThread,
   } = useThreadActions();
   const canOperate = useEnvironmentScope(row?.environmentId ?? null, AuthOrchestrationOperateScope);
+  const superpinned = useSuperpins(
+    ({ keys }) =>
+      row !== null &&
+      keys.includes(scopedThreadKey(scopeThreadRef(row.environmentId, row.threadId))),
+  );
   if (row === null || shell === undefined) return null;
   const ref = scopeThreadRef(row.environmentId, row.threadId);
   const report = (title: string) => (result: AtomCommandResult<unknown, unknown>) => {
@@ -552,7 +558,7 @@ function useRowActions(
     );
   };
   const settled = shell.settledOverride === "settled";
-  const pinned = shell.pinnedAt != null;
+  const pinned = shell.pinnedAt != null || superpinned;
   const snoozed = effectiveSnoozed(shell, { now });
   const canSettle = threadTriagePermitted(row.environmentId);
   return {

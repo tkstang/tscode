@@ -545,7 +545,8 @@ function useOptionClickToSplit(anchor: ScopedThreadRef | null) {
     if (event.metaKey || event.ctrlKey || event.shiftKey) return;
     const target = event.target instanceof Element ? event.target : null;
     if (target === null || target.closest("button, a, input") !== null) return;
-    const key = target.closest("[data-sidebar-row]")?.getAttribute("data-sidebar-row");
+    const row = target.closest<HTMLElement>("[data-sidebar-row]");
+    const key = row?.dataset.superpin ?? row?.dataset.sidebarRow;
     const clicked = key == null ? null : parseScopedThreadKey(key);
     // Shelf, group and draft rows carry the same attribute; only a listed thread can be a pane.
     if (clicked === null || readThreadShell(clicked) === null) return;
