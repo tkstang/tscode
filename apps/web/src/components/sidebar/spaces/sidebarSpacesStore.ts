@@ -178,6 +178,8 @@ interface SidebarSpacesStore extends SidebarSpacesState, SpaceDotSettings {
   addUnspaced: () => string;
   toggleMember: (id: string, field: "groupIds" | "projectKeys" | "threadKeys", key: string) => void;
   updateSpaceKeys: (id: string, projectKeys: ReadonlyArray<string>) => void;
+  /** Custom (tkstang/space-proposals): all Spaces at once, for an applied proposal or its undo. */
+  replaceSpaces: (spaces: ReadonlyArray<SidebarSpace>) => void;
   renameSpace: (id: string, name: string) => void;
   removeSpace: (id: string) => void;
   setSpaceLook: (
@@ -277,6 +279,26 @@ export const useSidebarSpacesStore = create<SidebarSpacesStore>((set, get) => ({
       );
       return { spaces, narrowing: pruneSpaceNarrowing(state.narrowing, spaces) };
     }),
+  replaceSpaces: (spaces) => {
+    const kept = new Set(spaces.map((space) => space.id));
+    const gone = new Set(
+      get()
+        .spaces.map((space) => space.id)
+        .filter((id) => !kept.has(id)),
+    );
+    const ui = useUiStateStore.getState();
+    const held = resolveHeldSelection(get(), ui.sidebarProjectScopeKeys)?.space.id;
+    // Leave a Space that goes away for All, as removeSpace does.
+    if (held !== undefined && gone.has(held)) ui.setSidebarProjectScopeKeys([]);
+    set((state) => ({
+      spaces,
+      removedLast:
+        !spaces.some((space) => !space.temporary) &&
+        (state.removedLast || state.spaces.some((space) => !space.temporary)),
+      selection: state.selection && gone.has(state.selection.spaceId) ? null : state.selection,
+      narrowing: pruneSpaceNarrowing(state.narrowing, spaces),
+    }));
+  },
   renameSpace: (id, name) =>
     set((state) => ({
       spaces: state.spaces.map((space) =>

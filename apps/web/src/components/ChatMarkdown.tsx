@@ -240,6 +240,8 @@ import {
   type MarkdownStreamBlocks,
 } from "@t3tools/shared/markdownStreamBlocks";
 import { MarkdownMermaidCodeBlock } from "./chat/MarkdownMermaidCodeBlock";
+import { SpaceProposal } from "./sidebar/spaces/SpaceProposal";
+import { SPACE_PROPOSAL_LANGUAGE } from "./sidebar/spaces/spaceProposal.logic";
 import { MarkdownTable } from "./chat/MarkdownTable";
 import { MarkdownDetails } from "./chat/MarkdownDetails";
 import {
@@ -2295,6 +2297,30 @@ const CHAT_MARKDOWN_COMPONENTS = {
         >
           {highlightedCode}
         </MarkdownMermaidCodeBlock>
+      );
+    }
+    // custom: Space changes an agent proposes (tkstang/space-proposals). The flag is set only for
+    // an agent's own message, so a pull request or a file can't offer an Apply button.
+    if (
+      previewMarkdownFences &&
+      language === SPACE_PROPOSAL_LANGUAGE &&
+      isClosedCodeFence(node, text, codeBlock.code)
+    ) {
+      return (
+        <SpaceProposal
+          code={codeBlock.code}
+          fallback={
+            <MarkdownCodeBlock
+              code={codeBlock.code}
+              language="json"
+              fenceTitle={fenceTitle}
+              theme={resolvedTheme}
+              isStreaming={isStreaming}
+            >
+              {highlightedCode}
+            </MarkdownCodeBlock>
+          }
+        />
       );
     }
     if (previewMarkdownFences && /^(?:markdown|md)$/i.test(language)) {
