@@ -12,6 +12,9 @@ several come out a day, so a build made beforehand may not match what he gets. I
 can't go back to match an older build. To keep the gap short:
 
 - Do steps 1 to 3 on the newest nightly while he keeps working on the current one.
+- Check each always-on Mac's background launcher first. The app updates the server but leaves an old launcher running, and T3
+  refuses to update through one from before 6373. `ps -axo pid,ppid,comm | grep .t3/runtime/versions` shows it as the
+  process whose parent is 1. `t3 service install` at the current version renews it, restarts the server and changes no data.
 - Then ask him to update T3 and to choose **View → Restore Bundled Frontend**, which always matches.
 - Read the version that was installed. If it is newer than the one merged, merge that tag too: it is a small step.
 - Finish with step 4, install the build, and he picks its folder.
