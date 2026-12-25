@@ -52,6 +52,12 @@ In the desktop app, choose **Open in new window** in a Space's options. The wind
 
 Pick a group with the first control under the message box, which reads **No group**. **Lands in**, below the headline, names the Spaces that will list the thread. If the open Space isn't one of them, you can add the project or choose **Add this thread**.
 
+## Let an agent suggest Spaces
+
+Ask for what you want, such as "make a temporary Space for this week's work". The reply has a **Proposed Spaces** box that lists each change. Nothing happens until you click **Apply**, and **Undo** puts it back.
+
+Undo goes away once you change a Space yourself or restart the app. The box works in the Mac app, not on the phone.
+
 ## Good to know
 
 - Spaces are saved on this device only.
