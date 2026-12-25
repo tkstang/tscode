@@ -111,6 +111,7 @@ export function planSpaceProposal(
 
   // A later new Space would take the group back out of the one whose card lists it.
   const taken = new Set<string>();
+  const addedToPermanent = new Set<string>();
 
   const resolve = (members: MemberRefs | undefined, sign: ProposalRow["sign"]) => {
     const rows: ProposalRow[] = [];
@@ -231,6 +232,9 @@ export function planSpaceProposal(
       fail(`There is already a Space called “${change.name}”.`);
     }
     if (space) {
+      if (!space.temporary) {
+        for (const { groupId } of added.groups) addedToPermanent.add(groupId);
+      }
       const groupIds = edited(
         space.groupIds,
         added.groups.map((group) => group.groupId),
@@ -266,6 +270,9 @@ export function planSpaceProposal(
     };
   });
 
+  if ([...taken].some((id) => addedToPermanent.has(id))) {
+    fail("A new Space would take a group another change adds. Make the new Space temporary.");
+  }
   return { cards, problem, spaces: problem === null ? spaces : current };
 }
 

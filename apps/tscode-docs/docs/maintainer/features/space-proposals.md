@@ -55,7 +55,8 @@ refused, so an older build never applies half of a newer format.
 - **The box shows names it looked up itself.** It never shows a name the message claims, since that could differ
   from what Apply does. Anything not loaded blocks the whole block for the same reason.
 - **Temporary shows, permanent takes** ([space-dots.md](space-dots.md)): a new permanent Space takes its groups from
-  the others, as one made from a group does. An edit only adds.
+  the others, as one made from a group does. An edit only adds. A block cannot both add a group to a permanent Space
+  and take it for a new permanent Space, in either order.
 
 The `t3-organize` skill writes these blocks. Change its instructions together with the format.
 
