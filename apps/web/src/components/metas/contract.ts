@@ -174,7 +174,7 @@ function validPath(path: string) {
 export function metaPath(href: string, source = ""): string | null {
   let path;
   try {
-    path = decodeURIComponent(href.split(/[?#]/, 1)[0] ?? "");
+    path = decodeURIComponent(href.split(/[?#]/, 1)[0] ?? "").replace(/:\d+(?::\d+)?$/, "");
   } catch {
     return null;
   }

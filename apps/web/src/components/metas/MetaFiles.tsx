@@ -55,8 +55,13 @@ function Tree({
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Pierre owns the expanded folders and visible paths.
   useEffect(() => {
-    model.resetPaths(paths);
-  }, [model, paths]);
+    if (searching) return model.resetPaths(paths);
+    const initialExpandedPaths = model
+      .getVisibleRows(0, model.getVisibleCount())
+      .filter((row) => row.isExpanded)
+      .map((row) => row.path);
+    model.resetPaths(paths, { initialExpandedPaths });
+  }, [model, paths, searching]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A link or closing a preview changes selection outside the tree.
   useEffect(() => {
     for (const path of model.getSelectedPaths()) {
@@ -145,14 +150,29 @@ function Preview({
   );
 }
 
-function Files({ threadRef, selection, detail, meta, visible, refreshDetail, back }: ContentProps) {
+function Files({
+  threadRef,
+  selection,
+  detail,
+  meta,
+  visible,
+  refreshDetail,
+  back,
+  headingRef,
+}: ContentProps) {
   const reader = useReader();
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState(false);
   const file = selection.file;
-  const commit = file?.commit ?? detail.workspaceCommit;
-  const listing = reader.listing(meta.id, commit);
-  const answer = useAnswer(listing, visible);
+  const requested = file?.commit ?? detail.workspaceCommit;
+  const listing = reader.listing(meta.id, requested);
+  const current = useAnswer(listing, visible);
+  // Keep clicks, generated records and the timestamp on the displayed snapshot until it swaps.
+  const [previous, setPrevious] = useState(current);
+  if (current.data && current !== previous) setPrevious(current);
+  const answer =
+    !file && !current.data && previous.data ? { ...previous, failure: current.failure } : current;
+  const commit = answer.data?.commit ?? requested;
   const folded = reader.listing(meta.id, commit, true);
   const records = useAnswer(folded, visible && expanded && !!answer.data?.records);
   const search = query.trim().toLowerCase();
@@ -164,7 +184,7 @@ function Files({ threadRef, selection, detail, meta, visible, refreshDetail, bac
   const refresh = async () => {
     const latest = await refreshDetail();
     if (!latest || useReader.getState().generation !== reader.generation) return;
-    if (latest !== commit) {
+    if (latest !== requested) {
       refreshSelection(threadRef, selection, latest);
       return;
     }
@@ -177,9 +197,9 @@ function Files({ threadRef, selection, detail, meta, visible, refreshDetail, bac
       <header className="flex h-9 shrink-0 items-center gap-1.5 border-b border-border/60 px-2 text-xs">
         <BackButton back={back} />
         <DiamondIcon aria-hidden className="ms-1 size-3.5 shrink-0 text-muted-foreground" />
-        <strong dir="auto" className="min-w-0 truncate font-medium">
+        <h2 ref={headingRef} tabIndex={-1} dir="auto" className="min-w-0 truncate font-medium">
           {meta.name}
-        </strong>
+        </h2>
         <ClosedStatus closed={meta.closed} />
         {answer.at && (
           <SharedTooltipTrigger

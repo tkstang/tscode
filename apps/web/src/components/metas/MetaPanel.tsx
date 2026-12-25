@@ -1,7 +1,7 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 // Custom (tkstang/metas-panels)
 import { ArrowLeftIcon, DiamondIcon } from "lucide-react";
-import { createContext, use, useState, type ComponentType, type ReactNode } from "react";
+import { createContext, use, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { FileSurfaceNotice } from "../files/fileSurfaceChrome";
 import { RelativeTime } from "../RelativeTime";
 import { Badge } from "../ui/badge";
@@ -20,6 +20,7 @@ export interface ContentProps extends PanelProps {
   detail: Details;
   refreshDetail: () => Promise<string | undefined>;
   back: (() => void) | undefined;
+  headingRef: (node: HTMLHeadingElement | null) => void;
 }
 
 export function BackButton({ back }: Pick<ContentProps, "back">) {
@@ -141,6 +142,12 @@ function Panel({ Content, ...props }: PanelProps & { Content: ComponentType<Cont
   const meta = id ? index.data?.get(id) : undefined;
   const selection = selected ?? { id: id ?? "", back: [] };
   const previous = selection.back.at(-1);
+  const lastHeading = useRef<string | null>(null);
+  const headingRef = (node: HTMLHeadingElement | null) => {
+    if (!node || !props.visible || lastHeading.current === selection.id) return;
+    if (previous || lastHeading.current) node.focus({ preventScroll: true });
+    lastHeading.current = selection.id;
+  };
   const back = previous
     ? () => selectMeta(props.threadRef, { id: previous, back: selection.back.slice(0, -1) })
     : undefined;
@@ -156,12 +163,13 @@ function Panel({ Content, ...props }: PanelProps & { Content: ComponentType<Cont
     <ReadState answer={index} retry={() => void reader.index.load(undefined, true)}>
       {meta && index.data ? (
         <Snapshot
-          key={meta.id}
+          key={reader.generation + ":" + meta.id}
           {...props}
           selection={selection}
           meta={meta}
           metas={index.data}
           back={back}
+          headingRef={headingRef}
           Content={Content}
         />
       ) : (

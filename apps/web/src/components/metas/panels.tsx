@@ -15,7 +15,7 @@ export type MetasRef = ScopedThreadRef | null | undefined;
 
 export function useMetasActions(ref: MetasRef) {
   const reader = useReader();
-  const index = useStore(reader.index.store, (state) => state.data);
+  const { data: index, failure } = useStore(reader.index.store);
   const selected = useSelection(ref);
   if (!ref || !reader.hasToken) return [];
   const match = matchThread(index, ref);
@@ -40,7 +40,7 @@ export function useMetasActions(ref: MetasRef) {
   ).map((action) => ({
     ...action,
     available: !!match,
-    disabledReason: "This thread has no open Meta.",
+    disabledReason: !index || failure ? "Metas isn't answering." : "This thread has no open Meta.",
     onClick: () => {
       if (match) openMeta(ref, target ?? { id: match.meta.id, back: [] }, action.kind);
     },

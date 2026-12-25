@@ -2,7 +2,7 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 import { matchThread, metaPath, parseIndex, parseDetails, parseListing } from "./contract";
-import { saveSettings, useReader } from "./reader";
+import { readerAddress, saveSettings, useReader } from "./reader";
 
 const since = "2026-01-02T00:00:00Z";
 const lead = { role: "lead", since, threadLink: "t3-thread://v2/env/chat" };
@@ -82,6 +82,8 @@ it("matches both written ids, preferring open leads then the newest session", ()
 it("resolves paths once inside the Meta, never against a checkout or network share", () => {
   expect(metaPath("../notes%20here.md#top", "plans/next.md")).toBe("notes here.md");
   expect(metaPath("assets/a%23b.png", "plans/next.md")).toBe("plans/assets/a#b.png");
+  expect(metaPath("notes.md:12", "plans/next.md")).toBe("plans/notes.md");
+  expect(metaPath("../notes.md:12:5#top", "plans/next.md")).toBe("notes.md");
   for (const href of [
     "../../x",
     "%2e%2e%2f../x",
@@ -95,6 +97,15 @@ it("resolves paths once inside the Meta, never against a checkout or network sha
     "%ff",
   ])
     expect(metaPath(href, "plans/next.md")).toBeNull();
+});
+
+it("rejects reader addresses with credentials, queries or fragments", () => {
+  for (const address of [
+    "https://user@reader.invalid",
+    "https://reader.invalid/?x",
+    "https://reader.invalid/#part",
+  ])
+    expect(readerAddress(address)).toBeNull();
 });
 
 it("binds only reader tokens to saved addresses and discards late reads, oversize data and refused caches", async () => {

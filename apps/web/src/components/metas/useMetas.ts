@@ -7,43 +7,60 @@ import { HiddenThreadContext } from "../chat/backgroundThread";
 import { MINUTE, useReader, type Resource } from "./reader";
 import { matchThread } from "./contract";
 
-function usePolling(enabled: boolean, tick: () => void, repeat: boolean) {
+function usePolling<T>(
+  resource: Resource<T>,
+  enabled: boolean,
+  repeat: boolean,
+  revision?: number,
+  openingThread?: string | null,
+) {
   const view = useOwnerWindow();
   const hidden = use(HiddenThreadContext);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Suspend network reads with the owning window or hidden chat.
   useEffect(() => {
     if (!enabled || hidden) return;
     const doc = view.document;
-    const read = () => {
+    let timer: number | undefined;
+    let stopped = false;
+    const openingDelay = openingThread ? resource.waitMs() : 0;
+    const firstReadAt = Date.now() + openingDelay;
+    const read = async () => {
+      view.clearTimeout(timer);
       if (doc.hidden) return;
-      tick();
-      if (!repeat) doc.removeEventListener("visibilitychange", read);
+      // A recent index may predate this thread's attachment. Give it one fresh read.
+      const wait = firstReadAt - Date.now();
+      if (wait > 0) {
+        timer = view.setTimeout(read, wait);
+        return;
+      }
+      await resource.load(revision);
+      if (stopped || doc.hidden) return;
+      view.clearTimeout(timer);
+      if (repeat || (openingThread && resource.store.getState().failure)) {
+        timer = view.setTimeout(read, MINUTE);
+      } else {
+        doc.removeEventListener("visibilitychange", read);
+      }
     };
     doc.addEventListener("visibilitychange", read);
-    read();
-    const timer = repeat ? view.setInterval(read, MINUTE) : undefined;
+    void read();
     return () => {
-      view.clearInterval(timer);
+      stopped = true;
+      view.clearTimeout(timer);
       doc.removeEventListener("visibilitychange", read);
     };
-  }, [enabled, hidden, view, tick, repeat]);
+  }, [enabled, hidden, view, resource, repeat, revision, openingThread]);
 }
 
 export function useMetasOnOpen(thread: ScopedThreadRef | null) {
   const { index, hasToken, refused } = useReader();
   const key = thread && JSON.stringify([thread.environmentId, thread.threadId]);
-  usePolling(
-    !!key && hasToken && !refused,
-    () => {
-      if (key) void index.load();
-    },
-    false,
-  );
+  usePolling(index, !!key && hasToken && !refused, false, undefined, key);
 }
 
 export function useAnswer<T>(resource: Resource<T>, enabled = true, revision?: number) {
   const answer = useStore(resource.store);
-  usePolling(enabled, () => void resource.load(revision), !!answer.failure);
+  usePolling(resource, enabled, answer.failure === "away", revision);
   return answer;
 }
 
@@ -56,8 +73,8 @@ export function useThreadMeta(
   const index = useStore(reader.index.store);
   const match = thread ? matchThread(index.data, thread) : undefined;
   usePolling(
+    reader.index,
     visible && (panel || !!match) && reader.hasToken && !reader.refused,
-    () => void reader.index.load(),
     true,
   );
   return { reader, index, match };

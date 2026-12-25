@@ -8,6 +8,7 @@ import { createContext, use, useState, type ComponentProps } from "react";
 import { Fragment, jsx, jsxs } from "react/jsx-runtime";
 import { useOpenLink } from "~/browser/useOpenLink";
 import { wordsHast } from "~/markdown/wordsHast";
+import { RenderErrorBoundary } from "../RenderErrorBoundary";
 import ChatMarkdown from "../ChatMarkdown";
 import { MarkdownThreadLink } from "../chat/MarkdownThreadLink";
 import { toastManager } from "../ui/toast";
@@ -142,9 +143,22 @@ function Anchor({ href, children }: ComponentProps<"a">) {
   );
 }
 
+type MarkdownProps = DocumentLocation & { text: string };
+
+export function MetaMarkdown(props: MarkdownProps) {
+  return (
+    <RenderErrorBoundary
+      resetKeys={[props.text]}
+      fallback={<pre className="whitespace-pre-wrap [overflow-wrap:anywhere]">{props.text}</pre>}
+    >
+      <MarkdownBody {...props} />
+    </RenderErrorBoundary>
+  );
+}
+
 // ChatMarkdown's regular media handlers can contact remote hosts. Replace them at the
 // sanitized tree boundary, before React creates an image or a workspace link.
-export function MetaMarkdown({ text, ...location }: DocumentLocation & { text: string }) {
+function MarkdownBody({ text, ...location }: MarkdownProps) {
   const source = maskMarkdownFrontmatter(text);
   if (!/[<[:@]|www\./i.test(source))
     return (

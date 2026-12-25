@@ -155,6 +155,9 @@ function resource<T>(path: string, parse: (body: Blob) => Promise<T | null>, lim
     }
   }
 
+  // Browser timers can fire a little early. Join in-flight reads without scheduling another.
+  const waitMs = () => (pending ? 0 : Math.max(0, lastTry + MINUTE - 1_000 - Date.now()));
+
   async function load(nextRevision?: number, force = false): Promise<void> {
     if (!credentials.token || owner !== generation || useReader.getState().refused) return;
     if (pending) {
@@ -165,8 +168,7 @@ function resource<T>(path: string, parse: (body: Blob) => Promise<T | null>, lim
     if (
       !force &&
       nextRevision === revision &&
-      (Date.now() - lastTry < MINUTE ||
-        (path && store.getState().data && !store.getState().failure))
+      (waitMs() > 0 || (path && store.getState().data && !store.getState().failure))
     )
       return;
     lastTry = Date.now();
@@ -176,7 +178,7 @@ function resource<T>(path: string, parse: (body: Blob) => Promise<T | null>, lim
     });
     await pending;
   }
-  return { store, load };
+  return { store, load, waitMs };
 }
 export type Resource<T> = ReturnType<typeof resource<T>>;
 

@@ -4,17 +4,17 @@ import { expect, it } from "vite-plus/test";
 import { selectThreadRightPanelState, useRightPanelStore } from "../../rightPanelStore";
 import { useClosedViewStore } from "../../closedViewStore";
 
-it("restores only singleton ids and lets version 17 discard unknown tabs on downgrade", async () => {
+it("round trips singleton tabs and closed history under versions distinct from upstream", async () => {
   const ref = { environmentId: EnvironmentId.make("env"), threadId: ThreadId.make("chat") };
   const panel = useRightPanelStore.getState();
   panel.open(ref, "files");
   panel.open(ref, "meta-details");
   panel.open(ref, "meta-files");
   const { persist } = useRightPanelStore;
-  const { name, storage, version } = persist.getOptions();
+  const { name, storage } = persist.getOptions();
   const saved = await storage!.getItem(name!);
   const read = () => selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, ref);
-  expect(saved!.version).not.toBe(17);
+  expect(saved!.version).toBeLessThan(0);
   useRightPanelStore.setState(useRightPanelStore.getInitialState());
   await storage!.setItem(name!, saved!);
   await persist.rehydrate();
@@ -35,34 +35,12 @@ it("restores only singleton ids and lets version 17 discard unknown tabs on down
   const history = useClosedViewStore.persist;
   const options = history.getOptions();
   const closed = await options.storage!.getItem(options.name!);
-  expect(closed!.version).not.toBe(3);
+  expect(closed!.version).toBeLessThan(0);
+  useClosedViewStore.setState({ entries: [] });
+  await options.storage!.setItem(options.name!, closed!);
   await history.rehydrate();
   expect(useClosedViewStore.getState().entries).toHaveLength(2);
 
-  // Rename the two new kinds to make them unknown to this build's real migration.
-  const unknown = JSON.parse(JSON.stringify(saved).replaceAll("meta-", "future-"));
-  try {
-    await storage!.setItem(name!, unknown);
-    await persist.rehydrate();
-    expect(read().activeSurfaceId).toBe("future-files");
-    await options.storage!.setItem(
-      options.name!,
-      JSON.parse(JSON.stringify(closed).replaceAll("meta-", "future-")),
-    );
-    history.setOptions({ version: 3 });
-    await history.rehydrate();
-    expect(useClosedViewStore.getState().entries).toEqual([]);
-    persist.setOptions({ version: 17 });
-    await persist.rehydrate();
-    expect(read()).toMatchObject({
-      isOpen: true,
-      activeSurfaceId: "files",
-      surfaces: [{ id: "files", kind: "files" }],
-    });
-  } finally {
-    history.setOptions({ version: options.version! });
-    persist.setOptions({ version: version! });
-    useRightPanelStore.setState(useRightPanelStore.getInitialState());
-    useClosedViewStore.setState({ entries: [] });
-  }
+  useRightPanelStore.setState(useRightPanelStore.getInitialState());
+  useClosedViewStore.setState({ entries: [] });
 });

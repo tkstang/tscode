@@ -32,6 +32,7 @@ function DetailsContent({
   visible,
   refreshDetail,
   back,
+  headingRef,
 }: ContentProps) {
   const { checkpoint, openTasks, proposals, rollup, inboxWaiting } = detail;
   const role = matchThread(new Map([[meta.id, meta]]), threadRef, true)?.session.role;
@@ -89,7 +90,12 @@ function DetailsContent({
               <FolderOpenIcon />
             </SharedTooltipTrigger>
           </div>
-          <h2 dir="auto" className="mt-1 text-base leading-snug font-semibold">
+          <h2
+            ref={headingRef}
+            tabIndex={-1}
+            dir="auto"
+            className="mt-1 text-base leading-snug font-semibold"
+          >
             {meta.name}
           </h2>
           {meta.closed && (
