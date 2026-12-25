@@ -58,9 +58,22 @@ Ask for what you want, such as "make a temporary Space for this week's work". Th
 
 Undo goes away once you change a Space yourself or restart the app. The box works in the Mac app, not on the phone.
 
+## Use the same Spaces on another Mac
+
+A second Mac can show the Spaces of the one that [publishes them for your phone](phone.md#get-your-spaces-onto-the-phone).
+
+1. On the second Mac, open **Settings › Custom T3 › Spaces** and find **Follow another Mac**.
+2. Enter the same address, ending in `/spaces`, and the **read token** your phone uses. Choose **Start following**.
+
+This replaces the second Mac's own permanent Spaces, hidden items and rules, project grouping and groups inside groups. Changes
+arrive within a minute, or as soon as you go back to the window. To edit them, use the Mac you follow: the second one tells you
+so if you try. Your temporary Spaces, open Space and filters stay your own on each Mac.
+
+**Stop and forget token** ends it and keeps the last copy, which you can then edit.
+
 ## Good to know
 
-- Spaces are saved on this device only.
+- Spaces are saved on this device only, unless you publish or follow them.
 - Groups need **Thread groups** in **Settings → Labs**.
 - The open thread still shows in a Space it isn't part of, by itself. Unspaced never does this.
 - Space windows aren't reopened when the app restarts, and you can't drag threads in one.

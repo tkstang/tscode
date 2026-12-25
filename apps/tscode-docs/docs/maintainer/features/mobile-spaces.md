@@ -7,7 +7,7 @@ description: "How one desktop profile shares Space definitions with a phone and 
 
 The phone needs the same [Spaces](spaces.md) as the desktop, but each device chooses which Space to open.
 One desktop profile owns the definitions. It sends a complete copy to a separate private service.
-A phone can read that copy. Pairing with each T3 environment is still required to see its threads.
+A phone or [another Mac](follow-spaces.md) can read that copy. Pairing with each T3 environment is still required to see its threads.
 See [The phone app](../../consumer/phone.md) for setup.
 
 ## What crosses the network
@@ -18,8 +18,9 @@ allowed origins and separate read and write tokens. Treat the snapshot as privat
 
 The version 1 snapshot contains permanent Spaces and their membership, grouping mode and overrides,
 hidden items and rules, and the Automations Space switch. It excludes thread messages, temporary Spaces,
-device selection and Blocked dismissals. A new profile cannot publish an empty list. Removing the last
-permanent Space from an active publisher can clear the list.
+device selection and Blocked dismissals. Which group sits inside which goes in a second document at `/groups`,
+because installed iPhone builds reject a snapshot with a field they don't know. A new profile cannot publish an empty list. Removing the last
+permanent Space from an active publisher can clear the list. Group links are sent once there has been one.
 
 ## What to preserve
 
@@ -33,6 +34,9 @@ permanent Space from an active publisher can clear the list.
 - The web client re-exports the Space model and membership rules from `packages/client-runtime/src/mobileSpaces/`.
   Keep the snapshot parser compatible with installed readers and the running service. See [Phone builds](../phone-builds.md)
   before changing the format or merging a new nightly into the phone branch.
+
+Update the running service before installing a build that sends a new document. An older service answers 404,
+and the settings page then says the endpoint rejected the update.
 
 ## Check a change
 

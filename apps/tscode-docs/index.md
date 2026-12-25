@@ -32,6 +32,7 @@
     - [Every Space](docs/maintainer/features/every-space.md) — Switches that bring other Spaces' waiting, blocked or working threads into the open one.
     - [Spaces](docs/maintainer/features/spaces.md) — Named sets of projects, groups and threads, and how the sidebar shows one at a time.
     - [Publish Spaces](docs/maintainer/features/mobile-spaces.md) — How one desktop profile shares Space definitions with a phone and protects the last complete copy.
+    - [Follow another Mac](docs/maintainer/features/follow-spaces.md) — How a second desktop shows the Spaces one Mac publishes, and why it can't edit them.
     - [Groups inside groups](docs/maintainer/features/group-nesting.md) — Two levels of thread groups: how they list, fold and move, and where the link is kept.
     - [Proposed Spaces in chat](docs/maintainer/features/space-proposals.md) — A box in a chat message that lists Space changes an agent suggests, with Apply and Undo.
     - [Space dots](docs/maintainer/features/space-dots.md) — The Space drop-down and dots: switching, styling, ordering and temporary Spaces.

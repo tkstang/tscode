@@ -12,6 +12,8 @@ import {
   republishSpaces,
   usePublisherStatus,
 } from "../sidebar/spaces/spacePublisher";
+import { useSpaceFollow } from "../sidebar/spaces/spaceFollow";
+import { configureSpaceFollower, refreshFollowedSpaces } from "../sidebar/spaces/spaceFollower";
 import { Input } from "../ui/input";
 import { SpaceDotChoices } from "../sidebar/spaces/SpaceDotSettings";
 import { Button } from "../ui/button";
@@ -43,6 +45,7 @@ export function SpacesSettingsPanel() {
       <AutomationsSpaceSection />
       <SpaceSwitchingSection />
       <SpacePublisherSection />
+      <SpaceFollowerSection />
     </SettingsPageContainer>
   );
 }
@@ -138,7 +141,14 @@ function SpacesEditor({
           </form>
           {!store.spaces.some((space) => space.rest) && (
             <div className="flex flex-wrap items-center gap-2 px-1 py-2">
-              <Button variant="outline" size="sm" onClick={() => setSelected(store.addUnspaced())}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const id = store.addUnspaced();
+                  if (id !== null) setSelected(id);
+                }}
+              >
                 <PlusIcon />
                 Add Unspaced
               </Button>
@@ -399,17 +409,20 @@ const publishingMessages = {
 };
 
 function SpacePublisherSection() {
+  const following = useSpaceFollow((state) => state.following);
   const { enabled, status } = usePublisherStatus();
   const [saving, setSaving] = useState(false);
   return (
     <SettingsSection
       id="publish-spaces"
       title="Publish Spaces"
-      description="Use one profile to send permanent Spaces and their members, project paths, grouping settings, hidden items and rules, and the Automations Space setting to a trusted endpoint. This profile saves the write token. Stopping leaves the last published copy in place."
+      description="Use one profile to send permanent Spaces and their members, project paths, grouping settings, hidden items and rules, the Automations Space setting and which groups sit inside others to a trusted endpoint. This profile saves the write token. Stopping leaves the last published copy in place."
     >
       <div className="grid gap-3 p-3 text-sm">
         <p role="status" className="text-muted-foreground">
-          {publishingMessages[status]}
+          {following
+            ? "Not available while this Mac follows another one."
+            : publishingMessages[status]}
         </p>
         {enabled ? (
           <div className="flex gap-2">
@@ -435,50 +448,132 @@ function SpacePublisherSection() {
             </Button>
           </div>
         ) : status !== "unsupported" ? (
-          <form
-            autoComplete="off"
-            className="grid gap-3"
-            onSubmit={async (event) => {
-              event.preventDefault();
-              const form = event.currentTarget;
-              const data = new FormData(form);
-              setSaving(true);
-              await configureSpacePublisher({
-                endpoint: String(data.get("endpoint") ?? ""),
-                token: String(data.get("token") ?? "").trim(),
-              });
-              setSaving(false);
-            }}
-          >
-            <label className="grid gap-1">
-              Endpoint URL ending in /spaces
-              <Input
-                name="endpoint"
-                type="url"
-                required
-                spellCheck={false}
-                autoCapitalize="none"
-                font="mono"
-              />
-            </label>
-            <label className="grid gap-1">
-              Write token
-              <Input
-                name="token"
-                type="password"
-                required
-                autoComplete="new-password"
-                spellCheck={false}
-              />
-            </label>
-            <div>
-              <Button type="submit" size="sm" disabled={saving}>
-                Start publishing
-              </Button>
-            </div>
-          </form>
+          following ? null : (
+            <ServiceForm
+              tokenLabel="Write token"
+              submitLabel="Start publishing"
+              onSubmit={configureSpacePublisher}
+            />
+          )
         ) : null}
       </div>
     </SettingsSection>
+  );
+}
+
+const followMessages = {
+  off: "This Mac keeps its own Spaces.",
+  waiting: "Waiting for settings to load.",
+  loading: "Getting the Spaces…",
+  current: "Up to date. Checks every minute while this window is visible.",
+  empty: "Nothing is published there yet. This Mac’s Spaces stay as they are until then.",
+  unavailable: "Can’t reach the endpoint. Showing the last copy and retrying automatically.",
+  rejected: "The endpoint refused. Check its address and the read token. Showing the last copy.",
+  damaged: "The published copy can’t be read by this version. Showing the last good copy.",
+  storage: "Can’t access the settings for following on this device.",
+  invalid:
+    "Enter an HTTPS URL ending in /spaces without credentials, query or fragment, and a valid read token. HTTP is allowed on loopback only.",
+};
+
+/** Custom (tkstang/follow-spaces): this Mac shows the Spaces another one publishes. */
+function SpaceFollowerSection() {
+  const { following, status } = useSpaceFollow();
+  const publishing = usePublisherStatus((state) => state.enabled);
+  const unsupported = usePublisherStatus((state) => state.status === "unsupported");
+  const [saving, setSaving] = useState(false);
+  if (publishing || unsupported) return null;
+  return (
+    <SettingsSection
+      id="follow-spaces"
+      title="Follow another Mac"
+      description="Show the Spaces, project grouping, hidden items and rules, and groups inside groups that another Mac publishes. They replace this Mac’s own, and you change them on that Mac. Temporary Spaces, the open Space and the other options on this page stay this Mac’s. Stopping keeps the last copy here."
+    >
+      <div className="grid gap-3 p-3 text-sm">
+        <p role="status" className="text-muted-foreground">
+          {followMessages[status]}
+        </p>
+        {following ? (
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={saving || status === "loading"}
+              onClick={refreshFollowedSpaces}
+            >
+              Check now
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost-destructive"
+              disabled={saving}
+              onClick={async () => {
+                setSaving(true);
+                await configureSpaceFollower(null);
+                setSaving(false);
+              }}
+            >
+              Stop and forget token
+            </Button>
+          </div>
+        ) : (
+          <ServiceForm
+            tokenLabel="Read token"
+            submitLabel="Start following"
+            onSubmit={configureSpaceFollower}
+          />
+        )}
+      </div>
+    </SettingsSection>
+  );
+}
+
+function ServiceForm(props: {
+  readonly tokenLabel: string;
+  readonly submitLabel: string;
+  readonly onSubmit: (config: { endpoint: string; token: string }) => Promise<void>;
+}) {
+  const [saving, setSaving] = useState(false);
+  return (
+    <form
+      autoComplete="off"
+      className="grid gap-3"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        setSaving(true);
+        await props.onSubmit({
+          endpoint: String(data.get("endpoint") ?? ""),
+          token: String(data.get("token") ?? "").trim(),
+        });
+        setSaving(false);
+      }}
+    >
+      <label className="grid gap-1">
+        Endpoint URL ending in /spaces
+        <Input
+          name="endpoint"
+          type="url"
+          required
+          spellCheck={false}
+          autoCapitalize="none"
+          font="mono"
+        />
+      </label>
+      <label className="grid gap-1">
+        {props.tokenLabel}
+        <Input
+          name="token"
+          type="password"
+          required
+          autoComplete="new-password"
+          spellCheck={false}
+        />
+      </label>
+      <div>
+        <Button type="submit" size="sm" disabled={saving}>
+          {props.submitLabel}
+        </Button>
+      </div>
+    </form>
   );
 }

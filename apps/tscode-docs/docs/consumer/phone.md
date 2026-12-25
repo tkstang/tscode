@@ -55,7 +55,7 @@ Choose just one Mac to send your Spaces to a private service you run. The phone 
    the **Snapshot URL**, and the **Phone read token**, which is a different token. Then tap **Save Space sync settings**.
 
 The Mac sends permanent Spaces, their members, project paths, grouping settings, hidden items and rules,
-and the Automations Space setting. Temporary Spaces and the selected Space stay on the device.
+the Automations Space setting and which groups sit inside others. Temporary Spaces and the selected Space stay on the device.
 Only use a service you trust. The desktop profile saves the write token.
 
 Choose **Publish now** to resend the current copy. **Stop and forget token** stops future updates and leaves

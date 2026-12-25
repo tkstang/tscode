@@ -4,15 +4,16 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
 import * as NodePath from "node:path";
+import { parseGroupLinks } from "../../packages/client-runtime/src/mobileSpaces/groupLinks.ts";
 import { parseSpaceSnapshot } from "../../packages/client-runtime/src/mobileSpaces/snapshot.ts";
 
 const maxBytes = 1024 * 1024;
 
-function validate(bytes: Buffer) {
+function validate(bytes: Buffer, parse: (value: unknown) => object | null) {
   try {
     const value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-    const snapshot = parseSpaceSnapshot(value);
-    return snapshot === null ? null : Buffer.from(JSON.stringify(snapshot));
+    const document = parse(value);
+    return document === null ? null : Buffer.from(JSON.stringify(document));
   } catch {
     return null;
   }
@@ -37,6 +38,12 @@ export function createSpaceServer(env: NodeJS.ProcessEnv) {
     );
   }
   if (!file || !NodePath.isAbsolute(file)) throw new Error("Set an absolute SPACES_FILE path.");
+  // Group links have a file of their own: iPhone builds reject a snapshot with unknown fields.
+  const groupsFile = file.replace(/(?:\.json)?$/u, ".groups.json");
+  const documents = new Map([
+    ["/spaces", { file, parse: parseSpaceSnapshot }],
+    ["/groups", { file: groupsFile, parse: parseGroupLinks }],
+  ] as const);
   const origins = (env.SPACES_ORIGINS ?? "")
     .split(",")
     .map((s) => s.trim())
@@ -57,7 +64,9 @@ export function createSpaceServer(env: NodeJS.ProcessEnv) {
     };
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Vary", "Origin");
-    if (req.url !== "/spaces") return finish(404);
+    const target = documents.get(req.url as "/spaces");
+    if (!target) return finish(404);
+    const { file, parse } = target;
     const origin = req.headers.origin;
     if (origin !== undefined) {
       if (!origins.includes(origin)) return finish(403);
@@ -83,7 +92,7 @@ export function createSpaceServer(env: NodeJS.ProcessEnv) {
         const stat = NodeFS.statSync(file, { throwIfNoEntry: false });
         if (!stat) return finish(404);
         if (!stat.isFile() || stat.size > maxBytes) return finish(500);
-        const data = validate(NodeFS.readFileSync(file));
+        const data = validate(NodeFS.readFileSync(file), parse);
         if (!data || data.length > maxBytes) return finish(500);
         res.setHeader("Content-Type", "application/json");
         return finish(200, data);
@@ -97,10 +106,10 @@ export function createSpaceServer(env: NodeJS.ProcessEnv) {
         if (size > maxBytes) return finish(413);
         chunks.push(chunk);
       }
-      const data = validate(Buffer.concat(chunks));
+      const data = validate(Buffer.concat(chunks), parse);
       if (!data) return finish(400);
       if (data.length > maxBytes) return finish(413);
-      // One process owns the file. Synchronous replacement serializes completed uploads.
+      // One process owns the files. Synchronous replacement serializes completed uploads.
       replace(file, data);
       return finish(204);
     } catch {

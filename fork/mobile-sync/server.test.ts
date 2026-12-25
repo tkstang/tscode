@@ -73,5 +73,22 @@ NodeTest.test(
     NodeAssert.equal((await put(valid.padEnd(1024 * 1024 + 1))).status, 413);
     NodeAssert.deepEqual(JSON.parse(NodeFS.readFileSync(file, "utf8")), snapshot);
     NodeAssert.deepEqual(await (await get()).json(), snapshot);
+
+    const groupsUrl = url.replace("/spaces", "/groups");
+    const putGroups = (outer: unknown) =>
+      fetch(groupsUrl, {
+        method: "PUT",
+        headers: { ...auth(write), Origin: origin, "Content-Type": "application/json" },
+        body: JSON.stringify({ version: 1, outer }),
+      });
+    NodeAssert.equal((await fetch(groupsUrl)).status, 401);
+    NodeAssert.equal((await fetch(groupsUrl, { headers: auth(read) })).status, 404);
+    NodeAssert.equal((await putGroups({ models: "tools" })).status, 204);
+    NodeAssert.equal((await putGroups({ models: "tools", tools: "all" })).status, 400);
+    NodeAssert.deepEqual(await (await fetch(groupsUrl, { headers: auth(read) })).json(), {
+      version: 1,
+      outer: { models: "tools" },
+    });
+    NodeAssert.deepEqual(await (await get()).json(), snapshot);
   },
 );

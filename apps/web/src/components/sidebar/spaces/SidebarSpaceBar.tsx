@@ -287,17 +287,18 @@ export function SidebarSpaceBar(props: {
           selectSpace(id);
         }}
         onPage={setPage}
-        onNew={() => setPage({ kind: "space", id: createSpace(), naming: true })}
-        onSaveFilter={() =>
-          setPage({
-            kind: "space",
-            id: createSpace({ projectKeys: savableScopeKeys }),
-            naming: true,
-          })
-        }
+        onNew={() => {
+          const id = createSpace();
+          if (id !== null) setPage({ kind: "space", id, naming: true });
+        }}
+        onSaveFilter={() => {
+          const id = createSpace({ projectKeys: savableScopeKeys });
+          if (id !== null) setPage({ kind: "space", id, naming: true });
+        }}
         onAddUnspaced={() => {
           closeMenu();
-          selectSpace(store.addUnspaced());
+          const id = store.addUnspaced();
+          if (id !== null) selectSpace(id);
         }}
         onManage={() => {
           closeMenu();

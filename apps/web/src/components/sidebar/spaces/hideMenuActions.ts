@@ -4,6 +4,7 @@ import type { ContextMenuItem } from "@t3tools/contracts";
 import { toastManager } from "../../ui/toast";
 import { escapeRegExp } from "./sidebarSpaces.logic";
 import { useSidebarSpacesStore } from "./sidebarSpacesStore";
+import { refuseFollowedEdit } from "./spaceFollow";
 
 /**
  * Custom (tkstang/sidebar-attention): the sidebar's right-click Hide items. Each returns its
@@ -34,17 +35,16 @@ export function threadHideActions(thread: { readonly key: string; readonly title
   return {
     item,
     handle(id: string | null): id is HideThreadId {
+      if (id !== "hide-thread" && id !== "unhide-thread") return false;
+      if (refuseFollowedEdit()) return true;
       const { setThreadHidden } = useSidebarSpacesStore.getState();
       if (id === "hide-thread") {
         setThreadHidden(thread.key, true);
         showHiddenToast("Thread hidden", thread.title, () => setThreadHidden(thread.key, false));
         return true;
       }
-      if (id === "unhide-thread") {
-        setThreadHidden(thread.key, false);
-        return true;
-      }
-      return false;
+      setThreadHidden(thread.key, false);
+      return true;
     },
   };
 }
@@ -72,6 +72,10 @@ export function projectHideActions(
       { id: "hide-projects-like", label: "Hide projects like this…" },
     ],
     handle(id: string | null) {
+      if (id !== "hide-project" && id !== "unhide-project" && id !== "hide-projects-like") {
+        return false;
+      }
+      if (refuseFollowedEdit()) return true;
       const store = useSidebarSpacesStore.getState();
       if (id === "hide-project") {
         store.setProjectsHidden(keys, true);
@@ -80,7 +84,7 @@ export function projectHideActions(
         );
       } else if (id === "unhide-project") {
         store.setProjectsHidden(keys, false);
-      } else if (id === "hide-projects-like") {
+      } else {
         const ruleId = store.addHiddenRule({
           target: "project",
           pattern: `^${escapeRegExp(group.displayName)}`,
@@ -88,7 +92,7 @@ export function projectHideActions(
         });
         store.setFocusedRuleId(ruleId);
         openRule();
-      } else return false;
+      }
       return true;
     },
   };

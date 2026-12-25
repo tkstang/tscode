@@ -257,7 +257,7 @@ function NewSpaceMenu(props: {
   const createEmpty = (temporary: boolean) => {
     naming.current = true;
     const id = createSpace({ temporary });
-    if (triggerRef.current) props.onCreated(id, triggerRef.current);
+    if (id !== null && triggerRef.current) props.onCreated(id, triggerRef.current);
   };
   return (
     <Menu

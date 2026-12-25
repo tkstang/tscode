@@ -4,7 +4,8 @@ import { createMemoryStorage } from "~/lib/storage";
 import { useUiStateStore } from "~/uiStateStore";
 import { DEFAULT_SIDEBAR_SPACES_STATE } from "./sidebarSpaces.logic";
 import { threadSpaceActions } from "./SpaceMembershipMenu";
-import { readSpaceSources, useSidebarSpacesStore } from "./sidebarSpacesStore";
+import { adoptFollowedSpaces, readSpaceSources, useSidebarSpacesStore } from "./sidebarSpacesStore";
+import { useSpaceFollow } from "./spaceFollow";
 import { narrowingAfterStoredChange, type SpaceNarrowing } from "./spaceNarrowing.logic";
 
 const KEYS = ["stoa", "vault"];
@@ -150,4 +151,57 @@ it("keeps damaged raw membership visible to the publisher during automatic selec
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+describe("a Mac that follows another", () => {
+  const followed = {
+    version: 1,
+    spaces: [{ id: "tools", name: "Agent Tools", projectKeys: ["metas"] }],
+    hiddenRules: [],
+    hiddenProjectKeys: [],
+    hiddenThreadKeys: ["host:t"],
+    automationsSpaceEnabled: false,
+    projectGrouping: "separate",
+    projectGroupingOverrides: {},
+  } as const;
+
+  afterEach(() => {
+    useSpaceFollow.setState({ following: false });
+  });
+
+  it("takes the other's Spaces, keeps its own temporary ones and leaves a Space that is gone", () => {
+    const temporary = store().addSpace("Mine", ["pmc"], [], true);
+    adoptFollowedSpaces(followed);
+    expect(store().spaces.map((space) => space.id)).toEqual(["tools", temporary]);
+    expect(store().hiddenThreadKeys).toEqual(["host:t"]);
+    expect(store().automationsSpaceEnabled).toBe(false);
+    expect(store().selection).toBeNull();
+    expect(useUiStateStore.getState().sidebarProjectScopeKeys).toEqual([]);
+    const { spaces } = store();
+    adoptFollowedSpaces(structuredClone(followed));
+    expect(store().spaces).toBe(spaces);
+  });
+
+  it("refuses edits to what it copies and still allows its own", () => {
+    useSpaceFollow.setState({ following: true });
+    store().renameSpace("work", "Renamed");
+    store().removeSpace("personal");
+    store().addSpace("New", []);
+    store().setThreadHidden("host:t", true);
+    store().addHiddenRule();
+    store().setAutomationsSpaceEnabled(!store().automationsSpaceEnabled);
+    expect(store().spaces).toEqual([personal, work]);
+    expect(store().hiddenThreadKeys).toEqual([]);
+    expect(store().hiddenRules).toEqual([]);
+    expect(store().automationsSpaceEnabled).toBe(
+      DEFAULT_SIDEBAR_SPACES_STATE.automationsSpaceEnabled,
+    );
+    expect(useUiStateStore.getState().sidebarProjectScopeKeys).toEqual(KEYS);
+    store().addSpace("Mine", [], [], true);
+    store().setFilter("showHiddenThreads", true);
+    store().setSelection(null);
+    expect(store().spaces.map((space) => space.name)).toEqual(["Personal", "Work", "Mine"]);
+    expect(store().showHiddenThreads).toBe(true);
+    expect(store().selection).toBeNull();
+  });
 });

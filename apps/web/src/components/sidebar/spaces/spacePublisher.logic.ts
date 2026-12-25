@@ -2,6 +2,7 @@ import {
   parseSpaceSnapshot,
   type SpaceSnapshot,
 } from "@t3tools/client-runtime/mobile-spaces/snapshot";
+import type { GroupLinksDocument } from "@t3tools/client-runtime/mobile-spaces/groupLinks";
 import type { ProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import { publisherEndpoint } from "@t3tools/client-runtime/mobile-spaces/endpoint";
 import * as Hex from "effect/encoding/Hex";
@@ -70,6 +71,13 @@ export function storedSpaceSnapshot(
 
 export { publisherEndpoint };
 
+/** The service keeps group links apart: iPhone builds reject a snapshot with fields they don't know. */
+export type SpaceDocument = "spaces" | "groups";
+
+export function documentUrl(endpoint: string, name: SpaceDocument) {
+  return new URL(`/${name}`, endpoint).href;
+}
+
 interface PublishAttempt {
   readonly last: string;
   readonly force?: boolean;
@@ -81,10 +89,26 @@ interface PublishAttempt {
 }
 
 export async function publishSpaceSnapshot(snapshot: SpaceSnapshot, attempt: PublishAttempt) {
+  if (snapshot.spaces.length === 0 && attempt.last === "new") return "empty";
+  return publishDocument("spaces", snapshot, attempt);
+}
+
+/** Sends nothing until there is a first link, so a new profile can't clear the published ones. */
+export async function publishGroupLinks(
+  outer: GroupLinksDocument["outer"],
+  attempt: PublishAttempt,
+) {
+  if (Object.keys(outer).length === 0 && attempt.last === "new") return "published";
+  return publishDocument("groups", { version: 1, outer }, attempt);
+}
+
+async function publishDocument(
+  name: SpaceDocument,
+  value: SpaceSnapshot | GroupLinksDocument,
+  attempt: PublishAttempt,
+) {
   const { last, signal } = attempt;
-  const empty = snapshot.spaces.length === 0;
-  if (empty && last === "new") return "empty";
-  const body = JSON.stringify(snapshot);
+  const body = JSON.stringify(value);
   const bytes = new TextEncoder().encode(body);
   if (bytes.byteLength > 1024 * 1024) return "oversized";
   const fingerprint = Hex.encode(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
@@ -98,7 +122,7 @@ export async function publishSpaceSnapshot(snapshot: SpaceSnapshot, attempt: Pub
   // to the last acknowledged value must send again after an uncertain PUT.
   attempt.save("pending");
   attempt.sending();
-  const response = await fetch(profile.endpoint, {
+  const response = await fetch(documentUrl(profile.endpoint, name), {
     method: "PUT",
     headers: {
       "Content-Type": "application/json",

@@ -52,8 +52,8 @@ that a topic is part of another. He chose the design from a clickable mockup on 
 
 - Dragging can't put a group inside another, take it out, or reorder inner groups yet. Use the menu.
 - A thread in an inner group can be dragged to the composer or held over another thread, but not reordered.
-- The phone lists the groups separately. The link is to be shared through [Publish Spaces](mobile-spaces.md) in a document of its
-  own: iPhone build 3 rejects a Spaces snapshot with a field it doesn't know.
+- The phone lists the groups separately. The links are published in a [document of their own](mobile-spaces.md), which it
+  doesn't read yet. [Another Mac](follow-spaces.md) can follow them.
 
 ## Updating T3
 

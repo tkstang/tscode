@@ -10,6 +10,7 @@ import { toastManager } from "../../ui/toast";
 import { leaveCaptains } from "../captains/captainsStore";
 import { resolveHeldSelection, spaceSelectionKeys } from "./sidebarSpaces.logic";
 import { useSidebarSpacesStore } from "./sidebarSpacesStore";
+import { refuseFollowedEdit } from "./spaceFollow";
 import type { TakenGroup } from "./spaceDots.logic";
 
 export interface SpaceGroup {
@@ -70,8 +71,9 @@ export function createSpace(
     readonly temporary?: boolean;
     readonly open?: boolean;
   } = {},
-): string {
+): string | null {
   const { groups = [], projectKeys = [], temporary = false, open = true } = input;
+
   const store = useSidebarSpacesStore.getState();
   const scopeKeys = useUiStateStore.getState().sidebarProjectScopeKeys;
   const before = {
@@ -85,7 +87,8 @@ export function createSpace(
   let name = base;
   for (let n = 2; names.has(name); n++) name = `${base} ${n}`;
   const groupIds = groups.map((group) => group.id);
-  const id = store.addSpace(name, projectKeys, groupIds, temporary)!;
+  const id = store.addSpace(name, projectKeys, groupIds, temporary);
+  if (id === null) return null;
   if (!temporary) store.takeGroups(id, describeGroups(groupIds));
   if (open) openSpace(id);
   if (groups.length === 0) return id;
@@ -94,6 +97,7 @@ export function createSpace(
     return id;
   }
   notify("Space made", movedNotice(groups.length), () => {
+    if (refuseFollowedEdit()) return;
     const current = useSidebarSpacesStore.getState();
     const ui = useUiStateStore.getState();
     const held = resolveHeldSelection(current, ui.sidebarProjectScopeKeys)?.space.id === id;
@@ -116,7 +120,7 @@ const movedNotice = (count: number) =>
 export function makeSpacePermanent(id: string) {
   const store = useSidebarSpacesStore.getState();
   const space = store.spaces.find((candidate) => candidate.id === id);
-  if (!space?.temporary) return;
+  if (!space?.temporary || refuseFollowedEdit()) return;
   const groupIds = space.groupIds ?? [];
   store.setTemporary(id, false);
   store.takeGroups(id, describeGroups(groupIds));
@@ -138,6 +142,8 @@ export async function confirmRemoveSpace(space: {
 }): Promise<void> {
   const api = readLocalApi();
   if (!api) return;
+  const { spaces } = useSidebarSpacesStore.getState();
+  if (!spaces.find(({ id }) => id === space.id)?.temporary && refuseFollowedEdit()) return;
   const confirmed = await settlePromise(() =>
     api.dialogs.confirm(
       [

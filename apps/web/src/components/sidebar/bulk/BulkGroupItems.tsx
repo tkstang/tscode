@@ -179,8 +179,7 @@ function SeveralGroupsSpaceItems(props: {
         <MenuItem
           key={String(temporary)}
           onClick={() => {
-            createSpace({ groups, temporary, open });
-            clearSidebarSelection();
+            if (createSpace({ groups, temporary, open }) !== null) clearSidebarSelection();
           }}
         >
           <LayersPlusIcon />

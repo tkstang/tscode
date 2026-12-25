@@ -11,6 +11,7 @@ import { useQuietThreadShells } from "~/state/entities";
 import { Button } from "../../ui/button";
 import type { SidebarSpace } from "./sidebarSpaces.logic";
 import { useSidebarSpacesStore } from "./sidebarSpacesStore";
+import { refuseFollowedEdit } from "./spaceFollow";
 import {
   parseSpaceProposal,
   planSpaceProposal,
@@ -79,14 +80,14 @@ function ProposalBox({ code, proposal }: { readonly code: string; readonly propo
     : plan.problem;
 
   const apply = () => {
-    if (plan.problem !== null) return;
+    if (plan.problem !== null || refuseFollowedEdit()) return;
     useSidebarSpacesStore.getState().replaceSpaces(plan.spaces);
     useAppliedProposals.setState({
       [code]: { cards: plan.cards, before: spaces, after: plan.spaces },
     });
   };
   const undo = () => {
-    if (!applied) return;
+    if (!applied || refuseFollowedEdit()) return;
     useSidebarSpacesStore.getState().replaceSpaces(applied.before);
     forgetApplied(code);
   };

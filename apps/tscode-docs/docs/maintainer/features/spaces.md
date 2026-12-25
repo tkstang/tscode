@@ -142,8 +142,7 @@ Space-scoped.
 
 ## Known gaps
 
-- **Spaces stay separate on each Mac.** The optional phone publisher has one writer. It does not
-  copy definitions into other desktop profiles.
+- **Only one Mac can edit shared Spaces.** Others keep their own, or [follow](follow-spaces.md) the one that publishes.
 - A Space that holds a project lists that project's threads whatever their group. Their group's heading
   then shows with only those threads under it, which looks as if the group were in the Space. It
   confused Thomas on 2026-12-16; adding the group to the Space is the way out.

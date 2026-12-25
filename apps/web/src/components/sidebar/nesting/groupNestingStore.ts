@@ -1,3 +1,4 @@
+import * as Equal from "effect/Equal";
 import { create } from "zustand";
 
 import {
@@ -34,6 +35,27 @@ export function setOuterGroup(groupId: string, outerId: string | null): () => vo
   save(after);
   return () =>
     save(withoutGroupLinkChange(useGroupNestingStore.getState().links, { groupId, before, after }));
+}
+
+/** Custom (tkstang/follow-spaces): the links of the Mac this one follows. */
+export function adoptGroupLinks(links: GroupLinks) {
+  if (!Equal.equals(useGroupNestingStore.getState().links, links)) save(links);
+}
+
+/**
+ * The links to publish, or null when nothing saved agrees with the screen. That includes no saved
+ * links at all: an empty list is published only when the user took the last one out.
+ */
+export function storedGroupLinks(): GroupLinks | null {
+  const { links } = useGroupNestingStore.getState();
+  const raw = window.localStorage.getItem(GROUP_NESTING_STORAGE_KEY);
+  if (raw === null) return null;
+  try {
+    const stored: unknown = JSON.parse(raw);
+    return Equal.equals(stored, { outer: links }) ? links : null;
+  } catch {
+    return null;
+  }
 }
 
 function save(links: GroupLinks) {

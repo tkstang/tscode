@@ -7,9 +7,12 @@ import {
   subscribeClientSettings,
   subscribeClientSettingsHydration,
 } from "~/hooks/useSettings";
+import { storedGroupLinks, useGroupNestingStore } from "../nesting/groupNestingStore";
 import { useSidebarSpacesStore, readSpaceSources } from "./sidebarSpacesStore";
+import { FOLLOW_SPACES_STORAGE_KEY } from "./spaceFollow";
 import {
   publisherEndpoint,
+  publishGroupLinks,
   publishSpaceSnapshot,
   storedSpaceSnapshot,
 } from "./spacePublisher.logic";
@@ -19,7 +22,9 @@ import {
   savePublisherProfile,
 } from "./spacePublisherProfile";
 
-const checkpoint = "t3code:custom:space-publisher:v1";
+export const SPACE_PUBLISHER_STORAGE_KEY = "t3code:custom:space-publisher:v1";
+const checkpoint = SPACE_PUBLISHER_STORAGE_KEY;
+const groupsCheckpoint = "t3code:custom:space-publisher-groups:v1";
 type Status =
   | "off"
   | "waiting"
@@ -68,6 +73,8 @@ export async function configureSpacePublisher(config: { endpoint: string; token:
     await navigator.locks.request(checkpoint, async () => {
       if (config && endpoint) {
         if (window.localStorage.getItem(checkpoint) !== null) return;
+        // One Mac either publishes or follows (tkstang/follow-spaces); they share the profile.
+        if (window.localStorage.getItem(FOLLOW_SPACES_STORAGE_KEY) !== null) return;
         await savePublisherProfile(endpoint, config.token);
         try {
           window.localStorage.setItem(checkpoint, "new");
@@ -78,6 +85,7 @@ export async function configureSpacePublisher(config: { endpoint: string; token:
       } else {
         await forgetPublisherProfile();
         window.localStorage.removeItem(checkpoint);
+        window.localStorage.removeItem(groupsCheckpoint);
       }
     });
     refresh();
@@ -116,11 +124,13 @@ function refresh() {
       return status("empty");
     const snapshot = storedSpaceSnapshot(state, readSpaceSources(), getClientSettings());
     if (!snapshot) return status("incomplete");
-    const result = await publishSpaceSnapshot(snapshot, {
+
+    const forced = force;
+    const attempt = (key: string, last: string) => ({
       last,
-      force,
+      force: forced,
       readProfile: readPublisherProfile,
-      save: (next) => window.localStorage.setItem(checkpoint, next),
+      save: (next: string) => window.localStorage.setItem(key, next),
       signal,
       stale,
       sending: () => {
@@ -128,6 +138,13 @@ function refresh() {
         status("publishing");
       },
     });
+    let result: Status | null = await publishSpaceSnapshot(snapshot, attempt(checkpoint, last));
+    const lastLinks = window.localStorage.getItem(groupsCheckpoint) ?? "new";
+    if (result === "published" && !stale()) {
+      const links = storedGroupLinks();
+      if (links) result = await publishGroupLinks(links, attempt(groupsCheckpoint, lastLinks));
+      else if (lastLinks !== "new") result = "incomplete";
+    }
     if (stale() || !result) return;
     status(result);
     if (result === "unavailable" || result === "rejected") {
@@ -149,6 +166,7 @@ function refresh() {
 
   const unsubscribe = [
     useSidebarSpacesStore.subscribe(changed),
+    useGroupNestingStore.subscribe(changed),
     subscribeClientSettings(changed),
     subscribeClientSettingsHydration(changed),
   ];
