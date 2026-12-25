@@ -192,6 +192,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useMetasOnOpen } from "./metas/useMetas"; // Custom (tkstang/metas-panels)
 import { BackgroundThreadContext } from "./chat/backgroundThread";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import {
@@ -1263,6 +1264,7 @@ export default function ChatView(props: ChatViewProps) {
     return labels;
   })();
   const activeThreadRef = useActiveThreadRef(activeThread);
+  useMetasOnOpen(isServerThread ? activeThreadRef : null); // Custom (tkstang/metas-panels)
   const activeThreadKey = activeThreadRef ? scopedThreadKey(activeThreadRef) : null;
   const activeEnvironmentServerBrowser = useEnvironmentSupportsServerBrowser(
     activeThreadRef?.environmentId ?? null,

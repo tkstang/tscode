@@ -451,6 +451,13 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/home",
     searchTerms: [msg("home inbox orca super.engineering reader token endpoint"), CUSTOM_T3_LABEL],
   },
+  // Custom (tkstang/metas-panels)
+  {
+    id: "home-metas",
+    title: msg("Metas"),
+    to: "/settings/home",
+    searchTerms: [msg("reader address token meta details files"), CUSTOM_T3_LABEL],
+  },
   {
     id: "home-reader-placement",
     title: msg("Home: Orca and super.engineering"),
@@ -543,6 +550,7 @@ const SETTINGS_SEARCH_ITEMS = [
     title: msg("Thread details"),
     to: "/settings/appearance",
     searchTerms: [
+      msg("Metas"), // Custom (tkstang/metas-panels)
       msg(
         "customize show hide panel card environment editor scripts branch pull request git changes servers automations lineage usage limits 5 hour weekly quota tokens context window",
       ),
