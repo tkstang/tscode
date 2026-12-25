@@ -147,12 +147,17 @@ function Panel({ Content, ...props }: PanelProps & { Content: ComponentType<Cont
   const headingRef = (node: HTMLHeadingElement | null) => {
     if (!node || !props.visible || lastHeading.current === selection.id) return;
     // Details can arrive after the user has moved on to typing.
-    const typing = isEditableFocused(node.ownerDocument.activeElement);
+    const active = node.ownerDocument.activeElement;
+    // An embedded page hides whether it is being typed in.
+    const typing = isEditableFocused(active) || !!active?.matches("iframe, webview");
     if (!typing && (previous || lastHeading.current)) node.focus({ preventScroll: true });
     lastHeading.current = selection.id;
   };
   const back = previous
-    ? () => selectMeta(props.threadRef, { id: previous, back: selection.back.slice(0, -1) })
+    ? () => {
+        lastHeading.current = selection.id;
+        selectMeta(props.threadRef, { id: previous, back: selection.back.slice(0, -1) });
+      }
     : undefined;
   if (reader.refused || !reader.hasToken)
     return (
