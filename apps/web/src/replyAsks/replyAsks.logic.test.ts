@@ -1,8 +1,14 @@
-import { ProviderInstanceId, RunId } from "@t3tools/contracts";
+import {
+  type OrchestrationV2ThreadProjection,
+  ProviderInstanceId,
+  RunId,
+} from "@t3tools/contracts";
+import { replyInTextAnswers } from "@t3tools/client-runtime/answer-notes";
+import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
 import { makeThreadFixture } from "../test-fixtures";
-import { markReplyAsk, replyAsksUser } from "./replyAsks.logic";
+import { markReplyAsk, replyAsksUser, runAsksUser } from "./replyAsks.logic";
 
 // Shapes real replies closed with, reworded.
 describe("replyAsksUser", () => {
@@ -63,6 +69,85 @@ describe("replyAsksUser", () => {
     ["options already decided", "- **A:** the old path.\n- **B:** the new path, now live."],
   ])("doesn't ask: %s", (_, reply) => {
     expect(replyAsksUser(reply)).toBe(false);
+  });
+});
+
+describe("a question closed without a choice", () => {
+  const at = (minute: number) => DateTime.makeUnsafe(Date.UTC(2026, 0, 1, 0, minute));
+  const question = (minute: number, change: object = {}) => ({
+    kind: "user_input",
+    status: "resolved",
+    responseCapability: { type: "live" },
+    createdAt: at(minute),
+    resolvedAt: at(minute + 1),
+    decision: "cancel",
+    ...change,
+  });
+  const asks = (
+    requests: ReadonlyArray<object>,
+    change: { run?: object; message?: object },
+    reply = "It is done.",
+  ) =>
+    runAsksUser(
+      {
+        runs: [{ id: "run", status: "completed", startedAt: at(0), ...change.run }],
+        runtimeRequests: requests,
+        messages: change.message
+          ? [{ runId: "run", role: "user", createdAt: at(9), ...change.message }]
+          : [],
+      } as unknown as Pick<
+        OrchestrationV2ThreadProjection,
+        "runs" | "messages" | "runtimeRequests"
+      >,
+      "run",
+      reply,
+    );
+  // What the card's ✕ answers.
+  const answers = replyInTextAnswers({
+    responseCapability: "live",
+    questions: [{ id: "q", options: [{ label: "Yes" }] }],
+  });
+  const setAside = question(1, { decision: undefined, answers });
+
+  it.each([
+    { after: "the agent's message", message: { createdBy: "user", creationSource: "mcp" } },
+    { after: "feedback on an approval", message: { createdBy: "user", creationSource: "server" } },
+  ])("blocks when it closed for a message and only $after followed", ({ message }) => {
+    expect(asks([question(1)], { message })).toBe(true);
+  });
+
+  it("doesn't block on an agent that waits because the user closed it here", () => {
+    const waiting = "Waiting on your next message.";
+    expect(asks([], {}, waiting)).toBe(true);
+    expect(asks([setAside], {}, waiting)).toBe(false);
+    // Once they have written, the reply is judged by its wording again.
+    const message = { createdBy: "user", creationSource: "web" };
+    expect(asks([setAside], { message }, waiting)).toBe(true);
+  });
+
+  it.each<{ why: string; requests: object[]; change?: Parameters<typeof asks>[1] }>([
+    { why: "it was asked again", requests: [question(1), question(3, { answers: { q: "Yes" } })] },
+    {
+      why: "the user dismissed a question that didn't block",
+      requests: [question(1, { responseCapability: { type: "message" } })],
+    },
+    {
+      why: "the user stopped the turn",
+      requests: [question(1)],
+      change: { run: { status: "interrupted" } },
+    },
+    {
+      why: "the user replied after the close",
+      requests: [question(1)],
+      change: { message: { createdBy: "user", creationSource: "web" } },
+    },
+    {
+      why: "an earlier turn asked it",
+      requests: [question(1)],
+      change: { run: { startedAt: at(5) } },
+    },
+  ])("doesn't block when $why", ({ requests, change = {} }) => {
+    expect(asks(requests, change)).toBe(false);
   });
 });
 

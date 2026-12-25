@@ -64,6 +64,7 @@ it("lists a report's threads with those that wait on the user first, and counts 
     Effect.succeed({
       runs: captain.runs,
       plans: [],
+      runtimeRequests: [],
       turnItems: [],
       messages: [
         {
