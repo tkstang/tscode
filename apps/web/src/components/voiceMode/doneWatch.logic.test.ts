@@ -146,7 +146,10 @@ describe("telling Thomas when work is done", () => {
     expect(acts.views()).toMatchObject([{ state: "sent" }]);
     await h.show("finished", [asking, run(2, "completed")]);
     expect(h.notes).toEqual([]);
-    await h.show("working", [asking, run(3, "running", "async-answer:late")]);
+    await h.show("input", [asking, run(3, "running", "async-answer:late")], {
+      pending: { ...state.pending, requestId: "other-async-question" },
+    });
+    expect(h.notes).toEqual([]);
     await h.show("finished", [asking, run(3, "completed", "async-answer:late")]);
     expect(h.notes).toHaveLength(1);
     expect(h.notes[0]).toContain('"Retry webhooks" finished.');

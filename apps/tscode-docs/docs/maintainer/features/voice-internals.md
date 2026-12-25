@@ -355,7 +355,8 @@ calls `watch_thread` for work already under way. `doneWatch.logic.ts` then waits
 - **An answer:** a live question follows the run that asked it, read just before sending. For an
   asynchronous question, follow the server's `async-answer:<requestId>` message. It can start a new
   run or join one already in progress. If neither a message nor a run can be identified at send time,
-  voice reports that the answer was sent but cannot be watched.
+  voice reports that the answer was sent but cannot be watched. Other asynchronous questions leave
+  the watch active because they do not stop the run.
 - **`watch_thread`:** the last run the thread still has to do, so queued ones count.
 
 The thread is read once at the start, then only when its row has changed and it isn't working, so a long run
