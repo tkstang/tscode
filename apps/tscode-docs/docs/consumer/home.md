@@ -23,7 +23,8 @@ Right-click any thread in the sidebar and choose **Show on Home Overview**. To s
 - **Reply to a passage.** Select text, then choose **Send as answer**, **Cite** to quote it with your own question, or **Ask in side chat** to open that thread with the quote ready.
 - **Write a message.** Use the box at the bottom. It goes to the Overview thread unless you pick another from its menu, which lists every thread the report links to.
 
-A sent choice shows a ✓ until the report changes.
+While a reply is sending, its text, quote and recipient stay fixed. If the send fails, you can
+edit the reply and try again. A sent choice shows a ✓ until the report changes.
 
 ## Work through the Inbox
 

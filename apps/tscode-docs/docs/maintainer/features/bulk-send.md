@@ -73,10 +73,12 @@ Every thread is sent to at once and keeps its own result. When all went out, the
 one notice. After a failure it stays open with the text, and **Retry** goes to the failed threads
 only. An unconfirmed send is never repeated, since it may have arrived. **New message** starts over,
 and so does emptying the box. A kept message counts as delivered only while its text is unchanged:
-opened for other threads and rewritten, it goes to all of them.
+opened for other threads and rewritten, it goes to all of them. If that rewrite fails and you
+restore the original text, Retry still skips threads that got or may have got the original.
 
-A message survives closing the dialog until it is sent or emptied, in this window until reload. A
-send goes on if the dialog is closed; a failure then shows a notice that opens it again.
+A message survives closing the dialog until it is sent or emptied, in this window until reload.
+That includes text typed after an unconfirmed send. A send goes on if the dialog is closed.
+A failure then shows a notice that opens it again.
 
 Agent calls, not decided by Thomas: snoozed threads stay out of Settle finished; a kept message
 skips threads that already have it when the composer opens for other threads.

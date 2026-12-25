@@ -69,7 +69,9 @@ export function OverviewSendSurface(props: {
 }) {
   const { source } = props;
   const rootRef = useRef<HTMLDivElement>(null);
-  const [request, setRequest] = useState<OverviewSendRequest | null>(null);
+  const nextId = useRef(0);
+  const [request, setRequest] = useState<(OverviewSendRequest & { id: number }) | null>(null);
+  const open = (next: OverviewSendRequest) => setRequest({ ...next, id: ++nextId.current });
   const sent = useOverviewSent((state) => state.sent);
   const reportKey = {
     environmentId: source.captain.ref.environmentId,
@@ -88,7 +90,7 @@ export function OverviewSendSurface(props: {
     event.preventDefault();
     event.stopPropagation();
     const line = item.firstElementChild ?? item;
-    setRequest({
+    open({
       ...boxPosition(line.getBoundingClientRect(), root),
       targets: sendTargets(item, root, source.captain),
       initialText: prefill,
@@ -135,11 +137,11 @@ export function OverviewSendSurface(props: {
         rootRef={rootRef}
         targetsAt={targetsAt}
         sentKeyAt={sentKeyAt}
-        onOpen={setRequest}
+        onOpen={open}
       />
       {request ? (
         <OverviewSendBox
-          key={`${request.top}:${request.left}:${request.initialText}`}
+          key={request.id}
           request={request}
           onClose={() => setRequest((current) => (current === request ? null : current))}
         />

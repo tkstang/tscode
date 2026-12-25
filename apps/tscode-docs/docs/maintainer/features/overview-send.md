@@ -44,6 +44,8 @@ item's targets by walking up through list items to the nearest thread chip; chip
 in `data-markdown-copy`, parsed with `parseThreadLinkHref`. `overviewSend.logic.ts` turns a choice's
 lead and its parents' leads into the prefill. `OverviewSendBox.tsx` sends with
 `startComposerTurn` in queue mode and treats an unknown outcome apart from a failure.
+Each open action gets a fresh box, even when two selections start at the same spot.
+The text, quote and recipient stay locked while the send is pending.
 `OverviewSelectionToolbar.tsx` uses upstream's `observeSelectionActions` and `useSideChat`. A send or side chat for a thread this client hasn't loaded uses the narrowest permission mode, never full access.
 `OverviewCaptainBox.tsx` sits beside the report in `HomeOverview.tsx`, sticky inside the page's
 scroller so it takes up its own room at the end; `threadsMentioned` finds its targets in the report's

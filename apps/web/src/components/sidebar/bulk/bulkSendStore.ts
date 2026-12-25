@@ -77,10 +77,11 @@ export function openBulkSend(threadKeys: ReadonlyArray<string>) {
 export const reopenBulkSend = () => set({ openId: ++lastOpenId });
 
 export function closeBulkSend() {
-  const { sending, results } = get();
-  const outcomes = Object.values(results);
-  // Everything that could go out has, so there is no draft to keep.
-  const done = !sending && outcomes.length > 0 && !outcomes.includes("failed");
+  const state = get();
+  const done =
+    !state.sending &&
+    Object.values(state.sentTexts).includes(state.text.trim()) &&
+    !Object.values(currentResults(state)).includes("failed");
   set({ openId: null, ...(done ? NO_DRAFT : {}) });
 }
 
@@ -111,8 +112,9 @@ export function currentResults(
   const text = state.text.trim();
   const kept = Object.entries(state.earlier).filter(([, sent]) => sent.text === text);
   return {
-    ...Object.fromEntries(kept.map(([key, { result }]) => [key, result])),
     ...state.results,
+    // A failed rewrite can't undo delivery of the text restored for Retry.
+    ...Object.fromEntries(kept.map(([key, { result }]) => [key, result])),
   };
 }
 
