@@ -64,7 +64,7 @@ jobs:
         if: matrix.name == 'Build'
         run: |
           sudo apt-get install -y -qq zsh > /dev/null
-          git fetch -q --no-tags https://github.com/pingdotgg/t3code.git '+refs/tags/v*nightly*:refs/tags/v*nightly*'
+          git fetch -q --no-tags https://github.com/pingdotgg/t3code.git '+refs/tags/*:refs/tags/*'
           echo "VP_HOME=$HOME/.vite-plus" >> "$GITHUB_ENV"
 
       - name: Install Chromium
