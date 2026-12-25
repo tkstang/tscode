@@ -69,9 +69,18 @@ export function OverviewSendSurface(props: {
 }) {
   const { source } = props;
   const rootRef = useRef<HTMLDivElement>(null);
-  const nextId = useRef(0);
-  const [request, setRequest] = useState<(OverviewSendRequest & { id: number }) | null>(null);
-  const open = (next: OverviewSendRequest) => setRequest({ ...next, id: ++nextId.current });
+  const [request, setRequest] = useState<(OverviewSendRequest & { key: string }) | null>(null);
+  const open = (next: OverviewSendRequest) => {
+    const key = JSON.stringify([
+      source.runId,
+      next.sentKey,
+      next.initialText,
+      next.quote,
+      next.targets.map(({ ref }) => ref),
+    ]);
+    // Reopening the same answer keeps its draft, pending send and unconfirmed-send warning.
+    setRequest((current) => (current?.key === key ? current : { ...next, key }));
+  };
   const sent = useOverviewSent((state) => state.sent);
   const reportKey = {
     environmentId: source.captain.ref.environmentId,
@@ -141,7 +150,7 @@ export function OverviewSendSurface(props: {
       />
       {request ? (
         <OverviewSendBox
-          key={request.id}
+          key={request.key}
           request={request}
           onClose={() => setRequest((current) => (current === request ? null : current))}
         />

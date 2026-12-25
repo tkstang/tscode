@@ -25,6 +25,7 @@ function report() {
         data-assistant-citation-thread="captain"
       >
         <li>
+          <strong>A:</strong>
           <span>Review the patch</span>
           <span data-markdown-copy="https://app.t3.codes/threads/env/other">Other</span>
         </li>
@@ -81,4 +82,20 @@ it("displays and sends the latest citation from the same spot on a line", async 
   expect(collectAssistantCitations(send.mock.calls[0]![1])).toMatchObject([
     { citation: { text: "Review the patch" } },
   ]);
+});
+
+it("keeps the draft and unconfirmed-send warning when the same choice is reopened", async () => {
+  const send = vi.mocked(sendToThread).mockReset().mockResolvedValue("unknown");
+  await using screen = await render(report());
+  const choice = screen.getByText("A:");
+  const field = screen.getByRole("textbox");
+  await choice.click({ modifiers: ["Meta"] });
+  await userEvent.keyboard(" with edits{Enter}");
+  await expect.element(screen.getByRole("status")).toBeVisible();
+  await choice.click({ modifiers: ["Meta"] });
+  await field.click();
+  await userEvent.keyboard("{Enter}");
+  expect(send).toHaveBeenCalledOnce();
+  await expect.element(field).toHaveValue("A with edits");
+  await expect.element(screen.getByRole("status")).toBeVisible();
 });

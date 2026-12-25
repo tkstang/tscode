@@ -200,6 +200,26 @@ describe("sending", () => {
     expect(sentTo()).toEqual([b]);
   });
 
+  it("remembers both versions after a partial rewrite and another reopen", async () => {
+    const { run, send } = setup({ [b]: "failed", [c]: "unknown" });
+    await run();
+    closeBulkSend();
+    openBulkSend([a, b, c]);
+    editBulkSend("rewrite");
+    await run();
+    editBulkSend("hello");
+    closeBulkSend();
+    openBulkSend([a, b, c]);
+    send.mockClear();
+    await run();
+    expect(send.mock.calls).toEqual([[b, "hello"]]);
+    editBulkSend("");
+    editBulkSend("rewrite");
+    send.mockClear();
+    await run();
+    expect(send.mock.calls).toEqual([[b, "rewrite"]]);
+  });
+
   it("sends a changed message to every thread it is opened for, and counts only that send", async () => {
     const { run, send, outcomes } = setup({ [b]: "failed" });
     await run();
