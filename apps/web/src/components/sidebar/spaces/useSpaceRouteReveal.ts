@@ -19,16 +19,16 @@ export interface SpaceRouteReveal extends HeldSpaceReveal<SidebarProjectSnapshot
   readonly filtersGroups: boolean;
   readonly acrossProjects: boolean;
   readonly includes: ((row: SpaceRow) => boolean) | null;
-  readonly widensScope: boolean;
+  /** False without a Space, where a hidden open thread adds its project to the filter. */
+  readonly held: boolean;
 }
 
 /**
- * Keep the held Space where upstream widens the filter to All for a hidden open thread; the
+ * Keep the held Space where upstream adds the project of a hidden open thread to the filter; the
  * sidebar lists that thread on its own (`resolveSpaceVisitor`). A narrowed Space lists as its
  * narrowed members, as `useListedScopeKeys` scopes it.
  */
 export function useSpaceRouteReveal(input: {
-  readonly widensScope: boolean;
   readonly scopedProjectKeys: ReadonlySet<string> | null;
   readonly spaceProjectGroups: ReadonlyArray<SidebarProjectSnapshot>;
   readonly allProjectGroups: ReadonlyArray<SidebarProjectSnapshot>;
@@ -44,7 +44,7 @@ export function useSpaceRouteReveal(input: {
       revealOpenThread: true,
       filtersGroups: false,
       acrossProjects: false,
-      widensScope: input.widensScope,
+      held: false,
       scopedProjectKeys: input.scopedProjectKeys,
       revealProjectKey: null,
       folderGroups: null,
@@ -77,7 +77,7 @@ export function useSpaceRouteReveal(input: {
     allProjectGroups: input.allProjectGroups,
     routeProjectKey: null,
   });
-  const base = { ...reveal, revealOpenThread, includes, filtersGroups, widensScope: false };
+  const base = { ...reveal, revealOpenThread, includes, filtersGroups, held: true };
   if (!hasRowMembers) return { ...base, acrossProjects: false };
   // Restrict the partition and folder layout to known member projects, then
   // check individual rows after partitioning to preserve Working return slots.
