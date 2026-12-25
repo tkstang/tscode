@@ -90,4 +90,4 @@ Checks after a T3 update:
 
 ## Ports
 
-None yet.
+- **6800** (2026-12-25), `SidebarChrome.tsx`: upstream lets footer buttons shrink when the row is tight. The hat and the voice button do the same, and the widths set by hand are gone.

@@ -1,7 +1,8 @@
-/* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 // Custom (tkstang/home-inbox): the Inbox's preview of the selected thread. It subscribes only that
 // thread, answers its question or approval in place, and keeps a draft a closed question drops.
 import { useAtomValue } from "@effect/atom-react";
+import { threadErrorText } from "@t3tools/client-runtime/state/threads";
+import { useMessages } from "gt-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import * as Option from "effect/Option";
@@ -21,6 +22,7 @@ export function HomeInboxPreview(props: {
   readonly keysRef: Ref<RequestCardKeys | null>;
 }) {
   const { row } = props;
+  const messages = useMessages();
   const ref = scopeThreadRef(row.environmentId, row.threadId);
   const state = useEnvironmentThread(row.environmentId, row.threadId);
   const pending = useAtomValue(environmentThreadDetails.pendingRequestsAtom(ref));
@@ -57,7 +59,12 @@ export function HomeInboxPreview(props: {
           />
         </div>
       ) : projection === null ? (
-        <p className="text-xs text-muted-foreground">Loading…</p>
+        <p className="text-xs text-muted-foreground">
+          {Option.match(state.error, {
+            onNone: () => "Loading…",
+            onSome: (error) => threadErrorText(error, messages),
+          })}
+        </p>
       ) : null}
       {userInput && userInput.questions.length > 0 ? (
         <QuestionCard
