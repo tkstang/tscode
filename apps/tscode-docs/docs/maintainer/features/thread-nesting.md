@@ -25,6 +25,9 @@ A thread that an agent started from another thread lists under that thread.
   (dec_5avsacjgoxmj in `custom-t3`: a small count at the end of the row was easy to miss). A click
   shows the threads below it, indented. They are folded by default, and the choice is stored per
   device.
+- **The line beside nested threads is a group's curve, but dashed,** inside groups and outside them
+  (dec_3u7rlskfdqaa in `custom-t3`, 2026-12-25). Thomas asked why nested threads outside a group had a plain line, which was
+  a shortcut, and wanted them to look slightly different from a group's threads.
 - **While folded, the arrow takes the color of the most urgent state** it hides, such as a failed or
   unread thread. Started threads listed in Needs you or Working show their own.
 - **Collapse all nested threads** and **Expand all nested threads** are in the Sort and fold menu,

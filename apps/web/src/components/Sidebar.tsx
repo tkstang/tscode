@@ -5125,7 +5125,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           onToggleNest={toggleThreadNest}
                           nestedRows={
                             nestedKeys?.length ? (
-                              <NestedRows inGroup={outline !== undefined}>
+                              <NestedRows
+                                inGroup={outline !== undefined}
+                                activeGroup={outline?.active}
+                              >
                                 {nestedKeys.map((key, index) => {
                                   const nestedThread = threadByKey.get(key);
                                   return nestedThread
