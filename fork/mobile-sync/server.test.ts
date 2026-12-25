@@ -85,6 +85,27 @@ NodeTest.test(
     NodeAssert.equal((await fetch(groupsUrl, { headers: auth(read) })).status, 404);
     NodeAssert.equal((await putGroups({ models: "tools" })).status, 204);
     NodeAssert.equal((await putGroups({ models: "tools", tools: "all" })).status, 400);
+    const pinsUrl = url.replace("/spaces", "/superpins");
+    const readPins = () => fetch(pinsUrl, { headers: auth(read) });
+    const putPins = (document: unknown, token = write) =>
+      fetch(pinsUrl, { method: "PUT", headers: auth(token), body: JSON.stringify(document) });
+    const pins = { version: 1, threadKeys: ["b:thread", "a:mcp:launch:thread"] };
+    NodeAssert.equal((await readPins()).status, 404);
+    NodeAssert.equal((await putPins(pins, read)).status, 401);
+    NodeAssert.equal((await putPins(pins)).status, 204);
+    for (const invalid of [
+      { ...pins, version: 2 },
+      { ...pins, extra: true },
+      { ...pins, threadKeys: ["unscoped"] },
+      { ...pins, threadKeys: ["a:x", "a:x"] },
+      { ...pins, threadKeys: Array.from({ length: 201 }, (_, i) => "a:" + i) },
+    ]) {
+      NodeAssert.equal((await putPins(invalid)).status, 400);
+    }
+    NodeAssert.deepEqual(await (await readPins()).json(), pins);
+    const cleared = { version: 1, threadKeys: [] };
+    NodeAssert.equal((await putPins(cleared)).status, 204);
+    NodeAssert.deepEqual(await (await readPins()).json(), cleared);
     NodeAssert.deepEqual(await (await fetch(groupsUrl, { headers: auth(read) })).json(), {
       version: 1,
       outer: { models: "tools" },

@@ -6,6 +6,7 @@ import * as NodeHttp from "node:http";
 import * as NodePath from "node:path";
 import { parseGroupLinks } from "../../packages/client-runtime/src/mobileSpaces/groupLinks.ts";
 import { parseSpaceSnapshot } from "../../packages/client-runtime/src/mobileSpaces/snapshot.ts";
+import { parseSuperpins } from "../../packages/client-runtime/src/mobileSpaces/superpins.ts";
 
 const maxBytes = 1024 * 1024;
 
@@ -38,11 +39,12 @@ export function createSpaceServer(env: NodeJS.ProcessEnv) {
     );
   }
   if (!file || !NodePath.isAbsolute(file)) throw new Error("Set an absolute SPACES_FILE path.");
-  // Group links have a file of their own: iPhone builds reject a snapshot with unknown fields.
-  const groupsFile = file.replace(/(?:\.json)?$/u, ".groups.json");
+  // Group links and superpins have files of their own: iPhone builds reject a snapshot with unknown fields.
+  const beside = (name: string) => file.replace(/(?:\.json)?$/u, `.${name}.json`);
   const documents = new Map([
     ["/spaces", { file, parse: parseSpaceSnapshot }],
-    ["/groups", { file: groupsFile, parse: parseGroupLinks }],
+    ["/superpins", { file: beside("superpins"), parse: parseSuperpins }],
+    ["/groups", { file: beside("groups"), parse: parseGroupLinks }],
   ] as const);
   const origins = (env.SPACES_ORIGINS ?? "")
     .split(",")
