@@ -2,6 +2,7 @@
 // Custom (tkstang/metas-panels)
 import { ArrowLeftIcon, DiamondIcon } from "lucide-react";
 import { createContext, use, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { isEditableFocused } from "~/lib/editableFocus";
 import { FileSurfaceNotice } from "../files/fileSurfaceChrome";
 import { RelativeTime } from "../RelativeTime";
 import { Badge } from "../ui/badge";
@@ -145,7 +146,9 @@ function Panel({ Content, ...props }: PanelProps & { Content: ComponentType<Cont
   const lastHeading = useRef<string | null>(null);
   const headingRef = (node: HTMLHeadingElement | null) => {
     if (!node || !props.visible || lastHeading.current === selection.id) return;
-    if (previous || lastHeading.current) node.focus({ preventScroll: true });
+    // Details can arrive after the user has moved on to typing.
+    const typing = isEditableFocused(node.ownerDocument.activeElement);
+    if (!typing && (previous || lastHeading.current)) node.focus({ preventScroll: true });
     lastHeading.current = selection.id;
   };
   const back = previous

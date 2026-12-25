@@ -1,11 +1,13 @@
 // Custom (tkstang/metas-panels)
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { expect, it } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 import { cdp, userEvent } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
+import { parseDetails, parseIndex } from "./contract";
 import { MetaMarkdown } from "./MetaMarkdown";
-import { useSelection } from "./navigation";
+import { MetaPanel } from "./MetaPanel";
+import { openMeta, useSelection } from "./navigation";
 import { useReader } from "./reader";
 
 const threadRef = { environmentId: EnvironmentId.make("env"), threadId: ThreadId.make("chat") };
@@ -81,5 +83,97 @@ it("drops cached replies when another tab clears the reader", () => {
     if (saved === null) localStorage.removeItem(key);
     else localStorage.setItem(key, saved);
     update();
+  }
+});
+
+it.each(["", " [a](b)"])("shows Markdown nested too deeply as plain text%s", async (link) => {
+  const text = "*a ".repeat(400) + link + " b*".repeat(400);
+  await using screen = await render(
+    <MetaMarkdown
+      threadRef={threadRef}
+      selection={{ id: "harbor", back: [] }}
+      commit={commit}
+      visible
+      text={text}
+    />,
+  );
+  expect(screen.container.querySelector("pre")?.textContent).toBe(text);
+});
+
+it("moves focus to a linked Meta's heading, but never away from typing", async () => {
+  const key = "tkstang:metas:reader";
+  const update = () =>
+    window.dispatchEvent(new StorageEvent("storage", { key, storageArea: localStorage }));
+  const fetch = vi.spyOn(window, "fetch").mockReturnValue(new Promise(() => {}));
+  localStorage.setItem(
+    key,
+    JSON.stringify({ address: "https://reader.invalid", token: "metas_reader_demo" }),
+  );
+  update();
+  const since = "2026-01-02T00:00:00Z";
+  const meta = (id: string) => ({
+    id,
+    alias: id,
+    name: id,
+    description: "",
+    kind: "project",
+    revision: 1,
+    lastActivityAt: since,
+    closed: null,
+    sessions: [],
+    parents: [],
+    children: [],
+  });
+  const reader = useReader.getState();
+  const answer = (id: string) =>
+    reader.details(id).store.setState({
+      data: parseDetails(
+        {
+          meta: meta(id),
+          workspaceCommit: commit,
+          checkpoint: null,
+          rollup: null,
+          openTasks: [],
+          proposals: [],
+          inboxWaiting: 0,
+        },
+        id,
+      ),
+    });
+  reader.index.store.setState({
+    data: parseIndex({ generatedAt: since, metas: ["one", "two", "three"].map(meta) }),
+  });
+  openMeta(threadRef, { id: "one", back: [] });
+  answer("one");
+  try {
+    await using screen = await render(
+      <>
+        <textarea aria-label="Message" />
+        <MetaPanel
+          threadRef={threadRef}
+          visible
+          Content={(props) => (
+            <h2 ref={props.headingRef} tabIndex={-1}>
+              {props.meta.name}
+            </h2>
+          )}
+        />
+      </>,
+    );
+    openMeta(threadRef, { id: "two", back: ["one"] });
+    answer("two");
+    await expect.poll(() => document.activeElement?.textContent).toBe("two");
+    openMeta(threadRef, { id: "three", back: ["one", "two"] });
+    const message = screen.getByRole("textbox", { name: "Message" });
+    await userEvent.type(message, "hel");
+    answer("three");
+    await expect.poll(() => screen.container.querySelector("h2")?.textContent).toBe("three");
+    await userEvent.keyboard("lo");
+    await expect.element(message).toHaveValue("hello");
+  } finally {
+    fetch.mockRestore();
+    localStorage.removeItem(key);
+    update();
+    useRightPanelStore.setState(useRightPanelStore.getInitialState());
   }
 });

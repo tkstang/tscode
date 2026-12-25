@@ -36,7 +36,7 @@ function usePolling<T>(
       await resource.load(revision);
       if (stopped || doc.hidden) return;
       view.clearTimeout(timer);
-      if (repeat || (openingThread && resource.store.getState().failure)) {
+      if (repeat || (openingThread && resource.store.getState().failure === "away")) {
         timer = view.setTimeout(read, MINUTE);
       } else {
         doc.removeEventListener("visibilitychange", read);

@@ -40,7 +40,11 @@ export function useMetasActions(ref: MetasRef) {
   ).map((action) => ({
     ...action,
     available: !!match,
-    disabledReason: !index || failure ? "Metas isn't answering." : "This thread has no open Meta.",
+    disabledReason: failure
+      ? "Metas isn't answering."
+      : index
+        ? "This thread has no open Meta."
+        : "Reading Metas…",
     onClick: () => {
       if (match) openMeta(ref, target ?? { id: match.meta.id, back: [] }, action.kind);
     },

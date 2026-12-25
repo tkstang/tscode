@@ -156,10 +156,31 @@ export function MetaMarkdown(props: MarkdownProps) {
   );
 }
 
+// React's commit overflows the stack outside the boundary on very deep trees, so refuse them first.
+const MAX_DEPTH = 200;
+function assertShallow(root: ReturnType<typeof wordsHast>) {
+  let level: ReadonlyArray<object> = [root];
+  for (let depth = 0; level.length > 0; depth++) {
+    if (depth > MAX_DEPTH) throw new Error("Markdown is nested too deeply.");
+    level = level.flatMap((node) =>
+      "children" in node && Array.isArray(node.children) ? node.children : [],
+    );
+  }
+}
+
 // ChatMarkdown's regular media handlers can contact remote hosts. Replace them at the
 // sanitized tree boundary, before React creates an image or a workspace link.
 function MarkdownBody({ text, ...location }: MarkdownProps) {
   const source = maskMarkdownFrontmatter(text);
+  const tree = wordsHast(source, {
+    math: false,
+    breaks: false,
+    escapeHtml: true,
+    localFileLinks: false,
+    insights: false,
+    extensions: {},
+  });
+  assertShallow(tree);
   if (!/[<[:@]|www\./i.test(source))
     return (
       <ChatMarkdown
@@ -170,14 +191,6 @@ function MarkdownBody({ text, ...location }: MarkdownProps) {
         parseRawHtml={false}
       />
     );
-  const tree = wordsHast(source, {
-    math: false,
-    breaks: false,
-    escapeHtml: true,
-    localFileLinks: false,
-    insights: false,
-    extensions: {},
-  });
   return (
     <Location value={location}>
       <div className="chat-markdown w-full min-w-0 [overflow-wrap:anywhere]">
