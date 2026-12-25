@@ -65,6 +65,7 @@ jobs:
       - name: Prepare the build
         if: matrix.name == 'Build'
         run: |
+          sudo apt-get update -qq
           sudo apt-get install -y -qq zsh libsecret-1-dev > /dev/null
           git fetch -q --no-tags https://github.com/pingdotgg/t3code.git '+refs/tags/*:refs/tags/*'
           echo "VP_HOME=$HOME/.vite-plus" >> "$GITHUB_ENV"
