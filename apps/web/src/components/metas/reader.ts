@@ -83,6 +83,21 @@ async function bounded(response: Response, limit: number) {
   }
 }
 
+// The listener has four slots shared by all devices. Hold ours through the body read.
+let freeSlots = 2;
+const queue: Array<() => void> = [];
+async function limited(read: () => Promise<void>) {
+  if (freeSlots > 0) freeSlots--;
+  else await new Promise<void>((resolve) => queue.push(resolve));
+  try {
+    await read();
+  } finally {
+    const next = queue.shift();
+    if (next) next();
+    else freeSlots++;
+  }
+}
+
 type Failure = "away" | "missing" | "large";
 export interface Answer<T> {
   data: T | null;
@@ -98,18 +113,30 @@ function resource<T>(path: string, parse: (body: Blob) => Promise<T | null>, lim
 
   async function fetchOne() {
     try {
-      const response = await fetch(credentials.address + "/reader/v1/metas" + path, {
-        method: "GET",
-        headers: { Authorization: "Bearer " + credentials.token },
-        credentials: "omit",
-        cache: "no-store",
-        referrerPolicy: "no-referrer",
-        redirect: "error",
-        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
-      });
       if (owner !== generation) return;
-      if (response.status === 401) return reset(credentials, true);
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]);
+      const request = () =>
+        fetch(credentials.address + "/reader/v1/metas" + path, {
+          method: "GET",
+          headers: { Authorization: "Bearer " + credentials.token },
+          credentials: "omit",
+          cache: "no-store",
+          referrerPolicy: "no-referrer",
+          redirect: "error",
+          signal,
+        });
+      let response = await request();
+      if (response.status === 503 && owner === generation) {
+        await response.body?.cancel();
+        await new Promise((resolve) => setTimeout(resolve, 750));
+        if (owner !== generation) return;
+        signal.throwIfAborted();
+        response = await request();
+      }
+      if (owner !== generation) return;
       if (!response.ok) {
+        void response.body?.cancel();
+        if (response.status === 401) return reset(credentials, true);
         store.setState({
           failure: response.status === 413 ? "large" : response.status === 404 ? "missing" : "away",
         });
@@ -144,7 +171,7 @@ function resource<T>(path: string, parse: (body: Blob) => Promise<T | null>, lim
       return;
     lastTry = Date.now();
     revision = nextRevision;
-    pending = fetchOne().finally(() => {
+    pending = limited(fetchOne).finally(() => {
       pending = null;
     });
     await pending;
@@ -158,6 +185,15 @@ function json<T>(path: string, parse: (value: unknown) => T | null) {
 }
 function cache<T>(limit: number) {
   const items = new Map<string, Resource<T>>();
+  controller.signal.addEventListener(
+    "abort",
+    () => {
+      for (const resource of items.values())
+        resource.store.setState(resource.store.getInitialState());
+      items.clear();
+    },
+    { once: true },
+  );
   return (key: string, make: () => Resource<T>) => {
     const existing = items.get(key);
     if (existing) return existing;
@@ -171,13 +207,19 @@ function cache<T>(limit: number) {
 function snapshot(refused: boolean) {
   const details = cache<Details>(64);
   const listings = cache<Listing>(12);
-  const files = cache<Blob>(24);
+  const files = cache<Blob | string>(24);
+  const index = json("", parseIndex);
+  controller.signal.addEventListener(
+    "abort",
+    () => index.store.setState(index.store.getInitialState()),
+    { once: true },
+  );
   return {
     generation,
     address: credentials.address,
     hasToken: !!credentials.token,
     refused,
-    index: json("", parseIndex),
+    index,
     details: (id: string) =>
       details(id, () => json("/" + encodeURIComponent(id), (value) => parseDetails(value, id))),
     listing: (id: string, commit: string, records = false) => {
@@ -191,7 +233,17 @@ function snapshot(refused: boolean) {
     },
     file: (id: string, commit: string, path: string) => {
       const route = "/" + encodeURIComponent(id) + "/file?" + new URLSearchParams({ commit, path });
-      return files(route, () => resource(route, async (body) => body, MiB));
+      return files(route, () =>
+        resource<Blob | string>(
+          route,
+          async (body) =>
+            /\.(?:png|jpe?g|gif|webp)$/i.test(path) &&
+            /^image\/(?:png|jpeg|gif|webp)$/i.test(body.type)
+              ? body
+              : body.text(),
+          MiB,
+        ),
+      );
     },
   };
 }

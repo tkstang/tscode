@@ -1,0 +1,48 @@
+/* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
+// Custom (tkstang/metas-panels)
+import type { ScopedThreadRef } from "@t3tools/contracts";
+import { msg } from "gt-react";
+import { DiamondIcon, FolderOpenIcon } from "lucide-react";
+import { useStore } from "zustand";
+import { lazyPanel } from "~/lib/lazyPanel";
+import { useReader } from "./reader";
+import { matchThread } from "./contract";
+import { openMeta, useSelection, type PanelProps } from "./navigation";
+
+export const MetaDetails = lazyPanel<PanelProps>(() => import("./MetaDetails"));
+export const MetaFiles = lazyPanel<PanelProps>(() => import("./MetaFiles"));
+export type MetasRef = ScopedThreadRef | null | undefined;
+
+export function useMetasActions(ref: MetasRef) {
+  const reader = useReader();
+  const index = useStore(reader.index.store, (state) => state.data);
+  const selected = useSelection(ref);
+  if (!ref || !reader.hasToken) return [];
+  const match = matchThread(index, ref);
+  const target = selected && index?.has(selected.id) ? selected : null;
+  return (
+    [
+      {
+        kind: "meta-details",
+        label: msg("Meta Details"),
+        icon: DiamondIcon,
+        shortcut: "I",
+        onPreload: MetaDetails.preload,
+      },
+      {
+        kind: "meta-files",
+        label: msg("Meta Files"),
+        icon: FolderOpenIcon,
+        shortcut: "E",
+        onPreload: MetaFiles.preload,
+      },
+    ] as const
+  ).map((action) => ({
+    ...action,
+    available: !!match,
+    disabledReason: "This thread has no open Meta.",
+    onClick: () => {
+      if (match) openMeta(ref, target ?? { id: match.meta.id, back: [] }, action.kind);
+    },
+  }));
+}

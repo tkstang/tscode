@@ -15,11 +15,13 @@ function usePolling(enabled: boolean, tick: () => void, repeat: boolean) {
     if (!enabled || hidden) return;
     const doc = view.document;
     const read = () => {
-      if (!doc.hidden) tick();
+      if (doc.hidden) return;
+      tick();
+      if (!repeat) doc.removeEventListener("visibilitychange", read);
     };
+    doc.addEventListener("visibilitychange", read);
     read();
     const timer = repeat ? view.setInterval(read, MINUTE) : undefined;
-    doc.addEventListener("visibilitychange", read);
     return () => {
       view.clearInterval(timer);
       doc.removeEventListener("visibilitychange", read);

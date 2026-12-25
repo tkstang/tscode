@@ -112,7 +112,14 @@ export function ThreadDetailsCard({
     if (!element || density === "essential") return;
     const measure = () => {
       const frame = element.closest<HTMLElement>("[data-thread-details-card]");
-      const next = element.offsetHeight + (frame ? frame.offsetHeight - frame.clientHeight : 0);
+      // Custom (tkstang/metas-panels): leave density and preview clearance unchanged.
+      const metas = element
+        .querySelector("[data-metas-section]")
+        ?.closest<HTMLElement>("[data-thread-details-unit]");
+      const next =
+        element.offsetHeight +
+        (frame ? frame.offsetHeight - frame.clientHeight : 0) -
+        (metas?.offsetHeight ?? 0);
       // PR and issue lists, servers, repositories, tasks, lineage, side chats and automations scroll as they grow.
       // Counting them toward density would hide the section and workspace controls when the user asks to see more.
       const lists = element.querySelectorAll<HTMLElement>(

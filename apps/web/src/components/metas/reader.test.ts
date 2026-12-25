@@ -148,9 +148,43 @@ it("binds only reader tokens to saved addresses and discards late reads, oversiz
     expect(current.store.getState().data?.get("project")).toEqual(meta);
     await current.load(undefined, true);
     expect(useReader.getState().refused).toBe(true);
+    expect(current.store.getState().data).toBeNull();
     expect(useReader.getState().index.store.getState().data).toBeNull();
   } finally {
     saveSettings("");
     vi.unstubAllGlobals();
+  }
+});
+
+it("queues file reads behind two slots and retries a busy reader before reporting an outage", async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal("window", { localStorage: { getItem: () => null, setItem: () => {} } });
+  const first = Promise.withResolvers<Response>();
+  const second = Promise.withResolvers<Response>();
+  const request = vi
+    .fn()
+    .mockReturnValueOnce(first.promise)
+    .mockReturnValueOnce(second.promise)
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(new Response("ready"));
+  vi.stubGlobal("fetch", request);
+  try {
+    saveSettings("https://reader.invalid", "metas_reader_demo");
+    const reader = useReader.getState();
+    const a = reader.file("project", sha, "a.md").load();
+    const b = reader.file("project", sha, "b.md").load();
+    const file = reader.file("project", sha, "c.md");
+    const c = file.load();
+    expect(request).toHaveBeenCalledTimes(2);
+    first.resolve(new Response("a"));
+    second.resolve(new Response("b"));
+    await Promise.all([a, b]);
+    await vi.runOnlyPendingTimersAsync();
+    await c;
+    expect(file.store.getState()).toMatchObject({ data: "ready", failure: null });
+  } finally {
+    saveSettings("");
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
   }
 });

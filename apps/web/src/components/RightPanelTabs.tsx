@@ -1,3 +1,4 @@
+import { useMetasActions, type MetasRef } from "./metas/panels"; // Custom (tkstang/metas-panels)
 import { useAtomValue } from "@effect/atom-react";
 import { mSource, msg, T, useGT, useMessages } from "gt-react";
 import { contextMenuSourceOf } from "../contextMenuSource";
@@ -179,6 +180,7 @@ export interface RightPanelTabsProps {
   onAddPullRequest: () => void;
   onAddPullRequests: () => void;
   onAddDevice: () => void;
+  metasRef?: MetasRef; // Custom (tkstang/metas-panels)
   /** Absent where subagents are not offered (e.g. non-thread pages). */
   onAddSubagents?: (() => void) | undefined;
   /** Absent where side chats are not offered. */
@@ -374,6 +376,7 @@ function RightPanelEmptyState(props: {
   onAddPullRequest: () => void;
   onAddPullRequests: () => void;
   onAddDevice: () => void;
+  metasRef?: MetasRef; // Custom (tkstang/metas-panels)
   /** Absent where subagents are not offered. */
   onAddSubagents?: (() => void) | undefined;
   /** Absent where side chats are not offered. */
@@ -393,6 +396,7 @@ function RightPanelEmptyState(props: {
   const messages = useMessages();
   const [highlight, setHighlight] = useState(-1);
 
+  const metasActions = useMetasActions(props.metasRef); // Custom (tkstang/metas-panels)
   const actions = [
     {
       label: msg("Browser"),
@@ -418,6 +422,7 @@ function RightPanelEmptyState(props: {
       disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.files),
       onClick: props.onAddFiles,
     },
+    ...metasActions, // Custom (tkstang/metas-panels)
     {
       label: msg("Diff"),
       icon: FileDiff,
@@ -661,6 +666,11 @@ function surfaceTitle(
   resolve: MessageResolver = mSource,
 ): string {
   switch (surface.kind) {
+    // Custom (tkstang/metas-panels)
+    case "meta-details":
+      return resolve(msg("Meta Details"));
+    case "meta-files":
+      return resolve(msg("Meta Files"));
     case "diff":
       return resolve(msg("Diff"));
     case "files":
@@ -757,6 +767,11 @@ function SurfaceIcon({
   switch (surface.kind) {
     case "preview":
       return <PreviewFavicon capturedUrl={previewCapturedUrl} url={previewUrl} />;
+    // Custom (tkstang/metas-panels)
+    case "meta-details":
+      return <CircleDotIcon className="size-3 shrink-0" />;
+    case "meta-files":
+      return <Files className="size-3 shrink-0" />;
     case "diff":
       return <FileDiff className="size-3 shrink-0" />;
     case "files":
@@ -1367,6 +1382,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     });
   };
 
+  const metasActions = useMetasActions(props.metasRef); // Custom (tkstang/metas-panels)
   const addSurfaceActions = [
     {
       label: msg("Browser"),
@@ -1392,6 +1408,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       disabledReason: messages(SURFACE_DISABLED_REASONS.files),
       onClick: props.onAddFiles,
     },
+    ...metasActions, // Custom (tkstang/metas-panels)
     {
       label: msg("Diff"),
       icon: FileDiff,
@@ -1992,6 +2009,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             browserProfiles={browserProfiles}
             onAddTerminal={props.onAddTerminal}
             onAddDiff={props.onAddDiff}
+            metasRef={props.metasRef} // Custom (tkstang/metas-panels)
             onAddFiles={props.onAddFiles}
             onAddPullRequest={props.onAddPullRequest}
             onAddPullRequests={props.onAddPullRequests}

@@ -121,11 +121,11 @@ export function parseListing(value: unknown, commit: string, records: boolean) {
   };
 }
 
-export function matchThread(metas: Index | null, thread: ScopedThreadRef) {
+export function matchThread(metas: Index | null, thread: ScopedThreadRef, includeClosed = false) {
   let match: { meta: Meta; session: Meta["sessions"][number] } | undefined;
   if (metas)
     for (const meta of metas.values()) {
-      if (meta.closed) continue;
+      if (!includeClosed && meta.closed) continue;
       for (const item of meta.sessions) {
         const link = item.threadLink && parseThreadLinkHref(item.threadLink);
         if (
@@ -161,10 +161,13 @@ export function linkedMetas(meta: Meta, metas: Index, includeClosed = false) {
 
 function validPath(path: string) {
   return (
-    path.length <= 4096 &&
+    path.length <= 1024 &&
+    !/%[a-f\d]{2}/i.test(path) &&
     !/[\\\p{Cc}]/u.test(path) &&
     !/^[a-z]:/i.test(path) &&
-    path.split("/").every((part) => part && part !== ".." && part !== ".")
+    path
+      .split("/")
+      .every((part) => part && part !== ".." && part !== "." && part.toLowerCase() !== ".git")
   );
 }
 
@@ -175,7 +178,7 @@ export function metaPath(href: string, source = ""): string | null {
   } catch {
     return null;
   }
-  if (!path || /^(?:\/|[a-z][\w+.-]*:)|[\\\p{Cc}]|%(?:2e|2f|5c|25)/iu.test(path)) return null;
+  if (!path || /^(?:\/|[a-z][\w+.-]*:)|[\\\p{Cc}]/iu.test(path)) return null;
   const parts = source.split("/").slice(0, -1);
   for (const part of path.split("/")) {
     if (part === "..") {

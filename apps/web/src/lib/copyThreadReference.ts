@@ -322,6 +322,9 @@ export function resolveActiveReferenceCopyTarget(
         );
       }
       case "pull-requests":
+      // Custom (tkstang/metas-panels)
+      case "meta-details":
+      case "meta-files":
       case "subagents":
       case "device":
       case "terminal":
