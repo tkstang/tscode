@@ -92,9 +92,9 @@ Rows leave after partitioning, so the Working observer and the older-Settled cou
 
 ## Asked for, not built
 
-- **Limiting Working, Snoozed and Settled to a Space** (dec_iilwa6dkbkxp, opt-in per Space). There is
-  no such option, and an open Space already limits every section to its own threads. Listing other
-  Spaces' waiting or working threads became the opt-in instead ([every-space.md](every-space.md)).
+- **An option for whether a Space limits Working, Snoozed and Settled.** Thomas asked for it on 2026-12-13, and on
+  2026-12-24 chose to keep the limit as it is, always on (dec_7qlnkyw2vtr2). Listing other Spaces' waiting or
+  working threads is the opt-in instead ([every-space.md](every-space.md)).
 
 Opening a group or a selection as a split, from the same list, is [open-as-split.md](open-as-split.md).
 The split hotkey from that list is [new-beside.md](new-beside.md).
