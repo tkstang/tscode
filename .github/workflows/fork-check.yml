@@ -1,0 +1,81 @@
+# Fork only (tkstang/tscode): what fork/check.sh checks, on GitHub's own machines, for each push to
+# main or to a work branch. Read-only and without secrets. It runs on pushes, not pull requests, so
+# only someone who can push here can start it. Never give it a self-hosted runner.
+name: Fork check
+
+on:
+  push:
+    branches:
+      - main
+      - tkstang/**
+      - fix/**
+    paths-ignore:
+      - apps/tscode-docs/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-check-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  check:
+    if: github.repository == 'tkstang/tscode'
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Lint and types
+            run: PATH=$PWD/node_modules/.bin:$PATH effect-tsgo vp check apps/web packages/client-runtime fork
+          - name: Unit tests
+            run: |
+              node --test fork/mobile-sync/server.test.ts
+              (cd packages/client-runtime && vp test run)
+              (cd apps/web && vp test run --project unit)
+          - name: Browser tests 1
+            browser: 1/4
+          - name: Browser tests 2
+            browser: 2/4
+          - name: Browser tests 3
+            browser: 3/4
+          - name: Browser tests 4
+            browser: 4/4
+          - name: Build
+            run: |
+              zsh fork/build.sh
+              zsh fork/check-build.sh
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          # The build is named after the T3 nightly it holds, which needs history and tags.
+          fetch-depth: ${{ matrix.name == 'Build' && '0' || '1' }}
+
+      - uses: ./.github/actions/setup-ci-deps
+        with:
+          save-pnpm-store: ${{ matrix.name == 'Unit tests' }}
+
+      - name: Fetch upstream nightly tags
+        if: matrix.name == 'Build'
+        run: |
+          sudo apt-get install -y -qq zsh > /dev/null
+          git fetch -q --no-tags https://github.com/pingdotgg/t3code.git '+refs/tags/v*nightly*:refs/tags/v*nightly*'
+          echo "VP_HOME=$HOME/.vite-plus" >> "$GITHUB_ENV"
+
+      - name: Install Chromium
+        if: matrix.browser
+        run: node apps/web/node_modules/playwright/cli.js install --with-deps --only-shell chromium
+
+      - name: Browser tests
+        if: matrix.browser
+        working-directory: apps/web
+        run: vp test run --project browser --shard ${{ matrix.browser }}
+
+      - name: ${{ matrix.name }}
+        if: matrix.run
+        run: ${{ matrix.run }}
