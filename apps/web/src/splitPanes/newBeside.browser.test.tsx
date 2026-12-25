@@ -38,7 +38,11 @@ vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (i
   return { ...actual, layer: Layer.succeed(actual.ConnectionDriver, fakeDriver) };
 });
 
-const pressShortcut = () => userEvent.keyboard("{Meta>}{Control>}n{/Control}{/Meta}");
+/** The Mac keys, also where the tests run on Linux. */
+const pressShortcut = async () => {
+  using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+  await userEvent.keyboard("{Meta>}{Control>}n{/Control}{/Meta}");
+};
 const editor = () => document.querySelector<HTMLElement>('[data-testid="composer-editor"]')!;
 
 const freshSplits = (): Disposable => ({
