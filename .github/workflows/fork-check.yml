@@ -60,10 +60,11 @@ jobs:
         with:
           save-pnpm-store: ${{ matrix.name == 'Unit tests' }}
 
-      - name: Fetch upstream nightly tags
+      # The build also compiles the desktop app's native helper, which needs libsecret.
+      - name: Prepare the build
         if: matrix.name == 'Build'
         run: |
-          sudo apt-get install -y -qq zsh > /dev/null
+          sudo apt-get install -y -qq zsh libsecret-1-dev > /dev/null
           git fetch -q --no-tags https://github.com/pingdotgg/t3code.git '+refs/tags/*:refs/tags/*'
           echo "VP_HOME=$HOME/.vite-plus" >> "$GITHUB_ENV"
 
