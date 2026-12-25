@@ -15,7 +15,7 @@ export function VoiceModeSidebarItem() {
   const connecting = state.state === "connecting";
   const label = `${live || connecting ? "End voice" : "Voice"} · ${VOICE_MODE_SHORTCUT_LABEL}`;
   return (
-    <SidebarMenuItem className="shrink-0">
+    <SidebarMenuItem className="min-w-0 *:max-w-full">
       <SharedTooltipTrigger
         render={
           <SidebarMenuButton

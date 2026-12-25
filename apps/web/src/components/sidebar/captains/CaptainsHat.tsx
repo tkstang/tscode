@@ -45,8 +45,7 @@ export function CaptainsHat(props: {
     ...(needApproval > 0 ? [`${needApproval} ${verb(needApproval)} approval`] : []),
   ];
   return (
-    // The margin takes back the two gaps it adds to a row that is tight at the narrowest width.
-    <SidebarMenuItem className="-mx-1 shrink-0">
+    <SidebarMenuItem className="min-w-0 *:max-w-full">
       <SharedTooltipTrigger
         render={
           <SidebarMenuButton

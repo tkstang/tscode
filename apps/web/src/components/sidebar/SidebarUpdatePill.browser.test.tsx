@@ -9,6 +9,7 @@ import { render, stubGlobal } from "../../../test/render";
 import { ConfirmDialogHost } from "../ConfirmDialogHost";
 import { Sidebar, SidebarProvider } from "../ui/sidebar";
 import { SidebarChromeFooter } from "./SidebarChrome";
+import { CaptainsHat } from "./captains/CaptainsHat";
 import { SidebarUpdatePill } from "./SidebarUpdatePill";
 import type { UpdateEverythingRow } from "./updateEverything.logic";
 
@@ -217,15 +218,18 @@ describe("SidebarUpdatePill install", () => {
 
 describe("SidebarChromeFooter at the narrowest sidebar", () => {
   it.each([
-    ["one update button", "up-to-date", 5],
-    ["the manual update notice and Update everything", "manual", 6],
+    ["one update button", "up-to-date", 8],
+    ["the manual update notice and Update everything", "manual", 9],
   ] as const)("keeps every button inside with %s", async (_, status, count) => {
     await page.viewport(1280, 800);
     setup({ ...nightlyUpdate([]), status }, { hasUpdates: true });
     await using screen = await render(
       <SidebarProvider style={{ "--sidebar-width": "13rem" } as CSSProperties}>
         <Sidebar>
-          <SidebarChromeFooter isElectron />
+          <SidebarChromeFooter
+            isElectron
+            captainsHat={<CaptainsHat needInput={1} needApproval={0} onToggle={() => {}} />}
+          />
         </Sidebar>
       </SidebarProvider>,
     );
@@ -233,6 +237,10 @@ describe("SidebarChromeFooter at the narrowest sidebar", () => {
     await expect.element(last).toBeVisible();
     const footer = last.element().closest('[data-sidebar="footer"]')!;
     expect(footer.querySelectorAll("button")).toHaveLength(count);
+    // custom: the fork's three extra buttons shrink with T3's and stay wide enough to hit.
+    const boxes = [...footer.querySelectorAll("button")].map((b) => b.getBoundingClientRect());
+    expect(Math.min(...boxes.map((box) => box.width))).toBeGreaterThanOrEqual(14);
+    expect(boxes.slice(1).every((box, i) => box.left >= boxes[i]!.right - 0.5)).toBe(true);
     expect(last.element().getBoundingClientRect().right).toBeLessThanOrEqual(
       footer.getBoundingClientRect().right,
     );
