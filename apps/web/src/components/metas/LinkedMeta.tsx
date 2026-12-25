@@ -16,9 +16,15 @@ import { useLinkedEnvironmentLabel } from "~/state/peerLinks";
 import { useEnvironmentQuery } from "~/state/query";
 import { buildThreadRouteParams } from "~/threadRoutes";
 import { ThreadDetailsControl } from "../chat/ThreadDetailsControl";
+import {
+  THREAD_DETAILS_PANEL_ICON_CLASS,
+  THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS,
+} from "../chat/threadDetailsPanelStyles";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import type { Meta } from "./contract";
 import { followMeta, type Selection } from "./navigation";
+
+const NOTE_CLASS = "shrink-0 text-2xs font-medium text-muted-foreground";
 
 function useLeadThread(ref: ScopedThreadRef, href: string | null) {
   const navigate = useNavigate();
@@ -95,7 +101,7 @@ export function LinkedMeta({
   const Arrow = parent ? ArrowUpIcon : ArrowDownIcon;
   return (
     <div
-      className="flex min-w-0 items-center gap-1"
+      className={THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS}
       onKeyDown={openContextMenuFromKeyboard}
       onContextMenu={async (event) => {
         event.preventDefault();
@@ -114,41 +120,51 @@ export function LinkedMeta({
         if (action === "copy") copy();
       }}
     >
-      <div className="min-w-0 flex-1">
-        <ThreadDetailsControl onClick={details}>
-          <Arrow />
-          <span className="truncate">{meta.name}</span>
-          {meta.closed && <span className="text-muted-foreground">Closed</span>}
-        </ThreadDetailsControl>
-      </div>
+      <ThreadDetailsControl part="primary" onClick={details}>
+        <Arrow
+          role="img"
+          aria-label={parent ? "Parent" : "Child"}
+          className={THREAD_DETAILS_PANEL_ICON_CLASS}
+        />
+        <span dir="auto" className="min-w-0 truncate">
+          {meta.name}
+        </span>
+        {meta.closed && <span className={NOTE_CLASS}>Closed</span>}
+      </ThreadDetailsControl>
       {!href ? (
-        <span className="text-xs text-muted-foreground">No thread link</span>
+        <span className={NOTE_CLASS + " pe-2.5"}>No thread link</span>
       ) : (
-        <>
+        <div className="flex shrink-0 items-center gap-1 pe-1">
           <SharedTooltipTrigger
             label={reason ?? "Open its thread"}
             render={
               <ThreadDetailsControl
                 part="icon"
+                tone="primary"
                 aria-label={reason ?? "Open its thread"}
                 aria-disabled={!open}
                 onClick={open}
               />
             }
           >
-            <ArrowUpRightIcon />
+            <ArrowUpRightIcon className="size-3.5" />
           </SharedTooltipTrigger>
           {!open && (
             <SharedTooltipTrigger
               label="Copy thread link"
               render={
-                <ThreadDetailsControl part="icon" aria-label="Copy thread link" onClick={copy} />
+                <ThreadDetailsControl
+                  part="icon"
+                  tone="primary"
+                  aria-label="Copy thread link"
+                  onClick={copy}
+                />
               }
             >
-              <CopyIcon />
+              <CopyIcon className="size-3.5" />
             </SharedTooltipTrigger>
           )}
-        </>
+        </div>
       )}
     </div>
   );

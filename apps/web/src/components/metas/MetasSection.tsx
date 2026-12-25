@@ -3,7 +3,13 @@
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { maskMarkdownFrontmatter } from "@t3tools/shared/markdownFrontmatter";
 import { ChevronRightIcon, DiamondIcon, FolderOpenIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { cn } from "~/lib/utils";
 import { ThreadDetailsControl } from "../chat/ThreadDetailsControl";
+import {
+  THREAD_DETAILS_PANEL_ICON_CLASS,
+  THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS,
+} from "../chat/threadDetailsPanelStyles";
 import { ThreadDetailsSection } from "../chat/ThreadDetailsSection";
 import { RelativeTime } from "../RelativeTime";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -76,6 +82,8 @@ function Section({
   const linked = linkedMetas(meta, metas);
   const blocked = detail?.openTasks.filter((task) => task.blocker).length ?? 0;
   const away = stale ?? (result.failure ? result.at : null);
+  const dim = away ? "opacity-60" : undefined;
+  const summary = detail?.checkpoint ? excerpt(detail.checkpoint.body) : null;
   if (detail?.meta.closed) return null;
   return (
     <ThreadDetailsSection
@@ -84,78 +92,115 @@ function Section({
       headingId="thread-metas"
       showHeading={false}
     >
-      <div className={away ? "opacity-60" : undefined}>
-        <div className="flex items-center gap-1">
-          <div className="min-w-0 flex-1">
-            <ThreadDetailsControl onClick={() => show()}>
-              <DiamondIcon />
-              <span className="flex-1 truncate">{meta.name}</span>
-              <span className="text-xs text-muted-foreground capitalize">{role}</span>
-            </ThreadDetailsControl>
+      <div>
+        <div className={cn(THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS, dim)}>
+          <ThreadDetailsControl part="primary" onClick={() => show()}>
+            <DiamondIcon aria-hidden className={THREAD_DETAILS_PANEL_ICON_CLASS} />
+            <span dir="auto" className="min-w-0 flex-1 truncate">
+              {meta.name}
+            </span>
+            <span className="shrink-0 text-2xs text-muted-foreground capitalize">{role}</span>
+          </ThreadDetailsControl>
+          <div className="flex shrink-0 pe-1">
+            <SharedTooltipTrigger
+              label="Meta Files"
+              render={
+                <ThreadDetailsControl
+                  part="icon"
+                  tone="primary"
+                  aria-label="Meta Files"
+                  onClick={() => openMeta(threadRef, selection, "meta-files")}
+                />
+              }
+            >
+              <FolderOpenIcon className="size-3.5" />
+            </SharedTooltipTrigger>
           </div>
-          <SharedTooltipTrigger
-            label="Meta Files"
-            render={
-              <ThreadDetailsControl
-                part="icon"
-                aria-label="Meta Files"
-                onClick={() => openMeta(threadRef, selection, "meta-files")}
-              />
-            }
-          >
-            <FolderOpenIcon />
-          </SharedTooltipTrigger>
         </div>
         {density === "full" && (
           <>
             {away && (
-              <p className="ps-9 text-xs">
-                Last read <RelativeTime timestamp={away} />
+              <p className="flex h-5.5 items-center ps-9 pe-2.5 text-xs text-muted-foreground">
+                Last read&nbsp;
+                <RelativeTime timestamp={away} />
               </p>
             )}
-            {detail?.checkpoint && (
-              <>
-                <ThreadDetailsControl tone="muted" onClick={() => show("checkpoint")}>
-                  <span className="flex-1 ps-6">Checkpoint</span>
-                  <RelativeTime timestamp={detail.checkpoint.savedAt} />
+            <div className={dim}>
+              {detail && (
+                <div className="flex flex-col ps-7.5 pe-1 pb-1.5">
+                  {detail?.checkpoint && (
+                    <>
+                      <Fact label="Checkpoint" onClick={() => show("checkpoint")}>
+                        <RelativeTime timestamp={detail.checkpoint.savedAt} />
+                      </Fact>
+                      {summary && (
+                        <p
+                          dir="auto"
+                          className="line-clamp-2 px-1.5 pb-1 text-xs text-foreground/80"
+                        >
+                          {summary}
+                        </p>
+                      )}
+                    </>
+                  )}
+                  {detail?.rollup && (
+                    <Fact label="Rollup" onClick={() => show("rollup")}>
+                      <RelativeTime timestamp={detail.rollup.savedAt} />
+                    </Fact>
+                  )}
+                  {detail && (
+                    <Fact label="Open tasks" onClick={() => show("tasks")}>
+                      {detail.openTasks.length}
+                      {blocked > 0 && (
+                        <>
+                          {" · "}
+                          <span className="text-warning-foreground">{blocked} blocked</span>
+                        </>
+                      )}
+                    </Fact>
+                  )}
+                </div>
+              )}
+              {linked.slice(0, 2).map((item) => (
+                <LinkedMeta
+                  key={item.meta.id}
+                  {...item}
+                  threadRef={threadRef}
+                  selection={selection}
+                />
+              ))}
+              {linked.length > 2 && (
+                <ThreadDetailsControl tone="muted" onClick={() => show("linked")}>
+                  <span className="flex-1 ps-6.5">
+                    {linked.length - 2} more linked {linked.length === 3 ? "Meta" : "Metas"}
+                  </span>
+                  <ChevronRightIcon aria-hidden className="-me-0.5 text-muted-foreground" />
                 </ThreadDetailsControl>
-                <p className="line-clamp-2 ps-9 pe-2 text-xs text-muted-foreground">
-                  {excerpt(detail.checkpoint.body)}
-                </p>
-              </>
-            )}
-            {detail?.rollup && (
-              <ThreadDetailsControl tone="muted" onClick={() => show("rollup")}>
-                <span className="flex-1 ps-6">Rollup</span>
-                <RelativeTime timestamp={detail.rollup.savedAt} />
-              </ThreadDetailsControl>
-            )}
-            {detail && (
-              <ThreadDetailsControl tone="muted" onClick={() => show("tasks")}>
-                <span className="flex-1 ps-6">Open tasks</span>
-                {detail.openTasks.length}
-                {blocked > 0 && " · " + blocked + " blocked"}
-              </ThreadDetailsControl>
-            )}
-            {linked.slice(0, 2).map((item) => (
-              <LinkedMeta
-                key={item.meta.id}
-                {...item}
-                threadRef={threadRef}
-                selection={selection}
-              />
-            ))}
-            {linked.length > 2 && (
-              <ThreadDetailsControl tone="muted" onClick={() => show("linked")}>
-                <span className="flex-1 ps-6">
-                  {linked.length - 2} more linked {linked.length === 3 ? "Meta" : "Metas"}
-                </span>
-                <ChevronRightIcon />
-              </ThreadDetailsControl>
-            )}
+              )}
+            </div>
           </>
         )}
       </div>
     </ThreadDetailsSection>
+  );
+}
+
+// The compact child row the card already uses for work under a parent row.
+function Fact({
+  label,
+  onClick,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <ThreadDetailsControl part="backgroundAgent" onClick={onClick}>
+      <span className="min-w-0 flex-1 truncate transition-colors group-hover/subagent:text-foreground">
+        {label}
+      </span>
+      <span className="shrink-0 text-muted-foreground/70 tabular-nums">{children}</span>
+    </ThreadDetailsControl>
   );
 }

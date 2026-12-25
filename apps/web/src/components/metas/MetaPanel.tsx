@@ -1,9 +1,13 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 // Custom (tkstang/metas-panels)
-import { ArrowLeftIcon } from "lucide-react";
-import { useState, type ComponentType, type ReactNode } from "react";
+import { ArrowLeftIcon, DiamondIcon } from "lucide-react";
+import { createContext, use, useState, type ComponentType, type ReactNode } from "react";
+import { FileSurfaceNotice } from "../files/fileSurfaceChrome";
 import { RelativeTime } from "../RelativeTime";
+import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { Spinner } from "../ui/spinner";
 import { matchThread, type Meta, type Index, type Details } from "./contract";
 import { type Selection, type PanelProps, selectMeta, useSelection } from "./navigation";
 import { type Answer, useReader } from "./reader";
@@ -15,65 +19,114 @@ export interface ContentProps extends PanelProps {
   selection: Selection;
   detail: Details;
   refreshDetail: () => Promise<string | undefined>;
+  back: (() => void) | undefined;
 }
 
-export function ClosedStatus({ closed }: Pick<Meta, "closed">) {
-  if (!closed) return null;
+export function BackButton({ back }: Pick<ContentProps, "back">) {
+  if (!back) return null;
   return (
-    <span className="text-xs text-muted-foreground">
-      Closed{closed.outcome && " · " + closed.outcome} ·{" "}
-      <time dateTime={closed.at}>
-        {new Date(closed.at).toLocaleDateString(undefined, { dateStyle: "medium" })}
-      </time>
-    </span>
+    <SharedTooltipTrigger
+      label="Back"
+      render={<Button size="icon-xs" variant="ghost" aria-label="Back" onClick={back} />}
+    >
+      <ArrowLeftIcon />
+    </SharedTooltipTrigger>
   );
 }
 
-export function ReadState({
-  answer,
-  retry,
-  children,
-}: {
-  answer: Answer<unknown>;
-  retry: () => void;
-  children: ReactNode;
-}) {
-  if (answer.data === null && answer.failure === "away")
-    return (
-      <div role="status" className="p-3 text-sm text-muted-foreground">
-        {"Metas isn't answering. "}
-        <Button size="sm" variant="ghost" onClick={retry}>
-          Retry
-        </Button>
-      </div>
-    );
-  if (answer.data === null)
-    return (
-      <p role="status" className="p-3 text-sm text-muted-foreground">
-        {answer.failure === "large"
-          ? "Too large to display."
-          : answer.failure === "missing"
-            ? "Not found."
-            : "Loading…"}
-      </p>
-    );
-
+function Message({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className={answer.failure ? "flex min-h-0 flex-1 flex-col opacity-60" : "contents"}>
-      {answer.failure && (
-        <p role="status" className="p-2 text-xs">
-          Metas is unavailable. Last read {answer.at && <RelativeTime timestamp={answer.at} />}
-        </p>
-      )}
+    <div
+      role="status"
+      className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 p-6 text-center"
+    >
+      <DiamondIcon aria-hidden className="size-6 text-muted-foreground/60" />
+      <p className="text-sm font-medium">{title}</p>
       {children}
     </div>
   );
 }
 
-export function MetaPanel({
-  Content,
-  ...props
-}: PanelProps & { Content: ComponentType<ContentProps> }) {
+export function ClosedStatus({ closed }: Pick<Meta, "closed">) {
+  if (!closed) return null;
+  return (
+    <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+      <Badge size="sm" variant="outline">
+        Closed
+      </Badge>
+      <span className="truncate">
+        {closed.outcome && closed.outcome + " · "}
+        <time dateTime={closed.at}>
+          {new Date(closed.at).toLocaleDateString(undefined, { dateStyle: "medium" })}
+        </time>
+      </span>
+    </span>
+  );
+}
+
+// An outer read already said that Metas is away; the reads inside it stay quiet.
+const Announced = createContext(false);
+
+export function ReadState({
+  answer,
+  retry,
+  compact = false,
+  children,
+}: {
+  answer: Answer<unknown>;
+  retry: () => void;
+  compact?: boolean;
+  children: ReactNode;
+}) {
+  const announced = use(Announced);
+  if (answer.data === null) {
+    const away = answer.failure === "away";
+    const text = away
+      ? "Metas isn't answering."
+      : answer.failure === "large"
+        ? "Too large to display."
+        : answer.failure === "missing"
+          ? "Not found."
+          : "Loading…";
+    return (
+      <div
+        role="status"
+        className={
+          compact
+            ? "flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground"
+            : "flex min-h-0 flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-xs text-muted-foreground"
+        }
+      >
+        {!answer.failure && <Spinner size="sm" />}
+        <p>{text}</p>
+        {away && (
+          <Button size="xs" variant="outline" onClick={retry}>
+            Retry
+          </Button>
+        )}
+      </div>
+    );
+  }
+  if (!answer.failure || announced) return children;
+  return (
+    <Announced value={true}>
+      <FileSurfaceNotice>
+        Metas is unavailable. Last read {answer.at && <RelativeTime timestamp={answer.at} />}
+      </FileSurfaceNotice>
+      <div className="flex min-h-0 flex-1 flex-col opacity-60">{children}</div>
+    </Announced>
+  );
+}
+
+export function MetaPanel(props: PanelProps & { Content: ComponentType<ContentProps> }) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col bg-background">
+      <Panel {...props} />
+    </div>
+  );
+}
+
+function Panel({ Content, ...props }: PanelProps & { Content: ComponentType<ContentProps> }) {
   const { index, match, reader } = useThreadMeta(props.threadRef, true, props.visible);
   const selected = useSelection(props.threadRef);
   // A restored tab starts without a selection. Closing its Meta can remove the thread link.
@@ -88,30 +141,19 @@ export function MetaPanel({
   const meta = id ? index.data?.get(id) : undefined;
   const selection = selected ?? { id: id ?? "", back: [] };
   const previous = selection.back.at(-1);
+  const back = previous
+    ? () => selectMeta(props.threadRef, { id: previous, back: selection.back.slice(0, -1) })
+    : undefined;
   if (reader.refused || !reader.hasToken)
     return (
-      <p className="p-3 text-sm">
-        {reader.refused
-          ? "Metas refused the reader token. Replace it in Settings › Home."
-          : "Set up Metas in Settings › Home."}
-      </p>
+      <Message title={reader.refused ? "Metas refused the reader token" : "Metas isn't set up"}>
+        <p className="text-xs text-muted-foreground">
+          {reader.refused ? "Replace it in Settings › Home." : "Set it up in Settings › Home."}
+        </p>
+      </Message>
     );
   return (
     <ReadState answer={index} retry={() => void reader.index.load(undefined, true)}>
-      {previous && (
-        <div className="p-1">
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() =>
-              selectMeta(props.threadRef, { id: previous, back: selection.back.slice(0, -1) })
-            }
-          >
-            <ArrowLeftIcon />
-            Back
-          </Button>
-        </div>
-      )}
       {meta && index.data ? (
         <Snapshot
           key={meta.id}
@@ -119,12 +161,26 @@ export function MetaPanel({
           selection={selection}
           meta={meta}
           metas={index.data}
+          back={back}
           Content={Content}
         />
       ) : (
-        <p className="p-3 text-sm">No linked Meta.</p>
+        <>
+          <BackBar back={back} />
+          <Message title="No linked Meta" />
+        </>
       )}
     </ReadState>
+  );
+}
+
+// Content draws Back in its own header; this row stands in while there is no content.
+function BackBar({ back }: Pick<ContentProps, "back">) {
+  if (!back) return null;
+  return (
+    <div className="flex h-10 shrink-0 items-center border-b border-border/60 px-2">
+      <BackButton back={back} />
+    </div>
   );
 }
 
@@ -141,15 +197,18 @@ function Snapshot({
     return details.store.getState().data?.workspaceCommit;
   };
   return (
-    <ReadState answer={answer} retry={refreshDetail}>
-      {answer.data && (
-        <Content
-          {...props}
-          meta={answer.data.meta.revision >= props.meta.revision ? answer.data.meta : props.meta}
-          detail={answer.data}
-          refreshDetail={refreshDetail}
-        />
-      )}
-    </ReadState>
+    <>
+      {!answer.data && <BackBar back={props.back} />}
+      <ReadState answer={answer} retry={refreshDetail}>
+        {answer.data && (
+          <Content
+            {...props}
+            meta={answer.data.meta.revision >= props.meta.revision ? answer.data.meta : props.meta}
+            detail={answer.data}
+            refreshDetail={refreshDetail}
+          />
+        )}
+      </ReadState>
+    </>
   );
 }

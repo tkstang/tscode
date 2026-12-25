@@ -1,21 +1,23 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 // Custom (tkstang/metas-panels)
 import { FileTree, useFileTree } from "@pierre/trees/react";
-import { RefreshCwIcon, XIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ChevronRightIcon, DiamondIcon, XIcon } from "lucide-react";
+import { Fragment, useEffect, useState } from "react";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { useTheme } from "~/hooks/useTheme";
 import { T3_PIERRE_ICONS } from "~/pierre-icons";
 import { PIERRE_TREE_UNSAFE_CSS, pierreTreeStyle } from "~/pierre-tree-theme";
 import { FileExplorerPane } from "../files/FileExplorerPane";
 import { isMarkdownPreviewFile } from "../files/filePreviewMode";
+import { FILE_SURFACE_SUBHEADER_CLASS, FileSurfaceAction } from "../files/fileSurfaceChrome";
 import ReadOnlySourcePreview from "../files/ReadOnlySourcePreview";
 import { RelativeTime } from "../RelativeTime";
-import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Button } from "../ui/button";
-import { Input } from "../ui/input";
+import { InputGroup, InputGroupInput } from "../ui/input-group";
+import { RefreshIcon } from "../ui/refresh-icon";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { LocalImage, MetaMarkdown } from "./MetaMarkdown";
-import { ClosedStatus, MetaPanel, ReadState, type ContentProps } from "./MetaPanel";
+import { BackButton, ClosedStatus, MetaPanel, ReadState, type ContentProps } from "./MetaPanel";
 import { openMeta, refreshSelection, type PanelProps } from "./navigation";
 import { useReader } from "./reader";
 import { useAnswer } from "./useMetas";
@@ -82,38 +84,57 @@ function Preview({
   const resource = reader.file(selection.id, commit, path);
   const answer = useAnswer(resource, visible);
   const body = answer.data;
+  const segments = path.split("/");
   return (
     <div className="flex min-w-0 flex-1 flex-col">
-      <div className="flex items-center gap-2 border-b p-2">
-        <span className="flex-1 truncate text-xs" dir="ltr">
-          {path}
-        </span>
-        <Button
-          size="icon-xs"
-          variant="ghost"
-          aria-label="Close file"
-          onClick={() => openMeta(threadRef, { ...selection, file: undefined }, "meta-files")}
+      <div className={FILE_SURFACE_SUBHEADER_CLASS}>
+        <nav aria-label="File path" className="flex min-w-0 flex-1 items-center text-xs" dir="ltr">
+          {segments.map((segment, index) => (
+            <Fragment key={segments.slice(0, index + 1).join("/")}>
+              {index > 0 && (
+                <ChevronRightIcon
+                  aria-hidden
+                  className="mx-1 size-3.5 shrink-0 text-muted-foreground/60"
+                />
+              )}
+              {index === segments.length - 1 ? (
+                <span aria-current="page" className="min-w-0 truncate font-medium">
+                  {segment}
+                </span>
+              ) : (
+                <span className="max-w-24 min-w-4 shrink-99 truncate text-muted-foreground">
+                  {segment}
+                </span>
+              )}
+            </Fragment>
+          ))}
+        </nav>
+        <FileSurfaceAction
+          label="Close file"
+          onPress={() => openMeta(threadRef, { ...selection, file: undefined }, "meta-files")}
         >
-          <XIcon />
-        </Button>
+          <XIcon className="size-3.5" />
+        </FileSurfaceAction>
       </div>
       <ReadState answer={answer} retry={() => void resource.load(undefined, true)}>
         {body instanceof Blob ? (
-          <div className="overflow-auto p-3">
+          <div className="min-h-0 flex-1 overflow-auto p-4">
             <LocalImage body={body} alt={path} />
           </div>
         ) : (
           body !== null &&
           (isMarkdownPreviewFile(path) ? (
-            <div className="overflow-y-auto p-4 text-sm">
-              <MetaMarkdown
-                threadRef={threadRef}
-                selection={selection}
-                visible={visible}
-                source={path}
-                commit={commit}
-                text={body}
-              />
+            <div className="scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
+              <div className="mx-auto max-w-4xl px-6 py-5 text-sm">
+                <MetaMarkdown
+                  threadRef={threadRef}
+                  selection={selection}
+                  visible={visible}
+                  source={path}
+                  commit={commit}
+                  text={body}
+                />
+              </div>
             </div>
           ) : (
             <ReadOnlySourcePreview name={path} text={body} wordWrap />
@@ -124,7 +145,7 @@ function Preview({
   );
 }
 
-function Files({ threadRef, selection, detail, meta, visible, refreshDetail }: ContentProps) {
+function Files({ threadRef, selection, detail, meta, visible, refreshDetail, back }: ContentProps) {
   const reader = useReader();
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState(false);
@@ -153,17 +174,21 @@ function Files({ threadRef, selection, detail, meta, visible, refreshDetail }: C
   };
   return (
     <div className="@container flex min-h-0 flex-1 flex-col">
-      <header className="flex items-center gap-2 border-b p-2 text-xs">
-        <strong className="flex-1 truncate">{meta.name}</strong>
+      <header className="flex h-9 shrink-0 items-center gap-1.5 border-b border-border/60 px-2 text-xs">
+        <BackButton back={back} />
+        <DiamondIcon aria-hidden className="ms-1 size-3.5 shrink-0 text-muted-foreground" />
+        <strong dir="auto" className="min-w-0 truncate font-medium">
+          {meta.name}
+        </strong>
         <ClosedStatus closed={meta.closed} />
         {answer.at && (
-          <SharedTooltipTrigger label={commit} render={<span className="text-muted-foreground" />}>
+          <SharedTooltipTrigger
+            label={commit}
+            render={<span className="ms-auto shrink-0 ps-2 pe-1 text-2xs text-muted-foreground" />}
+          >
             Read <RelativeTime timestamp={answer.at} />
           </SharedTooltipTrigger>
         )}
-        <Button size="icon-xs" variant="ghost" aria-label="Refresh Meta files" onClick={refresh}>
-          <RefreshCwIcon />
-        </Button>
       </header>
       <div
         className={
@@ -186,16 +211,35 @@ function Files({ threadRef, selection, detail, meta, visible, refreshDetail }: C
           defaultWidthFraction={0.32}
         >
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <div className="p-2">
-              <Input
-                size="sm"
-                dir="ltr"
-                type="search"
-                aria-label="Search files"
-                placeholder="Search files"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-              />
+            <div className="flex h-10 min-h-10 shrink-0 items-center gap-1 border-b border-border/60 px-2">
+              <SharedTooltipTrigger
+                label="Refresh files"
+                render={
+                  <Button
+                    size="icon-xs"
+                    variant="ghost"
+                    aria-label="Refresh Meta files"
+                    onClick={refresh}
+                  />
+                }
+              >
+                <RefreshIcon />
+              </SharedTooltipTrigger>
+              <div className="flex min-w-0 flex-1">
+                <InputGroup variant="ghost" className="h-7 min-w-0 flex-1">
+                  <InputGroupInput
+                    size="sm"
+                    dir="ltr"
+                    type="text"
+                    role="searchbox"
+                    aria-label="Search files"
+                    placeholder="Search files"
+                    spellCheck={false}
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                  />
+                </InputGroup>
+              </div>
             </div>
             <ReadState answer={answer} retry={() => void listing.load(undefined, true)}>
               {paths.length ? (
@@ -207,19 +251,32 @@ function Files({ threadRef, selection, detail, meta, visible, refreshDetail }: C
                   onOpen={open}
                 />
               ) : (
-                <p className="p-2 text-xs">No matching files.</p>
+                <p role="status" className="flex-1 px-3 py-4 text-xs text-muted-foreground">
+                  No matching files.
+                </p>
               )}
               {!!answer.data?.records && (
                 <details
                   open={expanded}
                   onToggle={(event) => setExpanded(event.currentTarget.open)}
-                  className="max-h-1/2 overflow-auto border-t p-2 text-xs"
+                  className="group max-h-1/2 shrink-0 overflow-y-auto border-t border-border/60 p-1 text-xs"
                 >
-                  <summary className="cursor-pointer">
-                    records · {answer.data.records} generated files
+                  <summary className="flex h-7 cursor-pointer list-none items-center gap-1.5 rounded-md ps-5 pe-2 text-muted-foreground outline-none hover:bg-accent/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&::-webkit-details-marker]:hidden">
+                    <ChevronRightIcon
+                      aria-hidden
+                      className="size-3.5 shrink-0 transition-transform group-open:rotate-90"
+                    />
+                    <span className="min-w-0 truncate">
+                      <span className="font-medium">records</span> · {answer.data.records} generated
+                      files
+                    </span>
                   </summary>
                   {expanded && (
-                    <ReadState answer={records} retry={() => void folded.load(undefined, true)}>
+                    <ReadState
+                      compact
+                      answer={records}
+                      retry={() => void folded.load(undefined, true)}
+                    >
                       {records.data?.files
                         .filter((item) => item.path.toLowerCase().includes(search))
                         .map((item) => (
@@ -227,7 +284,7 @@ function Files({ threadRef, selection, detail, meta, visible, refreshDetail }: C
                             type="button"
                             key={item.path}
                             dir="ltr"
-                            className="block w-full truncate p-1 text-left hover:bg-muted"
+                            className="block h-6 w-full cursor-pointer truncate rounded-md ps-10 pe-2 text-left outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                             onClick={() => open(item.path)}
                           >
                             {item.path.slice(8)}
