@@ -35,8 +35,8 @@ permanent Space from an active publisher can clear the list. Group links are sen
   Keep the snapshot parser compatible with installed readers and the running service. See [Phone builds](../phone-builds.md)
   before changing the format or merging a new nightly into the phone branch.
 
-Update the running service before installing a build that sends a new document. An older service answers 404,
-and the settings page then says the endpoint rejected the update.
+Update the running service before installing a build that sends a new document. An older service answers
+without CORS headers, and the settings page then says it can't reach the endpoint.
 
 ## Check a change
 

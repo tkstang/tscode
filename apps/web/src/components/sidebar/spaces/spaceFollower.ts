@@ -5,7 +5,7 @@ import {
   ensureClientSettingsHydrated,
   getClientSettings,
   isClientSettingsHydrated,
-  updateClientSettings,
+  persistClientSettingsUpdate,
 } from "~/hooks/useSettings";
 import { randomUUID } from "~/lib/utils";
 import { adoptGroupLinks, storedGroupLinks } from "../nesting/groupNestingStore";
@@ -115,6 +115,8 @@ function restart() {
         if (signal.aborted || readFollowing() !== started) return;
         if (typeof published === "string") return status(published);
         const { snapshot, links } = published;
+        // Also when only storage differs, as after a failed save, or for a first empty copy.
+        if (isSaved(published)) return status("current");
         adoptFollowedSpaces(snapshot);
         if (links) adoptGroupLinks(links.outer);
         const settings = getClientSettings();
@@ -122,10 +124,12 @@ function restart() {
           settings.sidebarProjectGroupingMode !== snapshot.projectGrouping ||
           !Equal.equals(settings.sidebarProjectGroupingOverrides, snapshot.projectGroupingOverrides)
         ) {
-          await updateClientSettings({
+          // Unlike updateClientSettings, this fails when it can't save.
+          await persistClientSettingsUpdate((current) => ({
+            ...current,
             sidebarProjectGroupingMode: snapshot.projectGrouping,
             sidebarProjectGroupingOverrides: snapshot.projectGroupingOverrides,
-          });
+          }));
         }
         if (!signal.aborted) status(isSaved(published) ? "current" : "storage");
       });

@@ -498,17 +498,6 @@ export function adoptFollowedSpaces(snapshot: SpaceSnapshot) {
     hiddenThreadKeys,
     automationsSpaceEnabled,
   };
-  const { spaces, ...current } = state;
-  if (
-    Equal.equals(next, {
-      spaces,
-      hiddenRules: current.hiddenRules,
-      hiddenProjectKeys: current.hiddenProjectKeys,
-      hiddenThreadKeys: current.hiddenThreadKeys,
-      automationsSpaceEnabled: current.automationsSpaceEnabled,
-    })
-  )
-    return;
   const ui = useUiStateStore.getState();
   const held = resolveHeldSelection(state, ui.sidebarProjectScopeKeys)?.space.id;
   const gone = (id: string) =>

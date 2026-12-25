@@ -177,9 +177,6 @@ describe("a Mac that follows another", () => {
     expect(store().automationsSpaceEnabled).toBe(false);
     expect(store().selection).toBeNull();
     expect(useUiStateStore.getState().sidebarProjectScopeKeys).toEqual([]);
-    const { spaces } = store();
-    adoptFollowedSpaces(structuredClone(followed));
-    expect(store().spaces).toBe(spaces);
   });
 
   it("refuses edits to what it copies and still allows its own", () => {

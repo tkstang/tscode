@@ -38,9 +38,7 @@ export function setOuterGroup(groupId: string, outerId: string | null): () => vo
 }
 
 /** Custom (tkstang/follow-spaces): the links of the Mac this one follows. */
-export function adoptGroupLinks(links: GroupLinks) {
-  if (!Equal.equals(useGroupNestingStore.getState().links, links)) save(links);
-}
+export const adoptGroupLinks = (links: GroupLinks) => save(links);
 
 /**
  * The links to publish, or null when nothing saved agrees with the screen. That includes no saved
