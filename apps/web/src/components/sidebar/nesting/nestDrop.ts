@@ -87,7 +87,7 @@ function createNestDrop() {
     for (const element of document.elementsFromPoint(point.x, point.y)) {
       const row = element.closest<HTMLElement>("[data-sidebar-row]");
       const key = row?.dataset.superpin ?? row?.dataset.sidebarRow;
-      if (key !== undefined && key !== draggedKey) {
+      if (key !== undefined && (key !== draggedKey || row?.dataset.superpin !== undefined)) {
         // A superpin and its unfolded children are outside the section sort.
         const superpinRow = row?.closest<HTMLElement>('li[data-thread-item^=":superpin:"]')?.dataset
           .threadItem;
@@ -99,6 +99,7 @@ function createNestDrop() {
   const underTarget = (point: Point): NestDropTarget | null => {
     if (draggedKey === null || input === null) return null;
     const hit = rowAt(point);
+    if (hit?.key === draggedKey) return null;
     const at = hit?.key ?? null;
     const section = at === null ? undefined : input.sectionOf(at);
     // Rows that move aside leave the pointer over a gap, so there the sorting says which one it is.

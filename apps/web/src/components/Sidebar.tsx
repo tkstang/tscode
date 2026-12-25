@@ -376,7 +376,12 @@ import {
   sweepRows,
   threadKeyOfRow,
 } from "./sidebar/superpin/superpinRows.logic";
-import { isSuperpinned, superpinThread, useSuperpins } from "./sidebar/superpin/superpinStore";
+import {
+  isSuperpinned,
+  moveSuperpin,
+  superpinThread,
+  useSuperpins,
+} from "./sidebar/superpin/superpinStore";
 import { useShownThreads, useThreadNesting } from "./sidebar/nesting/useThreadNesting";
 // custom: groups inside groups (tkstang/group-nesting)
 import {
@@ -2452,13 +2457,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
 
   const readOpensPullRequestsInRightPanel = useStableCallback(() => routeThreadRef !== null);
   const selectionAnchorRow = useRef<string | null>(null);
+  const activateThreadRow = useStableCallback((ref: ScopedThreadRef, rowKey?: string) => {
+    selectionAnchorRow.current = rowKey ?? null;
+    return navigateToThread(ref);
+  });
   const handleThreadClick = (event: ReactMouseEvent, threadRef: ScopedThreadRef) => {
     if (isSidebarNestedLinkClick(event.target)) return;
     const isMac = isMacPlatform(navigator.platform);
     const isModClick = isMac ? event.metaKey : event.ctrlKey;
     const threadKey = scopedThreadKey(threadRef);
     const row = event.currentTarget.getAttribute("data-sidebar-row") ?? threadKey;
-    if (isModClick || !event.shiftKey) selectionAnchorRow.current = row;
     const openThreadKey =
       routeRowThreadKey !== null && orderedThreadKeysRef.current.includes(routeRowThreadKey)
         ? routeRowThreadKey
@@ -2466,17 +2474,29 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (isModClick) {
       event.preventDefault();
       toggleThreadSelection(threadKey, openThreadKey);
+      if (useThreadSelectionStore.getState().anchorThreadKey === threadKey)
+        selectionAnchorRow.current = row;
       return;
     }
     if (event.shiftKey) {
       event.preventDefault();
+      const selection = useThreadSelectionStore.getState();
+      const anchor = selection.selectedThreadKeys.size ? selection.anchorThreadKey : openThreadKey;
+      const anchorRow = selectionAnchorRow.current;
       const order =
         superpins.rows.length && threadListRef.current
-          ? selectionOrder(threadListRef.current, selectionAnchorRow.current, row)
+          ? selectionOrder(
+              threadListRef.current,
+              anchorRow && threadKeyOfRow(anchorRow) === anchor ? anchorRow : null,
+              row,
+            )
           : orderedThreadKeysRef.current;
       rangeSelectTo(threadKey, order, openThreadKey);
+      if (useThreadSelectionStore.getState().anchorThreadKey === threadKey)
+        selectionAnchorRow.current = row;
       return;
     }
+    selectionAnchorRow.current = row;
     // macOS keeps counting quick clicks across rows, so only the open row's trailing click is a double-click.
     if (routeThreadKey === threadKey) {
       if (isTrailingDoubleClick(event.detail)) return;
@@ -5212,7 +5232,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               actions={{
                 readOpensPullRequestsInRightPanel,
                 timestampFormat,
-                onThreadActivate: navigateToThread,
+                onThreadActivate: activateThreadRow,
                 onContextMenu: handleSearchResultContextMenu,
                 onSettle: attemptSettleStable,
                 onUnsettle: attemptUnsettle,
@@ -5500,7 +5520,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           }
                           timestampFormat={timestampFormat}
                           onThreadClick={handleThreadClickStable}
-                          onThreadActivate={navigateToThread}
+                          onThreadActivate={activateThreadRow}
                           onStartRename={startThreadRename}
                           onRenameTitleChange={setRenamingTitle}
                           onCommitRename={commitThreadRename}
@@ -5767,6 +5787,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               <SuperpinRows
                                 key="superpins"
                                 keys={superpins.rows.map(threadShellKey)}
+                                onMove={(key, over) => {
+                                  listMotionRef.current?.suspend();
+                                  moveSuperpin(key, over);
+                                }}
                               >
                                 {superpins.rows.map((thread) => {
                                   const key = threadShellKey(thread);

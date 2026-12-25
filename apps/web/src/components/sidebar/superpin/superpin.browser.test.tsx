@@ -13,6 +13,7 @@ import {
   threadWithHistory,
 } from "../../../../test/fakeEnvironment";
 import { openApp } from "../../../../test/openApp";
+import { useThreadSelectionStore } from "~/threadSelectionStore";
 import { useSuperpins } from "./superpinStore";
 import { undoLatestThreadAction } from "~/hooks/showThreadUndoNotice";
 
@@ -72,4 +73,34 @@ it("keeps one stationary row outside folded groups and Working, and undoes a loc
   expect(undoLatestThreadAction()).toBe(true);
   await expect.poll(pins).toEqual(order);
   expect(dispatchedCommands().filter(({ type }) => type.includes("pin"))).toEqual([]);
+});
+
+it("starts a Shift-click range at the activated Working row, skipping Active above it", async () => {
+  localStorage.clear();
+  localStorage.setItem("t3code:sidebar:working-expanded", "true");
+  const busy = ["one", "two"].map((id) => {
+    const thread = threadWithHistory(id, 1);
+    return {
+      ...thread,
+      runs: thread.runs.map((run) => ({ ...run, status: "running" as const, completedAt: null })),
+    };
+  });
+  const keys = busy.map(({ id }) => `${ENVIRONMENT_ID}:${id}`);
+  useSuperpins.setState({ keys });
+  using _environment = installFakeEnvironment([threadWithHistory("open", 1), ...busy], {
+    acceptCommands: true,
+  });
+  await page.viewport(1400, 1000);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/open`);
+  const working = () =>
+    document.querySelectorAll<HTMLElement>('li[data-sidebar-section="working"] [data-sidebar-row]');
+  await expect.poll(() => working().length).toBe(2);
+  const [first, last] = working();
+  first!.focus();
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => first!.getAttribute("aria-current")).toBe("page");
+  last!.dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
+  await expect
+    .poll(() => useThreadSelectionStore.getState().selectedThreadKeys)
+    .toEqual(new Set(keys));
 });

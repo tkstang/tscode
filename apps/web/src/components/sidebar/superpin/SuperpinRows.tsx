@@ -3,10 +3,16 @@ import { restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import type { ReactNode } from "react";
 
-import { moveSuperpin } from "./superpinStore";
-
 /** A second row for the same thread must never register with the section drop planner. */
-export function SuperpinRows({ keys, children }: { keys: string[]; children: ReactNode }) {
+export function SuperpinRows({
+  keys,
+  children,
+  onMove,
+}: {
+  keys: string[];
+  children: ReactNode;
+  onMove: (key: string, over: string) => void;
+}) {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   return (
     <DndContext
@@ -21,7 +27,7 @@ export function SuperpinRows({ keys, children }: { keys: string[]; children: Rea
       }
       modifiers={[restrictToVerticalAxis]}
       onDragEnd={({ active, over }) => {
-        if (over) moveSuperpin(String(active.id), String(over.id));
+        if (over && active.id !== over.id) onMove(String(active.id), String(over.id));
       }}
     >
       <SortableContext items={keys} strategy={verticalListSortingStrategy}>
