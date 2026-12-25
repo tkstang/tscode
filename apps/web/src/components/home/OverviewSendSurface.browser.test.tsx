@@ -7,8 +7,11 @@ import { render, type Screen } from "../../../test/render";
 import { sendToThread, type SendOutcome } from "./overviewSend";
 import { OverviewSendSurface } from "./OverviewSendSurface";
 
+// oxlint-disable-next-line t3code/no-mock-soup-in-tests -- the Home page's context needs a connected server, and the box only opens threads with it
 vi.mock("./HomePage", () => ({ useHome: () => ({}) }));
+// oxlint-disable-next-line t3code/no-mock-soup-in-tests -- side chats need a connected server and aren't used here
 vi.mock("../chat/useSideChat", () => ({ useSideChat: () => ({}) }));
+// oxlint-disable-next-line t3code/no-mock-soup-in-tests -- holds a send open and picks its outcome, which no local server can do on demand
 vi.mock("./overviewSend", { spy: true });
 
 const captain = {
