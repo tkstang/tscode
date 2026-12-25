@@ -27,10 +27,10 @@ Until both are saved, the client makes no requests and offers neither panel in t
   comes first. The rollup starts folded. The footer shows the revision and a count of waiting
   messages, including acknowledged messages. It never shows their text.
 - The section shows two links, parents first, then open children by recent activity. In both
-  places the linked name walks to another Meta, with Back, and Files follows. Only the thread
-  button changes the conversation. Right-click or press Shift+F10 for both actions and Copy thread
-  link. A linked environment can show the thread through its peer. An unreachable thread still
-  offers a link to copy. A missing link says “No thread link”.
+  places the linked name walks to another Meta and Files follows. Back stays in the current panel.
+  Only the thread button changes the conversation. Right-click or press Shift+F10 for both
+  actions and Copy thread link. A linked environment can show the thread through its peer. An
+  unreachable thread still offers a link to copy. A missing link says “No thread link”.
 
 ## What stays private
 
@@ -44,11 +44,21 @@ and Back history stay in memory. The ordinary panel stores persist only the two 
 and kinds for this feature. Both stores use distinct versions because Zustand skips migration when
 versions match. A previous build then runs its existing unknown-kind filter on downgrade.
 
+When merging an upstream storage version bump, bring over the migration and negate the **new**
+upstream version for that store. For example, when right panels move from 17 to 18, change
+`-17` to `-18`. Do the same for closed tabs when their version changes. Keeping the old negative
+version skips migration for existing fork users. Taking the upstream positive version skips
+filtering on downgrade and can leave an unknown tab active.
+
 A thread opening can fetch the index once a minute. Only visible Metas UI in a visible window keeps
 polling. Details follow revision changes. Two concurrent reads leave room for other devices on the
 four-slot service. A busy service gets one quick retry. Outages dim the last answer and show its age.
-A refused token clears answers and reports the problem in Settings and open panels. Closing a Meta
-removes its section and leaves “Closed” in an open panel.
+Without a cached answer, panels offer Retry. The section shows only what the index can supply
+and disappears if the index is unavailable too. A refused token clears answers and reports the
+problem in Settings and open panels. Closing a Meta removes its section. Its details and files
+remain readable, with the outcome and date in the header. Files shows when the listing was read.
+The commit in the tooltip identifies a snapshot of the whole workspace, so it can change even
+when this Meta has stayed the same.
 
 ## Files and links
 
@@ -63,7 +73,9 @@ The generated records folder loads separately when expanded.
 With Node 24, run `node fork/demo/metas-reader.mjs --threads /tmp/harbor-threads.json`. The file
 maps demo links to aliases, for example `{"t3-thread://v2/demo/chat":"release"}`. Other aliases are
 `harbor`, `retries`, `calendar` and `pilot`. A value can also be
-`{"alias":"release","role":"contributor"}`.
+`{"alias":"release","role":"contributor"}`. Map a link to `harbor` to give the area a thread.
+Unless you supply a lead for `retries`, Payment retries links to an invented offline environment
+so you can try copying an unreachable link.
 
 The stand-in listens only on loopback, by default at `http://127.0.0.1:8023` with the invented
 token `metas_reader_demo`. Override with `--port`, repeated `--origin` and `--token`. Use only demo

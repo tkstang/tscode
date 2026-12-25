@@ -76,7 +76,7 @@ function Section({
   const linked = linkedMetas(meta, metas);
   const blocked = detail?.openTasks.filter((task) => task.blocker).length ?? 0;
   const away = stale ?? (result.failure ? result.at : null);
-  if (detail?.meta.closed || (result.failure && !detail)) return null;
+  if (detail?.meta.closed) return null;
   return (
     <ThreadDetailsSection
       data-metas-section
@@ -147,7 +147,9 @@ function Section({
             ))}
             {linked.length > 2 && (
               <ThreadDetailsControl tone="muted" onClick={() => show("linked")}>
-                <span className="flex-1 ps-6">{linked.length - 2} more linked Metas</span>
+                <span className="flex-1 ps-6">
+                  {linked.length - 2} more linked {linked.length === 3 ? "Meta" : "Metas"}
+                </span>
                 <ChevronRightIcon />
               </ThreadDetailsControl>
             )}

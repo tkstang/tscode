@@ -43,6 +43,7 @@ import { CSS } from "@dnd-kit/utilities";
 import {
   Bot,
   CircleDotIcon,
+  DiamondIcon, // Custom (tkstang/metas-panels)
   Smartphone,
   ChevronDown,
   ChevronLeft,
@@ -769,7 +770,7 @@ function SurfaceIcon({
       return <PreviewFavicon capturedUrl={previewCapturedUrl} url={previewUrl} />;
     // Custom (tkstang/metas-panels)
     case "meta-details":
-      return <CircleDotIcon className="size-3 shrink-0" />;
+      return <DiamondIcon className="size-3 shrink-0" />;
     case "meta-files":
       return <Files className="size-3 shrink-0" />;
     case "diff":

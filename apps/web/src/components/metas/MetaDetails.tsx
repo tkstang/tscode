@@ -1,12 +1,12 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 // Custom (tkstang/metas-panels)
 import { useLayoutEffect, useRef } from "react";
-import { FolderOpenIcon } from "lucide-react";
+import { FolderOpenIcon, RefreshCwIcon } from "lucide-react";
 import { RelativeTime } from "../RelativeTime";
 import { Button } from "../ui/button";
 import { linkedMetas, matchThread } from "./contract";
 import { LinkedMeta } from "./LinkedMeta";
-import { MetaPanel, type ContentProps } from "./MetaPanel";
+import { ClosedStatus, MetaPanel, type ContentProps } from "./MetaPanel";
 import { MetaMarkdown } from "./MetaMarkdown";
 import { openMeta, type PanelProps } from "./navigation";
 
@@ -14,9 +14,17 @@ export default function MetaDetails(props: PanelProps) {
   return <MetaPanel {...props} Content={DetailsContent} />;
 }
 
-function DetailsContent({ meta, metas, threadRef, selection, detail, visible }: ContentProps) {
+function DetailsContent({
+  meta,
+  metas,
+  threadRef,
+  selection,
+  detail,
+  visible,
+  refreshDetail,
+}: ContentProps) {
   const { checkpoint, openTasks, proposals, rollup, inboxWaiting } = detail;
-  const role = matchThread(new Map([[meta.id, meta]]), threadRef)?.session.role;
+  const role = matchThread(new Map([[meta.id, meta]]), threadRef, true)?.session.role;
   const links = linkedMetas(meta, metas, true);
   const root = useRef<HTMLDivElement>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Reveal a requested section after the lazy panel has mounted.
@@ -42,12 +50,21 @@ function DetailsContent({ meta, metas, threadRef, selection, detail, visible }: 
           <Button
             size="icon-xs"
             variant="ghost"
+            aria-label="Refresh Meta details"
+            onClick={refreshDetail}
+          >
+            <RefreshCwIcon />
+          </Button>
+          <Button
+            size="icon-xs"
+            variant="ghost"
             aria-label="Meta Files"
             onClick={() => openMeta(threadRef, selection, "meta-files")}
           >
             <FolderOpenIcon />
           </Button>
         </div>
+        <ClosedStatus closed={meta.closed} />
         <p className="text-muted-foreground">{meta.description}</p>
       </header>
       {checkpoint && (
@@ -67,7 +84,7 @@ function DetailsContent({ meta, metas, threadRef, selection, detail, visible }: 
               {task.status === "in-progress" && (
                 <span className="text-xs text-muted-foreground"> · In progress</span>
               )}
-              {task.blocker && <p className="text-warning-foreground">Blocked by {task.blocker}</p>}
+              {task.blocker && <p className="text-warning-foreground">Blocked: {task.blocker}</p>}
               {task.nextAction && (
                 <p className="text-muted-foreground">Next step · {task.nextAction}</p>
               )}
@@ -97,7 +114,7 @@ function DetailsContent({ meta, metas, threadRef, selection, detail, visible }: 
         <details data-part="rollup">
           <summary className="cursor-pointer font-medium">
             Rollup · <RelativeTime timestamp={rollup.savedAt} />
-            {rollup.due && " · refresh due"}
+            {!meta.closed && rollup.due && " · refresh due"}
           </summary>
           <MetaMarkdown {...markdown} text={rollup.body} />
         </details>

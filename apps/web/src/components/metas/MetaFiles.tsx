@@ -10,10 +10,12 @@ import { PIERRE_TREE_UNSAFE_CSS, pierreTreeStyle } from "~/pierre-tree-theme";
 import { FileExplorerPane } from "../files/FileExplorerPane";
 import { isMarkdownPreviewFile } from "../files/filePreviewMode";
 import ReadOnlySourcePreview from "../files/ReadOnlySourcePreview";
+import { RelativeTime } from "../RelativeTime";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { LocalImage, MetaMarkdown } from "./MetaMarkdown";
-import { MetaPanel, ReadState, type ContentProps } from "./MetaPanel";
+import { ClosedStatus, MetaPanel, ReadState, type ContentProps } from "./MetaPanel";
 import { openMeta, refreshSelection, type PanelProps } from "./navigation";
 import { useReader } from "./reader";
 import { useAnswer } from "./useMetas";
@@ -77,7 +79,8 @@ function Preview({
   commit,
 }: PanelProps & Pick<ContentProps, "selection"> & { path: string; commit: string }) {
   const reader = useReader();
-  const answer = useAnswer(reader.file(selection.id, commit, path), visible);
+  const resource = reader.file(selection.id, commit, path);
+  const answer = useAnswer(resource, visible);
   const body = answer.data;
   return (
     <div className="flex min-w-0 flex-1 flex-col">
@@ -94,7 +97,7 @@ function Preview({
           <XIcon />
         </Button>
       </div>
-      <ReadState answer={answer}>
+      <ReadState answer={answer} retry={() => void resource.load(undefined, true)}>
         {body instanceof Blob ? (
           <div className="overflow-auto p-3">
             <LocalImage body={body} alt={path} />
@@ -121,7 +124,7 @@ function Preview({
   );
 }
 
-function Files({ threadRef, selection, detail, meta, visible }: ContentProps) {
+function Files({ threadRef, selection, detail, meta, visible, refreshDetail }: ContentProps) {
   const reader = useReader();
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState(false);
@@ -138,13 +141,9 @@ function Files({ threadRef, selection, detail, meta, visible }: ContentProps) {
   const open = (path: string) =>
     openMeta(threadRef, { ...selection, file: { commit, path } }, "meta-files");
   const refresh = async () => {
-    void reader.index.load(undefined, true);
-    const details = reader.details(meta.id);
-    const generation = reader.generation;
-    await details.load(meta.revision, true);
-    if (useReader.getState().generation !== generation) return;
-    const latest = details.store.getState().data?.workspaceCommit;
-    if (latest && latest !== commit) {
+    const latest = await refreshDetail();
+    if (!latest || useReader.getState().generation !== reader.generation) return;
+    if (latest !== commit) {
       refreshSelection(threadRef, selection, latest);
       return;
     }
@@ -156,7 +155,12 @@ function Files({ threadRef, selection, detail, meta, visible }: ContentProps) {
     <div className="@container flex min-h-0 flex-1 flex-col">
       <header className="flex items-center gap-2 border-b p-2 text-xs">
         <strong className="flex-1 truncate">{meta.name}</strong>
-        <span className="text-muted-foreground">Read-only · {commit.slice(0, 8)}</span>
+        <ClosedStatus closed={meta.closed} />
+        {answer.at && (
+          <SharedTooltipTrigger label={commit} render={<span className="text-muted-foreground" />}>
+            Read <RelativeTime timestamp={answer.at} />
+          </SharedTooltipTrigger>
+        )}
         <Button size="icon-xs" variant="ghost" aria-label="Refresh Meta files" onClick={refresh}>
           <RefreshCwIcon />
         </Button>
@@ -193,7 +197,7 @@ function Files({ threadRef, selection, detail, meta, visible }: ContentProps) {
                 onChange={(event) => setQuery(event.target.value)}
               />
             </div>
-            <ReadState answer={answer}>
+            <ReadState answer={answer} retry={() => void listing.load(undefined, true)}>
               {paths.length ? (
                 <Tree
                   key={search ? "matches" : "tree"}
@@ -215,7 +219,7 @@ function Files({ threadRef, selection, detail, meta, visible }: ContentProps) {
                     records · {answer.data.records} generated files
                   </summary>
                   {expanded && (
-                    <ReadState answer={records}>
+                    <ReadState answer={records} retry={() => void folded.load(undefined, true)}>
                       {records.data?.files
                         .filter((item) => item.path.toLowerCase().includes(search))
                         .map((item) => (

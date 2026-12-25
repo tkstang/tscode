@@ -25,12 +25,16 @@ export function useSelection(ref: ScopedThreadRef | null | undefined) {
   return useSelections((state) => (ref ? state.get(scopedThreadKey(ref)) : undefined));
 }
 
+export function selectMeta(ref: ScopedThreadRef, selection: Selection) {
+  useSelections.setState((state) => new Map(state).set(scopedThreadKey(ref), selection), true);
+}
+
 export function openMeta(
   ref: ScopedThreadRef,
   selection: Selection,
   kind: PanelKind = "meta-details",
 ) {
-  useSelections.setState((state) => new Map(state).set(scopedThreadKey(ref), selection), true);
+  selectMeta(ref, selection);
   useRightPanelStore.getState().open(ref, kind);
 }
 

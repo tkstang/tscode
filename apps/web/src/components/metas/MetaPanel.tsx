@@ -5,7 +5,7 @@ import { useState, type ComponentType, type ReactNode } from "react";
 import { RelativeTime } from "../RelativeTime";
 import { Button } from "../ui/button";
 import { matchThread, type Meta, type Index, type Details } from "./contract";
-import { type Selection, type PanelProps, openMeta, useSelection } from "./navigation";
+import { type Selection, type PanelProps, selectMeta, useSelection } from "./navigation";
 import { type Answer, useReader } from "./reader";
 import { useAnswer, useThreadMeta } from "./useMetas";
 
@@ -14,10 +14,39 @@ export interface ContentProps extends PanelProps {
   metas: Index;
   selection: Selection;
   detail: Details;
+  refreshDetail: () => Promise<string | undefined>;
 }
 
-export function ReadState({ answer, children }: { answer: Answer<unknown>; children: ReactNode }) {
-  if (answer.data === null && answer.failure === "away") return null;
+export function ClosedStatus({ closed }: Pick<Meta, "closed">) {
+  if (!closed) return null;
+  return (
+    <span className="text-xs text-muted-foreground">
+      Closed{closed.outcome && " · " + closed.outcome} ·{" "}
+      <time dateTime={closed.at}>
+        {new Date(closed.at).toLocaleDateString(undefined, { dateStyle: "medium" })}
+      </time>
+    </span>
+  );
+}
+
+export function ReadState({
+  answer,
+  retry,
+  children,
+}: {
+  answer: Answer<unknown>;
+  retry: () => void;
+  children: ReactNode;
+}) {
+  if (answer.data === null && answer.failure === "away")
+    return (
+      <div role="status" className="p-3 text-sm text-muted-foreground">
+        {"Metas isn't answering. "}
+        <Button size="sm" variant="ghost" onClick={retry}>
+          Retry
+        </Button>
+      </div>
+    );
   if (answer.data === null)
     return (
       <p role="status" className="p-3 text-sm text-muted-foreground">
@@ -68,14 +97,14 @@ export function MetaPanel({
       </p>
     );
   return (
-    <ReadState answer={index}>
+    <ReadState answer={index} retry={() => void reader.index.load(undefined, true)}>
       {previous && (
         <div className="p-1">
           <Button
             size="sm"
             variant="ghost"
             onClick={() =>
-              openMeta(props.threadRef, { id: previous, back: selection.back.slice(0, -1) })
+              selectMeta(props.threadRef, { id: previous, back: selection.back.slice(0, -1) })
             }
           >
             <ArrowLeftIcon />
@@ -84,18 +113,14 @@ export function MetaPanel({
         </div>
       )}
       {meta && index.data ? (
-        meta.closed ? (
-          <p className="p-3">{meta.name} · Closed</p>
-        ) : (
-          <Snapshot
-            key={meta.id}
-            {...props}
-            selection={selection}
-            meta={meta}
-            metas={index.data}
-            Content={Content}
-          />
-        )
+        <Snapshot
+          key={meta.id}
+          {...props}
+          selection={selection}
+          meta={meta}
+          metas={index.data}
+          Content={Content}
+        />
       ) : (
         <p className="p-3 text-sm">No linked Meta.</p>
       )}
@@ -106,17 +131,25 @@ export function MetaPanel({
 function Snapshot({
   Content,
   ...props
-}: Omit<ContentProps, "detail"> & { Content: ComponentType<ContentProps> }) {
+}: Omit<ContentProps, "detail" | "refreshDetail"> & { Content: ComponentType<ContentProps> }) {
   const reader = useReader();
-  const answer = useAnswer(reader.details(props.meta.id), props.visible, props.meta.revision);
+  const details = reader.details(props.meta.id);
+  const answer = useAnswer(details, props.visible, props.meta.revision);
+  const refreshDetail = async () => {
+    void reader.index.load(undefined, true);
+    await details.load(props.meta.revision, true);
+    return details.store.getState().data?.workspaceCommit;
+  };
   return (
-    <ReadState answer={answer}>
-      {answer.data &&
-        (answer.data.meta.closed ? (
-          <p className="p-3">Closed</p>
-        ) : (
-          <Content {...props} detail={answer.data} />
-        ))}
+    <ReadState answer={answer} retry={refreshDetail}>
+      {answer.data && (
+        <Content
+          {...props}
+          meta={answer.data.meta.revision >= props.meta.revision ? answer.data.meta : props.meta}
+          detail={answer.data}
+          refreshDetail={refreshDetail}
+        />
+      )}
     </ReadState>
   );
 }

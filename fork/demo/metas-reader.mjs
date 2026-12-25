@@ -92,7 +92,7 @@ function makeIndex(threads, closed) {
     description,
     parents,
     children,
-    revision: 347 - i,
+    revision: 347 - i + (closed && id === "release" ? 1 : 0),
     closed:
       id === "pilot" || (closed && id === "release") ? { at: hoursAgo(1), outcome: "met" } : null,
     lastActivityAt: hoursAgo(i + 1),
@@ -112,7 +112,11 @@ function makeIndex(threads, closed) {
   }
   for (const meta of metas)
     if (!meta.sessions.some((item) => item.role === "lead"))
-      meta.sessions.push({ role: "lead", since: hoursAgo(72), threadLink: null });
+      meta.sessions.push({
+        role: "lead",
+        since: hoursAgo(72),
+        threadLink: meta.id === "retries" ? "t3-thread://v2/harbor-offline/payment-retries" : null,
+      });
   return metas;
 }
 
