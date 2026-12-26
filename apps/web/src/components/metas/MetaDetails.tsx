@@ -120,7 +120,11 @@ function DetailsContent({
             </div>
           </Part>
         )}
-        <Part part="tasks" title="Open tasks" note={openTasks.length}>
+        <Part
+          part="tasks"
+          title="Open tasks"
+          note={detail.incomplete ? "Incomplete" : openTasks.length}
+        >
           {openTasks.length === 0 && (
             <p className="text-muted-foreground">
               {detail.incomplete ? "No readable open tasks." : "No open tasks."}
@@ -171,7 +175,10 @@ function DetailsContent({
           </ul>
         </Part>
         {proposals.length > 0 && (
-          <Part title="Pending proposals" note={proposals.length}>
+          <Part
+            title="Pending proposals"
+            note={detail.incomplete ? "Incomplete" : proposals.length}
+          >
             <ul className="flex list-disc flex-col gap-1.5 ps-5.5 marker:text-muted-foreground/60">
               {proposals.map((item) => (
                 <li dir="auto" key={item.id}>
@@ -182,7 +189,11 @@ function DetailsContent({
           </Part>
         )}
         {links.length > 0 && (
-          <Part part="linked" title="Linked Metas" note={links.length}>
+          <Part
+            part="linked"
+            title="Linked Metas"
+            note={metas.incomplete ? "Incomplete" : links.length}
+          >
             <div className="-ms-2.5 -me-1">
               {links.map((item) => (
                 <LinkedMeta

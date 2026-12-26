@@ -169,10 +169,12 @@ function Section({
                   selection={selection}
                 />
               ))}
-              {linked.length > 2 && (
+              {(linked.length > 2 || metas.incomplete) && (
                 <ThreadDetailsControl tone="muted" onClick={() => show("linked")}>
                   <span className="flex-1 ps-6.5">
-                    {linked.length - 2} more linked {linked.length === 3 ? "Meta" : "Metas"}
+                    {metas.incomplete
+                      ? "Linked Metas incomplete"
+                      : `${linked.length - 2} more linked ${linked.length === 3 ? "Meta" : "Metas"}`}
                   </span>
                   <ChevronRightIcon aria-hidden className="-me-0.5 text-muted-foreground" />
                 </ThreadDetailsControl>

@@ -22,7 +22,9 @@ function usePolling<T>(
     const doc = view.document;
     let timer: number | undefined;
     let stopped = false;
-    const openingDelay = openingThread ? resource.waitMs() : 0;
+    // During an outage a read is often still too early; wait for its turn instead of dropping it.
+    const failing = revision === undefined && resource.store.getState().failure === "away";
+    const openingDelay = openingThread || failing ? resource.waitMs() : 0;
     const firstReadAt = Date.now() + openingDelay;
     const read = async () => {
       view.clearTimeout(timer);

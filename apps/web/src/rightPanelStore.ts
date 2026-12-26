@@ -152,10 +152,25 @@ export function decodeThreadSurface(surface: object): ThreadSurface | null {
 const RIGHT_PANEL_STORAGE_KEY = "t3code:right-panel-state:v2";
 // Custom (tkstang/metas-panels): a distinct version makes older builds filter unknown tabs on downgrade.
 const RIGHT_PANEL_STORAGE_VERSION = -17;
+const isTerminalObservation = (
+  entry: [string, unknown],
+): entry is [string, PanelTerminalObservation] => {
+  const value = entry[1] as Partial<PanelTerminalObservation> | null | undefined;
+  return (
+    typeof value?.snapshotId === "string" &&
+    Array.isArray(value.ids) &&
+    value.ids.every((id) => typeof id === "string")
+  );
+};
 const persistedTerminalObservations = (persisted: unknown) => {
-  const saved = (persisted as Partial<RightPanelStoreState> | null)
+  const saved = (persisted as { terminalObservationsByThreadKey?: unknown } | null)
     ?.terminalObservationsByThreadKey;
-  return saved ? { terminalObservationsByThreadKey: saved } : {};
+  if (typeof saved !== "object" || saved === null) return {};
+  return {
+    terminalObservationsByThreadKey: Object.fromEntries(
+      Object.entries(saved).filter(isTerminalObservation),
+    ),
+  };
 };
 
 export const PULL_REQUESTS_PANEL_REF = scopeThreadRef(

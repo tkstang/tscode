@@ -127,14 +127,14 @@ export function parseListing(value: unknown, commit: string, records: boolean) {
   const result = decoder(listing)(value);
   if (!result || result.commit !== commit) return null;
   const answer = reading();
-  const read = {
+  const listed = answer.entries(file, result.files);
+  const files = listed.filter((item) => item.path.startsWith("records/") === records);
+  return {
     commit,
-    files: answer
-      .entries(file, result.files)
-      .filter((item) => item.path.startsWith("records/") === records),
+    files,
     records: records ? 0 : (answer.entries(folded, result.folded)[0]?.fileCount ?? 0),
+    incomplete: answer.incomplete || files.length < listed.length,
   };
-  return { ...read, incomplete: answer.incomplete };
 }
 
 export function matchThread(metas: Index | null, thread: ScopedThreadRef, includeClosed = false) {

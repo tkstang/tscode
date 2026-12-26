@@ -19,7 +19,14 @@ it("round trips singleton tabs and closed history under versions distinct from u
   // Coming from T3's own version: without the known terminals, a closed one would keep its tab.
   const terminals = { [scopedThreadKey(ref)]: { ids: ["one"], snapshotId: "server" } };
   await storage!.setItem(name!, {
-    state: { ...saved!.state, terminalObservationsByThreadKey: terminals } as never,
+    state: {
+      ...saved!.state,
+      terminalObservationsByThreadKey: {
+        ...terminals,
+        empty: null,
+        damaged: { snapshotId: "server" },
+      },
+    } as never,
     version: -saved!.version!,
   });
   await persist.rehydrate();

@@ -9,7 +9,7 @@ import { MetaMarkdown } from "./MetaMarkdown";
 import { MetaPanel } from "./MetaPanel";
 import { openMeta, useSelection } from "./navigation";
 import { useReader } from "./reader";
-import { useMetasOnOpen, useThreadMeta } from "./useMetas";
+import { useMetasOnce, useMetasOnOpen, useThreadMeta } from "./useMetas";
 
 const threadRef = { environmentId: EnvironmentId.make("env"), threadId: ThreadId.make("chat") };
 const commit = "a".repeat(40);
@@ -193,6 +193,10 @@ it("stops asking during an outage once no part of Metas is on screen", async () 
     useMetasOnOpen(threadRef);
     return null;
   };
+  const Launcher = () => {
+    useMetasOnce(true);
+    return null;
+  };
   const Section = () => {
     useThreadMeta(threadRef);
     return null;
@@ -202,6 +206,18 @@ it("stops asking during an outage once no part of Metas is on screen", async () 
     await using screen = await render(<Chat />);
     await vi.advanceTimersByTimeAsync(6 * 60_000);
     expect(fetch).toHaveBeenCalledTimes(1);
+    // The launcher opens too soon after a failed read: it waits for its turn, once.
+    await useReader.getState().index.load(undefined, true);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await screen.rerender(
+      <>
+        <Chat />
+        <Launcher />
+      </>,
+    );
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(6 * 60_000);
+    expect(fetch).toHaveBeenCalledTimes(3);
     await screen.rerender(
       <>
         <Chat />
@@ -209,7 +225,7 @@ it("stops asking during an outage once no part of Metas is on screen", async () 
       </>,
     );
     await vi.advanceTimersByTimeAsync(3 * 60_000);
-    expect(fetch.mock.calls.length).toBeGreaterThanOrEqual(3);
+    expect(fetch.mock.calls.length).toBeGreaterThanOrEqual(5);
   } finally {
     fetch.mockRestore();
     localStorage.removeItem(key);

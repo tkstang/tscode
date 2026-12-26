@@ -113,6 +113,14 @@ it("says when entries were left out, instead of passing off a shorter list as th
       },
       "harbor",
     );
+  const listing = (path: string) =>
+    parseListing(
+      { commit: "a".repeat(40), files: [{ path, size: 1 }], folded: [] },
+      "a".repeat(40),
+      false,
+    );
+  expect(listing("README.md")).toMatchObject({ incomplete: false });
+  expect(listing("records/one.md")).toMatchObject({ incomplete: true, files: [] });
   expect(details([task])).toMatchObject({ incomplete: false });
   expect(details([damagedTask])).toMatchObject({ incomplete: true, openTasks: [] });
 });
