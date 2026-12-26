@@ -1,8 +1,10 @@
 // Custom (tkstang/thread-nesting): dragging a thread onto another nests it, and dragging a nested
-// one out of its nest lists it by itself. See fork/features/thread-nesting.md.
+// one out of its nest lists it by itself. See fork/features/thread-nesting.md. The same goes for a
+// group's heading and another group (tkstang/group-nesting).
 import { useLayoutEffect, useState } from "react";
 
 import type { SidebarSection } from "../../Sidebar.logic";
+import { outlineGroupId } from "../SidebarThreadGroup";
 
 interface Point {
   readonly x: number;
@@ -11,7 +13,7 @@ interface Point {
 
 export interface NestDropTarget {
   readonly draggedKey: string;
-  /** The thread it would list under, or null to list by itself. */
+  /** The thread or outer heading it would list under, or null to list by itself. */
   readonly parentKey: string | null;
   /** The row or heading that lights up. */
   readonly highlightKey: string | null;
@@ -24,10 +26,14 @@ interface NestDropInput {
   readonly sectionOf: (key: string) => SidebarSection | undefined;
   readonly canNest: (key: string) => boolean;
   readonly canHold: (key: string) => boolean;
+  /** Of nested threads and of inner headings. */
   readonly parentKeys: ReadonlyMap<string, string>;
   readonly startedBy: (key: string) => string | null;
   /** Whether the heading is the one the thread lists under, of its group or section. */
   readonly isOwnHeading: (key: string, headingKey: string) => boolean;
+  /** The outer heading that a dragged one goes inside when held over `overKey`. */
+  readonly outerFor: (headingKey: string, overKey: string) => string | null;
+  readonly groupName: (headingKey: string) => string | undefined;
 }
 
 /** Held this still over a thread, a drag means that thread and not a place between two. */
@@ -44,6 +50,22 @@ const rowElement = (key: string) =>
   document.querySelector<HTMLElement>(`[data-app-sidebar] [data-superpin="${CSS.escape(key)}"]`);
 const scrollTopOf = (key: string) =>
   rowElement(key)?.closest('[data-slot="scroll-area-viewport"]')?.scrollTop ?? 0;
+/** From a nest's first row to its last. A group's own threads are list items of their own. */
+const nestBounds = (parentKey: string): DOMRect | undefined => {
+  const parent = rowElement(parentKey)?.closest("li")?.getBoundingClientRect();
+  if (parent === undefined) return undefined;
+  const bottoms = [
+    ...document.querySelectorAll(
+      `[data-app-sidebar] [data-sidebar-parent="${CSS.escape(parentKey)}"]`,
+    ),
+  ].map((row) => (row.closest("li") ?? row).getBoundingClientRect().bottom);
+  return new DOMRect(
+    parent.x,
+    parent.y,
+    parent.width,
+    Math.max(parent.bottom, ...bottoms) - parent.y,
+  );
+};
 const contains = (rect: DOMRect, { x, y }: Point) =>
   x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
 
@@ -72,7 +94,13 @@ function createNestDrop() {
   let overKey: string | null = null;
   let anchor: Point | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let held: { readonly target: NestDropTarget; readonly at: Point } | null = null;
+  let held: {
+    readonly target: NestDropTarget;
+    readonly at: Point;
+    readonly redraw: () => void;
+  } | null = null;
+  /** The held target can't take the drag any more. Stays so until the pointer moves on. */
+  let gone = false;
   let lit: HTMLElement | null = null;
 
   const light = (key: string | null) => {
@@ -96,11 +124,25 @@ function createNestDrop() {
     }
     return null;
   };
+  const resolveParent = (key: string, over: string) => {
+    if (input === null) return null;
+    return outlineGroupId(key) === undefined
+      ? resolveNestParent(key, over, input)
+      : input.outerFor(key, over);
+  };
   const underTarget = (point: Point): NestDropTarget | null => {
     if (draggedKey === null || input === null) return null;
     const hit = rowAt(point);
     if (hit?.key === draggedKey) return null;
     const at = hit?.key ?? null;
+    if (outlineGroupId(draggedKey) !== undefined) {
+      if (hit?.superpinRow) return null;
+      // A group moves others by its whole height, so the one in sight under its heading counts, and
+      // the sorting only over the gap.
+      const over = at ?? (input.sorts(draggedKey) ? overKey : null);
+      const outerKey = over === null ? null : resolveParent(draggedKey, over);
+      return outerKey === null ? null : { draggedKey, parentKey: outerKey, highlightKey: outerKey };
+    }
     const section = at === null ? undefined : input.sectionOf(at);
     // Rows that move aside leave the pointer over a gap, so there the sorting says which one it is.
     // Needs you and Working never sort.
@@ -111,7 +153,7 @@ function createNestDrop() {
       section !== "working"
         ? overKey
         : at;
-    const parentKey = key === null ? null : resolveNestParent(draggedKey, key, input);
+    const parentKey = key === null ? null : resolveParent(draggedKey, key);
     if (parentKey === null) return null;
     const highlightKey =
       hit?.superpinRow === `:superpin:${parentKey}` ? hit.superpinRow : parentKey;
@@ -120,12 +162,14 @@ function createNestDrop() {
   const outTarget = (point: Point): NestDropTarget | null => {
     const parentKey = draggedKey === null ? undefined : input?.parentKeys.get(draggedKey);
     if (draggedKey === null || parentKey === undefined) return null;
-    const nest = rowElement(parentKey)?.closest("li")?.getBoundingClientRect();
+    const nest = nestBounds(parentKey);
     if (nest === undefined || contains(nest, point)) return null;
     const key = rowAt(point)?.key ?? null;
     const lights = key !== null && input?.isOwnHeading(draggedKey, key);
     return { draggedKey, parentKey: null, highlightKey: lights ? key : null };
   };
+  const stillHolds = ({ draggedKey: key, parentKey }: NestDropTarget) =>
+    parentKey !== null && resolveParent(key, parentKey) === parentKey;
   const stays = (point: Point) => {
     if (held === null) return false;
     if (distance(held.at, point) <= DRIFT_PX) return true;
@@ -142,14 +186,17 @@ function createNestDrop() {
     anchor = point;
     const scrollTop = draggedKey === null ? 0 : scrollTopOf(draggedKey);
     timer = setTimeout(() => {
-      // Still at the list's edge, the pointer is scrolling it and means no row yet.
+      // Still at the list's edge, the pointer is scrolling it and means no row yet. What a release
+      // does can change as the list passes under it.
       if (draggedKey !== null && scrollTopOf(draggedKey) !== scrollTop) {
         startHold(point, onHold);
+        onHold(point);
         return;
       }
       const found = underTarget(point);
       if (found === null) return;
-      held = { target: found, at: point };
+      held = { target: found, at: point, redraw: () => onHold(point) };
+      gone = false;
       onHold(point);
     }, HOLD_MS);
   };
@@ -158,6 +205,10 @@ function createNestDrop() {
     /** The list as last drawn. */
     publish(next: NestDropInput) {
       input = next;
+      // The thread or group can be settled or moved elsewhere while the drag is held over it.
+      if (held === null || gone || stillHolds(held.target)) return;
+      gone = true;
+      held.redraw();
     },
     start(key: string) {
       draggedKey = input?.enabled ? key : null;
@@ -167,9 +218,16 @@ function createNestDrop() {
     over(key: string | null) {
       overKey = key;
     },
-    /** What a release here does, if it nests. `onHold` runs once the pointer has been still. */
-    move(point: Point, onHold: (point: Point) => void): NestDropTarget | null {
+    /**
+     * What a release here does, if it nests: "gone" when it was held over a target that no longer
+     * can. `onHold` runs once the pointer has been still.
+     */
+    move(point: Point, onHold: (point: Point) => void): NestDropTarget | "gone" | null {
       if (draggedKey === null) return null;
+      if (gone && stays(point)) {
+        light(null);
+        return "gone";
+      }
       let target = held !== null && stays(point) ? held.target : null;
       if (target === null) {
         held = null;
@@ -180,14 +238,10 @@ function createNestDrop() {
       return target;
     },
     parentOf: (key: string) => input?.parentKeys.get(key) ?? null,
-    /** What the release at `point` does: "gone" when it was held over a thread that no longer can. */
+    groupName: (key: string) => input?.groupName(key),
     release(point: Point): NestDropTarget | "gone" | null {
       if (held === null || !stays(point)) return outTarget(point);
-      const { draggedKey: key, parentKey } = held.target;
-      // The thread can have been settled or moved while the drag was held over it.
-      const holds =
-        input !== null && parentKey !== null && resolveNestParent(key, parentKey, input) !== null;
-      return holds ? held.target : "gone";
+      return !gone && stillHolds(held.target) ? held.target : "gone";
     },
     /** Outside the list the drag means something else. */
     leave() {

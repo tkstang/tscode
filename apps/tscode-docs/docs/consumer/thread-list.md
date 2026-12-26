@@ -44,8 +44,11 @@ After each drop, the notice has **Undo**. To list every thread by itself, turn o
 
 ## Put a group inside another
 
-Open a group's menu (**⋯**, or right-click its heading) and choose **Put inside**. It then lists under that group and folds with it. **Take out of** in the same menu undoes it. Groups go two levels deep.
+Drag a group's heading over another group and hold still until that group's heading lights up, then let go. It then lists under that group and folds with it. To take it out, drag its heading out of the group. It goes back to its own place in the list.
 
+You can also use the group's menu (**⋯**, or right-click its heading): choose **Put inside** or **Take out of**. After each change, the notice has **Undo**. Groups go two levels deep, so a group that holds others can't go inside another.
+
+- **Pinned groups:** a group that isn't pinned can go inside a pinned one. It lists in Pinned with it, but isn't pinned itself. A pinned group can only go inside another pinned one.
 - **Fold everything under a group:** Shift-click its heading.
 - **Move a group:** choose **Move up** or **Move down**, or drag an outer group. Both sorts must be **Your own order**.
 - In a Space, both groups have to be in it. Otherwise the inner one lists by itself, with the outer name in front.

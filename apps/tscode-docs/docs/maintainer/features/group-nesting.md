@@ -18,6 +18,16 @@ that a topic is part of another. He chose the design from a clickable mockup on 
 
 - **Two levels.** A group's menu has **Put inside** and **Take out of …**, both with Undo. A group that holds groups
   can't go inside another.
+- **An unpinned group can go inside a pinned one, and then lists in Pinned with it** (dec_cwx6ss76zh6q, 2026-12-26).
+  Thomas couldn't put one inside a group whose threads he had pinned. This is only where it lists: nothing is pinned, its
+  menu still says **Pin group**, and it returns to its place in the main list when taken out or when the outer group is
+  unpinned. A pinned group is only offered pinned ones.
+- **Hold a dragged heading over another group** for half a second and it goes inside when let go, as threads nest
+  (dec_ydsgqv2b62lt). The other group's heading lights up and the drag says "Put inside …". A row or an inner heading
+  means the group around it. Groups that **Put inside** wouldn't offer never light up. Moving on makes it a plain drag again.
+- **Drag an inner heading out of its outer group** to take it out, or hold it over another group to move it there. Taken out,
+  it goes to its own place and not to where it was dropped, as a thread dragged out of its nest does. All of these have
+  Undo, and Escape cancels the drag.
 - **An inner group lists under its outer heading, above that group's own threads,** with a smaller, grayer heading.
 - **Folding the outer group folds the inner ones with it** and leaves each one's own fold alone. The folded heading
   counts all their threads and shows the most urgent state among them.
@@ -26,9 +36,10 @@ that a topic is part of another. He chose the design from a clickable mockup on 
 - **While all of the outer group's threads are in Needs you or Working,** its heading stays, so the inner group doesn't
   jump out and back.
 - **Where the outer group isn't listed,** as in a Space without it, the inner one lists by itself with the outer name in
-  front. The same goes when one of them is pinned and the other isn't. A Space must list both groups to nest them.
+  front. The same goes when the inner one is pinned and the outer one isn't. A Space must list both groups to nest them.
 - **Move up and Move down** change a group's place among its neighbors, inside or outside. They need Your own order,
-  like dragging. Order is shared by all Spaces, as before (dec_shybn7ihr5bb).
+  like dragging. Order is shared by all Spaces, as before (dec_shybn7ihr5bb). Inside a pinned group, pinned inner groups
+  come first and unpinned ones move only among themselves, since a place among the pinned ones would take a pin.
 - Dragging an outer heading takes its inner groups along.
 - Menu actions such as Settle, Snooze and Pin reach only the group's own threads.
 
@@ -41,6 +52,18 @@ that a topic is part of another. He chose the design from a clickable mockup on 
   way. So putting a group inside another writes no order keys, and taking it out returns it to where it was.
 - `groupNesting.logic.ts` holds the rules. `useGroupNesting.ts` applies them to Pinned and the main list, and adds the nesting to
   the outlines of `useSidebarOutlines`.
+- `lendToPinned` moves the threads of an unpinned group inside a pinned one to Pinned before `nestGroups` runs. They are
+  `lent`: drawn, folded and numbered as Pinned rows, but still Active threads to order keys and held drops. So `pinnedKeys`
+  leaves them out and `activeKeys` has them. Anything that asks a heading's section whether its group is pinned must
+  also ask `outline.lent`. In Pinned, an outer group whose own threads are all away stands at their stored place, and
+  its pinned inner groups stay before the lent ones.
+- `nestDrop.ts` watches heading drags too. A lifted group moves others aside by its whole height, so the group in sight under
+  the heading is the target, and the one dnd-kit has the drag over counts only above the gap. `outerChoices` decides both what
+  the menu offers and what lights up.
+- An inner heading's drag never sorts, like a nested thread's, so it can't land at the place of the drop: the list knows no
+  place for it until it is out. The list still scrolls at its edges, with dnd-kit's own scrolling: `moveThreadContextDrag` leaves
+  the moves of a heading on its way out unclaimed, and `scrollsUnsorted` keeps the scrolling on. It is off during a hold.
+- A heading dragged from the main list normally stops below Pinned. It goes on when a group there would take it.
 - Moving an inner group plans a drop among its siblings alone, with the planner a drag uses. There the siblings' own rows
   stand in for threads that are away in Working. In a top-level move they must not: they hold no place in that list.
 - **An outer heading with no thread of its own in the section takes no drops** and is no neighbor for a move. It has no
@@ -50,7 +73,7 @@ that a topic is part of another. He chose the design from a clickable mockup on 
 
 ## Known gaps
 
-- Dragging can't put a group inside another, take it out, or reorder inner groups yet. Use the menu.
+- Dragging doesn't reorder inner groups, and one dragged out lands in its own place. Use **Move up** and **Move down**.
 - A thread in an inner group can be dragged to the composer or held over another thread, but not reordered.
 - The phone lists the groups separately. The links are published in a [document of their own](mobile-spaces.md), which it
   doesn't read yet. [Another Mac](follow-spaces.md) can follow them.
@@ -59,4 +82,10 @@ that a topic is part of another. He chose the design from a clickable mockup on 
 
 `Sidebar.tsx` has the most edits: the list items, the drawing loop and the drop code, which is split so the menu can plan a
 move without a drag. `SidebarThreadGroup.tsx` wraps its heading in one more element, which is `display: contents` for a group with
-nothing inside. After an update, run `groupNesting.browser.test.tsx`, then fold, drag and move a group that holds another.
+nothing inside. After an update, run `groupNesting.browser.test.tsx`, then:
+
+- Fold, drag and move a group that holds another.
+- Hold a group from the main list over a pinned one: it lights up, and lists in Pinned without a pin. Drag it back out.
+- Drag an inner heading to the bottom edge of a long list: it scrolls, also while the drag says "Take out of …".
+- Hold a tall group over a short one, going up and going down: the lit heading is the one in sight under the drag, and
+  the dragged heading stays visible in its place.

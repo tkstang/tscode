@@ -1,6 +1,7 @@
 import "~/index.css";
 import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
 import type * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -16,6 +17,7 @@ import {
   installFakeEnvironment,
   threadWithHistory,
 } from "../../../../test/fakeEnvironment";
+import { centerOf, dragTo, mouse } from "../../../../test/mouseDrag";
 import { openApp } from "../../../../test/openApp";
 import { useGroupNestingStore } from "./groupNestingStore";
 import { useThreadNestingStore } from "./threadNestingStore";
@@ -46,7 +48,7 @@ const listed = () =>
   [...document.querySelectorAll<HTMLElement>("[data-app-sidebar] [data-sidebar-row]")].flatMap(
     (element) => {
       const id = element.dataset.sidebarRow!;
-      const name = /^group:active:(.+)$/.exec(id)?.[1] ?? id.split(":").at(-1)!;
+      const name = /^group:(?:active|pinned):(.+)$/.exec(id)?.[1] ?? id.split(":").at(-1)!;
       if (id.startsWith("shelf:")) return [];
       let depth = 0;
       for (
@@ -179,4 +181,229 @@ it("moves an outer group from its menu with its inner groups inside, and orders 
   await expect
     .poll(() => headings().filter((name) => name.startsWith("  ")))
     .toEqual(inner.toReversed());
+});
+
+const pinned = (thread: FakeThread, pinOrderKey: string): FakeThread => ({
+  ...thread,
+  shell: { pinnedAt: DateTime.makeUnsafe("2026-01-01T00:00:00.000Z"), pinOrderKey },
+});
+const headingOf = (id: string) =>
+  document.querySelector<HTMLElement>(
+    `[data-sidebar-row="group:active:${id}"], [data-sidebar-row="group:pinned:${id}"]`,
+  )!;
+const lit = () =>
+  [...document.querySelectorAll<HTMLElement>("[data-nest-over]")].map(
+    (element) => element.dataset.sidebarRow,
+  );
+/** A row still sliding from the last change is missed. */
+const settled = () =>
+  vi.waitFor(() =>
+    expect(
+      document.getAnimations().filter((animation) => !(animation instanceof CSSAnimation)),
+    ).toEqual([]),
+  );
+const sent = () =>
+  dispatchedCommands().flatMap(({ type }) => (type === "thread.visit" ? [] : [type]));
+
+it("lists an unpinned group inside a pinned one, in Pinned, without pinning it", async () => {
+  localStorage.clear();
+  useGroupNestingStore.setState({ links: { disks: "compute" } });
+  using _environment = installFakeEnvironment(
+    [
+      row("open"),
+      pinned(row("c1", "Compute"), "a1"),
+      pinned(row("solo"), "a2"),
+      row("m1", "Models"),
+      row("d1", "Disks"),
+    ],
+    { settings: { threadGroupsEnabled: true }, acceptCommands: true },
+  );
+  await page.viewport(1400, 1000);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/open`);
+  await expect.poll(listed).toContain("m1");
+  const before = listed();
+  expect(before).toEqual([
+    "[compute]",
+    "  [disks]",
+    "  d1",
+    "c1",
+    "solo",
+    "[models]",
+    "m1",
+    "open",
+  ]);
+  const openMenu = async (group: string) => {
+    await settled();
+    await page.getByRole("button", { name: `Group actions for ${group}` }).click({ force: true });
+  };
+  const item = (name: string) => page.getByRole("menuitem", { name, exact: true });
+  const putModelsInside = async () => {
+    await openMenu("Models");
+    await item("Put inside").click();
+    await item("Compute").click();
+    await expect.poll(listed).toContain("  m1");
+    await expect.poll(listed).not.toContain("m1");
+  };
+
+  // Inside an unpinned group a pinned one would list by itself, so none is offered.
+  await openMenu("Compute");
+  await expect.element(item("Unpin group")).toBeVisible();
+  await expect.element(item("Put inside")).not.toBeInTheDocument();
+  await userEvent.keyboard("{Escape}");
+
+  await putModelsInside();
+  await openMenu("Models");
+  await expect.element(item("Pin group")).toBeEnabled();
+  await item("Take out of Compute").click();
+  await expect.poll(listed).toEqual(before);
+  expect(sent()).toEqual([]);
+
+  // Two unpinned ones change places in the main list's order, which needs no pin.
+  await putModelsInside();
+  const inner = () => listed().filter((name) => name.startsWith("  ["));
+  const [first, second] = inner();
+  await openMenu(first === "  [models]" ? "Models" : "Disks");
+  await item("Move down").click();
+  await expect.poll(inner).toEqual([second, first]);
+  await vi.waitFor(() => expect(new Set(sent())).toEqual(new Set(["thread.active.reorder"])));
+});
+
+it("a group held over another goes inside it, also from the main list into Pinned", async () => {
+  localStorage.clear();
+  useGroupNestingStore.setState({ links: { disks: "tools" } });
+  using _environment = installFakeEnvironment(
+    [
+      row("open"),
+      pinned(row("c1", "Compute"), "a1"),
+      row("m1", "Models"),
+      row("t1", "Tools"),
+      row("d1", "Disks"),
+    ],
+    { settings: { threadGroupsEnabled: true }, acceptCommands: true },
+  );
+  await page.viewport(1400, 1000);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/open`);
+  await expect.poll(listed).toContain("  d1");
+  await settled();
+  const before = listed();
+  const links = () => useGroupNestingStore.getState().links;
+
+  // Tools holds a group. Longer than the hold, nothing may light up.
+  const onPinned = centerOf(document.querySelector(`[data-sidebar-row="${ENVIRONMENT_ID}:c1"]`)!);
+  await dragTo(centerOf(headingOf("tools")), onPinned);
+  await expect.poll(lit, { timeout: 900, interval: 850 }).toEqual([]);
+  await userEvent.keyboard("{Escape}");
+  await mouse("mouseReleased", onPinned, false);
+  await settled();
+
+  const hint = page.getByText("Put inside Compute", { exact: true });
+  await dragTo(centerOf(headingOf("models")), onPinned);
+  await expect.element(hint).toBeVisible();
+  expect(lit()).toEqual(["group:pinned:compute"]);
+  await userEvent.keyboard("{Escape}");
+  await mouse("mouseReleased", onPinned, false);
+  await expect.element(hint).not.toBeInTheDocument();
+  expect(links()).toEqual({ disks: "tools" });
+  await settled();
+
+  // Over an inner heading it means the group around that one.
+  const onInner = centerOf(headingOf("disks"));
+  await dragTo(centerOf(headingOf("models")), onInner);
+  await expect.poll(lit).toEqual(["group:active:tools"]);
+  await userEvent.keyboard("{Escape}");
+  await mouse("mouseReleased", onInner, false);
+  await settled();
+
+  await dragTo(centerOf(headingOf("models")), onPinned);
+  await expect.element(hint).toBeVisible();
+  await mouse("mouseReleased", onPinned, false);
+  await expect.poll(listed).toEqual(expect.arrayContaining(["[compute]", "  [models]", "  m1"]));
+  expect(links()).toEqual({ disks: "tools", models: "compute" });
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(listed).toEqual(before);
+  expect(sent()).toEqual([]);
+});
+
+it("dragging an inner group out takes it out, and one held over another group moves there", async () => {
+  localStorage.clear();
+  useGroupNestingStore.setState({ links: { models: "compute" } });
+  using _environment = installFakeEnvironment(
+    [row("open"), row("c1", "Compute"), row("m1", "Models"), row("t1", "Tools")],
+    { settings: { threadGroupsEnabled: true }, acceptCommands: true },
+  );
+  await page.viewport(1400, 1000);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/open`);
+  await expect.poll(listed).toContain("  m1");
+  const links = () => useGroupNestingStore.getState().links;
+  const hint = page.getByText("Take out of Compute", { exact: true });
+  const rowAt = (id: string) =>
+    centerOf(document.querySelector(`[data-sidebar-row="${ENVIRONMENT_ID}:${id}"]`)!);
+  await settled();
+
+  // Above the first group the sorting names no row, only the section.
+  const onFirst = centerOf(headingOf("compute"));
+  await dragTo(centerOf(headingOf("tools")), onFirst);
+  await expect.poll(lit).toEqual(["group:active:compute"]);
+  await expect.element(page.elementLocator(headingOf("tools"))).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await mouse("mouseReleased", onFirst, false);
+  await settled();
+
+  // Its outer group's own threads are still inside.
+  await dragTo(centerOf(headingOf("models")), rowAt("c1"));
+  await expect.poll(lit, { timeout: 900, interval: 850 }).toEqual([]);
+  await expect.element(hint).not.toBeInTheDocument();
+  await mouse("mouseMoved", rowAt("open"), true);
+  await expect.element(hint).toBeVisible();
+  await mouse("mouseReleased", rowAt("open"), false);
+  await expect.poll(links).toEqual({});
+  await expect.poll(listed).toContain("[models]");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(listed).toContain("  [models]");
+  await settled();
+
+  const onTools = rowAt("t1");
+  await dragTo(centerOf(headingOf("models")), onTools);
+  await expect.element(page.getByText("Put inside Tools", { exact: true })).toBeVisible();
+  await mouse("mouseReleased", onTools, false);
+  await expect.poll(links).toEqual({ models: "tools" });
+  expect(sent()).toEqual([]);
+});
+
+it("an inner heading held at the list's edge scrolls it, to a group that was out of sight", async () => {
+  localStorage.clear();
+  useGroupNestingStore.setState({ links: { models: "compute" } });
+  using _environment = installFakeEnvironment(
+    [
+      row("open"),
+      row("c1", "Compute"),
+      row("m1", "Models"),
+      ...Array.from({ length: 16 }, (_, index) => row(`f${index}`, "Filler")),
+      row("z1", "Last"),
+    ],
+    { settings: { threadGroupsEnabled: true }, acceptCommands: true },
+  );
+  await page.viewport(1400, 700);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/c1`);
+  await expect.poll(listed).toContain("  m1");
+  await settled();
+  const viewport = headingOf("models").closest<HTMLElement>('[data-slot="scroll-area-viewport"]')!;
+  const box = viewport.getBoundingClientRect();
+  const from = centerOf(headingOf("models"));
+  const edge = { x: from.x, y: box.bottom - 6 };
+  expect(headingOf("last").getBoundingClientRect().top).toBeGreaterThan(box.bottom);
+
+  await dragTo(from, edge);
+  await expect.element(page.getByText("Take out of Compute", { exact: true })).toBeVisible();
+  await vi.waitFor(
+    () => expect(headingOf("last").getBoundingClientRect().bottom).toBeLessThan(box.bottom - 60),
+    { timeout: 8_000 },
+  );
+  // Off the edge the list stands still.
+  await mouse("mouseMoved", { x: from.x, y: box.top + box.height / 2 }, true);
+  const target = centerOf(headingOf("last"));
+  await mouse("mouseMoved", target, true);
+  await expect.element(page.getByText("Put inside Last", { exact: true })).toBeVisible();
+  await mouse("mouseReleased", target, false);
+  await expect.poll(() => useGroupNestingStore.getState().links).toEqual({ models: "last" });
 });
