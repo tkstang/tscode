@@ -5,6 +5,8 @@ import * as DateTime from "effect/DateTime";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
+import { useCommandPaletteStore } from "~/commandPaletteStore";
+import { homeKeysAllowed } from "./homeKeys";
 import {
   dispatchedCommands,
   ENVIRONMENT_ID,
@@ -283,6 +285,10 @@ it("sends nothing Thomas hasn't seen while a key is held or he is typing", async
   app.getByRole("button", { name: "Next" }).element().focus();
   await userEvent.keyboard("{Enter>5/}");
   await expect.element(app.getByText("Anything else?")).toBeVisible();
+  // Opening for the first time, the command palette is not on screen until its code has loaded.
+  useCommandPaletteStore.setState({ open: true });
+  expect(homeKeysAllowed(new KeyboardEvent("keydown", { key: "s" }))).toBe(false);
+  useCommandPaletteStore.setState({ open: false });
   expect(
     dispatchedCommands().filter(({ type }) =>
       ["thread.settle", "runtime-request.respond"].includes(type),

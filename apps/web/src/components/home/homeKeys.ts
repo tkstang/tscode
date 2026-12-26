@@ -1,3 +1,4 @@
+import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { isPreviewFocused } from "../../lib/previewFocus";
 import { isTerminalFocused } from "../../lib/terminalFocus";
 import { isInsideKeybindingCapture } from "../../shortcuts/dispatcher";
@@ -9,7 +10,8 @@ const OPEN_MODAL_SELECTOR = '[aria-modal="true"], dialog[open], [data-app-modal]
 
 export function overlayOwnsKeys(event: KeyboardEvent): boolean {
   if (event.target instanceof Element && event.target.closest(KEY_OWNER_SELECTOR)) return true;
-  return document.querySelector(OPEN_MODAL_SELECTOR) !== null;
+  // The palette's code loads on its first opening, so it can be open with nothing on screen yet.
+  return isCommandPaletteOpen() || document.querySelector(OPEN_MODAL_SELECTOR) !== null;
 }
 
 /** Home's own keys yield to the terminal, a preview, a keybinding capture and any overlay. */

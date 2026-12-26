@@ -5,6 +5,7 @@ import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 
+import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { resolveShortcutCommand } from "../../keybindings";
 import { isEditableFocused } from "../../lib/editableFocus";
 import { useOwnerWindow } from "../../lib/ownerWindow";
@@ -27,7 +28,7 @@ const OVERVIEW_ANSWER_SELECTOR = '[data-custom="overview-send"]';
 
 function overlayOwnsKeys(event: KeyboardEvent, view: Window): boolean {
   if (event.target instanceof Element && event.target.closest(KEY_OWNER_SELECTOR)) return true;
-  return view.document.querySelector(OPEN_MODAL_SELECTOR) !== null;
+  return isCommandPaletteOpen(view) || view.document.querySelector(OPEN_MODAL_SELECTOR) !== null;
 }
 
 function boundElsewhere(event: KeyboardEvent): boolean {
