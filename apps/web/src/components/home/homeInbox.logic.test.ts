@@ -18,6 +18,8 @@ import {
   runToSettle,
   stopReason,
 } from "./homeInbox.logic";
+import { resolveReadToggle } from "../sidebar/calm/rowRead";
+import { EMPTY_PASS, finishRow, isSuperseded, syncPass, viewPass } from "./homeInboxPass.logic";
 import { deriveWaitingForYou } from "./homePage.logic";
 import type { ReaderRow } from "./homeReader.logic";
 
@@ -88,10 +90,15 @@ const app = (id: string, kind: string, section: ReaderRow["section"]): ReaderRow
 
 function inbox(
   threads: ReadonlyArray<EnvironmentThreadShell>,
-  options: { apps?: ReadonlyArray<ReaderRow>; kept?: ReadonlyArray<string> } = {},
+  options: {
+    apps?: ReadonlyArray<ReaderRow>;
+    kept?: ReadonlyArray<string>;
+    held?: typeof EMPTY_PASS.rows;
+  } = {},
 ) {
   return deriveLiveInbox({
     threads,
+    held: options.held ?? [],
     waiting: deriveWaitingForYou(threads, { now: NOW }),
     apps: options.apps ?? [],
     keptKeys: new Set(options.kept?.map((id) => `env-a:${id}`)),
@@ -252,6 +259,42 @@ describe("the run Settle names", () => {
   });
 });
 
+it("shows the report before quiet checks, but targets the latest check for actions", () => {
+  const report = "2026-12-01T11:00:00.000Z";
+  const quiet = (at: string) =>
+    thread("watch", {
+      ...run(at),
+      source: { latestRunQuiet: true, lastResultAt: DateTime.makeUnsafe(report) },
+      lastVisitedAt: "2026-12-01T10:00:00.000Z",
+    });
+  const check = quiet(NOW);
+  const row = inbox([check]).work[0];
+  expect(row).toMatchObject({ at: report, old: true, runId: check.latestRun!.runId });
+  if (row?.kind !== "thread") throw new Error("Expected the earlier report");
+  expect(inbox([quiet("2026-12-09T12:00:00.000Z")]).work[0]?.id).toBe(row.id);
+  const projection = {
+    runs: [
+      { id: "report", ordinal: 1, status: "completed", completedAt: DateTime.makeUnsafe(report) },
+      { id: row.runId, ordinal: 2, status: "completed", completedAt: DateTime.makeUnsafe(NOW) },
+    ],
+    messages: [
+      { id: "m", runId: "report", role: "assistant", text: "Disk full", streaming: false },
+    ],
+    turnItems: [],
+  } as unknown as Parameters<typeof replyOfRun>[0];
+  expect(replyOfRun(projection, row.runId, row.reportAt)?.text).toBe("Disk full");
+  expect(runToSettle(projection, row.runId, row.reason)).toBe(check.latestRun!.runId);
+  expect(
+    replyOfRun({ ...projection, runs: projection.runs.slice(1) }, row.runId, row.reportAt),
+  ).toBeNull();
+  const read = inbox([{ ...check, lastVisitedAt: report }], { kept: ["watch"] });
+  expect(read.work).toEqual([]);
+  expect(read.sides.kept[0]).toMatchObject({ at: report, reportAt: report, runId: row.runId });
+  const legacy = inbox([thread("legacy", { ...run(NOW), source: { latestRunQuiet: true } })]);
+  expect(legacy.work).toEqual([]);
+  expect(legacy.sides.kept).toEqual([]);
+});
+
 it("never shows another run's reply for the run on a row", () => {
   const at = DateTime.makeUnsafe(NOW);
   const projection = {
@@ -277,4 +320,92 @@ it("matches every word of the filter against the title or project", () => {
   const row = { title: "Fix the parser" };
   expect(matchesInboxFilter(row, "Switchboard", "parser switch")).toBe(true);
   expect(matchesInboxFilter(row, null, "parser switch")).toBe(false);
+});
+
+it("keeps the original report selected across the first quiet check", () => {
+  const at = "2026-12-09T11:00:00.000Z";
+  const before = inbox([
+    thread("watch", {
+      ...run(at),
+      lastVisitedAt: "2026-12-09T10:00:00.000Z",
+      source: { lastResultAt: null },
+    }),
+  ]);
+  const after = inbox(
+    [
+      thread("watch", {
+        ...run(NOW),
+        lastVisitedAt: "2026-12-09T10:00:00.000Z",
+        source: { latestRunQuiet: true, lastResultAt: DateTime.makeUnsafe(at) },
+      }),
+    ],
+    { held: before.work },
+  );
+  const pass = syncPass(EMPTY_PASS, before, { sources: ["one"], apps: "" });
+  const view = viewPass(pass, after);
+  expect(view.arrivals).toEqual([]);
+  expect(view.rows[0]).toMatchObject({
+    outcome: null,
+    row: { id: pass.selected, runId: run(NOW).latestRun.runId },
+  });
+});
+
+it("allows Mark unread for a kept report but not an empty check", () => {
+  const quiet = (lastResultAt: DateTime.Utc | null) =>
+    thread("watch", { ...run(NOW), source: { latestRunQuiet: true, lastResultAt } });
+  expect(resolveReadToggle(quiet(null), null)).toBeNull();
+  expect(resolveReadToggle(quiet(DateTime.makeUnsafe("2026-12-09T11:00:00.000Z")), null)).toBe(
+    "unread",
+  );
+});
+
+it.each([false, true])(
+  "keeps the latest action target after a quiet check and Keep (initially blocked %s)",
+  (blocked) => {
+    const at = "2026-12-09T11:00:00.000Z";
+    const quiet = (date: string, lastVisitedAt: string | null) =>
+      inbox(
+        [
+          thread("watch", {
+            ...run(date),
+            lastVisitedAt: lastVisitedAt ?? "2026-12-09T10:00:00.000Z",
+            source: { latestRunQuiet: true, lastResultAt: DateTime.makeUnsafe(at) },
+          }),
+        ],
+        { held: pass.rows },
+      );
+    const input = { sources: ["one"], apps: "" };
+    const first = inbox([
+      thread("watch", {
+        ...run(at),
+        replyAsks: blocked,
+        lastVisitedAt: "2026-12-09T10:00:00.000Z",
+      }),
+    ]);
+    const pass = { ...syncPass(EMPTY_PASS, first, input), touched: true };
+    expect(first.work[0]).toMatchObject({ reason: blocked ? "blocked" : "finished" });
+    const repeated = syncPass(pass, quiet("2026-12-09T12:00:00.000Z", null), input);
+    const live = quiet(NOW, null);
+    expect(viewPass(repeated, live).arrivals).toEqual([]);
+    const kept = finishRow(repeated, live, pass.selected!, {
+      label: "Kept",
+      holds: true,
+      sent: false,
+    });
+    const read = quiet(NOW, at);
+    const view = viewPass(syncPass(kept, read, input), read);
+    expect(view.rows[0]?.outcome).toBe("Kept");
+    expect(isSuperseded(view.rows[0]!.row, read)).toBe(false);
+    expect(
+      isSuperseded(view.rows[0]!.row, inbox([thread("watch", run("2026-12-10T12:30:00.000Z"))])),
+    ).toBe(true);
+  },
+);
+
+it("keys ordinary results by run even if completion times change or coincide", () => {
+  const result = (id: string, at: string) =>
+    thread("watch", { latestRun: { ...run(at).latestRun, runId: id } });
+  const before = inbox([result("first", NOW)]);
+  expect(inbox([result("first", "2026-12-10T11:59:59.999Z")]).work[0]!.id).toBe(before.work[0]!.id);
+  expect(inbox([result("second", NOW)]).work[0]!.id).not.toBe(before.work[0]!.id);
 });

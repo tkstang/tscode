@@ -60,6 +60,7 @@ export function HomeInboxPage() {
       unreachable: reader.failure !== null,
     }),
     keptKeys,
+    held: pass.rows,
     now: home.now,
   });
   const matchesQuery = (query: string) => (row: InboxRow) =>

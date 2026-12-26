@@ -4,6 +4,7 @@
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 
+import { priorReportAt } from "./homePage.logic";
 import {
   compareInboxRows,
   type InboxRow,
@@ -129,6 +130,17 @@ function outcomeNow(row: InboxRow, live: LiveInbox, recorded: RowOutcome | undef
   return row.group === "working" ? "Finished" : "Read";
 }
 
+/** A Keep moves the live row off this list. Retain its latest action target for Mark unread. */
+function heldReport(row: InboxRow, live: LiveInbox): InboxRow {
+  if (row.kind !== "thread" || (row.reason !== "finished" && row.reason !== "blocked")) return row;
+  const thread = live.threads.get(row.key);
+  if (!thread?.latestRun || row.runId === thread.latestRun.runId) return row;
+  const reportAt = priorReportAt(thread);
+  return reportAt !== undefined && reportAt === row.at
+    ? { ...row, reportAt, runId: thread.latestRun.runId }
+    : row;
+}
+
 function passRows(
   rows: ReadonlyArray<InboxRow>,
   listed: ReadonlyArray<InboxRow>,
@@ -143,14 +155,14 @@ function passRows(
     // to ask something leaves it.
     const shown =
       row === undefined
-        ? held
+        ? heldReport(held, live)
         : row.group !== "results" || row.old === held.old
           ? row
           : { ...row, old: held.old };
     if (row !== undefined && !recorded?.holds) return { row: shown, outcome: null };
     return {
       row: shown,
-      outcome: recorded?.holds ? recorded.label : outcomeNow(held, live, recorded),
+      outcome: recorded?.holds ? recorded.label : outcomeNow(shown, live, recorded),
     };
   });
 }

@@ -12,8 +12,13 @@ export function resolveReadToggle(
   icon: string | null,
 ): "read" | "unread" | null {
   if (icon === "done") return "read";
+  // A newer server can rewind a quiet check to its preserved report.
+  const preserved =
+    thread.source?.latestRunQuiet &&
+    "lastResultAt" in thread.source &&
+    thread.source.lastResultAt != null;
   return icon === null &&
-    canMarkLatestRunUnread(thread.latestRun, thread.source) &&
+    canMarkLatestRunUnread(thread.latestRun, preserved ? undefined : thread.source) &&
     threadRuntimeCanArchive(thread.runtime)
     ? "unread"
     : null;

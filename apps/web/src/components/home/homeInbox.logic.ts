@@ -24,7 +24,13 @@ import {
 
 import { resolveSidebarRowWait } from "../sidebar/answer/sidebarAnswer.logic";
 import type { ReaderRow } from "./homeReader.logic";
-import { latestReply, type WaitingItem, type WaitingReason } from "./homePage.logic";
+import {
+  hasUnseenHomeResult,
+  priorReportAt,
+  latestReply,
+  type WaitingItem,
+  type WaitingReason,
+} from "./homePage.logic";
 import { sessionFingerprint } from "./homeReader.logic";
 
 /** Home's waiting reasons, with a manual step told from a question and an interruption added. */
@@ -60,7 +66,9 @@ export interface ThreadInboxRow extends RowBase {
   readonly projectId: ProjectId;
   /** Null in the side lists. */
   readonly reason: InboxReason | null;
+  /** The latest run guards actions, even when the report on screen is older. */
   readonly runId: RunId | null;
+  readonly reportAt?: string | undefined;
   /** What T3 gave as the reason while this run was the thread's latest. Stopped rows only. */
   readonly stopError: string | null;
   /** The request the Inbox can answer; null when only the thread itself can. */
@@ -152,8 +160,13 @@ function versionOf(thread: InboxThread, reason: InboxReason, requestId: string |
       return `manual:${thread.pendingUserInputAt ?? ""}`;
     case "request":
       return "guest";
+    case "finished":
+    case "blocked": {
+      const report = priorReportAt(thread);
+      if (report != null) return `report:${report}`;
+      return `run:${thread.latestRun?.runId ?? ""}`;
+    }
     default:
-      // A late verdict turns a result into Blocked, and back: the same reply, so the same row.
       return `run:${thread.latestRun?.runId ?? ""}`;
   }
 }
@@ -183,6 +196,7 @@ function workRow(
     at,
     old: reason === "finished" && at !== null && Date.parse(at) < nowMs - OLD_RESULT_MS,
     runId: thread.latestRun?.runId ?? null,
+    reportAt: reason === "finished" || reason === "blocked" ? priorReportAt(thread) : undefined,
     stopError: groupOf(reason) === "stopped" ? (thread.runtime?.lastError ?? null) : null,
     requestId,
   };
@@ -204,6 +218,7 @@ function sideRow(thread: InboxThread, side: SideId, at: string | null): ThreadIn
     at,
     old: false,
     runId: thread.latestRun?.runId ?? null,
+    reportAt: side === "kept" ? priorReportAt(thread) : undefined,
     stopError: null,
     requestId: null,
   };
@@ -263,9 +278,9 @@ function isKept(thread: InboxThread): boolean {
     run.completedAt !== null &&
     // Without a visit T3 can't tell read from never shown, so it stays out.
     thread.lastVisitedAt != null &&
-    thread.source.latestRunQuiet !== true &&
+    (thread.source.latestRunQuiet !== true || priorReportAt(thread) !== undefined) &&
     threadRuntimeCanArchive(thread.runtime) &&
-    !hasUnseenCompletion(thread) &&
+    !hasUnseenHomeResult(thread) &&
     resolveThreadListRowStatus(thread) === "ready"
   );
 }
@@ -286,6 +301,7 @@ export function deriveLiveInbox(input: {
   readonly waiting: ReadonlyArray<WaitingItem>;
   readonly apps: ReadonlyArray<ReaderRow>;
   readonly keptKeys: ReadonlySet<string>;
+  readonly held: ReadonlyArray<InboxRow>;
   readonly now: string;
 }): LiveInbox {
   const { now } = input;
@@ -293,8 +309,22 @@ export function deriveLiveInbox(input: {
   const threads = new Map(input.threads.map((thread) => [keyOf(thread), thread]));
   const work: InboxRow[] = input.apps.map(appRow);
   const listed = new Set<string>();
+  let held: Map<string, InboxRow> | undefined;
   const add = (row: ThreadInboxRow) => {
     listed.add(row.key);
+    // A quiet check names its report by time only. Keep its existing draft and position.
+    if (row.reportAt !== undefined) {
+      held ??= new Map(input.held.map((item) => [item.key, item]));
+      const prior = held.get(row.key);
+      if (
+        prior?.kind === "thread" &&
+        (prior.reason === "finished" || prior.reason === "blocked") &&
+        prior.at === row.reportAt
+      ) {
+        work.push({ ...row, id: prior.id });
+        return;
+      }
+    }
     work.push(row);
   };
   for (const item of input.waiting) {
@@ -326,7 +356,9 @@ export function deriveLiveInbox(input: {
       isKept(thread) &&
       (thread.source.createdBy !== "agent" || input.keptKeys.has(key))
     ) {
-      kept.push(sideRow(thread, "kept", thread.latestRun?.completedAt ?? null));
+      kept.push(
+        sideRow(thread, "kept", priorReportAt(thread) ?? thread.latestRun?.completedAt ?? null),
+      );
     }
   }
   const newestFirst = (a: InboxRow, b: InboxRow) => (b.at ?? "").localeCompare(a.at ?? "");
@@ -381,9 +413,16 @@ export function stopReason(
 export function replyOfRun(
   projection: Pick<OrchestrationV2ThreadProjection, "runs" | "messages" | "turnItems">,
   runId: string | null,
+  reportAt?: string,
 ) {
-  return latestReply({ ...projection, runs: projection.runs.filter((run) => run.id === runId) })
-    .reply;
+  const runs = projection.runs.filter((run) =>
+    reportAt === undefined
+      ? run.id === runId
+      : run.status === "completed" &&
+        run.id !== runId &&
+        run.completedAt?.epochMilliseconds === Date.parse(reportAt),
+  );
+  return runs.length === 1 ? latestReply({ ...projection, runs }).reply : null;
 }
 
 /** The last thing the agent wrote up to the end of a run, never what a later run wrote. */

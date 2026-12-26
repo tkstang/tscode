@@ -70,11 +70,15 @@ whether a row is still open, never where it is.
   the design. It sends an ordinary message. Drafts belong to one row, not to Overview's store, which
   remembers another recipient. Once newer work replaces that row, the thread's rows show the text as
   "Your unsent reply", to copy or discard. **Not blocked on me** clears a wrong guess, and **Blocked on me** brings it back.
+- **Quiet scheduled checks.** When T3 supplies `lastResultAt`, Inbox and Kept show that earlier report and
+  its date. Actions still check the latest run. If history lacks a unique match, open the thread to find the
+  report. Older servers without that timestamp cannot identify it.
 - **Keep** marks a result read and turns off T3's automatic settling for that thread, since T3 settles quiet
   threads after 7 days by default. Undo, Mark unread and Settle in the Inbox put that setting back, but only
-  if Keep changed it. Undo after Settle brings the Keep back. The record that Keep changed it stays until T3 has
-  confirmed turning it on again, so a failure can be tried again. A result that turns out to be Blocked opens
-  again even after a Keep.
+  if Keep changed it. Undo after Settle brings the Keep back. Newer T3 servers forget the date of a report
+  that a silent check followed when its thread settles, so Undo can't bring that one back. The record that
+  Keep changed it stays until T3 has confirmed turning it on again, so a failure can be tried again. A result
+  that turns out to be Blocked opens again even after a Keep.
 - **Working, Snoozed and Kept** are folded under the list, and the bar opens them. Kept lists read, open
   results. A result of a thread another agent started lists there only if it was kept by hand. An opened
   section holds still too, and offers what came in since.

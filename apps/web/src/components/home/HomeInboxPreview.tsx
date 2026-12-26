@@ -148,7 +148,7 @@ export function HomeInboxPreview(props: {
     projection === null
       ? null
       : ofRun
-        ? { text: replyOfRun(projection, row.runId)?.text ?? "", streaming: false }
+        ? { text: replyOfRun(projection, row.runId, row.reportAt)?.text ?? "", streaming: false }
         : latest
           ? { text: latest.text, streaming: latest.streaming }
           : null;
@@ -253,7 +253,9 @@ export function HomeInboxPreview(props: {
           <h3 className="text-xs font-medium text-muted-foreground">{replyHeading(row)}</h3>
           {reply.text === "" ? (
             <p className="text-sm text-muted-foreground">
-              No reply to show for this run. Open the thread to see it.
+              {row.reportAt
+                ? "The earlier report isn’t in this preview. Open the thread to find it."
+                : "No reply to show for this run. Open the thread to see it."}
             </p>
           ) : (
             <div className="text-sm">

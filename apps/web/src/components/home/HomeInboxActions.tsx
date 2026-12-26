@@ -10,7 +10,7 @@ import {
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
 import { canSnooze, effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
-import { hasUnseenCompletion } from "@t3tools/client-runtime/state/thread-status";
+import { hasUnseenHomeResult } from "./homePage.logic";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Option from "effect/Option";
@@ -124,7 +124,7 @@ export function useRowActions(entry: PassRow | null, live: LiveInbox) {
   const pinned = shell.pinnedAt != null || superpinned;
   const snoozed = effectiveSnoozed(shell, { now });
   const canSettle = !superseded && threadTriagePermitted(row.environmentId);
-  const unread = hasUnseenCompletion(shell);
+  const unread = hasUnseenHomeResult(shell);
   const blockedItem = superseded ? null : replyAskActions(shell).item;
   const readAction =
     !canOperate || superseded || settled || snoozed
