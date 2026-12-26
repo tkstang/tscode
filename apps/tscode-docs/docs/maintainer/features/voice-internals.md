@@ -156,7 +156,8 @@ turn as over the assistant, and never act.
 - **Interrupting.** When Thomas starts talking, the page cancels any response still being built, even one with no
   audio yet. If audio is playing it also empties the queue and sends `conversation.item.truncate` with what had
   played, so the model's memory matches what Thomas heard to within a report or so. A tool the cancelled response
-  had called still finishes, but gets no follow-up.
+  had called still finishes and returns its result. It gets no follow-up and cannot switch threads or
+  change the coverage notice over a newer turn.
 - **The echo guard.** Whether a turn began while the assistant was audible decides whether it may cause an act.
 
 ### Clocks

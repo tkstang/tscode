@@ -666,6 +666,35 @@ describe("the voice session (voice design §1, §3)", () => {
       expect(h.session.currentTurn()).toEqual({ id: "u2", notedSince: false });
     });
 
+    it("returns interrupted lookups without reopening their thread over a newer turn", async () => {
+      const h = harness();
+      await h.live();
+      const lookup = (id: string) => {
+        h.transport.emit({ type: "input_audio_buffer.speech_started", item_id: id });
+        h.transport.emit({
+          type: "input_audio_buffer.speech_stopped",
+          item_id: id,
+          audio_end_ms: 0,
+        });
+        h.transport.emit({ type: "response.created", response: { id: `resp_${id}` } });
+        h.transport.emit({
+          type: "response.function_call_arguments.done",
+          response_id: `resp_${id}`,
+          call_id: `call_${id}`,
+          name: "get_thread_status",
+          arguments: "{}",
+        });
+      };
+      lookup("a");
+      lookup("b");
+      h.calls[1]!.resolve({ thread: { handle: h.hosts[0]!.handle("env:b") } });
+      await vi.waitFor(() => expect(h.transport.of("conversation.item.create")).toHaveLength(1));
+      expect(h.session.view()).toMatchObject({ selectedKey: "env:b", selectionVersion: 1 });
+      h.calls[0]!.resolve({ thread: { handle: h.hosts[0]!.handle("env:a") } });
+      await vi.waitFor(() => expect(h.transport.of("conversation.item.create")).toHaveLength(2));
+      expect(h.session.view()).toMatchObject({ selectedKey: "env:b", selectionVersion: 1 });
+    });
+
     it("binds a response the core asked for to the turn it was asked under, not one begun since", async () => {
       const h = harness();
       await h.live();
