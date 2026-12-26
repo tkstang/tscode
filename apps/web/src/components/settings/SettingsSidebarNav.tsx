@@ -30,6 +30,7 @@ import {
   LayersIcon,
   AudioWaveformIcon,
   PanelLeftIcon,
+  DiamondIcon,
   HouseIcon,
   PaletteIcon,
   SearchIcon,
@@ -111,6 +112,7 @@ const SETTINGS_SECTION_ICONS: Readonly<
   "/settings/spaces": LayersIcon,
   "/settings/sidebar": PanelLeftIcon,
   "/settings/home": HouseIcon, // custom: Home (tkstang/home-reader)
+  "/settings/metas": DiamondIcon, // custom: Metas (tkstang/metas-panels)
   "/settings/voice-mode": AudioWaveformIcon, // custom: voice mode (tkstang/voice)
   "/settings/chat": MessageSquareTextIcon,
   "/settings/diffs": FileDiffIcon,

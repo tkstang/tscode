@@ -5,10 +5,10 @@ description: "The outside services this app can read, what each one adds, what h
 
 # Tools and services
 
-Two features in this version of T3 use a service you run yourself: Home's list of sessions from other apps, and voice mode. Both are
-optional, and everything else works without them.
+Three features in this version of T3 use a service you run yourself: Home's list of sessions from other apps, a thread's Meta, and
+voice mode. All are optional, and everything else works without them.
 
-Both are set under **Settings › Custom T3**. The addresses and tokens stay on the device where you enter them, so set
+They are set under **Settings › Custom T3**. The addresses and tokens stay on the device where you enter them, so set
 them up again on each one. A saved token is never shown again, but you can choose **Replace** or **Remove**.
 
 ## See sessions from other apps on Home
@@ -36,6 +36,19 @@ it read, dims them and says so above the list. Your T3 threads aren't affected.
 Switchboard is a separate project. Its own documentation, in its own repository, covers installing it and getting a
 reader token.
 
+## See a thread's Meta
+
+**Metas** keeps what a project decided and where it stands. With it connected, a thread that works on a Meta shows it in
+its details: the last checkpoint, open tasks and linked Metas. Click the name for **Meta Details**, or the folder for
+**Meta Files**. You can read everything there, but change nothing.
+
+**To set it up,** open **Settings › Custom T3 › Metas**. Save the **Reader address** first, then the **Reader token**. The
+token starts with `metas_reader_`. It can read every Meta and its files, so use a separate one on each device.
+
+**Without it,** threads look as they always did.
+
+Metas is a separate project. Its own documentation covers switching on the reader and making tokens.
+
 ## Talk to your threads
 
 The **voice endpoint** lets [voice mode](voice.md) start. Each time you start a session, the app asks it for a
@@ -57,6 +70,8 @@ daily limit.
 | --- | --- |
 | **Switchboard isn't answering.** | Check that Switchboard is running and that this device can reach it. |
 | **Switchboard refused the reader token.** | Replace the token in **Settings › Custom T3 › Home**. |
+| **Metas isn't answering** | Check the address in **Settings › Custom T3 › Metas**, and that the service allows this app to read. |
+| **Metas refused the reader token.** | Replace the token in **Settings › Custom T3 › Metas**. |
 | **Couldn't reach the key endpoint** | Check the address in **Settings › Custom T3 › Voice mode**, and that the service is running. |
 | **The voice token was refused** | Replace the token in **Settings › Custom T3 › Voice mode**. |
 | **No OpenAI key for voice** | Add an OpenAI key to the service. The app can't fix this one. |

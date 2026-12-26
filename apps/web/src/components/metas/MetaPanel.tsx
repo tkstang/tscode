@@ -181,7 +181,7 @@ function Panel({ Content, ...props }: PanelProps & { Content: ComponentType<Cont
     return (
       <Message title={reader.refused ? "Metas refused the reader token" : "Metas isn't set up"}>
         <p className="text-xs text-muted-foreground">
-          {reader.refused ? "Replace it in Settings › Home." : "Set it up in Settings › Home."}
+          {reader.refused ? "Replace it in Settings › Metas." : "Set it up in Settings › Metas."}
         </p>
       </Message>
     );

@@ -69,6 +69,7 @@ export const SETTINGS_DEVICE_ONLY_PATHS: ReadonlySet<string> = new Set([
   "/settings/spaces",
   "/settings/sidebar",
   "/settings/home",
+  "/settings/metas",
   "/settings/voice-mode",
   "/settings/chat",
   "/settings/diffs",

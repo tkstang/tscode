@@ -1,21 +1,23 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
-// Custom (tkstang/metas-panels)
+// Custom (tkstang/metas-panels): Settings › Custom T3 › Metas.
 import { useState } from "react";
-import { SettingsSection } from "../settings/settingsLayout";
+import { SettingsPageContainer, SettingsSection } from "../settings/settingsLayout";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { readerAddress, saveSettings, useReader, validToken } from "./reader";
 
-export function MetasSettingsSection() {
+export function MetasSettingsPanel() {
   const settings = useReader();
   return (
-    <SettingsSection
-      id="home-metas"
-      title="Metas"
-      description="Show a thread’s Meta in thread details. The reader token can read all Metas and their files. It stays on this device."
-    >
-      <ReaderForm key={settings.generation} {...settings} />
-    </SettingsSection>
+    <SettingsPageContainer>
+      <SettingsSection
+        id="metas-reader"
+        title="Connection"
+        description="Show a thread’s Meta in thread details. The reader token can read all Metas and their files. It stays on this device."
+      >
+        <ReaderForm key={settings.generation} {...settings} />
+      </SettingsSection>
+    </SettingsPageContainer>
   );
 }
 

@@ -28,6 +28,8 @@ export type SettingsPath =
   | "/settings/sidebar"
   // custom: Home (tkstang/home-reader)
   | "/settings/home"
+  // custom: Metas (tkstang/metas-panels)
+  | "/settings/metas"
   // custom: voice mode (tkstang/voice)
   | "/settings/voice-mode"
   | "/settings/appearance"
@@ -116,6 +118,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string | Msg
   "/settings/spaces": msg("Spaces"),
   "/settings/sidebar": msg("Sidebar"),
   "/settings/home": msg("Home"),
+  "/settings/metas": msg("Metas"),
   "/settings/voice-mode": msg("Voice mode"),
   "/settings/appearance": msg("Appearance"),
   "/settings/chat": msg("Chat"),
@@ -174,7 +177,13 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
   },
   {
     heading: CUSTOM_T3_LABEL,
-    paths: ["/settings/spaces", "/settings/sidebar", "/settings/home", "/settings/voice-mode"],
+    paths: [
+      "/settings/spaces",
+      "/settings/sidebar",
+      "/settings/home",
+      "/settings/metas",
+      "/settings/voice-mode",
+    ],
   },
   {
     heading: msg("Agents"),
@@ -453,9 +462,9 @@ const SETTINGS_SEARCH_ITEMS = [
   },
   // Custom (tkstang/metas-panels)
   {
-    id: "home-metas",
-    title: msg("Metas"),
-    to: "/settings/home",
+    id: "metas-reader",
+    title: msg("Metas connection"),
+    to: "/settings/metas",
     searchTerms: [msg("reader address token meta details files"), CUSTOM_T3_LABEL],
   },
   {
@@ -1968,6 +1977,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/spaces": null,
   "/settings/sidebar": null,
   "/settings/home": null,
+  "/settings/metas": null,
   "/settings/voice-mode": null,
   "/settings/chat": null,
   "/settings/diffs": null,
