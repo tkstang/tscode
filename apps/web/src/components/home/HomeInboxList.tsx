@@ -1,6 +1,7 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 // Custom (tkstang/inbox-list): the Inbox's list. It draws the rows `homeInboxPass` holds, in the
 // order it holds them.
+import { toServerClock } from "@t3tools/client-runtime/clock";
 import { useMessages } from "gt-react";
 import { ChevronRightIcon } from "lucide-react";
 import { Fragment, type ReactNode, useEffect, useRef } from "react";
@@ -38,7 +39,10 @@ export function useInboxMeta() {
   const home = useHome();
   const messages = useMessages();
   return (row: InboxRow): string => {
-    const ago = formatAgo(row.at, home.nowMs);
+    const ago = formatAgo(
+      row.at,
+      row.kind === "app" ? home.nowMs : toServerClock(row.environmentId, home.nowMs),
+    );
     const where =
       row.kind === "app"
         ? [
