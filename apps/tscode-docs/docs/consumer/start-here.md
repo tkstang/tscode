@@ -14,13 +14,14 @@ threads stay the same, so you can switch back at any time.
 2. Choose **View → Use Custom Frontend…**.
 3. Browse to the folder of the build, then choose **Trust and Use**.
 
-T3 remembers the folder on this device. When a new build is put in the same folder, the window reloads by itself.
+T3 remembers the folder on this device, also after an update. Builds always go in the same folder, `ts-code`, so you do this
+once. The window reloads by itself when a new one is in place.
 
 ## Go back
 
 - **To T3's own version:** choose **View → Restore Bundled Frontend**.
 - **To the build before this one:** load the newest `backup` folder for the same T3 version. They are
-  next to the build you use, and the number after `custom-` is the end of the version. The window reloads.
+  next to the build you use, and the number after `backup-` is the end of the version. The window reloads.
 
 ## Check that it matches T3
 

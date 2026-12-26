@@ -28,7 +28,7 @@ function mismatch(t3Version: string | null) {
   return {
     title: `TS Code is for ${short(APP_VERSION)}, but T3 is on ${short(t3Version)}`,
     description:
-      "Pick a matching build with View › Use Custom Frontend. Until there is one, View › Restore Bundled Frontend always matches.",
+      "This goes away once the matching build is installed. If something breaks until then, View › Restore Bundled Frontend always matches.",
   };
 }
 

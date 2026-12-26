@@ -15,9 +15,10 @@ can't go back to match an older build. To keep the gap short:
 - Check each always-on Mac's background launcher first. The app updates the server but leaves an old launcher running, and T3
   refuses to update through one from before 6373. `ps -axo pid,ppid,comm | grep .t3/runtime/versions` shows it as the
   process whose parent is 1. `t3 service install` at the current version renews it, restarts the server and changes no data.
-- Then ask him to update T3 and to choose **View → Restore Bundled Frontend**, which always matches.
+- Then ask him to update T3. TS Code's build for the older version stays in use meanwhile and says so. If something breaks,
+  **View → Restore Bundled Frontend** always matches; he then has to pick the `ts-code` folder again.
 - Read the version that was installed. If it is newer than the one merged, merge that tag too: it is a small step.
-- Finish with step 4, install the build, and he picks its folder.
+- Finish with step 4 and install the build. He picks nothing: the folder is the same one.
 
 1. `fork/dry-run.sh <tag>` shows what will conflict. The daily check does the same for the newest nightly, in the
    issue "Nightly dry run".

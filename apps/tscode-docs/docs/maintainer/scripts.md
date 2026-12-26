@@ -25,7 +25,8 @@ skipped or older run proves nothing, and GitHub doesn't enforce it.
 - `build.sh`: the web build alone. It records the commit it was built from.
 - `check-build.sh`: confirms the web build is of HEAD and holds every marker in `features.tsv`. Give a new
   feature a row there.
-- `install.sh`: puts the build on a Mac, keeps the two newest backups of each nightly, tags the commit and pushes the tag.
+- `install.sh`: puts the build in the one folder T3 loads, on each Mac named, keeps the two newest backups, tags the commit and
+  pushes the tag. It refuses a Mac on another T3 version.
 - `dry-run.sh`: trial-merges a nightly and lists the conflicts, changing nothing.
 - `port-review.sh`: lists what a nightly can break without a conflict. Give a branch and paths to use it for another
   client, such as `apps/mobile`.
