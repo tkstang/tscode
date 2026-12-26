@@ -28,6 +28,11 @@ that a topic is part of another. He chose the design from a clickable mockup on 
 - **Drag an inner heading out of its outer group** to take it out, or hold it over another group to move it there. Taken out,
   it goes to its own place and not to where it was dropped, as a thread dragged out of its nest does. All of these have
   Undo, and Escape cancels the drag.
+- **Drop a thread on an inner group,** its heading or one of its threads, to move it there. The heading lights up and the drag
+  says "Move to …". It needs no hold, as for any other group: held over a thread, it nests under that one, unless it
+  is pinned. A thread of an inner group is dragged to another group the same way, also to the one around it. It keeps its
+  pin and its order key, as with **Move to group**, and has Undo. Thomas couldn't drag a pinned thread into Models
+  (2026-12-26). A pinned thread can't go to a group in the main list, which its pin would take to Pinned.
 - **An inner group lists under its outer heading, above that group's own threads,** with a smaller, grayer heading.
 - **Folding the outer group folds the inner ones with it** and leaves each one's own fold alone. The folded heading
   counts all their threads and shows the most urgent state among them.
@@ -60,6 +65,9 @@ that a topic is part of another. He chose the design from a clickable mockup on 
 - `nestDrop.ts` watches heading drags too. A lifted group moves others aside by its whole height, so the group in sight under
   the heading is the target, and the one dnd-kit has the drag over counts only above the gap. `outerChoices` decides both what
   the menu offers and what lights up.
+- A thread's drop on an inner group is no drop of the list either, for the same reason. `joins` in `Sidebar.tsx` names the group,
+  and `nestDrop.ts` takes the release before dnd-kit does. The drag still sorts and scrolls while a heading is lit, or a long
+  inner group at the edge would stop the list.
 - An inner heading's drag never sorts, like a nested thread's, so it can't land at the place of the drop: the list knows no
   place for it until it is out. The list still scrolls at its edges, with dnd-kit's own scrolling: `moveThreadContextDrag` leaves
   the moves of a heading on its way out unclaimed, and `scrollsUnsorted` keeps the scrolling on. It is off during a hold.
@@ -74,7 +82,9 @@ that a topic is part of another. He chose the design from a clickable mockup on 
 ## Known gaps
 
 - Dragging doesn't reorder inner groups, and one dragged out lands in its own place. Use **Move up** and **Move down**.
-- A thread in an inner group can be dragged to the composer or held over another thread, but not reordered.
+- A thread in an inner group can't be reordered by dragging, or dragged out of all groups: use **Remove from group**.
+- Several selected threads can't be dropped on an inner group: use **Move to group**.
+- A group whose first thread moves away stands where its next one does, as with **Move to group**.
 - The phone lists the groups separately. The links are published in a [document of their own](mobile-spaces.md), which it
   doesn't read yet. [Another Mac](follow-spaces.md) can follow them.
 
@@ -86,6 +96,7 @@ nothing inside. After an update, run `groupNesting.browser.test.tsx`, then:
 
 - Fold, drag and move a group that holds another.
 - Hold a group from the main list over a pinned one: it lights up, and lists in Pinned without a pin. Drag it back out.
+- Drop a pinned thread on an inner group, and drag one of its threads to the outer group.
 - Drag an inner heading to the bottom edge of a long list: it scrolls, also while the drag says "Take out of …".
 - Hold a tall group over a short one, going up and going down: the lit heading is the one in sight under the drag, and
   the dragged heading stays visible in its place.

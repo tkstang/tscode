@@ -370,6 +370,87 @@ it("dragging an inner group out takes it out, and one held over another group mo
   expect(sent()).toEqual([]);
 });
 
+it("a thread dropped on an inner group joins it, pinned or not, and can be dragged back out", async () => {
+  localStorage.clear();
+  useGroupNestingStore.setState({ links: { models: "compute" } });
+  useThreadNestingStore.setState({ unfolded: [], detached: [], placed: {} });
+  using _environment = installFakeEnvironment(
+    [
+      row("open"),
+      pinned(row("c1", "Compute"), "a1"),
+      pinned(row("c2", "Compute"), "a2"),
+      row("m1", "Models"),
+      row("m2", "Models"),
+      row("t1", "Tools"),
+    ],
+    { settings: { threadGroupsEnabled: true }, acceptCommands: true },
+  );
+  await page.viewport(1400, 1000);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/open`);
+  await expect.poll(listed).toContain("  m1");
+  await settled();
+  const rowAt = (id: string) =>
+    centerOf(document.querySelector(`[data-sidebar-row="${ENVIRONMENT_ID}:${id}"]`)!);
+  const joined = () =>
+    dispatchedCommands().flatMap((command) =>
+      command.type === "thread.group.set"
+        ? [[String(command.threadId), command.group?.id ?? null]]
+        : [],
+    );
+  const hint = (name: string) => page.getByText(`Move to ${name}`, { exact: true });
+
+  // Escape leaves it where it was.
+  const onModels = centerOf(headingOf("models"));
+  await dragTo(rowAt("c2"), onModels);
+  await expect.element(hint("Models")).toBeVisible();
+  expect(lit()).toEqual(["group:pinned:models"]);
+  await userEvent.keyboard("{Escape}");
+  await mouse("mouseReleased", onModels, false);
+  await expect.element(hint("Models")).not.toBeInTheDocument();
+  expect(sent()).toEqual([]);
+  await settled();
+
+  // A pinned thread nests under none, so a row of the group means the group, held or not.
+  const onRow = rowAt("m2");
+  await dragTo(rowAt("c2"), onRow);
+  await expect.element(hint("Models")).toBeVisible();
+  await expect.poll(lit, { timeout: 900, interval: 850 }).toEqual(["group:pinned:models"]);
+  await mouse("mouseReleased", onRow, false);
+  await expect.poll(joined).toEqual([["c2", "models"]]);
+  // Its pin and its place stay as they were.
+  expect(sent()).toEqual(["thread.group.set"]);
+  await expect.poll(listed).toContain("  c2");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(joined).toEqual([
+    ["c2", "models"],
+    ["c2", "compute"],
+  ]);
+  await expect.poll(listed).toContain("c2");
+  await settled();
+
+  // From the main list, let go at once: held, it nests under the row.
+  const onFirst = rowAt("m1");
+  await dragTo(rowAt("t1"), onFirst);
+  await expect.element(page.getByText("Nest under m1", { exact: true })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await mouse("mouseReleased", onFirst, false);
+  await settled();
+  await dragTo(rowAt("t1"), onFirst);
+  await mouse("mouseReleased", onFirst, false);
+  await expect.poll(() => joined().at(-1)).toEqual(["t1", "models"]);
+  await expect.poll(listed).toContain("  t1");
+  await settled();
+
+  // And out again, to the group around it.
+  const onOuter = rowAt("c1");
+  await dragTo(rowAt("m1"), onOuter);
+  await expect.element(hint("Compute")).toBeVisible();
+  await mouse("mouseReleased", onOuter, false);
+  await expect.poll(() => joined().at(-1)).toEqual(["m1", "compute"]);
+  await expect.poll(listed).toContain("m1");
+  expect(new Set(sent())).toEqual(new Set(["thread.group.set"]));
+});
+
 it("an inner heading held at the list's edge scrolls it, to a group that was out of sight", async () => {
   localStorage.clear();
   useGroupNestingStore.setState({ links: { models: "compute" } });

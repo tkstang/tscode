@@ -113,6 +113,32 @@ export async function nestThreadUnder(input: {
   });
 }
 
+/** Custom (tkstang/group-nesting): moves a thread to a group, with Undo. */
+export async function moveThreadToGroup(input: {
+  readonly key: string;
+  readonly group: ThreadGroup;
+  readonly setGroup: SetThreadGroup;
+}) {
+  const { key, group, setGroup } = input;
+  const ref = parseScopedThreadKey(key);
+  const thread = ref && readThreadShell(ref);
+  if (!ref || !thread) return;
+  const from = thread.group ?? null;
+  if (!(await setGroup(ref, { from, to: group }))) return;
+  const toast = toastManager.add({
+    type: "success",
+    title: `Moved to ${group.name}`,
+    description: titleOf(key) ?? undefined,
+    actionProps: {
+      children: "Undo",
+      onClick: () => {
+        toastManager.close(toast);
+        void setGroup(ref, { from: group, to: from });
+      },
+    },
+  });
+}
+
 /** Custom (tkstang/thread-nesting): the thread menu's Detach, and the way back. */
 export function threadNestActions(thread: {
   readonly key: string;

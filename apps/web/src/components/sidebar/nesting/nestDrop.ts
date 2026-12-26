@@ -13,7 +13,7 @@ interface Point {
 
 export interface NestDropTarget {
   readonly draggedKey: string;
-  /** The thread or outer heading it would list under, or null to list by itself. */
+  /** The thread or group heading it would list under, or null to list by itself. */
   readonly parentKey: string | null;
   /** The row or heading that lights up. */
   readonly highlightKey: string | null;
@@ -33,6 +33,11 @@ interface NestDropInput {
   readonly isOwnHeading: (key: string, headingKey: string) => boolean;
   /** The outer heading that a dragged one goes inside when held over `overKey`. */
   readonly outerFor: (headingKey: string, overKey: string) => string | null;
+  /**
+   * The heading of the group that a thread let go over `overKey` joins, where the sorting can't put
+   * it: the list has no places inside an inner group.
+   */
+  readonly joins: (key: string, overKey: string) => string | null;
   readonly groupName: (headingKey: string) => string | undefined;
 }
 
@@ -99,6 +104,8 @@ function createNestDrop() {
     readonly at: Point;
     readonly redraw: () => void;
   } | null = null;
+  /** The group a release joins without a hold, as last lit. Rows can still move under the pointer. */
+  let joining: { readonly target: NestDropTarget; readonly at: Point } | null = null;
   /** The held target can't take the drag any more. Stays so until the pointer moves on. */
   let gone = false;
   let lit: HTMLElement | null = null;
@@ -145,12 +152,13 @@ function createNestDrop() {
     }
     const section = at === null ? undefined : input.sectionOf(at);
     // Rows that move aside leave the pointer over a gap, so there the sorting says which one it is.
-    // Needs you and Working never sort.
+    // Needs you, Working and inner groups never sort.
     const key =
       !hit?.superpinRow &&
       input.sorts(draggedKey) &&
       section !== "needsInput" &&
-      section !== "working"
+      section !== "working" &&
+      (at === null || input.joins(draggedKey, at) === null)
         ? overKey
         : at;
     const parentKey = key === null ? null : resolveParent(draggedKey, key);
@@ -167,6 +175,14 @@ function createNestDrop() {
     const key = rowAt(point)?.key ?? null;
     const lights = key !== null && input?.isOwnHeading(draggedKey, key);
     return { draggedKey, parentKey: null, highlightKey: lights ? key : null };
+  };
+  const joinTarget = (point: Point): NestDropTarget | null => {
+    if (draggedKey === null || input === null || outlineGroupId(draggedKey) !== undefined)
+      return null;
+    const hit = rowAt(point);
+    if (hit === null || hit.superpinRow || hit.key === draggedKey) return null;
+    const heading = input.joins(draggedKey, hit.key);
+    return heading === null ? null : { draggedKey, parentKey: heading, highlightKey: heading };
   };
   const stillHolds = ({ draggedKey: key, parentKey }: NestDropTarget) =>
     parentKey !== null && resolveParent(key, parentKey) === parentKey;
@@ -232,7 +248,9 @@ function createNestDrop() {
       if (target === null) {
         held = null;
         if (anchor === null || distance(anchor, point) > STILL_PX) startHold(point, onHold);
-        target = outTarget(point);
+        target = joinTarget(point);
+        joining = target && { target, at: point };
+        target ??= outTarget(point);
       }
       light(target?.highlightKey ?? null);
       return target;
@@ -240,13 +258,21 @@ function createNestDrop() {
     parentOf: (key: string) => input?.parentKeys.get(key) ?? null,
     groupName: (key: string) => input?.groupName(key),
     release(point: Point): NestDropTarget | "gone" | null {
-      if (held === null || !stays(point)) return outTarget(point);
+      if (held === null || !stays(point)) {
+        if (joining === null || distance(joining.at, point) > STILL_PX)
+          return joinTarget(point) ?? outTarget(point);
+        const { target } = joining;
+        return input?.joins(target.draggedKey, target.parentKey!) === target.parentKey
+          ? target
+          : "gone";
+      }
       return !gone && stillHolds(held.target) ? held.target : "gone";
     },
     /** Outside the list the drag means something else. */
     leave() {
       stopHold();
       held = null;
+      joining = null;
       light(null);
     },
     end() {
