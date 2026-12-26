@@ -41,7 +41,8 @@ below are agent calls.
 - It answers only the request the row showed. When that closes elsewhere, the popover says so, keeps
   the typed text on screen and offers the thread's next request behind a button.
 - Sending shows progress and then closes the popover. A failure leaves it open with the draft and
-  the error, or shows a toast if it was closed meanwhile. There is no Undo: an answer can't be taken
+  the error, or shows a toast if it was closed meanwhile. If T3 loses the confirmation, check the
+  thread before answering again. The response may already have arrived. There is no Undo: an answer can't be taken
   back.
 
 ## How it works
@@ -53,6 +54,7 @@ below are agent calls.
   the window it was opened in, since a Space window can list the same thread as the main one.
 - `SidebarAnswerPopover.tsx` sits beside the list in `Sidebar.tsx`, not in a row. Only while it is
   open does it subscribe to the whole thread.
+- `home/useBoundRequest.ts` ties a card to one request, for the popover and Home's Inbox.
 - `home/RequestCards.tsx` holds the cards, drafts and sends for both Home and the sidebar. A request
   is claimed before its answer goes out and stays claimed once the server has taken it, because it
   can list as pending for a moment longer. Neither place can then answer it again.

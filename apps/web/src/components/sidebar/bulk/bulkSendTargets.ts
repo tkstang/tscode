@@ -86,16 +86,19 @@ export function namedSkills(
 }
 
 /** Sends the open message, reading every thread again first. */
-export function sendBulkMessage() {
+export function sendBulkMessage(receiving: ReadonlySet<string>) {
   const read: Read = (atom) => appAtomRegistry.get(atom);
   const message = useBulkSendStore.getState();
   const targets = new Map(message.openedWith.map((key) => [key, readTarget(read, key)] as const));
   const named = namedSkills(message, [...targets.values()]);
+  const now = new Date().toISOString();
   return runBulkSend({
     check: (key) => {
       const target = targets.get(key) ?? readTarget(read, key);
       return {
-        skipped: skipReason({ ...target, named }) !== null,
+        skipped:
+          !receiving.has(key) ||
+          skipReason({ ...target, named, source: message.source, now }) !== null,
         working: target.thread !== null && isThreadWorking(target.thread),
       };
     },

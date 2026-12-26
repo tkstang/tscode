@@ -264,6 +264,8 @@ export interface FakeThread {
   readonly runs: ReadonlyArray<OrchestrationV2Run>;
   readonly items: ReadonlyArray<OrchestrationV2TurnItem>;
   readonly runtimeRequests?: OrchestrationV2ThreadProjection["runtimeRequests"];
+  /** custom: how its list row differs, such as when its run ended (tkstang/inbox-list) */
+  readonly shell?: Partial<OrchestrationV2ThreadShell>;
 }
 
 /** A thread of `turns` user prompts, each answered in markdown with a list and inline code. */
@@ -342,6 +344,7 @@ function shellOf(thread: FakeThread): OrchestrationV2ThreadShell {
     lastVisitedAt: AT,
     deletedAt: null,
     ...(thread.woke ? { snoozedAt: AT, snoozedUntil: WOKE_AT } : {}),
+    ...thread.shell,
   };
 }
 
@@ -631,6 +634,8 @@ export function installFakeEnvironment(
     readonly scratchWorkspaceRoot?: string;
     /** Groups the project with its copy on another machine. */
     readonly repositoryIdentity?: OrchestrationProjectShell["repositoryIdentity"];
+    /** custom: more of what the server can do (tkstang/inbox-list) */
+    readonly capabilities?: Partial<ServerConfig["environment"]["capabilities"]>;
   },
 ): Disposable {
   threads = fixtures;
@@ -643,6 +648,11 @@ export function installFakeEnvironment(
     ),
     keybindings: options?.keybindings ?? DEFAULT_RESOLVED_KEYBINDINGS,
   };
+  if (options?.capabilities) {
+    const { environment } = baseServerConfig;
+    const capabilities = { ...environment.capabilities, ...options.capabilities };
+    baseServerConfig = { ...baseServerConfig, environment: { ...environment, capabilities } };
+  }
   dispatched = [];
   acceptCommands = options?.acceptCommands === true;
   projects = [
@@ -691,6 +701,12 @@ export function installFakeEnvironment(
 /** Fork: split panes. Serves one more thread mid-test, as after a launch. */
 export function addFakeThread(thread: FakeThread): void {
   threads = [...threads, thread];
+  publishSnapshots();
+}
+
+/** Fork: inbox list. Serves these threads' list rows instead, as after changes on the server. */
+export function replaceFakeThreads(next: ReadonlyArray<FakeThread>): void {
+  threads = next;
   publishSnapshots();
 }
 

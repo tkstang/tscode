@@ -20,6 +20,7 @@ type UndoResult =
   | { readonly _tag: "Refused"; readonly message: string };
 
 type UndoOptions = {
+  unconfirmed?: boolean;
   action: "Settled" | "Snoozed" | "Unpinned" | "Archived" | "Discarded" | "Read" | "Unread";
   undo: () => Promise<UndoResult>;
   failureTitle: string;
@@ -28,6 +29,7 @@ type UndoOptions = {
 };
 
 type UndoNotice = {
+  unconfirmed: boolean;
   action: UndoOptions["action"];
   count: number;
   undo: () => Promise<void>;
@@ -131,9 +133,11 @@ const UNDONE = {
 } satisfies Record<UndoOptions["action"], (values: { count: number }) => string | Msg>;
 
 function threadUndoNoticeSummary(
-  notice: Pick<UndoNotice, "action" | "count">,
+  notice: Pick<UndoNotice, "action" | "count" | "unconfirmed">,
   m: MessageResolver,
 ): string {
+  // oxlint-disable-next-line t3code/no-untranslated-copy -- English-only fork
+  if (notice.unconfirmed) return "Change unconfirmed. Check after reconnecting";
   return m(SUMMARY[notice.action]({ count: notice.count }));
 }
 
@@ -206,6 +210,7 @@ function refreshNotice() {
   setNotice({
     action: latest.action,
     count: group.length,
+    unconfirmed: group.some((entry) => entry.unconfirmed),
     undo: async () => {
       const current = group.filter((entry) => liveUndos.includes(entry) && entry.claim.isCurrent());
       if (current.length === 0) return;
@@ -213,6 +218,7 @@ function refreshNotice() {
       liveUndos = liveUndos.filter((entry) => !group.includes(entry));
       refreshNotice();
       let undone = 0;
+      let unconfirmed = false;
       const refused: UndoOptions[] = [];
       await Promise.all(
         current.map(async (entry) => {
@@ -239,8 +245,10 @@ function refreshNotice() {
               return;
             }
             claim.finish();
-            if (result._tag === "Success") undone++;
-            else if (!isAtomCommandInterrupted(result)) {
+            if (result._tag === "Success") {
+              if (ThreadUndo.queuedOnDevice(result.value)) unconfirmed = true;
+              else undone++;
+            } else if (!isAtomCommandInterrupted(result)) {
               reportFailure(squashAtomCommandFailure(result));
             }
           } catch (error) {
@@ -266,7 +274,10 @@ function refreshNotice() {
         }
       }
       // Failures already raise a toast, so only what was actually restored is spoken.
-      if (undone > 0) {
+      if (unconfirmed) {
+        // oxlint-disable-next-line t3code/no-untranslated-copy -- English-only fork
+        announce("Undo unconfirmed. Check after reconnecting.");
+      } else if (undone > 0) {
         announce((await getMessages())(UNDONE[latest.action]({ count: undone })));
       }
     },

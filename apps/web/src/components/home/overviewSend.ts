@@ -77,17 +77,25 @@ export function ancestorItems(item: HTMLLIElement, root: HTMLElement): HTMLLIEle
 }
 
 /** The thread whose chip sits on the nearest enclosing item's own line. */
-export function threadRefNear(node: Node, root: HTMLElement): ScopedThreadRef | null {
+export function threadRefNear(node: Node, root: HTMLElement) {
+  let requireChoice = false;
   let item = (node instanceof Element ? node : node.parentElement)?.closest("li") ?? null;
   while (item && root.contains(item)) {
-    for (const chip of item.querySelectorAll<HTMLElement>("[data-markdown-copy]")) {
+    for (const chip of item.querySelectorAll<HTMLElement>(
+      "[data-unresolved-thread], [data-markdown-copy]",
+    )) {
       if (chip.closest("li") !== item) continue;
+      // The first link owns the item. A later one, here or on an enclosing item, is only a guess.
+      if (chip.hasAttribute("data-unresolved-thread")) {
+        requireChoice = true;
+        continue;
+      }
       const ref = threadRefFromCopy(chip.dataset.markdownCopy ?? "", configuredHostedAppUrl());
-      if (ref) return scopeThreadRef(ref.environmentId, ref.threadId);
+      if (ref) return { ref: scopeThreadRef(ref.environmentId, ref.threadId), requireChoice };
     }
     item = item.parentElement?.closest("li") ?? null;
   }
-  return null;
+  return { ref: null, requireChoice };
 }
 
 /** Where `item` sits among the report's list items, to tell same-named choices apart. */

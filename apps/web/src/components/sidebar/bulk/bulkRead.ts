@@ -85,7 +85,12 @@ function onDevice(thread: Thread, mark: Mark) {
   };
 }
 
-export async function markThreads(threads: ReadonlyArray<Thread>, mark: Mark): Promise<void> {
+/** `onUndone` runs after a thread's Undo went through. True when every thread was marked. */
+export async function markThreads(
+  threads: ReadonlyArray<Thread>,
+  mark: Mark,
+  onUndone?: (thread: Thread) => Promise<void>,
+): Promise<boolean> {
   const results = await Promise.all(
     threads.map(async (thread): Promise<AtomCommandResult<unknown, unknown> | null> => {
       const tracked =
@@ -99,7 +104,16 @@ export async function markThreads(threads: ReadonlyArray<Thread>, mark: Mark): P
       const claim = ThreadUndo.begin("read", keyOf(thread));
       const result = await apply();
       if (result._tag === "Success") {
-        showThreadUndoNotice({ action: mark, claim, undo, failureTitle: "Could not undo that" });
+        showThreadUndoNotice({
+          action: mark,
+          claim,
+          undo: async () => {
+            const undone = await undo();
+            if (undone._tag === "Success") await onUndone?.(thread);
+            return undone;
+          },
+          failureTitle: "Could not undo that",
+        });
       } else {
         claim.finish();
       }
@@ -107,7 +121,7 @@ export async function markThreads(threads: ReadonlyArray<Thread>, mark: Mark): P
     }),
   );
   const failed = results.find((result) => result?._tag === "Failure");
-  if (failed?._tag !== "Failure") return;
+  if (failed?._tag !== "Failure") return results.every((result) => result !== null);
   const error = squashAtomCommandFailure(failed);
   toastManager.add(
     stackedThreadToast({
@@ -116,4 +130,5 @@ export async function markThreads(threads: ReadonlyArray<Thread>, mark: Mark): P
       description: error instanceof Error ? error.message : String(error),
     }),
   );
+  return false;
 }

@@ -1,0 +1,113 @@
+/* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
+// Custom (tkstang/inbox-list): an Inbox row's status, with the sidebar's own marks and colors.
+import type { ThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
+import { type Msg, useGT, useMessages } from "gt-react";
+import { CheckIcon, CircleIcon, ClockIcon } from "lucide-react";
+
+import { cn } from "../../lib/utils";
+import { resolveThreadStatusPresentation, TopStatusIcon } from "../sidebar/SidebarThreadRow";
+import type { InboxReason, InboxRow } from "./homeInbox.logic";
+import { WAITING_LABEL } from "./HomePage";
+import { kindLabel } from "./homeReader.logic";
+import { KEPT_MARK } from "./homeStatusColors";
+
+const REASON_STATUS: Record<InboxReason, ThreadListStatus> = {
+  approval: "approval",
+  input: "input",
+  manual: "action",
+  blocked: "action",
+  request: "request",
+  failed: "failed",
+  interrupted: "failed",
+  limited: "limited",
+  finished: "ready",
+};
+
+const REASON_LABEL: Record<InboxReason, string | Msg> = {
+  ...WAITING_LABEL,
+  input: "Question",
+  manual: "Manual step",
+  interrupted: "Interrupted",
+  finished: "Unread result",
+};
+
+/** These share a mark with another status, so their rows spell it out. */
+const SPELLED_OUT: ReadonlySet<InboxReason> = new Set([
+  "manual",
+  "blocked",
+  "interrupted",
+  "limited",
+]);
+
+export function useInboxStatus(row: InboxRow, outcome: string | null) {
+  const gt = useGT();
+  const messages = useMessages();
+  const presented = (status: ThreadListStatus) =>
+    resolveThreadStatusPresentation(gt, {
+      status,
+      goal: false,
+      woke: false,
+      unread: status === "ready",
+    });
+  if (outcome !== null) {
+    const kept = outcome === "Kept" || outcome === "Read";
+    return {
+      label: outcome,
+      tag: outcome,
+      className: kept ? KEPT_MARK : "text-muted-foreground",
+      icon: kept ? <CircleIcon aria-hidden /> : <CheckIcon aria-hidden />,
+    };
+  }
+  if (row.kind === "app") {
+    const { kind } = row.reader.session;
+    const status = presented(
+      kind === "finished" ? "ready" : kind === "approval" ? "approval" : "input",
+    );
+    return {
+      label: kindLabel(kind) ?? "Unread result",
+      tag: null,
+      className: status?.className,
+      icon: status ? <TopStatusIcon icon={status.icon} /> : null,
+    };
+  }
+  if (row.reason !== null) {
+    const status = presented(REASON_STATUS[row.reason]);
+    const label = messages(REASON_LABEL[row.reason]);
+    return {
+      label,
+      tag: SPELLED_OUT.has(row.reason) ? label : null,
+      className: status?.className,
+      icon: status ? <TopStatusIcon icon={status.icon} /> : null,
+    };
+  }
+  if (row.group === "working") {
+    const status = presented(row.running ? "working" : "waiting");
+    return {
+      label: row.running ? "Working" : "Waiting",
+      tag: null,
+      className: status?.className,
+      icon: status ? <TopStatusIcon icon={status.icon} /> : null,
+    };
+  }
+  return row.group === "snoozed"
+    ? {
+        label: "Snoozed",
+        tag: null,
+        className: "text-muted-foreground",
+        icon: <ClockIcon aria-hidden />,
+      }
+    : { label: "Kept", tag: null, className: KEPT_MARK, icon: <CircleIcon aria-hidden /> };
+}
+
+export function InboxMark(props: { readonly status: ReturnType<typeof useInboxStatus> }) {
+  return (
+    <span
+      className={cn(
+        "flex h-5 shrink-0 items-center [&_svg]:size-3.5 [&_svg]:shrink-0",
+        props.status.className,
+      )}
+    >
+      {props.status.icon}
+    </span>
+  );
+}

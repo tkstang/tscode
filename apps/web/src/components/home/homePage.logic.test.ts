@@ -23,6 +23,7 @@ import {
   openPullRequestsSummary,
   pullRequestAttention,
   shellFeedState,
+  stillListedPullRequests,
   summarizeFeedCoverage,
   taskFeedState,
   type HomeThread,
@@ -644,6 +645,16 @@ describe("listedBySidebarFilters", () => {
     expect(waitingIds(list)).toEqual(["approves", "asks"]);
     // A pinned automation stays listed, as in the sidebar.
     expect(prNumbers(list)).toEqual([3, 4]);
+  });
+
+  it("does not keep a launch alive through a hidden automation after the visible link leaves", () => {
+    const visible = thread("visible", { pullRequests: [prLink(2, {})] });
+    const before = [...listed(), visible];
+    const key = deriveOpenPullRequests([visible])[0]!.key;
+    expect(stillListedPullRequests(before, [...threads, visible]).has(key)).toBe(true);
+    expect(stillListedPullRequests(before, threads).has(key)).toBe(false);
+    const merged = thread("new", { pullRequests: [prLink(2, { state: "merged", syncedAt: NOW })] });
+    expect(stillListedPullRequests(before, [visible, merged]).has(key)).toBe(false);
   });
 
   it("each Filters toggle brings back its own rows", () => {

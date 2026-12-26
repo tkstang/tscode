@@ -97,7 +97,7 @@ it("lists a report's threads with those that wait on the user first, and counts 
   await expect.element(needYou).not.toBeInTheDocument();
 });
 
-it("keeps Inbox scoped independently and counts only real requests through a view switch", async () => {
+it("shares one Space between the list and Inbox and counts only real requests", async () => {
   localStorage.clear();
   const asks = askingThread();
   const blocked = threadWithHistory("blocked", 1);
@@ -149,6 +149,7 @@ it("keeps Inbox scoped independently and counts only real requests through a vie
     );
   await expect.element(page.getByRole("heading", { name: "Needs you · 1" })).toBeVisible();
   expect(rows()).toEqual([key(asks.id)]);
+  await expect.element(dot(/^Garden, 1 needs you/)).toHaveAttribute("aria-pressed", "true");
   await dot(/^Design$/).click();
   await expect.element(page.getByRole("heading", { name: "Blocked · 1" })).toBeVisible();
   expect(rows()).toEqual([key(blocked.id)]);
@@ -160,5 +161,6 @@ it("keeps Inbox scoped independently and counts only real requests through a vie
   await inbox.click();
   await expect.element(dot(/^Design$/)).toHaveAttribute("aria-pressed", "true");
   await inbox.click();
-  await expect.element(dot(/^Garden, 1 needs you/)).toHaveAttribute("aria-pressed", "true");
+  await expect.element(inbox).toHaveAttribute("aria-pressed", "false");
+  await expect.element(dot(/^Design, 1 needs you/)).toHaveAttribute("aria-pressed", "true");
 });

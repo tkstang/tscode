@@ -5,7 +5,7 @@ description: "Answering the report on Overview, or messaging any thread it menti
 
 # Overview Send
 
-Code is marked `tkstang/overview-send`. It lets Thomas answer the report on Home's Overview (see
+Code is marked `tkstang/overview-send`. It lets Thomas answer the report on Home's Overview, now shown as **Catch up** (see
 [home-inbox.md](home-inbox.md)) without leaving it: send a choice, cite a line to the thread it is about, ask
 about it in that thread's side chat, or message the captain or any thread the report links to. Decisions about
 how it looks go to Thomas and are recorded in the `custom-t3` Meta.
@@ -42,7 +42,8 @@ report as a citation source (the `data-assistant-citation-*` attributes upstream
 `captureAssistantTextSelection` reads), catches ⌘-click in the capture phase, and finds a list
 item's targets by walking up through list items to the nearest thread chip; chips carry their link
 in `data-markdown-copy`, parsed with `parseThreadLinkHref`. `overviewSend.logic.ts` turns a choice's
-lead and its parents' leads into the prefill. `OverviewSendBox.tsx` sends with
+lead and its parents' leads into the prefill. An unavailable thread chip requires an explicit recipient,
+even when only the captain is available. Side chat stays disabled without a resolved owner. `OverviewSendBox.tsx` sends with
 `startComposerTurn` in queue mode and treats an unknown outcome apart from a failure.
 Reopening the same choice or citation keeps the draft and any warning. A different selection
 gets a fresh box even at the same spot. The text, quote and recipient stay locked during a send.

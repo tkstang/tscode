@@ -9,7 +9,7 @@ A captain is a thread that coordinates other threads. The hat at the bottom of t
 
 ## Make a thread a captain
 
-Start its title with `[Capt]`, for example `[Capt] Website launch`. Capital or small letters both work, and nothing else makes a thread a captain. To rename a thread, double-click it in the sidebar. Take `[Capt]` off the title and it is an ordinary thread again.
+Start its title with `[Capt]` or `[Captain]`, for example `[Capt] Website launch`. Capital or small letters both work, and nothing else makes a thread a captain. To rename a thread, double-click it in the sidebar. Take that off the title and it is an ordinary thread again.
 
 A captain also stays in its usual place in the thread list.
 
@@ -28,7 +28,7 @@ Point at the hat for the counts, such as "Captains · 1 needs you · 2 need appr
 Click the hat. The thread list is replaced by your captains: those waiting on you first, then the most recently active. Each one shows:
 
 - a hat in the color of its Space, or of the first one if it is in several
-- its title, without `[Capt]`; click it to open the thread
+- its title, without that mark; click it to open the thread
 - an icon for its machine
 - its status mark, which you can click to answer a question or approval, or to mark the thread read
 - the first line or two of its latest finished reply

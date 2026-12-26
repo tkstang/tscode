@@ -34,6 +34,7 @@ preference (`mem_…`) instead; read it with `metas record get <id>`.
 Saved splits are stored per browser profile in localStorage under
 `t3code-fork:split-panes:v1`. Only the layouts are saved, with grids collapsed
 in the last hour. Which pane is expanded is not saved.
+Before editing a layout, a tab reads any newer grids saved by other tabs in this profile.
 Nothing syncs between devices or reaches the server.
 
 ## Updating T3
@@ -142,7 +143,7 @@ Checks after a T3 update:
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------- |
 | An archived or deleted thread leaves its split. A thread moved to another host this app is connected to is swapped into the same pane. This runs for every saved split, not only the one on screen, whenever a chat route is shown.     | Review finding: lifecycle of the focused pane had to be fixed before daily use.        | agent call (finding mem_zgkqluy3n3z5) |
 | When the focused pane's thread leaves, the route goes to the thread it moved to, else the next pane in reading order, else the nearest one before it. Archive and delete then don't also open a draft or the sidebar's fallback thread. | Upstream's missing-thread handling would otherwise send the route home (code comment). | agent call                            |
-| If that happens under Settings or Usage, the modal stays open and the next pane shows underneath. The route moves once the modal closes.                                                                                                | not recorded                                                                           | agent call                            |
+| If that happens under Settings or Usage, the modal stays open and the next pane shows underneath. The route follows the surviving pane on close, even after a second move or removal.                                                                                                | not recorded                                                                           | agent call                            |
 | A thread hidden by the tag filter keeps its place and shows "Hidden by the current filter." Switching filters never rewrites saved splits.                                                                                              | Filters change often, and the saved split should survive them (code comment).          | agent call                            |
 | A pane whose host is unreachable, reconnecting or failed to load says so instead of drawing blank.                                                                                                                                      | not recorded                                                                           | agent call                            |
 

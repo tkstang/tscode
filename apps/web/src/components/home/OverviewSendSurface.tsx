@@ -38,14 +38,13 @@ const sameRef = (a: ScopedThreadRef, b: ScopedThreadRef) =>
   a.environmentId === b.environmentId && a.threadId === b.threadId;
 
 /** The targets for a spot in the report: the thread linked nearest to it, then the captain. */
-export function sendTargets(
-  node: Node,
-  root: HTMLElement,
-  captain: OverviewSendTarget,
-): OverviewSendTarget[] {
-  const ref = threadRefNear(node, root);
-  if (!ref || sameRef(ref, captain.ref)) return [captain];
-  return [{ ref, title: readThreadShell(ref)?.title ?? "That thread" }, captain];
+export function sendTargets(node: Node, root: HTMLElement, captain: OverviewSendTarget) {
+  const { ref, requireChoice } = threadRefNear(node, root);
+  const targets =
+    !ref || sameRef(ref, captain.ref)
+      ? [captain]
+      : [{ ref, title: readThreadShell(ref)?.title ?? "That thread" }, captain];
+  return { targets, requireChoice };
 }
 
 /** The send box's prefill for a list item, or null when it isn't a choice. */
@@ -75,7 +74,10 @@ export function OverviewSendSurface(props: {
       source.runId,
       next.sentKey,
       next.initialText,
+      next.requireChoice,
       next.quote,
+      next.requireChoice &&
+        next.selection && [next.selection.messageId, next.selection.start, next.selection.end],
       next.targets.map(({ ref }) => ref),
     ]);
     // Reopening the same answer keeps its draft, pending send and unconfirmed-send warning.
@@ -101,7 +103,7 @@ export function OverviewSendSurface(props: {
     const line = item.firstElementChild ?? item;
     open({
       ...boxPosition(line.getBoundingClientRect(), root),
-      targets: sendTargets(item, root, source.captain),
+      ...sendTargets(item, root, source.captain),
       initialText: prefill,
       quote: null,
       sentKey: sentKey(reportKey, itemPath(item, root), prefill),
@@ -109,7 +111,9 @@ export function OverviewSendSurface(props: {
   };
 
   const targetsAt = (node: Node) =>
-    rootRef.current ? sendTargets(node, rootRef.current, source.captain) : [source.captain];
+    rootRef.current
+      ? sendTargets(node, rootRef.current, source.captain)
+      : { targets: [source.captain], requireChoice: true };
   const sentKeyAt = (node: Node) => {
     const root = rootRef.current;
     const item = (node instanceof Element ? node : node.parentElement)?.closest("li");

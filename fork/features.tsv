@@ -17,7 +17,7 @@ sidebar-calm	sidebar-calm-button
 space-dots	sidebar-space-dots
 sidebar-answer	sidebar-answer-popover
 bulk-send	Bulk send can't message threads
-sidebar-inbox	tkstang:inbox:space
+sidebar-inbox	tkstang:inbox:all-blocked
 captains-list	sidebar-captains-hat
 sidebar-sort	sidebar-sort-button
 thread-nesting	sidebar-thread-nest
@@ -33,4 +33,7 @@ group-nesting	t3code:custom:group-nesting:v1
 follow-spaces	t3code:custom:space-follower:v1
 superpin	t3code:custom:superpins:v1
 two-versions	ts-code-version
+inbox-list	tkstang:home:kept
+home-pull-requests	tkstang:home:pull-request-thread
+catch-up	Show in Catch up
 metas-panels	tkstang:metas:reader

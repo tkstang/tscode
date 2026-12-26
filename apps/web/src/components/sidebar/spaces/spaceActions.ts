@@ -7,8 +7,7 @@ import { readLocalApi } from "~/localApi";
 import { readThreadShells } from "~/state/entities";
 import { useUiStateStore } from "~/uiStateStore";
 import { toastManager } from "../../ui/toast";
-import { selectInboxSpace } from "../inbox/useInbox";
-import { leaveSidebarView, useSidebarViewStore } from "../sidebarViewStore";
+import { showPickedSpace } from "../sidebarViewStore";
 import { resolveHeldSelection, spaceSelectionKeys } from "./sidebarSpaces.logic";
 import { useSidebarSpacesStore } from "./sidebarSpacesStore";
 import { refuseFollowedEdit } from "./spaceFollow";
@@ -20,12 +19,11 @@ export interface SpaceGroup {
 }
 
 function openSpace(id: string) {
-  if (useSidebarViewStore.getState().view === "inbox") return selectInboxSpace(id);
   const store = useSidebarSpacesStore.getState();
   const space = store.spaces.find((candidate) => candidate.id === id);
   if (!space) return;
   clearSidebarSelection();
-  leaveSidebarView();
+  showPickedSpace();
   const keys = spaceSelectionKeys(space, store.spaces, []);
   store.setSelection({ spaceId: id, appliedKeys: keys });
   useUiStateStore.getState().setSidebarProjectScopeKeys(keys);

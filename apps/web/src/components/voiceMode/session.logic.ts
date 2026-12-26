@@ -1020,15 +1020,12 @@ export class VoiceSession {
     }
     live.tool = step ?? toolStep(event.name);
     const calledAt = this.#now();
-    const done = (result: unknown) => this.#callDone(live, track, event, result, calledAt);
-    void live.tools
-      .call(event.name, event.arguments, {
-        turn: live.responseTurns.get(event.response_id),
-      })
-      .then(
-        (result) => done(result),
-        () => done({ error: "tool-failed" }),
-      );
+    const turn = live.responseTurns.get(event.response_id);
+    const done = (result: unknown) => this.#callDone(live, track, event, result, calledAt, turn);
+    void live.tools.call(event.name, event.arguments, { turn }).then(
+      (result) => done(result),
+      () => done({ error: "tool-failed" }),
+    );
   }
 
   #callDone(
@@ -1037,6 +1034,7 @@ export class VoiceSession {
     event: Extract<ServerEvent, { type: "response.function_call_arguments.done" }>,
     result: unknown,
     calledAt: number,
+    turn: string | undefined,
   ): void {
     if (this.#live !== live) {
       return;
@@ -1051,13 +1049,17 @@ export class VoiceSession {
       ms: this.#now() - calledAt,
       code: errorCode(result),
     });
-    const display = toolPresentation(name, result, live.handles);
-    const selectedKey = display.selectedKey;
-    if (selectedKey !== undefined) {
-      live.selectedKey = selectedKey;
-      live.selectionVersion += 1;
+    // Interrupted calls still owe the server an output, but must not move the new turn's view.
+    // A response with no known turn may answer the newest one, so its result still shows.
+    if (turn === undefined || turn === live.lastTurn?.id) {
+      const display = toolPresentation(name, result, live.handles);
+      const selectedKey = display.selectedKey;
+      if (selectedKey !== undefined) {
+        live.selectedKey = selectedKey;
+        live.selectionVersion += 1;
+      }
+      if (name === "get_activity" || name === "get_attention") live.coverage = display.coverage;
     }
-    if (name === "get_activity" || name === "get_attention") live.coverage = display.coverage;
     this.#touch(live);
     this.#send(live, {
       type: "conversation.item.create",

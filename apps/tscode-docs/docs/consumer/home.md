@@ -9,32 +9,59 @@ Home shows what needs you across every connected machine. Opening it never start
 
 ## Open Home
 
-Click the house icon at the bottom of the sidebar, or press ⌘⇧0. Home has four pages: **Overview**, **Inbox**, **Pull requests** and **Automations**. Press `[` or `]` to step through them. A number on a tab counts what needs attention there.
+Click the house icon at the bottom of the sidebar, or press ⌘⇧0. Home has four pages: **Catch up**, **Inbox**, **Pull requests** and **Automations**. Press `[` or `]` to step through them. A number on a tab counts what needs attention there.
 
-## Choose the thread Overview shows
+## Choose the thread Catch up shows
 
-Overview shows the latest finished reply of one thread you pick. It suits a thread that reports on others, such as a [captain](captains.md).
+Catch up shows the latest finished reply of one thread you pick. It suits a thread that reports on others, such as a [captain](captains.md).
 
-Right-click any thread in the sidebar and choose **Show on Home Overview**. To switch later, use **Change** on Overview, which lists your pinned threads.
+Right-click any thread in the sidebar and choose **Show in Catch up**. To switch later, use **Change** on that page, which lists your pinned threads.
 
-## Answer a report from Overview
+## Answer a report from Catch up
 
-- **Pick a choice.** ⌘-click a list item that starts with a bold choice, such as **A (recommended):**, or a bold question number, such as **D3**. A small box opens with the answer started. Press ⏎ to send it. The box says who gets it: the thread linked in that item, or in the item it is indented under, or else the thread on Overview. Check the name before you press ⏎.
+- **Pick a choice.** ⌘-click a list item that starts with a bold choice, such as **A (recommended):**, or a bold question number, such as **D3**. A small box opens with the answer started. Press ⏎ to send it. The box says who gets it: the thread linked in that item, or in the item it is indented under, or else the thread on Catch up. Check the name before you press ⏎.
 - **Reply to a passage.** Select text, then choose **Send as answer**, **Cite** to quote it with your own question, or **Ask in side chat** to open that thread with the quote ready.
-- **Write a message.** Use the box at the bottom. It goes to the Overview thread unless you pick another from its menu, which lists every thread the report links to.
+- **Write a message.** Use the box at the bottom. It goes to the Catch up thread unless you pick another from its menu, which lists every thread the report links to.
 
 While a reply is sending, its text, quote and recipient stay fixed. If the send fails, you can
 edit the reply and try again. A sent choice shows a ✓ until the report changes.
 
 ## Work through the Inbox
 
-The Inbox lists **Needs you**, **Ready for you** (results you haven't read), **Working** and **Snoozed**. Working and Snoozed start folded.
+The Inbox is one list, most urgent first: questions and approvals, then manual steps and **Blocked** threads, then runs that stopped, then results you haven't read. Results more than a week old share one folded row.
 
-Select a thread to read its latest reply and answer its question or approval there. For a question, press a number to pick an option, then ⏎ to send. Text you type goes along with your pick, or is the answer if you pick nothing ([more](needs-you.md#add-a-note-or-answer-in-your-own-words)). **Open**, **Snooze**, **Settle** and **Pin** sit above the reply. All the Inbox keys are in [Shortcuts and settings](shortcuts.md).
+Select a thread to read its latest reply and act on it:
+
+- **Answer.** For a question, press a number to pick an option, then ⏎ to send. Text you type goes along with your pick, or is the answer if you pick nothing ([more](needs-you.md#add-a-note-or-answer-in-your-own-words)).
+- **Reply.** Blocked threads, stopped runs and results have a message box. Press R to go to it. If a thread isn't really blocked, choose **Not blocked on me**.
+- **Keep** (E) marks a result read and leaves it under **Kept**, where T3 won't settle it by itself. **Mark unread** brings it back.
+- **Settle** (S) closes it. **Open**, **Snooze** and **Pin** work as elsewhere.
+
+A finished row stays where it is and says what happened, and the next one opens. When you come back to the Inbox, finished rows fold into **Done this pass**. To leave them in place, turn off **Fold finished rows when I come back** under **More**.
+
+New work never moves the list. It waits behind the **new** button at the top until you click it.
+
+**Working**, **Snoozed** and **Kept** are folded below the list and can be opened from the bar. All the Inbox keys are in [Shortcuts and settings](shortcuts.md).
 
 ## Check pull requests
 
-**Pull requests** lists the pull requests linked to your threads that were open when last checked, most urgent first. Click a title to open it, or **Thread** to go to its thread.
+**Pull requests** lists the pull requests linked to your threads that were open when last checked, by who has the next step:
+
+- **Needs you**: something is wrong, and no thread is working on it. The number on the tab counts these.
+- **Ready to merge**: approved, or checks pass and no review is waiting.
+- **In progress**: a thread, a check or a reviewer has the next step.
+- **Not synced**: T3 doesn't know their state yet.
+
+Click a title to open the pull request, or the thread's name to go to its thread.
+
+### Start one thread for several pull requests
+
+1. Select them with the checkbox that shows when you point at a row. ⇧-click selects a range. One that a thread is already working on can't be selected.
+2. In the box at the bottom, pick **Fix**, **Babysit**, **Land** or **Self-review**, or write what to do. Type `$` to find any skill. An option is missing when the chosen machine and model don't have its skill, and gray while T3 doesn't know. **Land** merges, so it is never filled in for you.
+3. Choose the model, effort and machine. **See full message** shows exactly what is sent.
+4. Press ⏎ or **Start thread**. You stay on Home. Pull requests with a problem move to **In progress**; ready ones stay in **Ready to merge** and show the thread at work.
+
+If the thread doesn't start, your message stays in the box.
 
 ## Check automations
 
@@ -53,9 +80,8 @@ Tick **Open on start** in Home's options button, or turn on **Open Home when T3 
 ## Good to know
 
 - Home covers every Space but follows the sidebar's filters. A hidden thread still lists when it needs you.
-- A **Blocked** thread has no question to answer in the Inbox. Open it to reply.
 - If a send can't be confirmed, ⏎ won't repeat it. Check the thread, then use **Send again**.
 - A note at the top of a list names any machine Home couldn't reach, so an empty list there may not mean all clear.
-- The Overview thread, Open on start and the Home keys are saved per device.
+- The Catch up thread, Open on start and the Home keys are saved per device.
 
-How it works: [Home Inbox](../maintainer/features/home-inbox.md)
+How it works: [Home Inbox](../maintainer/features/home-inbox.md) and [Home pull requests](../maintainer/features/home-pull-requests.md)

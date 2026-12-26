@@ -18,11 +18,12 @@ import { useSideChat } from "../chat/useSideChat";
 import { Button } from "../ui/button";
 import { toastManager } from "../ui/toast";
 import { useHome } from "./HomePage";
-import type { OverviewSendRequest, OverviewSendTarget } from "./OverviewSendBox";
+import type { OverviewSendRequest } from "./OverviewSendBox";
 
-interface OverviewSelection {
+type Recipients = Pick<OverviewSendRequest, "targets" | "requireChoice">;
+
+interface OverviewSelection extends Recipients {
   readonly citation: AssistantCitation;
-  readonly targets: ReadonlyArray<OverviewSendTarget>;
   /** The selection's first list item when that item is a choice, for its sent mark. */
   readonly sentKey: string | null;
   readonly top: number;
@@ -32,7 +33,7 @@ interface OverviewSelection {
 
 export function OverviewSelectionToolbar(props: {
   readonly rootRef: RefObject<HTMLDivElement | null>;
-  readonly targetsAt: (node: Node) => ReadonlyArray<OverviewSendTarget>;
+  readonly targetsAt: (node: Node) => Recipients;
   readonly sentKeyAt: (node: Node) => string | null;
   readonly onOpen: (request: OverviewSendRequest) => void;
 }) {
@@ -40,7 +41,7 @@ export function OverviewSelectionToolbar(props: {
   const toolbarRef = useRef<HTMLDivElement>(null);
   const actionsRef = useRef<ReturnType<typeof observeSelectionActions> | null>(null);
   const [selection, setSelection] = useState<OverviewSelection | null>(null);
-  const target = selection?.targets[0]?.ref ?? null;
+  const target = selection?.requireChoice ? null : (selection?.targets[0]?.ref ?? null);
   const sideChat = useSideChat({
     threadRef: target,
     readSettings: () => {
@@ -82,7 +83,7 @@ export function OverviewSelectionToolbar(props: {
           messageId: MessageId.make(messageId),
           ...captured.selector,
         } as AssistantCitation,
-        targets: targetsAt(start),
+        ...targetsAt(start),
         sentKey: sentKeyAt(start),
         top: Math.max(0, rect.top - bounds.top - 40),
         left: Math.max(0, Math.min(rect.left - bounds.left, bounds.width - 360)),
@@ -117,6 +118,8 @@ export function OverviewSelectionToolbar(props: {
       top: selection.boxTop,
       left: selection.left,
       targets: selection.targets,
+      requireChoice: selection.requireChoice,
+      selection: selection.citation,
       initialText,
       quote,
       sentKey: quote ? null : selection.sentKey,
@@ -124,7 +127,7 @@ export function OverviewSelectionToolbar(props: {
     done();
   };
   const askInSideChat = () => {
-    const ref = selection.targets[0]?.ref;
+    const ref = target;
     if (!ref || !sideChat.openDraft(formatAssistantCitationForComposer(selection.citation))) return;
     done();
     home.openThread(ref.environmentId, ref.threadId);
@@ -155,7 +158,7 @@ export function OverviewSelectionToolbar(props: {
         <QuoteIcon aria-hidden="true" />
         {tooLong ? "Shorten selection" : "Cite"}
       </Button>
-      <Button size="sm" variant="ghost" disabled={tooLong} onClick={askInSideChat}>
+      <Button size="sm" variant="ghost" disabled={tooLong || !target} onClick={askInSideChat}>
         <MessagesSquareIcon aria-hidden="true" />
         Ask in side chat
       </Button>

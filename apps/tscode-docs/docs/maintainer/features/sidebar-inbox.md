@@ -1,6 +1,6 @@
 ---
 title: "Sidebar Inbox"
-description: "A focused list of requests and blocked threads with its own Space."
+description: "A focused list of requests and blocked threads in the open Space."
 ---
 
 # Sidebar Inbox
@@ -19,9 +19,10 @@ previews, unread results and other sections. The regular sidebar keeps [Needs yo
 - The tray counts real requests on every machine, before filtering. Inbox's Space dots and menu
   count them on selected machines. Only the Blocked heading counts guesses. Hidden items that
   need a reply still appear (dec_qaklr4zcd3ht). Settled, snoozed and archived threads stay out.
-- Inbox starts in All and remembers its Space on this device. It ignores the ordinary project
-  filter and [Every Space](every-space.md) switches (dec_yaygzmsxodlc). A Space that disappears
-  falls back to All. A Mac following another waits for a current snapshot before forgetting the pick.
+- Inbox and the thread list share one Space. A pick in either shows in both, and a pick in Inbox
+  keeps Inbox open (dec_colr36n62z4a). A project filter that matches no Space shows every Space in Inbox, so it
+  can't hide a request. **Show only** and the [Every Space](every-space.md) switches apply to the
+  thread list alone (dec_yaygzmsxodlc).
   The machine filter lasts for the session. Search includes non-waiting threads inside the same
   Space and machine filter, respecting the ordinary visibility switches.
 - The switch to show Blocked is shared with the rest of the Mac (dec_ic3qo4xnb7wc). As on the
@@ -39,7 +40,7 @@ the phone's section and badge helpers extracted into `client-runtime/src/mobileS
 and the regular thread row with dragging, nesting and the inline answer disabled. Keep the order
 for keyboard navigation and range selection tied to the rows actually shown.
 
-After a port, choose different Spaces in the two lists, switch through Captains and search,
-then answer or snooze a request. Check that the counts change and the regular Space stays put.
+After a port, pick a Space in each list, switch through Captains and search, then answer or
+snooze a request. Check that the Space follows both ways and the counts change.
 Try a hidden request and a blocked reply in the same Space. Dismiss the latter and undo it.
 Check the tray beside both update buttons at minimum width.

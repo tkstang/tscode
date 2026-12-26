@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { useUiStateStore } from "~/uiStateStore";
+import { useSidebarSpaceScope } from "../../sidebar/sidebarHost";
 import { resolveHeldSelection } from "../../sidebar/spaces/sidebarSpaces.logic";
 import { useSidebarSpacesStore } from "../../sidebar/spaces/sidebarSpacesStore";
 import { resolvePickerSpaceScope } from "./newThreadPicker.logic";
@@ -23,8 +23,7 @@ export function useHeldSpacePickerScope(input: {
   readonly open: boolean;
 }): PickerSpaceScope {
   const spaces = useSidebarSpacesStore((state) => state.spaces);
-  const selection = useSidebarSpacesStore((state) => state.selection);
-  const persistedScopeKeys = useUiStateStore((ui) => ui.sidebarProjectScopeKeys);
+  const { selection, persistedScopeKeys } = useSidebarSpaceScope();
   const [showAll, setShowAll] = useState(false);
   if (!input.open && showAll) setShowAll(false);
   const scope = input.open

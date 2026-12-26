@@ -9,6 +9,7 @@ import {
   editBulkSend,
   leaveOutOfBulkSend,
   openBulkSend,
+  reopenBulkSend,
   runBulkSend,
   SEND_TIMEOUT_MS,
   startBulkSendOver,
@@ -20,12 +21,20 @@ const skill = (name: string, enabled = true) => ({ name, path: `/${name}/SKILL.m
 describe("who gets a bulk message", () => {
   const thread = {
     archivedAt: null,
+    settledOverride: null,
     hasPendingApprovals: false,
     hasPendingUserInput: false,
     pendingSubagentRequest: null,
     pendingGuestMessageCount: 0,
   };
-  const open = { thread, readOnly: false, skills: [skill("council")], named: [] };
+  const open = {
+    source: "threads" as const,
+    now: "2026-12-23T12:00:00.000Z",
+    thread,
+    readOnly: false,
+    skills: [skill("council")],
+    named: [],
+  };
 
   it.each([
     ["an open thread", open, null],
@@ -45,6 +54,24 @@ describe("who gets a bulk message", () => {
     if (reason === null) expect(skipReason(input)).toBeNull();
     else expect(skipReason(input)).toMatch(reason);
   });
+
+  it.each([{ settledOverride: "settled" as const }, { snoozedUntil: "2026-12-23T13:00:00.000Z" }])(
+    "skips a newly parked group member on retry but allows explicit selection (%o)",
+    (change) => {
+      openBulkSend(["a"], "group");
+      closeBulkSend();
+      reopenBulkSend();
+      const reason = () =>
+        skipReason({
+          ...open,
+          source: useBulkSendStore.getState().source,
+          thread: { ...thread, ...change },
+        });
+      expect(reason()).toMatch(/settled|snoozed/);
+      openBulkSend(["a"]);
+      expect(reason()).toBeNull();
+    },
+  );
 
   it("knows a skill list only from a finished scan of the thread's folder on a connected machine", () => {
     const snapshot = {

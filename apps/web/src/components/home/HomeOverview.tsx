@@ -130,11 +130,10 @@ function OverviewPicker() {
   const { choices } = useOverviewChoices();
   return (
     <section className="flex flex-col gap-2 py-6" data-custom="home-overview-empty">
-      <h2 className="text-sm font-medium">Pick the thread Overview shows</h2>
+      <h2 className="text-sm font-medium">Pick the thread Catch up shows</h2>
       <p className="text-xs text-muted-foreground">
-        Overview shows that thread’s latest finished reply. Right-click any thread in the sidebar
-        and choose Show on Home Overview{choices.length > 0 ? ", or pick a pinned thread here" : ""}
-        .
+        Catch up shows that thread’s latest finished reply. Right-click any thread in the sidebar
+        and choose Show in Catch up{choices.length > 0 ? ", or pick a pinned thread here" : ""}.
       </p>
       {choices.length > 0 ? (
         <ul className="flex flex-col gap-1">

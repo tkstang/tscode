@@ -20,6 +20,8 @@ skipped or older run proves nothing, and GitHub doesn't enforce it.
 - It has no secrets and only reads the repository. Don't add a self-hosted runner: any workflow could then use it.
 - Besides it, only **Fork docs** and **Fork nightly dry run** are on. All of T3's own workflows are switched off in the
   repository's Actions page. GitHub lists a new one only after its first event, so look again after each T3 update.
+- **Fork docs** runs on `main` only, so a stale index shows up after the merge. When a page's title or description
+  changes, run `pnpm exec oat docs generate-index --docs-dir docs --output index.md` in `apps/tscode-docs` first.
 - `build.sh`: the web build alone. It records the commit it was built from.
 - `check-build.sh`: confirms the web build is of HEAD and holds every marker in `features.tsv`. Give a new
   feature a row there.

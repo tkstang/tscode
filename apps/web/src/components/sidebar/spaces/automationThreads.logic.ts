@@ -108,16 +108,6 @@ export const EMPTY_AUTOMATION_TASK_INDEX: AutomationTaskIndex = {
   runTasks: new Map(),
 };
 
-function toMillis(value: unknown): number {
-  if (value instanceof Date) return value.getTime();
-  if (typeof value === "string") return Date.parse(value);
-  // effect DateTime.Utc carries epochMillis.
-  if (value && typeof value === "object" && "epochMillis" in value) {
-    return Number((value as { epochMillis: unknown }).epochMillis);
-  }
-  return Number.NaN;
-}
-
 /**
  * Positive evidence that a run of one of these tasks made this thread: it has user-role
  * messages and none was typed by a person, it has the task's creator, and it was made between
@@ -126,8 +116,7 @@ function toMillis(value: unknown): number {
  */
 function isScheduledRun(shell: AutomationShellInput, candidates: ReadonlyArray<RunTaskCandidate>) {
   if (shell.latestUserMessageAt == null || shell.latestUserAuthoredMessageAt !== null) return false;
-  const createdAt = toMillis(shell.createdAt);
-  if (!Number.isFinite(createdAt)) return false;
+  const createdAt = shell.createdAt.epochMilliseconds;
   return candidates.some(
     (candidate) =>
       shell.createdBy === candidate.createdBy &&

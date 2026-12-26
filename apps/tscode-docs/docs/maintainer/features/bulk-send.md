@@ -34,7 +34,8 @@ temporary one shows them (dec_7hct5vpd4a5y).
 - A group's threads are the ones this sidebar lists in any section, closed ones included: not rows
   the Space or the Filters leave out, nor a row under Other Spaces.
 - **Send message to N threads** leaves out settled and snoozed ones, which a message would bring
-  back. Selecting such a thread by itself still sends to it.
+  back. The dialog checks again before sending, including on Retry.
+  Selecting such a thread by itself still sends to it.
 - **Show only** works in All, Unspaced and any Space, not in Automations or a Custom filter. A
   button beside the Space's name says what is shown and ends it. It is not stored.
 - **Settle finished** leaves out threads that are working, have a plan to approve, waiting on the
@@ -128,7 +129,8 @@ Checks after a T3 update:
 
 `apps/web/src/groupSelectionStore.ts` and, under `apps/web/src/components/sidebar/bulk/`:
 `bulkSend.logic.ts` (who is skipped and why), `bulkSendStore.ts` (the send), `bulkSendTargets.ts`
-(live thread state), `BulkSendDialog.tsx`, `BulkGroupItems.tsx`, `bulkThreadActions.ts`,
+(live thread state), `BulkSendDialog.tsx`, `skillCompletion.tsx` (the `$` list, shared with
+[home-pull-requests.md](home-pull-requests.md)), `BulkGroupItems.tsx`, `bulkThreadActions.ts`,
 `bulkRead.ts`; `narrowToGroups` in `spaces/spaceNarrowing.logic.ts`; `messageTurn` and `sendOutcome`
 in `home/overviewSend.ts`. Tests: `bulkSend.test.ts`, `groupSelectionStore.test.ts`,
 `spaceNarrowing.logic.test.ts`.

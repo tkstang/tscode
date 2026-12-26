@@ -205,6 +205,16 @@ describe("voice acts (decision V3)", () => {
     expect(sent).toHaveLength(2);
   });
 
+  it("takes back a settle that still waits on this device, once", async () => {
+    const { acts, sent } = setup([{ outcome: "unknown", queued: true }]);
+    expect(await acts.submitConfirmed(SETTLE, OWNER)).toEqual({ ok: "unknown", kind: "settle" });
+    expect(acts.views()).toMatchObject([{ state: "unknown", undoable: true }]);
+    expect(await acts.undo(OWNER)).toEqual({ undone: "settle", sent: true });
+    expect(sent).toEqual([SETTLE, { kind: "unsettle", target: TARGET }]);
+    expect(acts.views()).toMatchObject([{ state: "undone", undoable: false }]);
+    expect(await acts.undo(OWNER)).toEqual({ error: "nothing-to-undo" });
+  });
+
   it("treats a throw while sending as unknown, and a refusal as nothing sent", async () => {
     const throwing = new VoiceActs(
       {

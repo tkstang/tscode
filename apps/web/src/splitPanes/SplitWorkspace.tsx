@@ -379,7 +379,7 @@ function SplitWorkspace(props: {
                     onExpand={() => setExpanded(routeRef)}
                     onCollapseGrid={() => collapseGrid(split.id, routeRef)}
                     // As when its thread is archived: the route goes on to the next pane.
-                    onClose={() => reconcile(routeRef, { kind: "remove" }, true)}
+                    onClose={() => reconcile(routeRef, { kind: "remove" }, true, split.id)}
                   />
                 )}
               </div>
@@ -397,7 +397,7 @@ function SplitWorkspace(props: {
                       onFocus={(caret) =>
                         void focusPane(paneRef).then(() => caret && restoreCaret(paneRef, caret))
                       }
-                      onRemove={() => removeThread(paneRef)}
+                      onRemove={() => removeThread(paneRef, grid.id)}
                       onExpand={() => void focusPane(paneRef).then(() => expandRouted(paneRef))}
                       onCollapseGrid={() =>
                         void focusPane(paneRef).then(() => collapseGridTo(paneRef))

@@ -2,7 +2,7 @@
 // the dialog closes, and a second Enter finds the first already running.
 import { create } from "zustand";
 
-import type { SendResult } from "./bulkSend.logic";
+import type { SendResult, SendSource } from "./bulkSend.logic";
 
 /** A send without an answer by then counts as unknown, so a machine that is gone holds nothing up. */
 export const SEND_TIMEOUT_MS = 15_000;
@@ -12,6 +12,7 @@ interface BulkSendState {
   readonly openId: number | null;
   /** The threads it opened with, chips taken out included. */
   readonly openedWith: ReadonlyArray<string>;
+  readonly source: SendSource;
   readonly threadKeys: ReadonlyArray<string>;
   readonly text: string;
   /** Skills picked from the list for this message. */
@@ -30,6 +31,7 @@ const NO_DRAFT = { text: "", pickedSkills: [], results: {}, sentTexts: {}, earli
 export const useBulkSendStore = create<BulkSendState>(() => ({
   openId: null,
   openedWith: [],
+  source: "threads",
   threadKeys: [],
   sending: false,
   ...NO_DRAFT,
@@ -48,7 +50,7 @@ function deliveries(state: BulkSendState): BulkSendState["earlier"] {
   return earlier;
 }
 
-export function openBulkSend(threadKeys: ReadonlyArray<string>) {
+export function openBulkSend(threadKeys: ReadonlyArray<string>, source: SendSource = "threads") {
   const openId = ++lastOpenId;
   // A send that is still running shows again instead: its threads must not change under it.
   if (get().sending) return set({ openId });
@@ -57,6 +59,7 @@ export function openBulkSend(threadKeys: ReadonlyArray<string>) {
   set((state) => ({
     openId,
     openedWith: keys,
+    source,
     threadKeys: keys,
     ...(state.text.trim() === ""
       ? NO_DRAFT

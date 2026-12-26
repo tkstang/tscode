@@ -601,7 +601,7 @@ describe("settle and snooze while the environment is offline", () => {
         action === "settle"
           ? h.commands.settle.run(h.registry, target)
           : h.commands.snooze.run(h.registry, snooze);
-      expect(Exit.isSuccess(yield* Effect.exit(run))).toBe(true);
+      expect(yield* run).toMatchObject({ queuedOnDevice: true });
       expect(h.registry.get(h.visibleAtom)?.threads[0]).toMatchObject(shown);
       expect([...h.registry.get(h.pendingSyncAtom)]).toEqual([THREAD_ID]);
       const entries = yield* queued(h);

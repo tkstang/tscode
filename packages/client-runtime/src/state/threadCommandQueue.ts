@@ -121,7 +121,11 @@ export class ThreadCommandQueue extends Context.Service<
       thread: ScopedThreadRef,
       action: PendingThreadTriage["action"],
       send: Effect.Effect<A, E, R>,
-    ) => Effect.Effect<A | { readonly sequence: number }, E | ThreadTriageOutboxStorageError, R>;
+    ) => Effect.Effect<
+      A | { readonly sequence: number; readonly queuedOnDevice: true },
+      E | ThreadTriageOutboxStorageError,
+      R
+    >;
     /** Undoes a settle or snooze; one still on the device is dropped without asking the server. */
     readonly cancelQueued: <A extends { readonly sequence: number }, E, R>(
       thread: ScopedThreadRef,
@@ -270,7 +274,15 @@ const make = Effect.gen(function* () {
       const thread = { environmentId, threadId };
       const [update, operation] =
         action.type === "settle"
-          ? [ThreadShellUpdates.settle, settleThread({ threadId, commandId })]
+          ? [
+              ThreadShellUpdates.settle,
+              settleThread({
+                threadId,
+                commandId,
+                // custom: tkstang/inbox-list
+                expectedLatestRunId: action.expectedLatestRunId,
+              }),
+            ]
           : [
               ThreadShellUpdates.snooze(action),
               snoozeThread({ threadId, commandId, snoozedUntil: action.snoozedUntil }),

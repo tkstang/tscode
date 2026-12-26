@@ -36,12 +36,12 @@ them to, so for those this is a safety net.
 - Only the user's own threads: not subagents, side chats, workflow steps or delegated threads, which answer
   to the agent that started them.
 - Outside [Sidebar Inbox](sidebar-inbox.md), everything that counts Needs you counts it: the status strip, the Space dots, the Captains hat and Home's
-  Inbox tab. Home's Inbox lists it under Needs you with the same label, but has no box to answer it in.
+  Inbox tab. Home's Inbox lists it with the same label and a reply box (dec_udiatiaqqcwh).
 - Like any waiting thread it lists even when the Filters would hide it (dec_qaklr4zcd3ht), so an automation
   that ends on a question shows with Show automations off.
 - A new run or settling clears it. Snoozing moves the thread out until it wakes.
 - The row menu's **Not blocked on me** clears a wrong guess for that reply (dec_ivd3v4sgkddl).
-  **Blocked on me** brings it back.
+  **Blocked on me** brings it back. Home's Inbox has both as buttons.
 - **A question closed for a message and not asked again** also counts, whatever the reply says. Switchboard can close
   a question that blocks its agent, to deliver another agent's message, and the agent is told to ask again. If the
   turn ends without a new question, the thread lists as Blocked, so the question can't silently disappear. Stop

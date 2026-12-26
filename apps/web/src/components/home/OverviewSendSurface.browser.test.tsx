@@ -37,13 +37,15 @@ function report() {
   );
 }
 
-async function cite(screen: Screen, text: string) {
-  const line = screen.getByText("Review the patch", { exact: true }).element();
+function selectText(line: Element, text: string) {
   const node = line.firstChild!;
   line.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, isPrimary: true }));
   document.getSelection()!.setBaseAndExtent(node, 0, node, text.length);
   window.dispatchEvent(new PointerEvent("pointerup", { isPrimary: true }));
   window.dispatchEvent(new MouseEvent("mouseup"));
+}
+async function cite(screen: Screen, text: string) {
+  selectText(screen.getByText("Review the patch", { exact: true }).element(), text);
   await screen.getByRole("button", { name: "Cite" }).click();
   await expect.element(screen.getByText(`“${text}”`)).toBeVisible();
 }
@@ -101,4 +103,109 @@ it("keeps the draft and unconfirmed-send warning when the same choice is reopene
   expect(send).toHaveBeenCalledOnce();
   await expect.element(field).toHaveValue("A with edits");
   await expect.element(screen.getByRole("status")).toBeVisible();
+});
+
+it.each([true, false])(
+  "requires a choice for an unresolved inner thread (parent link %s)",
+  async (linked) => {
+    const send = vi.mocked(sendToThread).mockReset().mockResolvedValue("sent");
+    await using screen = await render(
+      <OverviewSendSurface source={{ captain, runId: "run" }}>
+        <ul
+          data-assistant-citation-source="report"
+          data-assistant-citation-environment="env"
+          data-assistant-citation-thread="captain"
+        >
+          <li>
+            {linked && (
+              <span data-markdown-copy="https://app.t3.codes/threads/env/other">Other</span>
+            )}
+            <ul>
+              <li>
+                <span data-unresolved-thread="">Missing</span>
+                <ul>
+                  <li>
+                    <strong>A:</strong>
+                    <span>Review the patch</span>
+                  </li>
+                </ul>
+              </li>
+            </ul>
+          </li>
+        </ul>
+      </OverviewSendSurface>,
+    );
+    await screen.getByText("A:").click({ modifiers: ["Meta"] });
+    await userEvent.keyboard("{Enter}");
+    expect(send).not.toHaveBeenCalled();
+    const submit = screen.getByRole("button", { name: "Send", exact: true });
+    await expect.element(submit).toBeDisabled();
+    await screen.getByRole("button", { name: "Close", exact: true }).click();
+    await cite(screen, "Review");
+    await expect.element(submit).toBeDisabled();
+    await screen.getByRole("combobox", { name: "Send to" }).click();
+    await screen.getByRole("option", { name: "Captain" }).click();
+    await submit.click();
+    expect(send).toHaveBeenCalledExactlyOnceWith(captain.ref, expect.any(String));
+  },
+);
+
+it("sends to a working link with one Enter when a dead link follows it", async () => {
+  const send = vi.mocked(sendToThread).mockReset().mockResolvedValue("sent");
+  await using screen = await render(
+    <OverviewSendSurface source={{ captain, runId: "run" }}>
+      <ul
+        data-assistant-citation-source="report"
+        data-assistant-citation-environment="env"
+        data-assistant-citation-thread="captain"
+      >
+        <li>
+          <span data-markdown-copy="https://app.t3.codes/threads/env/other">Other</span> replaces{" "}
+          <span data-unresolved-thread="">Missing</span>
+          <ul>
+            <li>
+              <strong>A:</strong>
+              <span>Review the patch</span>
+            </li>
+          </ul>
+        </li>
+      </ul>
+    </OverviewSendSurface>,
+  );
+  await screen.getByText("A:").click({ modifiers: ["Meta"] });
+  await userEvent.keyboard("{Enter}");
+  expect(send).toHaveBeenCalledExactlyOnceWith(
+    { environmentId: "env", threadId: "other" },
+    expect.any(String),
+  );
+});
+
+it("does not reuse a recipient for identical text under another unresolved link", async () => {
+  await using screen = await render(
+    <OverviewSendSurface source={{ captain, runId: "run" }}>
+      <ul
+        data-assistant-citation-source="report"
+        data-assistant-citation-environment="env"
+        data-assistant-citation-thread="captain"
+      >
+        {["First", "Second"].map((name) => (
+          <li key={name}>
+            <span data-unresolved-thread="">{name}</span>
+            <span>Proceed with {name}</span>
+          </li>
+        ))}
+      </ul>
+    </OverviewSendSurface>,
+  );
+  const open = async (name: string) => {
+    selectText(screen.getByText("Proceed with " + name).element(), "Proceed");
+    await screen.getByRole("button", { name: "Send as answer" }).click();
+  };
+  await open("First");
+  await screen.getByRole("combobox", { name: "Send to" }).click();
+  await screen.getByRole("option", { name: "Captain" }).click();
+  const send = screen.getByRole("button", { name: "Send", exact: true });
+  await expect.element(send).toBeEnabled();
+  await open("Second");
+  await expect.element(send).toBeDisabled();
 });

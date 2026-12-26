@@ -156,7 +156,8 @@ turn as over the assistant, and never act.
 - **Interrupting.** When Thomas starts talking, the page cancels any response still being built, even one with no
   audio yet. If audio is playing it also empties the queue and sends `conversation.item.truncate` with what had
   played, so the model's memory matches what Thomas heard to within a report or so. A tool the cancelled response
-  had called still finishes, but gets no follow-up.
+  had called still finishes and returns its result. It gets no follow-up and cannot switch threads or
+  change the coverage notice over a newer turn.
 - **The echo guard.** Whether a turn began while the assistant was audible decides whether it may cause an act.
 
 ### Clocks
@@ -338,7 +339,8 @@ For "tell the release thread to go ahead":
 | Mark read, mark unread             | `visit`, `markUnread`                                                 |
 
 9. **Outcome.** Sent, refused, or unknown. Unknown covers a lost connection, a message T3 never confirmed, and
-   any exception after the request may have left. Unknown is never sent again. One case is recognized by T3's
+   any exception after the request may have left. It also covers a settle or snooze saved locally.
+   Voice never repeats it. The device can still replay it if the thread hasn’t changed. One case is recognized by T3's
    error text, "did not confirm the message". If that wording changes or is translated, voice would wrongly say
    nothing was sent.
 

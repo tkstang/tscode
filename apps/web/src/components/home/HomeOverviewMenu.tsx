@@ -32,8 +32,8 @@ export function threadOverviewActions(thread: {
     thread.threadId,
   );
   const item: ContextMenuItem<OverviewMenuId> = shown
-    ? { id: "remove-from-overview", label: "Remove from Home Overview" }
-    : { id: "show-on-overview", label: "Show on Home Overview" };
+    ? { id: "remove-from-overview", label: "Remove from Catch up" }
+    : { id: "show-on-overview", label: "Show in Catch up" };
   return {
     item,
     handle(id: string | null): id is OverviewMenuId {

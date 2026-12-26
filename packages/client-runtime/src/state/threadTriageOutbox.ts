@@ -371,7 +371,7 @@ export const makeThreadTriageOutbox = Effect.fn("ThreadTriageOutbox.make")(funct
             ) {
               yield* SubscriptionRef.update(restarts, (count) => count + 1);
             }
-            return { sequence: snapshot.snapshotSequence };
+            return { sequence: snapshot.snapshotSequence, queuedOnDevice: true as const };
           }),
       ),
     );

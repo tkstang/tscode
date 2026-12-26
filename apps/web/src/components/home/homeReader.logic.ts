@@ -160,8 +160,6 @@ export interface ReaderRow {
   readonly dimmed: boolean;
 }
 
-export const isReaderRowKey = (key: string) => key.startsWith("reader:");
-
 /**
  * The rows Home shows. Mixed in, they join Needs you and Ready for you after T3's own rows;
  * in their own group they list under Other apps. Within a section, the longest wait comes first.

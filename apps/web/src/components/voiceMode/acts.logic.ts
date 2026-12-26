@@ -29,8 +29,8 @@ export type SendResult =
       readonly runOrdinal?: number;
     }
   | { readonly outcome: "refused"; readonly code: string }
-  /** It may have reached T3: never send it again. */
-  | { readonly outcome: "unknown"; readonly threadId?: string };
+  /** It may have reached T3: never send it again. `queued`: this device still holds it. */
+  | { readonly outcome: "unknown"; readonly threadId?: string; readonly queued?: true };
 
 export interface ActSender {
   /** Why this environment won't take the act now, if it won't. */
@@ -80,6 +80,8 @@ interface Act {
   readonly request: VoiceActRequest;
   readonly label: string;
   state: ActState;
+  /** Waiting on this device for the connection, where undoing it takes it back. */
+  queued?: boolean;
   sendsAt?: number;
   timer?: ReturnType<typeof setTimeout>;
 }
@@ -157,6 +159,7 @@ export class VoiceActs implements GateSubmitter<VoiceActRequest> {
     this.#options.changed();
     const result = await this.#send(act.request);
     act.state = result.outcome === "sent" ? "sent" : result.outcome;
+    act.queued = result.outcome === "unknown" && result.queued === true;
     this.#options.changed();
     if (result.outcome === "refused") return { ok: false as const, code: result.code };
     return result.outcome === "sent"
@@ -198,7 +201,8 @@ export class VoiceActs implements GateSubmitter<VoiceActRequest> {
     )
       return { error: "nothing-to-undo" };
     if (act.state === "sending") return { error: "already-sending" };
-    if (act.state !== "sent") return { error: "nothing-to-undo" };
+    const { state } = act;
+    if (state !== "sent" && !act.queued) return { error: "nothing-to-undo" };
     if (HELD.has(act.request.kind)) return { error: "already-sent" };
     const opposite = OPPOSITE[act.request.kind];
     if (opposite === undefined || !("target" in act.request)) return { error: "cannot-undo" };
@@ -208,9 +212,10 @@ export class VoiceActs implements GateSubmitter<VoiceActRequest> {
     this.#options.changed();
     const result = await this.#send(reverse);
     // Only a confirmed reversal marks it undone. An unknown one may have reached T3, so it is
-    // never offered again; a refused one leaves the act as sent.
+    // never offered again; a refused one leaves the act as it was.
     act.state =
-      result.outcome === "sent" ? "undone" : result.outcome === "unknown" ? "undo-unknown" : "sent";
+      result.outcome === "sent" ? "undone" : result.outcome === "unknown" ? "undo-unknown" : state;
+    if (result.outcome !== "refused") act.queued = false;
     this.#options.changed();
     if (result.outcome === "sent") return { undone: act.request.kind, sent: true };
     return { error: result.outcome === "refused" ? "undo-refused" : "undo-unknown" };
@@ -328,6 +333,8 @@ function bodyOf(request: VoiceActRequest): { readonly body?: string } {
 
 function undoable(act: Act): boolean {
   return (
-    act.state === "waiting" || (act.state === "sent" && OPPOSITE[act.request.kind] !== undefined)
+    act.state === "waiting" ||
+    ((act.state === "sent" || (act.state === "unknown" && act.queued === true)) &&
+      OPPOSITE[act.request.kind] !== undefined)
   );
 }

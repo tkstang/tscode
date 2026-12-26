@@ -13,8 +13,8 @@ const thread = (id: string, title: string, at: string, more: object = {}): Envir
     ...more,
   });
 
-it("lists open threads titled [Capt], those waiting on the user first, then the latest activity", () => {
-  const older = thread("older", "[Capt] Older", "08:00");
+it("lists open threads titled [Capt] or [Captain], those waiting on the user first, then the latest activity", () => {
+  const older = thread("older", "[Captain] Older", "08:00");
   const newer = thread("newer", "[capt]Newer", "11:00");
   const asks = thread("asks", "[CAPT] Asks", "07:00", { hasPendingUserInput: true });
   const approves = thread("approves", "[Capt] Approves", "06:00", { hasPendingApprovals: true });

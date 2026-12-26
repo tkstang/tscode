@@ -50,8 +50,25 @@ export type HomeThread = Pick<
     readonly source?: Pick<
       EnvironmentThreadShell["source"],
       "pendingRuntimeRequest" | "latestRunQuiet"
-    >;
+    > & { readonly lastResultAt?: DateTime.Utc | null | undefined };
   };
+
+/** Older shells cannot identify an earlier result. Never substitute the latest quiet check. */
+export function priorReportAt(thread: HomeThread): string | undefined {
+  const source = thread.source;
+  return source?.latestRunQuiet && source.lastResultAt != null
+    ? DateTime.formatIso(source.lastResultAt)
+    : undefined;
+}
+
+export function hasUnseenHomeResult(thread: HomeThread): boolean {
+  const at = priorReportAt(thread);
+  if (at === undefined || !thread.latestRun) return hasUnseenCompletion(thread);
+  return hasUnseenCompletion({
+    latestRun: { ...thread.latestRun, completedAt: at },
+    lastVisitedAt: thread.lastVisitedAt,
+  });
+}
 
 /**
  * Custom (tkstang/home-hidden): Home lists only the threads the sidebar's Filters list, across
@@ -110,7 +127,7 @@ function waitingReason(thread: HomeThread, status: ThreadListStatus): WaitingRea
   // From 6288 a wait on a manual step (no question card) reads "action"; it was "input" before.
   if (status === "action") return thread.replyAsks ? "blocked" : "input";
   if (status === "failed" || status === "limited") return status;
-  if (status === "ready" && hasUnseenCompletion(thread)) return "finished";
+  if (status === "ready" && hasUnseenHomeResult(thread)) return "finished";
   return null;
 }
 
@@ -129,6 +146,8 @@ function waitingSince(thread: HomeThread, reason: WaitingReason): string | null 
     const requestedAt = pendingRequestAt(thread, false);
     if (requestedAt) return requestedAt;
   }
+  if (reason === "finished" || reason === "blocked")
+    return priorReportAt(thread) ?? thread.latestRun?.completedAt ?? null;
   // A runtime failure without a failed run: the run on record is older than the failure.
   if (reason === "failed" && thread.latestRun?.status !== "failed") return thread.updatedAt;
   return thread.latestRun?.completedAt ?? thread.latestRun?.startedAt ?? thread.updatedAt;
@@ -234,7 +253,7 @@ interface PullRequestGroup {
   >;
 }
 
-function pullRequestKey(link: ThreadPullRequestLink): string {
+export function pullRequestKey(link: ThreadPullRequestLink): string {
   return `${link.host}/${link.repository}#${link.number}`.toLowerCase();
 }
 
@@ -312,6 +331,25 @@ export function deriveOpenPullRequests(threads: ReadonlyArray<HomeThread>): Open
       Number(a.isDraft) - Number(b.isDraft) ||
       compareIsoDesc(a.updatedAt, b.updatedAt),
   );
+}
+
+/** Recheck a fresh launch against live shells even after the user has left Home. */
+export function stillListedPullRequests(
+  listed: ReadonlyArray<HomeThread>,
+  current: ReadonlyArray<HomeThread>,
+): ReadonlySet<string> {
+  // A hidden link alone cannot keep the selection alive. A newer merge anywhere still rules it out.
+  const keyOf = (thread: HomeThread) => `${thread.environmentId}:${thread.id}`;
+  const shown = new Set(listed.map(keyOf));
+  const latest = groupPullRequests(current);
+  const open = new Set<string>();
+  for (const [key, { link }] of groupPullRequests(
+    current.filter((thread) => shown.has(keyOf(thread))),
+  )) {
+    if (link.snapshot?.state === "open" && latest.get(key)?.link.snapshot?.state === "open")
+      open.add(key);
+  }
+  return open;
 }
 
 /** Linked pull requests no environment has synced yet, so their state is unknown. */

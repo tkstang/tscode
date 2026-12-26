@@ -5,7 +5,11 @@ import {
 } from "@t3tools/client-runtime/providerSkills";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { isThreadAwaitingUser } from "@t3tools/client-runtime/state/thread-list";
-import { effectiveSnoozed, hasQueuedTurnStart } from "@t3tools/client-runtime/state/thread-settled";
+import {
+  effectiveSnoozed,
+  hasQueuedTurnStart,
+  type ThreadSnoozeShell,
+} from "@t3tools/client-runtime/state/thread-settled";
 import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
 import {
   isProviderWorkspaceSnapshotPending,
@@ -46,11 +50,16 @@ export function skillsNamed(
   return [...new Set([...matchInlineSkills(text, known)].map((match) => match.skill.name))];
 }
 
-type RecipientShell = Parameters<typeof isThreadAwaitingUser>[0] &
+export type SendSource = "threads" | "group";
+type ParkableThread = ThreadSnoozeShell & Pick<EnvironmentThreadShell, "settledOverride">;
+type RecipientShell = ParkableThread &
+  Parameters<typeof isThreadAwaitingUser>[0] &
   Pick<EnvironmentThreadShell, "archivedAt">;
 
 /** Why a thread can't take the message, or null when it can. */
 export function skipReason(input: {
+  readonly source: SendSource;
+  readonly now: string;
   readonly thread: RecipientShell | null;
   readonly readOnly: boolean;
   readonly skills: ReadonlyArray<Pick<ServerProviderSkill, "name">> | null;
@@ -62,13 +71,14 @@ export function skipReason(input: {
   const { replyAsks: _replyAsks, ...requests } = thread;
   if (isThreadAwaitingUser(requests)) return "waiting on your input";
   if (input.readOnly) return "read-only here";
+  if (input.source === "group" && isSetAside(thread, input.now)) return "settled or snoozed";
   if (skills === null) return null;
   const missing = input.named.find((name) => !skills.some((skill) => skill.name === name));
   return missing === undefined ? null : `doesn't have $${missing}`;
 }
 
 /** A group's message leaves these alone, since it would bring them back. */
-export const isSetAside = (thread: EnvironmentThreadShell, now: string): boolean =>
+export const isSetAside = (thread: ParkableThread, now: string): boolean =>
   thread.settledOverride === "settled" || effectiveSnoozed(thread, { now });
 
 /** Threads Settle finished takes: done or failed and seen, and not set aside already. */

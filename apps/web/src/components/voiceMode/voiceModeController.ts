@@ -362,7 +362,7 @@ export const voiceMode = {
       );
     else if (result.error === "undo-unknown")
       session.note(
-        "Thomas pressed Undo; the reversal was sent, but it's unknown whether T3 received it. Tell him to check in T3; it won't be sent again.",
+        "Thomas pressed Undo. T3 hasn’t confirmed the reversal. Tell him to check in T3 after reconnecting. Do not repeat it.",
       );
   },
 };
