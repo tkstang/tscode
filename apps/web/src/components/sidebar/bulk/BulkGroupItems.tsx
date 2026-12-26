@@ -109,7 +109,10 @@ export function BulkGroupItems(props: {
           {SPLIT_COPY.openAsSplit(recipients.length)}
         </MenuItem>
       )}
-      <MenuItem disabled={recipients.length === 0} onClick={() => sendMessageTo(recipients)}>
+      <MenuItem
+        disabled={recipients.length === 0}
+        onClick={() => sendMessageTo(recipients, "group")}
+      >
         <SendIcon />
         {`Send message to ${countOf(recipients.length, "thread")}…`}
       </MenuItem>

@@ -6,11 +6,13 @@ import type { ContextMenuItem } from "@t3tools/contracts/ipc";
 
 import { clearSidebarSelection } from "~/groupSelectionStore";
 import { isUnreadThread, markThreads } from "./bulkRead";
+import type { SendSource } from "./bulkSend.logic";
 import { openBulkSend } from "./bulkSendStore";
 
-export function sendMessageTo(threads: ReadonlyArray<EnvironmentThreadShell>) {
+export function sendMessageTo(threads: ReadonlyArray<EnvironmentThreadShell>, source: SendSource) {
   openBulkSend(
     threads.map((thread) => scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))),
+    source,
   );
 }
 
@@ -29,7 +31,7 @@ export function bulkThreadActions(threads: ReadonlyArray<EnvironmentThreadShell>
     sendItem,
     readItems,
     handle(id: string | null): id is BulkThreadMenuId {
-      if (id === "send-message") sendMessageTo(threads);
+      if (id === "send-message") sendMessageTo(threads, "threads");
       else if (id === "mark-read") {
         void markThreads(unread, "Read");
         clearSidebarSelection();

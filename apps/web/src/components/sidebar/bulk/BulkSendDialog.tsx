@@ -22,6 +22,7 @@ import {
 } from "../../ui/dialog";
 import { Textarea } from "../../ui/textarea";
 import { toastManager } from "../../ui/toast";
+import { useNowMinute } from "~/hooks/useNowMinute";
 import { countOf, sendNotice, type SendResult, skipReason } from "./bulkSend.logic";
 import {
   closeBulkSend,
@@ -61,8 +62,8 @@ export function BulkSendDialogHost() {
   );
 }
 
-async function send() {
-  const sending = sendBulkMessage();
+async function send(receiving: ReadonlyArray<BulkSendTarget>) {
+  const sending = sendBulkMessage(new Set(receiving.map((target) => target.key)));
   if (useBulkSendStore.getState().sending) clearSidebarSelection();
   const results = await sending;
   // The dialog, still open, says what is left to do.
@@ -96,6 +97,7 @@ function BulkSendDialog() {
   const named = namedSkills({ text, pickedSkills }, opened);
   const targets = opened.filter((target) => threadKeys.includes(target.key));
   const due = new Set(dueThreadKeys(message));
+  const now = `${useNowMinute()}:00Z`;
   const chips = targets.map((target) => {
     const result = results[target.key];
     // Edited before a retry: this thread keeps the text it was sent.
@@ -103,7 +105,9 @@ function BulkSendDialog() {
       (result === "sent" || result === "queued") &&
       !message.earlier[target.key]?.has(text.trim()) &&
       sentTexts[target.key] !== text.trim();
-    const skipped = due.has(target.key) ? skipReason({ ...target, named }) : null;
+    const skipped = due.has(target.key)
+      ? skipReason({ ...target, named, source: message.source, now })
+      : null;
     return {
       target,
       result,
@@ -126,7 +130,7 @@ function BulkSendDialog() {
     if (event.nativeEvent.isComposing || completion.onKeyDown(event)) return;
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
-      if (!event.repeat) void send();
+      if (!event.repeat) void send(receiving);
     }
   };
 
@@ -222,7 +226,7 @@ function BulkSendDialog() {
           ) : null}
           <Button
             disabled={sending || receiving.length === 0 || text.trim() === ""}
-            onClick={() => void send()}
+            onClick={() => void send(receiving)}
           >
             {sending ? "Sending…" : retrying ? `Retry ${receiving.length}` : "Send"}
           </Button>
