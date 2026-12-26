@@ -25,7 +25,7 @@
   - [Scripts](docs/maintainer/scripts.md) — What each script in the fork folder does.
   - Features
     - [Features](docs/maintainer/features/index.md) — One page per feature of the web client: why it exists, the decision behind each choice, how it works, and what to check after an update.
-    - [Sidebar Inbox](docs/maintainer/features/sidebar-inbox.md) — A focused list of requests and blocked threads with its own Space.
+    - [Sidebar Inbox](docs/maintainer/features/sidebar-inbox.md) — A focused list of requests and blocked threads in the open Space.
     - [Needs Input](docs/maintainer/features/needs-input.md) — The section for threads waiting on an answer or approval, and why they go back to their place.
     - [Blocked threads](docs/maintainer/features/reply-asks.md) — Finding threads that asked for something in a reply, without a question card.
     - [Working shelf slots](docs/maintainer/features/working-shelf-slots.md) — Every working thread in one place, with its place in the list kept.
