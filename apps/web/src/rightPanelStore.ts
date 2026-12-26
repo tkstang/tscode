@@ -21,6 +21,9 @@ import type { ThreadPanelPresentation } from "./rightPanelLayout";
 import type { ChatFileAttachment } from "./types";
 
 const RIGHT_PANEL_KINDS = [
+  // Custom (tkstang/metas-panels)
+  "meta-details",
+  "meta-files",
   "diff",
   "files",
   "file",
@@ -60,6 +63,9 @@ export type RightPanelSurface =
       activeTerminalId: string;
       splitDirection?: "horizontal" | "vertical";
     }
+  // Custom (tkstang/metas-panels)
+  | { id: "meta-details"; kind: "meta-details" }
+  | { id: "meta-files"; kind: "meta-files" }
   | { id: "diff"; kind: "diff" }
   | {
       id: "files";
@@ -144,7 +150,28 @@ export function decodeThreadSurface(surface: object): ThreadSurface | null {
 }
 
 const RIGHT_PANEL_STORAGE_KEY = "t3code:right-panel-state:v2";
-const RIGHT_PANEL_STORAGE_VERSION = 17;
+// Custom (tkstang/metas-panels): a distinct version makes older builds filter unknown tabs on downgrade.
+const RIGHT_PANEL_STORAGE_VERSION = -17;
+const isTerminalObservation = (
+  entry: [string, unknown],
+): entry is [string, PanelTerminalObservation] => {
+  const value = entry[1] as Partial<PanelTerminalObservation> | null | undefined;
+  return (
+    typeof value?.snapshotId === "string" &&
+    Array.isArray(value.ids) &&
+    value.ids.every((id) => typeof id === "string")
+  );
+};
+const persistedTerminalObservations = (persisted: unknown) => {
+  const saved = (persisted as { terminalObservationsByThreadKey?: unknown } | null)
+    ?.terminalObservationsByThreadKey;
+  if (typeof saved !== "object" || saved === null) return {};
+  return {
+    terminalObservationsByThreadKey: Object.fromEntries(
+      Object.entries(saved).filter(isTerminalObservation),
+    ),
+  };
+};
 
 export const PULL_REQUESTS_PANEL_REF = scopeThreadRef(
   EnvironmentId.make("pull-requests-panel"),
@@ -354,6 +381,11 @@ const singletonSurface = (
   >,
 ): RightPanelSurface => {
   switch (kind) {
+    // Custom (tkstang/metas-panels)
+    case "meta-details":
+      return { id: "meta-details", kind };
+    case "meta-files":
+      return { id: "meta-files", kind };
     case "diff":
       return { id: "diff", kind };
     case "files":
@@ -1854,7 +1886,13 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
           ),
         ),
       }),
-      migrate: migratePersistedRightPanelState,
+      // Custom (tkstang/metas-panels): T3's own version stores the same shape, so keep its terminals.
+      migrate: (persisted, version) => ({
+        ...migratePersistedRightPanelState(persisted),
+        ...(Math.abs(version) === Math.abs(RIGHT_PANEL_STORAGE_VERSION)
+          ? persistedTerminalObservations(persisted)
+          : {}),
+      }),
       onRehydrateStorage: () => (state) => {
         for (const thread of Object.values(state?.byThreadKey ?? {})) {
           for (const surface of thread.surfaces) {

@@ -1,3 +1,4 @@
+import { MetaDetails, MetaFiles } from "../metas/panels"; // Custom (tkstang/metas-panels)
 import { useGT } from "gt-react";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { EditorId } from "@t3tools/contracts/editor";
@@ -253,6 +254,13 @@ function SelectedSurface(props: RightPanelSurfaceContentProps) {
   const gt = useGT();
   if (surface === null) return null;
   switch (surface.kind) {
+    // Custom (tkstang/metas-panels)
+    case "meta-details":
+      return (
+        <MetaDetails key={scopedThreadKey(threadRef)} threadRef={threadRef} visible={visible} />
+      );
+    case "meta-files":
+      return <MetaFiles key={scopedThreadKey(threadRef)} threadRef={threadRef} visible={visible} />;
     case "preview":
       return (
         <Suspense fallback={null}>

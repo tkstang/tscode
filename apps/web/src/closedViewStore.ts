@@ -63,6 +63,9 @@ const isClosedViewEntry = (entry: unknown): entry is ClosedViewEntry => {
     case "diff":
     case "files":
     case "pull-requests":
+    // Custom (tkstang/metas-panels)
+    case "meta-details":
+    case "meta-files":
     case "subagents":
       return surface.id === surface.kind;
     case "preview":
@@ -167,7 +170,7 @@ export const useClosedViewStore = create<ClosedViewStoreState>()(
           return createMemoryStorage();
         }
       }),
-      version: 3,
+      version: -3, // Custom (tkstang/metas-panels): older clients must filter unknown closed tabs too.
       migrate: (persisted) => {
         const entries = (persisted as Partial<Pick<ClosedViewStoreState, "entries">> | null)
           ?.entries;

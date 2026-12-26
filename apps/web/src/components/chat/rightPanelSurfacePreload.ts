@@ -1,3 +1,4 @@
+import { MetaDetails, MetaFiles } from "../metas/panels"; // Custom (tkstang/metas-panels)
 import { preloadChunk } from "../../lib/chunkReloadGuard";
 import { lazyPanel } from "../../lib/lazyPanel";
 import type { RightPanelSurface } from "../../rightPanelStore";
@@ -23,6 +24,11 @@ export const preloadThreadPullRequestsPanel = ThreadPullRequestsPanel.preload;
 
 export function preloadRightPanelSurface(kind: RightPanelSurface["kind"]): void {
   switch (kind) {
+    // Custom (tkstang/metas-panels)
+    case "meta-details":
+      return MetaDetails.preload();
+    case "meta-files":
+      return MetaFiles.preload();
     case "pull-request":
       preloadPullRequestDetailPanel();
       return;
