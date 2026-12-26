@@ -149,6 +149,12 @@ it("moves an outer group from its menu with its inner groups inside, and orders 
   const headings = () => listed().filter((name) => name.includes("["));
   const before = headings();
   const move = async (group: string, name: string) => {
+    // A forced click aims at where the row is, so one still sliding from the last move is missed.
+    await vi.waitFor(() =>
+      expect(
+        document.getAnimations().filter((animation) => !(animation instanceof CSSAnimation)),
+      ).toEqual([]),
+    );
     await page.getByRole("button", { name: `Group actions for ${group}` }).click({ force: true });
     await page.getByRole("menuitem", { name, exact: true }).click();
   };
