@@ -57,6 +57,7 @@ to check after an update. Read the page before changing the feature, and change 
 - [Home pull requests](home-pull-requests.md) - Pull requests by who has the next step, and one new thread for several of them.
 - [Overview Send](overview-send.md) - Answering the report on Overview, or messaging any thread it mentions.
 - [Home Reader](home-reader.md) - Waiting sessions from other coding apps in Home's Inbox.
+- [Metas panels](metas-panels.md) - Read a thread’s Meta and browse its files beside the chat.
 - [Home](home.md) - What Home may list, opening it at startup, and its history.
 
 ### Across features

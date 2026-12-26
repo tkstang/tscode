@@ -57,6 +57,7 @@
     - [Home pull requests](docs/maintainer/features/home-pull-requests.md) — Home's Pull requests page: groups by who has the next step, and one new thread for several pull requests.
     - [Overview Send](docs/maintainer/features/overview-send.md) — Answering the report on Overview, or messaging any thread it mentions.
     - [Home Reader](docs/maintainer/features/home-reader.md) — Waiting sessions from other coding apps in Home's Inbox.
+    - [Metas panels](docs/maintainer/features/metas-panels.md) — Read a thread’s Meta, follow related work and browse its files beside the chat.
     - [Home](docs/maintainer/features/home.md) — What Home may list, opening it at startup, and its history.
     - [One build](docs/maintainer/features/one-build.md) — The edits that make features fit each other and belong to none of them.
 - Contributor Guides

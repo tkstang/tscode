@@ -22,6 +22,7 @@ export const THREAD_DETAILS_ITEMS = [
     defaultVisible: true,
   },
   { id: "automations", label: msg("Automations"), defaultVisible: true },
+  { id: "metas", label: msg("Metas"), defaultVisible: true }, // Custom (tkstang/metas-panels)
   {
     id: "lineage",
     label: msg({ context: "thread details item: parent and child agents" })`Lineage`,
@@ -104,6 +105,7 @@ export const THREAD_DETAILS_BLOCKS = [
     label: msg({ context: "thread details item: running dev servers" })`Servers`,
   },
   { id: "automations", group: null, label: msg("Automations") },
+  { id: "metas", group: null, label: msg("Metas") }, // Custom (tkstang/metas-panels)
   { id: "relationships", group: null, label: msg("Lineage and side chats") },
   { id: "tasks", group: null, label: msg("Agent tasks") },
   { id: "usage", group: null, label: msg("Usage limits") },
