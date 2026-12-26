@@ -218,7 +218,7 @@ it("holds automatic settling until T3 confirms, and settles only the run shown",
 
   // T3 refuses to turn it back on: the record stays, so the next try still can.
   refuse = "thread.auto-settle.set";
-  await userEvent.keyboard("{Meta>}z{/Meta}");
+  await userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
   await vi.waitFor(() => expect(sent("thread.auto-settle.set")).toHaveLength(2));
   await rejectPendingCommand("The machine is busy");
   await expect.element(page.getByText("Couldn’t turn automatic settling back on")).toBeVisible();
@@ -251,7 +251,7 @@ it("holds automatic settling until T3 confirms, and settles only the run shown",
     expect(sent("thread.auto-settle.set").at(-1)).toMatchObject({ enabled: true }),
   );
   await vi.waitFor(() => expect(kept()[key]).toBeUndefined());
-  await userEvent.keyboard("{Meta>}z{/Meta}");
+  await userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
   await vi.waitFor(() =>
     expect(sent("thread.auto-settle.set").at(-1)).toMatchObject({ enabled: false }),
   );
@@ -276,7 +276,7 @@ it("sends nothing Thomas hasn't seen while a key is held or he is typing", async
   await expect.element(app.getByText("The first question?")).toBeVisible();
   const box = app.getByRole("textbox", { name: "Your answer" });
   await box.fill("Yes, on Friday");
-  await userEvent.keyboard("{Shift>}{Meta>}s{/Meta}{/Shift}");
+  await userEvent.keyboard("{Shift>}{ControlOrMeta>}s{/ControlOrMeta}{/Shift}");
   await userEvent.keyboard("{Enter>5/}");
   await expect.element(app.getByText("Anything else?")).toBeVisible();
   await app.getByRole("button", { name: "Back" }).click();
