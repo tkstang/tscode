@@ -155,6 +155,52 @@ export function nestGroups<T extends Grouped>(input: {
 }
 
 /**
+ * Pinned and the main list, with the unpinned groups inside a pinned one lent to Pinned. They only
+ * list there: they keep their own pins, order keys and place in the main list.
+ */
+export function lendToPinned<T extends Grouped>(input: {
+  readonly pinned: readonly T[];
+  readonly active: readonly T[];
+  readonly links: GroupLinks;
+  /** Threads of pinned groups that are in Needs you or Working. */
+  readonly away: readonly T[];
+  /** Pinned in stored order, with those threads. */
+  readonly places: readonly T[];
+}): { readonly pinned: readonly T[]; readonly active: readonly T[]; readonly lent: readonly T[] } {
+  const { links, places } = input;
+  const listed = new Set(input.pinned.map(({ group }) => group?.id));
+  const outerIds = new Set([...listed, ...input.away.map(({ group }) => group?.id)]);
+  for (const { group } of input.active) outerIds.delete(group?.id);
+  const outerOf = ({ group }: T) => {
+    const outerId = group ? links[group.id] : undefined;
+    return outerId !== undefined && outerIds.has(outerId) ? outerId : undefined;
+  };
+  const lent = input.active.filter((thread) => outerOf(thread) !== undefined);
+  const active = input.active.filter((thread) => outerOf(thread) === undefined);
+  const rows: T[] = [];
+  const absent = new Map<string, T[]>();
+  // Pinned inner groups before lent ones, whether their outer group has a thread here or not.
+  for (const thread of [...input.pinned, ...lent]) {
+    const outerId = outerOf(thread);
+    if (outerId === undefined || listed.has(outerId)) rows.push(thread);
+    else absent.set(outerId, [...(absent.get(outerId) ?? []), thread]);
+  }
+  if (absent.size === 0) return { pinned: rows, active, lent };
+  // With its own threads all away, an outer group still stands at their stored place.
+  const placeOf = new Map(places.map((thread, index) => [thread, index]));
+  const placed = rows.map((thread) => ({
+    threads: [thread],
+    place: placeOf.get(thread) ?? Number.POSITIVE_INFINITY,
+  }));
+  for (const [outerId, threads] of absent) {
+    const place = places.findIndex(({ group }) => group?.id === outerId);
+    const at = placed.findIndex((other) => other.place > place);
+    placed.splice(at < 0 ? placed.length : at, 0, { threads, place });
+  }
+  return { pinned: placed.flatMap(({ threads }) => threads), active, lent };
+}
+
+/**
  * `order`, plus the keys only `full` lists, each before the key it stands before in `full`. The moved
  * rows anchor none, since they would go along with them.
  */

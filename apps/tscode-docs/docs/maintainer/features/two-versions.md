@@ -15,5 +15,6 @@ update on 2026-12-25 it still read 6683 while T3 was on 6805, and looked as if t
 T3's version comes from the desktop app (`desktopUpdateStateAtom`), or in a browser from the server. `fork/build.sh` puts the commit
 into the build. Without it, in development and tests, nothing is compared.
 
-The version under T3's name is still `APP_VERSION` everywhere else, such as the check for servers that are behind: the
-build's code speaks that version's protocol, whatever T3 is installed.
+Since 6833 T3 uses the running app's version itself, for updates and in its own About row (`useRunningAppVersion`). About keeps our
+`useT3Version`, which also knows the server's version in a browser. The check for servers that are behind still uses `APP_VERSION`:
+the build's code speaks that version's protocol, whatever T3 is installed.

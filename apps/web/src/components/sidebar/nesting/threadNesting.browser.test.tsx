@@ -3,7 +3,7 @@ import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2"
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vite-plus/test";
-import { cdp, page, userEvent } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 // The thread route loads ChatView lazily; its first transform would eat the test's timeout.
 import "~/components/ChatView";
@@ -17,6 +17,7 @@ import {
   installFakeEnvironment,
   threadWithHistory,
 } from "../../../../test/fakeEnvironment";
+import { centerOf, dragTo, mouse } from "../../../../test/mouseDrag";
 import { openApp } from "../../../../test/openApp";
 import { useSuperpins } from "../superpin/superpinStore";
 import { useThreadNestingStore } from "./threadNestingStore";
@@ -140,37 +141,10 @@ it("keeps a working thread in sight under its working starter, whether that is f
   await vi.waitFor(() => expect(under()).toEqual([busy.id, quiet.id]));
 });
 
-interface Point {
-  readonly x: number;
-  readonly y: number;
-}
-const mouse = (type: "mouseMoved" | "mousePressed" | "mouseReleased", at: Point, held: boolean) =>
-  cdp().send("Input.dispatchMouseEvent", {
-    type,
-    ...at,
-    ...(held || type === "mouseReleased" ? { button: "left" } : {}),
-    ...(held ? { buttons: 1 } : {}),
-    ...(type === "mouseMoved" ? {} : { clickCount: 1 }),
-  });
 const rowOf = (id: string) =>
   document.querySelector<HTMLElement>(
     `[data-sidebar-row="${CSS.escape(`${ENVIRONMENT_ID}:${id}`)}"]`,
   )!;
-const centerOf = (element: Element): Point => {
-  const box = element.getBoundingClientRect();
-  return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
-};
-/** Presses `from` and drags to `to`, without letting go. */
-async function dragTo(from: Point, to: Point) {
-  await mouse("mouseMoved", from, false);
-  await mouse("mousePressed", from, true);
-  for (let step = 1; step <= 6; step += 1) {
-    const part = step / 6;
-    const at = { x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part };
-    await mouse("mouseMoved", at, true);
-  }
-}
-
 /** The store reads storage once, when it loads, so each test starts it over. */
 function freshNesting(unfolded: ReadonlyArray<string> = []): Disposable {
   const clear = { unfolded: [], detached: [], placed: {} };

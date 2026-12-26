@@ -337,6 +337,8 @@ export function SidebarThreadGroup(props: {
   const { group, active, members, id, section, innerMembers = NO_THREADS } = props.outline;
   const collapsed = props.outline.folded ?? props.outline.collapsed;
   const isInner = props.outline.outerId !== undefined;
+  // custom: an unpinned group can list in Pinned with its outer one (tkstang/group-nesting)
+  const isPinned = section === "pinned" && !props.outline.lent;
   const allMembers = innerMembers.length === 0 ? members : [...innerMembers, ...members];
   // Read on every render while the menu shows, so an action never works from an older list.
   const [readsPlacement, setReadsPlacement] = useState(false);
@@ -449,7 +451,9 @@ export function SidebarThreadGroup(props: {
       style={{
         transform: props.contextDrag ? undefined : CSS.Translate.toString(transform),
         transition,
-        visibility: !dragging && transform?.scaleY === 0 ? "hidden" : undefined,
+        // custom: over a marker of no height the lifted heading's own scale is 0 too, and held over a
+        // group it is back in its place (tkstang/group-nesting)
+        visibility: !isDragging && transform?.scaleY === 0 ? "hidden" : undefined,
       }}
       // React bubbles events from the portaled menu here; only the heading's own DOM counts.
       onPointerDown={(event) => {
@@ -651,8 +655,8 @@ export function SidebarThreadGroup(props: {
             {/* Headings in Working and Needs Input list only some members; pin those one by one. */}
             {threadGroupPinnable(section) && section !== "working" && section !== "needsInput" ? (
               <MenuItem disabled={!props.canPin} onClick={() => props.onPin(id)}>
-                {section === "pinned" ? <PinOffIcon /> : <PinIcon />}
-                {section === "pinned" ? <T>Unpin group</T> : <T>Pin group</T>}
+                {isPinned ? <PinOffIcon /> : <PinIcon />}
+                {isPinned ? <T>Unpin group</T> : <T>Pin group</T>}
               </MenuItem>
             ) : null}
             <MenuItem disabled={!props.canSettle} onClick={props.onSettle}>

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   canPutInside,
   decodeGroupLinks,
+  lendToPinned,
   liveGroupLinks,
   nestGroups,
   withGroupLink,
@@ -84,6 +85,65 @@ describe("nestGroups", () => {
     expect(nest(threads).inner.size).toBe(0);
     expect(nest(threads, [t("c1", "compute")], ["compute"]).inner.size).toBe(0);
     expect(nest(threads).threads).toBe(threads);
+  });
+});
+
+describe("lendToPinned", () => {
+  const [c1, x, y, m1, o1] = [
+    t("c1", "compute"),
+    t("x"),
+    t("y"),
+    t("m1", "models"),
+    t("o1", "other"),
+  ];
+  const lend = (pinned: Row[], away: Row[] = [], active = [o1, m1]) => {
+    const result = lendToPinned({
+      pinned,
+      active,
+      links: { models: "compute" },
+      away,
+      places: [x, c1, y],
+    });
+    return [keys(result.pinned), keys(result.active), keys(result.lent)];
+  };
+
+  it("lists a group where its outer one stands, also while that one's threads are away", () => {
+    expect(lend([x, c1, y])).toEqual([["x", "c1", "y", "m1"], ["o1"], ["m1"]]);
+    expect(lend([x, y], [c1])).toEqual([["x", "m1", "y"], ["o1"], ["m1"]]);
+  });
+
+  it("keeps pinned inner groups before lent ones while the outer one's threads are away", () => {
+    const p1 = t("p1", "disks");
+    const lendAll = (pinned: Row[], away: Row[]) =>
+      keys(
+        lendToPinned({
+          pinned,
+          active: [m1],
+          links: { models: "compute", disks: "compute" },
+          away,
+          places: [x, c1, y, p1],
+        }).pinned,
+      );
+    expect(lendAll([x, c1, y, p1], [])).toEqual(["x", "c1", "y", "p1", "m1"]);
+    expect(lendAll([x, y, p1], [c1])).toEqual(["x", "p1", "m1", "y"]);
+  });
+
+  it("lists outer groups that are both away in their own order, not that of what they hold", () => {
+    const s1 = t("s1", "site");
+    const d1 = t("d1", "drafts");
+    const result = lendToPinned({
+      pinned: [x],
+      active: [d1, m1],
+      links: { models: "compute", drafts: "site" },
+      away: [c1, s1],
+      places: [c1, s1, x],
+    });
+    expect(keys(result.pinned)).toEqual(["m1", "d1", "x"]);
+  });
+
+  it("lends nothing when the outer group isn't in Pinned", () => {
+    expect(lend([x, y])).toEqual([["x", "y"], ["o1", "m1"], []]);
+    expect(lend([x, y], [], [c1, m1])).toEqual([["x", "y"], ["c1", "m1"], []]);
   });
 });
 

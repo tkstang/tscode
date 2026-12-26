@@ -3,7 +3,7 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 
 import type { SidebarSection } from "../../Sidebar.logic";
-import { type GroupLinks, nestGroups } from "./groupNesting.logic";
+import { type GroupLinks, lendToPinned, nestGroups } from "./groupNesting.logic";
 import { useGroupNestingStore } from "./groupNestingStore";
 
 type Thread = EnvironmentThreadShell;
@@ -31,6 +31,8 @@ export interface GroupNesting {
   readonly emptyOuterAt: ReadonlyMap<string, string>;
   /** Every thread of an inner group. They list inside another heading and hold no place. */
   readonly innerKeys: ReadonlySet<string>;
+  /** Unpinned threads that list in Pinned, since the group around theirs is there. */
+  readonly lent: readonly Thread[];
   readonly links: GroupLinks;
 }
 
@@ -42,6 +44,7 @@ export function useGroupNesting(input: {
   readonly active: readonly Thread[];
   /** The same Space's rows in Needs you and Working. */
   readonly away: readonly Thread[];
+  readonly pinnedPlaces: readonly Thread[];
 }): GroupNesting {
   const stored = useGroupNestingStore((state) => state.links);
   const links = input.enabled ? stored : NO_LINKS;
@@ -50,17 +53,25 @@ export function useGroupNesting(input: {
     [...input.pinned, ...input.away].filter((thread) => thread.pinnedAt != null),
   );
   const isPinned = (thread: Thread) => thread.group != null && pinnedGroups.has(thread.group.id);
-  const pinned = nestGroups({
-    threads: input.pinned,
+  const pinnedAway = input.away.filter(isPinned);
+  const sectioned = lendToPinned({
+    pinned: input.pinned,
+    active: input.active,
     links,
-    away: input.away.filter(isPinned),
-    elsewhere: idsOf(input.active),
+    away: pinnedAway,
+    places: input.pinnedPlaces,
+  });
+  const pinned = nestGroups({
+    threads: sectioned.pinned,
+    links,
+    away: pinnedAway,
+    elsewhere: idsOf(sectioned.active),
   });
   const active = nestGroups({
-    threads: input.active,
+    threads: sectioned.active,
     links,
     away: input.away.filter((thread) => !isPinned(thread)),
-    elsewhere: idsOf(input.pinned),
+    elsewhere: idsOf(sectioned.pinned),
   });
   const sections = [
     ["pinned", pinned],
@@ -99,6 +110,7 @@ export function useGroupNesting(input: {
         [...inner.values()].flat().flatMap(({ threads }) => threads.map(keyOf)),
       ),
     ),
+    lent: sectioned.lent,
     links,
   };
 }
@@ -111,6 +123,8 @@ export interface NestedOutline {
   readonly folded?: boolean;
   /** The name of its outer group, when that isn't here to be drawn inside. */
   readonly outerName?: string;
+  /** Not pinned: it lists in Pinned only because its outer group does. */
+  readonly lent?: boolean;
   /** The threads of the groups inside it. */
   readonly innerMembers?: readonly Thread[];
 }
@@ -125,7 +139,7 @@ interface Outline extends NestedOutline {
 /** Adds the nesting to the outlines, and an outline for each outer group with no thread here. */
 export function nestOutlines<T extends Outline>(input: {
   readonly outlines: ReadonlyMap<string, T>;
-  readonly nesting: Pick<GroupNesting, "inner" | "outerIds" | "emptyOuter" | "links">;
+  readonly nesting: Pick<GroupNesting, "inner" | "outerIds" | "emptyOuter" | "lent" | "links">;
   readonly loadedThreads: readonly Thread[];
   readonly emptyOutline: (id: string, section: SidebarSection, group: ThreadGroup) => T;
 }): { readonly outlines: Map<string, T>; readonly empty: readonly T[] } {
@@ -143,6 +157,7 @@ export function nestOutlines<T extends Outline>(input: {
       group && archivedAt === null ? [[group.id, group.name]] : [],
     ),
   );
+  const lentIds = idsOf(nesting.lent);
   const nested = new Map<string, T>();
   const nestedOf = (outline: T): T => {
     const outerId = nesting.outerIds.get(outline.id);
@@ -152,6 +167,7 @@ export function nestOutlines<T extends Outline>(input: {
       return {
         ...outline,
         outerId,
+        lent: lentIds.has(outline.group.id),
         folded: outline.collapsed,
         collapsed: outline.collapsed || byId.get(outerId)?.collapsed === true,
       };

@@ -5,12 +5,15 @@ import { toastManager } from "../../ui/toast";
 import { refuseFollowedEdit } from "../spaces/spaceFollow";
 import { setOuterGroup } from "./groupNestingStore";
 
-/** Custom (tkstang/group-nesting): puts a group inside another, or takes it out, with Undo. */
+/**
+ * Custom (tkstang/group-nesting): puts a group inside another, or takes it out, with Undo. False when
+ * this Mac follows another, whose groups can't be changed here.
+ */
 export function placeGroup(
   group: Pick<ThreadGroup, "id" | "name">,
   outer: Pick<ThreadGroup, "id" | "name"> | null,
-) {
-  if (refuseFollowedEdit()) return;
+): boolean {
+  if (refuseFollowedEdit()) return false;
   const undo = setOuterGroup(group.id, outer?.id ?? null);
   const toast = toastManager.add({
     type: "success",
@@ -27,4 +30,5 @@ export function placeGroup(
       },
     },
   });
+  return true;
 }
