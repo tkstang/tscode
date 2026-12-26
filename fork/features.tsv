@@ -33,3 +33,6 @@ group-nesting	t3code:custom:group-nesting:v1
 follow-spaces	t3code:custom:space-follower:v1
 superpin	t3code:custom:superpins:v1
 two-versions	ts-code-version
+inbox-list	tkstang:home:kept
+home-pull-requests	tkstang:home:pull-request-thread
+catch-up	Show in Catch up

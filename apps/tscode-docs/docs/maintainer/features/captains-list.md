@@ -23,7 +23,7 @@ dec_fxlgnlow7v3j). A strip of captains in every Space was not taken either.
 
 ## Behavior
 
-A captain is a thread whose title starts with `[Capt]`, in any letter case. Captains have their own
+A captain is a thread whose title starts with `[Capt]` or `[Captain]`, in any letter case. Captains have their own
 sidebar view, opened from the hat (dec_uiz2cztxn3hv). There is no Captains Space and no section for
 them, and they stay in their usual places in the list (dec_j6h7p3nvhi7g).
 
@@ -37,7 +37,7 @@ them, and they stay in their usual places in the list (dec_j6h7p3nvhi7g).
 - **It lists captains of every Space and machine**, those waiting on the user first, then the latest
   activity. Settled and archived ones, those the Filters hide, and machines unticked in the
   environment filter are left out. Snoozed ones are listed, but their questions don't count.
-- **Each captain** has its Space's color on the hat, its title without `[Capt]`, its machine, its
+- **Each captain** has its Space's color on the hat, its title without that mark, its machine, its
   status mark and the first line or two of its latest finished reply, without headings, tables and
   code. The title opens the thread. The mark answers in place or marks read, as in the list.
 - **Expanding one** shows when its latest report is from and lists the threads that report links to, as

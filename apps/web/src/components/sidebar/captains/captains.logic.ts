@@ -7,7 +7,7 @@ import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread
 import { markdownPlainText } from "../../chat/timelineMinimapItems";
 
 /** A captain coordinates other threads. Its title says so; nothing else does. */
-export const CAPTAIN_TITLE = /^\[capt\]\s*/i;
+export const CAPTAIN_TITLE = /^\[capt(?:ain)?\]\s*/i;
 
 /** The captain's title without its mark; a title that is only the mark stays as it is. */
 export function captainName(title: string): string {

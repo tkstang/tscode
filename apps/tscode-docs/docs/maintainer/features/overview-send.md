@@ -5,7 +5,7 @@ description: "Answering the report on Overview, or messaging any thread it menti
 
 # Overview Send
 
-Code is marked `tkstang/overview-send`. It lets Thomas answer the report on Home's Overview (see
+Code is marked `tkstang/overview-send`. It lets Thomas answer the report on Home's Overview, now shown as **Catch up** (see
 [home-inbox.md](home-inbox.md)) without leaving it: send a choice, cite a line to the thread it is about, ask
 about it in that thread's side chat, or message the captain or any thread the report links to. Decisions about
 how it looks go to Thomas and are recorded in the `custom-t3` Meta.

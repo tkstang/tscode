@@ -306,7 +306,9 @@ export function HomePage() {
           className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
           data-custom="home-tabs"
         >
-          <HomeTab to="/home" exact label={gt`Overview`} />
+          {/* custom: English only, like the page itself */}
+          {/* oxlint-disable-next-line t3code/no-untranslated-copy -- English-only fork */}
+          <HomeTab to="/home" exact label="Catch up" />
           <HomeTab
             to="/home/inbox"
             count={needsCount}

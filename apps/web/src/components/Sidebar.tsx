@@ -4635,7 +4635,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         const hideActions = threadHideActions({ key: threadKey, title: thread.title });
         // custom: Add to Space, just above Hide thread (tkstang/space-threads)
         const spaceActions = threadSpaceActions(threadKey);
-        // custom: Show on Home Overview, above Add to Space (tkstang/home-inbox)
+        // custom: Show in Catch up, above Add to Space (tkstang/home-inbox)
         const overviewActions = threadOverviewActions({
           environmentId: thread.environmentId,
           threadId: thread.id,

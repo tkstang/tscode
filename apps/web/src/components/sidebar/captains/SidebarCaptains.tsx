@@ -108,7 +108,7 @@ export function SidebarCaptains({
   if (captains.length === 0) {
     return (
       <p role="status" className="px-2 py-6 text-center text-xs text-sidebar-muted-foreground">
-        No captains. A thread whose title starts with [Capt] lists here.
+        No captains. A thread whose title starts with [Capt] or [Captain] lists here.
       </p>
     );
   }

@@ -9,19 +9,19 @@ Home shows what needs you across every connected machine. Opening it never start
 
 ## Open Home
 
-Click the house icon at the bottom of the sidebar, or press ⌘⇧0. Home has four pages: **Overview**, **Inbox**, **Pull requests** and **Automations**. Press `[` or `]` to step through them. A number on a tab counts what needs attention there.
+Click the house icon at the bottom of the sidebar, or press ⌘⇧0. Home has four pages: **Catch up**, **Inbox**, **Pull requests** and **Automations**. Press `[` or `]` to step through them. A number on a tab counts what needs attention there.
 
-## Choose the thread Overview shows
+## Choose the thread Catch up shows
 
-Overview shows the latest finished reply of one thread you pick. It suits a thread that reports on others, such as a [captain](captains.md).
+Catch up shows the latest finished reply of one thread you pick. It suits a thread that reports on others, such as a [captain](captains.md).
 
-Right-click any thread in the sidebar and choose **Show on Home Overview**. To switch later, use **Change** on Overview, which lists your pinned threads.
+Right-click any thread in the sidebar and choose **Show in Catch up**. To switch later, use **Change** on that page, which lists your pinned threads.
 
-## Answer a report from Overview
+## Answer a report from Catch up
 
-- **Pick a choice.** ⌘-click a list item that starts with a bold choice, such as **A (recommended):**, or a bold question number, such as **D3**. A small box opens with the answer started. Press ⏎ to send it. The box says who gets it: the thread linked in that item, or in the item it is indented under, or else the thread on Overview. Check the name before you press ⏎.
+- **Pick a choice.** ⌘-click a list item that starts with a bold choice, such as **A (recommended):**, or a bold question number, such as **D3**. A small box opens with the answer started. Press ⏎ to send it. The box says who gets it: the thread linked in that item, or in the item it is indented under, or else the thread on Catch up. Check the name before you press ⏎.
 - **Reply to a passage.** Select text, then choose **Send as answer**, **Cite** to quote it with your own question, or **Ask in side chat** to open that thread with the quote ready.
-- **Write a message.** Use the box at the bottom. It goes to the Overview thread unless you pick another from its menu, which lists every thread the report links to.
+- **Write a message.** Use the box at the bottom. It goes to the Catch up thread unless you pick another from its menu, which lists every thread the report links to.
 
 While a reply is sending, its text, quote and recipient stay fixed. If the send fails, you can
 edit the reply and try again. A sent choice shows a ✓ until the report changes.
@@ -82,6 +82,6 @@ Tick **Open on start** in Home's options button, or turn on **Open Home when T3 
 - Home covers every Space but follows the sidebar's filters. A hidden thread still lists when it needs you.
 - If a send can't be confirmed, ⏎ won't repeat it. Check the thread, then use **Send again**.
 - A note at the top of a list names any machine Home couldn't reach, so an empty list there may not mean all clear.
-- The Overview thread, Open on start and the Home keys are saved per device.
+- The Catch up thread, Open on start and the Home keys are saved per device.
 
 How it works: [Home Inbox](../maintainer/features/home-inbox.md) and [Home pull requests](../maintainer/features/home-pull-requests.md)
