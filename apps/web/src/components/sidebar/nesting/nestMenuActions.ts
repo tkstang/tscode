@@ -113,6 +113,41 @@ export async function nestThreadUnder(input: {
   });
 }
 
+/** Custom (tkstang/group-nesting): moves a thread to a group, without its pin if so asked, with Undo. */
+export async function moveThreadToGroup(input: {
+  readonly key: string;
+  readonly group: ThreadGroup;
+  readonly setGroup: SetThreadGroup;
+  readonly pin: {
+    readonly remove: (ref: ScopedThreadRef) => Promise<boolean>;
+    readonly restore: (ref: ScopedThreadRef) => Promise<boolean>;
+  } | null;
+}) {
+  const { key, group, pin, setGroup } = input;
+  const ref = parseScopedThreadKey(key);
+  const thread = ref && readThreadShell(ref);
+  if (!ref || !thread) return;
+  const from = thread.group ?? null;
+  if (pin && !(await pin.remove(ref))) return;
+  if (!(await setGroup(ref, { from, to: group }))) {
+    await pin?.restore(ref);
+    return;
+  }
+  const title = titleOf(key) ?? "The thread";
+  const toast = toastManager.add({
+    type: "success",
+    title: `Moved to ${group.name}`,
+    description: pin ? `${title} is no longer pinned.` : title,
+    actionProps: {
+      children: "Undo",
+      onClick: () => {
+        toastManager.close(toast);
+        void setGroup(ref, { from: group, to: from }).then((back) => back && pin?.restore(ref));
+      },
+    },
+  });
+}
+
 /** Custom (tkstang/thread-nesting): the thread menu's Detach, and the way back. */
 export function threadNestActions(thread: {
   readonly key: string;

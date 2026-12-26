@@ -354,6 +354,7 @@ import { useSidebarSortStore } from "./sidebar/sort/sidebarSortStore";
 // custom: threads another thread started list under it (tkstang/thread-nesting)
 import {
   detachThread,
+  moveThreadToGroup,
   nestThreadUnder,
   threadNestActions,
 } from "./sidebar/nesting/nestMenuActions";
@@ -1626,6 +1627,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     /** The group the dragged thread would join or stay in. */
     readonly targetGroup: string | null;
     readonly contextDrag: boolean;
+    /** custom: a release joins the lit group, whatever the sorting shows (tkstang/group-nesting) */
+    readonly joinsGroup: boolean;
     /** How far drop hints and a row turning into a card can reach past the list end. */
     readonly reach: number;
   } | null>(null);
@@ -2792,12 +2795,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       (nesting.parentKeys.has(dragState.activeKey) ||
         groupNesting.outerIds.has(dragState.activeKey) ||
         groupNesting.innerKeys.has(dragState.activeKey)));
-  // custom: a heading can go inside a group that is out of sight, so it scrolls the list also while
-  // nothing sorts (tkstang/group-nesting)
+  // custom: a heading, or a thread of an inner group, can go to a group that is out of sight, so it
+  // scrolls the list also while nothing sorts (tkstang/group-nesting)
   const scrollsUnsorted =
     projectFolders === null &&
     dragState?.contextDrag === false &&
-    groupOutlines.has(dragState.activeKey);
+    (groupOutlines.has(dragState.activeKey) || groupNesting.innerKeys.has(dragState.activeKey));
   const dragTargetSection = isContextDrag ? null : (dragState?.targetSection ?? null);
   // custom: a drag held over a thread nests under it, one out of a nest leaves it (tkstang/thread-nesting)
   const nestsHere = (key: string) => {
@@ -2851,7 +2854,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       );
     },
     sectionOf: (key) => sectionByThreadKey.get(key),
-    canNest: (key) => nestsHere(key) && threadByKey.get(key)?.pinnedAt == null,
+    canNest: (key) => nesting.enabled && nestsHere(key) && threadByKey.get(key)?.pinnedAt == null,
     canHold: (key) => nestsHere(key) && !sidebarFilters.filteredKeys.has(key),
     parentKeys: new Map([...nesting.parentKeys, ...groupNesting.outerIds]),
     startedBy: nesting.startedBy,
@@ -2861,6 +2864,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       const outerId = over?.outerId ?? over?.id;
       return outline && outerChoices(outline).some(({ id }) => id === outerId)
         ? (outerId ?? null)
+        : null;
+    },
+    joins: (key, overKey) => {
+      const thread = threadByKey.get(key);
+      const id = groupOutlines.has(overKey) ? overKey : outlines.get(overKey)?.id;
+      const outline = id === undefined ? undefined : groupOutlines.get(id);
+      return thread &&
+        outline &&
+        (outline.outerId !== undefined || groupNesting.innerKeys.has(key)) &&
+        (outline.section === "pinned" || outline.section === "active") &&
+        outline.group.id !== thread.group?.id &&
+        nestsHere(key) &&
+        readEnvironmentThreadGroupsEnabled(thread.environmentId)
+        ? outline.id
         : null;
     },
     groupName: (key) => groupOutlines.get(key)?.group.name,
@@ -2888,6 +2905,53 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (!thread) return;
     if (parentKey === null) return detachThread(draggedKey, thread.title);
     if (!checkThreadOperations([thread], undefined, messages)) return;
+    const run = async (operation: Promise<AtomCommandResult<unknown, unknown>>, title: string) => {
+      const result = await operation;
+      if (result._tag === "Success") return true;
+      if (!isAtomCommandInterrupted(result)) {
+        toastManager.add(
+          stackedThreadToast({
+            type: "error",
+            title,
+            description:
+              thrownErrorMessage(squashAtomCommandFailure(result), messages) ??
+              gt`An error occurred.`,
+          }),
+        );
+      }
+      return false;
+    };
+    const setGroup: Parameters<typeof nestThreadUnder>[0]["setGroup"] = (ref, { from, to }) =>
+      run(
+        setThreadGroup({
+          environmentId: ref.environmentId,
+          input: { threadId: ref.threadId, group: to, expectedGroup: from },
+        }),
+        gt`Failed to update the thread group`,
+      );
+    // custom: (tkstang/group-nesting)
+    const joined = groupOutlines.get(parentKey);
+    if (joined) {
+      const { pinOrderKey } = thread;
+      void moveThreadToGroup({
+        key: draggedKey,
+        group: joined.group,
+        setGroup,
+        // As any drop in the main list does. Its pin would take the group to Pinned.
+        pin:
+          joined.section === "active" && thread.pinnedAt != null
+            ? {
+                remove: (ref) => run(unpinThread(ref), gt`Failed to unpin thread`),
+                restore: (ref) =>
+                  run(
+                    pinThread(ref, pinOrderKey == null ? {} : { orderKey: pinOrderKey }),
+                    gt`Failed to pin thread`,
+                  ),
+              }
+            : null,
+      });
+      return;
+    }
     const section = sectionByThreadKey.get(draggedKey);
     // A quiet one lists there only with its parent, and goes to the new one at once.
     const quiet = nesting.parentKeys.has(draggedKey) && !nesting.busyKeys.has(draggedKey);
@@ -2899,25 +2963,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         waits && section !== sectionByThreadKey.get(parentKey)
           ? `It moves there when it no longer ${section === "working" ? "works" : "waits on you"}.`
           : null,
-      setGroup: async (ref, { from, to }) => {
-        const result = await setThreadGroup({
-          environmentId: ref.environmentId,
-          input: { threadId: ref.threadId, group: to, expectedGroup: from },
-        });
-        if (result._tag === "Success") return true;
-        if (!isAtomCommandInterrupted(result)) {
-          toastManager.add(
-            stackedThreadToast({
-              type: "error",
-              title: gt`Failed to update the thread group`,
-              description:
-                thrownErrorMessage(squashAtomCommandFailure(result), messages) ??
-                gt`An error occurred.`,
-            }),
-          );
-        }
-        return false;
-      },
+      setGroup,
     });
   });
   const finishThreadDrag = (started: boolean) => {
@@ -3015,22 +3061,31 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     // custom: (tkstang/thread-nesting)
     if (outsideList) nestDrop.leave();
     const nestTarget = outsideList ? null : nestDrop.move(point, moveThreadContextDrag);
-    // custom: a heading on its way out of its group still scrolls the list (tkstang/group-nesting)
-    const scrollsOut =
+    // custom: a heading on its way out of its group still scrolls the list, and so does a thread that
+    // passes over an inner group (tkstang/group-nesting)
+    const joinsGroup =
       nestTarget !== null &&
       nestTarget !== "gone" &&
-      nestTarget.parentKey === null &&
-      outlineGroupId(nestTarget.draggedKey) !== undefined;
+      nestTarget.parentKey !== null &&
+      outlineGroupId(nestTarget.draggedKey) === undefined &&
+      outlineGroupId(nestTarget.parentKey) !== undefined;
+    const scrollsOut =
+      joinsGroup ||
+      (nestTarget !== null &&
+        nestTarget !== "gone" &&
+        nestTarget.parentKey === null &&
+        outlineGroupId(nestTarget.draggedKey) !== undefined);
     const contextDrag = outsideList || (nestTarget !== null && !scrollsOut);
     const scroll = dragScrollRef.current;
     // custom: the list stays where it was scrolled to, less the labels' room it loses
-    if (nestTarget !== null && scroll && !scroll.outside)
+    if (nestTarget !== null && !joinsGroup && scroll && !scroll.outside)
       scroll.top = Math.max(0, scroll.viewport.scrollTop - scroll.labelHeight);
     const updateDragState = () =>
       setDragState((current) =>
-        current === null || current.contextDrag === contextDrag
+        current === null ||
+        (current.contextDrag === contextDrag && current.joinsGroup === joinsGroup)
           ? current
-          : { ...current, contextDrag },
+          : { ...current, contextDrag, joinsGroup },
       );
     // The list regains the labels' room before the scroll back, or a short list clamps it.
     if (!contextDrag && scroll?.outside) flushSync(updateDragState);
@@ -3040,14 +3095,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       return true;
     }
     if (nestTarget !== null) {
-      restoreDragScroll();
+      if (!joinsGroup) restoreDragScroll();
+      else if (scroll?.outside) {
+        scroll.outside = false;
+        scroll.viewport.scrollTop = scroll.top + scroll.labelHeight;
+      }
       const titleOf = (key: string) =>
         nestDrop.groupName(key) ?? (threadByKeyRef.current.get(key)?.title.trim() || gt`Thread`);
       const isGroup = outlineGroupId(nestTarget.draggedKey) !== undefined;
       const nestParent =
         nestTarget.parentKey ?? nestDrop.parentOf(nestTarget.draggedKey) ?? nestTarget.draggedKey;
       moveThreadContextDragGhost(point, {
-        title: `${nestTarget.parentKey === null ? "Take out of" : isGroup ? "Put inside" : "Nest under"} ${titleOf(nestParent)}`,
+        title: `${nestTarget.parentKey === null ? "Take out of" : isGroup ? "Put inside" : joinsGroup ? "Move to" : "Nest under"} ${titleOf(nestParent)}`,
         folderMove: true,
         refs: [],
         count: 1,
@@ -3278,9 +3337,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (activeSection === undefined) return;
     // custom: several threads never nest (tkstang/thread-nesting), nor groups among project folders
     // (tkstang/group-nesting)
-    if (
-      draggedGroup ? projectFolders === null : nesting.enabled && contextDragThreads().length === 1
-    )
+    if (projectFolders === null && (draggedGroup || contextDragThreads().length === 1))
       nestDrop.start(activeKey);
     listMotionRef.current?.suspend();
     const list = threadListRef.current;
@@ -3376,6 +3433,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       targetSection: activeSection,
       targetGroup: outlines.get(activeKey)?.group.id ?? null,
       contextDrag: false,
+      joinsGroup: false,
       // Two labels, the hints, and a slim row turning into a card, less the space above the shelves
       // and the room the list gains for the labels.
       reach:
@@ -5669,12 +5727,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           multiplePullRequestsSupported={serverConfigs.has(thread.environmentId)}
                           isPinned={thread.pinnedAt != null || superpins.saved.has(threadKey)}
                           dropVerb={
-                            dragState?.activeKey === threadKey
+                            dragState?.activeKey === threadKey && !dragState.joinsGroup
                               ? resolveSidebarDropVerb(dragState.activeSection, dragTargetSection)
                               : null
                           }
                           dragOverPinned={
-                            dragState?.activeKey === threadKey && dragTargetSection === "pinned"
+                            dragState?.activeKey === threadKey &&
+                            !dragState.joinsGroup &&
+                            dragTargetSection === "pinned"
                           }
                           sweepAction={actionSweep?.keys.has(threadKey) ? actionSweep.action : null}
                           snoozedUntil={
