@@ -20,7 +20,7 @@ on() {
 
 if (( back )); then
   for host in $@; do
-    on $host $(date +%Y%m%d%H%M%S) <<'BACK' || { echo "NOT changed on $host"; exit 1; }
+    on $host <<'BACK' || { echo "NOT changed on $host"; exit 1; }
 cd ~/Code/t3-frontends || exit 1
 mkdir .installing || { echo "another install is running, or one was cut off: remove ~/Code/t3-frontends/.installing"; exit 1; }
 trap 'rmdir .installing' EXIT
@@ -28,7 +28,7 @@ installed=$(defaults read "/Applications/T3 Code (Nightly).app/Contents/Info" CF
 backups=(ts-code-backup-${installed##*.}-<->(N/On))
 [[ -d ts-code && ! -L ts-code ]] && (( $#backups )) || { echo "no backup for ${installed##*.}"; exit 1; }
 was=$(sed -n 's/^Upstream: .*\.\([0-9][0-9]*\)$/\1/p' ts-code/BUILD-INFO.txt)
-kept=ts-code-backup-${was:-0}-$1
+kept=ts-code-backup-${was:-0}-$(date +%Y%m%d%H%M%S)
 [[ ! -e $kept ]] && mv ts-code $kept || { echo "couldn't move ts-code; nothing changed"; exit 1; }
 if ! mv $backups[1] ts-code; then
   mv $kept ts-code && echo "FAILED  the swap; the build is back"
@@ -56,8 +56,7 @@ dist=$copy
 grep -qx "Commit: $commit" $dist/BUILD-INFO.txt || { echo "the build changed meanwhile; not installed"; exit 1; }
 source fork/install-tag.sh
 tag=$(next_install_tag "$remote" "$nightly")
-stamp=$(date +%Y%m%d%H%M%S)
-incoming=ts-code-incoming-$stamp
+incoming=ts-code-incoming-$(date +%Y%m%d%H%M%S)
 
 install_on() {
   local host=$1 target differences
@@ -71,18 +70,19 @@ PREPARE
   rsync -rct $dist/ $target || return 1
   differences=$(rsync -rctni --delete $dist/ $target) || return 1
   [[ -z $differences ]] || { echo "FAILED  the upload differs; the live build is untouched\n$differences"; return 1; }
-  on $host $incoming $stamp ${upstream#v} <<'SWAP' || return 1
+  on $host $incoming ${upstream#v} <<'SWAP' || return 1
 cd ~/Code/t3-frontends || exit 1
 live=ts-code incoming=$1
 mkdir .installing || { echo "another install is running, or one was cut off: remove ~/Code/t3-frontends/.installing"; exit 1; }
 trap 'rmdir .installing' EXIT
 # Again: T3 can have been updated during the upload.
 installed=$(defaults read "/Applications/T3 Code (Nightly).app/Contents/Info" CFBundleShortVersionString) || exit 1
-[[ $installed == $3 ]] || { rm -r -- $incoming; echo "T3 is on $installed now; nothing changed"; exit 1; }
+[[ $installed == $2 ]] || { rm -r -- $incoming; echo "T3 is on $installed now; nothing changed"; exit 1; }
 [[ ! -L $live && ( ! -e $live || -d $live ) ]] || { echo "$live is not a plain folder; left alone"; exit 1; }
 if [[ -d $live ]]; then
   was=$(sed -n 's/^Upstream: .*\.\([0-9][0-9]*\)$/\1/p' $live/BUILD-INFO.txt)
-  backup=$live-backup-${was:-0}-$2
+  # Dated by the swap and not by the start of the upload, which another install can overtake.
+  backup=$live-backup-${was:-0}-$(date +%Y%m%d%H%M%S)
   [[ ! -e $backup ]] && mv $live $backup || { echo "couldn't move $live; nothing changed"; exit 1; }
   echo "backup  $backup"
 fi
