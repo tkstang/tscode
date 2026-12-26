@@ -134,6 +134,7 @@ export const useSplitPanesStore = create<SplitPanesStore>()(
         if (get().expandedKey !== expandedKey) set({ expandedKey });
       },
       reconcile: (ref, verdict, routed, displayedSplitId) => {
+        const shown = get();
         const state = currentGrids();
         if (
           displayedSplitId !== undefined &&
@@ -142,14 +143,38 @@ export const useSplitPanesStore = create<SplitPanesStore>()(
           return;
         const key = scopedThreadKey(ref);
         const verdicts = new Map([[key, verdict]]);
-        const split = routed ? findSplitForThread(state, ref) : null;
-        const survivor = split === null ? null : routeSurvivor(split, ref, verdicts);
+        // Settings can keep the original route while its replacement leaves too.
+        const pending = state.routeForward;
+        const follows = !routed && pending !== null && scopedThreadKey(pending.to) === key;
+        // Another tab may have saved the split without this pane. The one shown still has its place.
+        const split =
+          routed || follows
+            ? (findSplitForThread(state, ref) ?? findSplitForThread(shown, ref))
+            : null;
+        const saved = state.splits.find(({ id }) => id === split?.id);
+        const left = new Set(saved && panesOf(saved).map(scopedThreadKey));
+        const gone = saved && split ? panesOf(split).map(scopedThreadKey) : [];
+        const survivor =
+          split === null
+            ? null
+            : routeSurvivor(
+                split,
+                ref,
+                new Map([
+                  ...gone
+                    .filter((pane) => !left.has(pane))
+                    .map((pane) => [pane, { kind: "remove" }] as const),
+                  ...verdicts,
+                ]),
+              );
         const next = reconcileSplits(state, verdicts);
         if (next === state && survivor === null) return;
         set({
           splits: next.splits,
           expandedKey: keptExpansion(state.expandedKey, next.splits),
-          ...(survivor === null ? {} : { routeForward: { fromKey: key, to: survivor } }),
+          ...(survivor === null
+            ? {}
+            : { routeForward: { fromKey: follows ? pending.fromKey : key, to: survivor } }),
         });
       },
       reconcileCollapsed: (ref, verdict) => {

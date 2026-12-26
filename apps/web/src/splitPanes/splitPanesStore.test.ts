@@ -41,6 +41,23 @@ afterEach(() =>
   }),
 );
 
+it("follows a second departing pane while Settings keeps the original route", () => {
+  expandAOf(a, b, c, d);
+  store().reconcile(a, { kind: "remove" }, true);
+  store().reconcile(d, { kind: "remove" }, false);
+  expect(store().routeForward).toEqual({ fromKey: scopedThreadKey(a), to: b });
+  store().reconcile(b, { kind: "remove" }, false);
+  expect(store().splits).toEqual([]);
+  expect(store().routeForward).toEqual({ fromKey: scopedThreadKey(a), to: c });
+});
+
+it("follows a move of the pending destination before the route catches up", () => {
+  expandAOf(a, b, c);
+  store().reconcile(a, { kind: "remove" }, true);
+  store().reconcile(b, { kind: "replace", to: d }, false);
+  expect(store().routeForward).toEqual({ fromKey: scopedThreadKey(a), to: d });
+});
+
 it("a pane stays expanded while it is in a split, whatever leaves beside it", () => {
   expandAOf(a, b, c);
   store().reconcile(b, { kind: "remove" }, false);
@@ -170,6 +187,30 @@ it.each([true, false])(
       expect((await tab())().splits.map(panesOf)).toEqual([[b, c]]);
     }),
 );
+
+it("follows the pane that is left when another tab removed the open one first", () =>
+  withTabs(async (tab) => {
+    const main = await tab();
+    main().openTogether([a, b]);
+    const other = await tab();
+    main().reconcile(a, { kind: "remove" }, false);
+    other().reconcile(a, { kind: "remove" }, true);
+    expect(other()).toMatchObject({
+      splits: [],
+      routeForward: { fromKey: scopedThreadKey(a), to: b },
+    });
+  }));
+
+it("skips panes another tab removed as well when it follows the ones left", () =>
+  withTabs(async (tab) => {
+    const main = await tab();
+    main().openTogether([a, b, c, d]);
+    const other = await tab();
+    main().removeThread(a);
+    main().removeThread(b);
+    other().reconcile(a, { kind: "remove" }, true);
+    expect(other().routeForward).toEqual({ fromKey: scopedThreadKey(a), to: c });
+  }));
 
 it("ignores a collapse when the keeper has left the saved grid", () =>
   withTabs(async (tab) => {
