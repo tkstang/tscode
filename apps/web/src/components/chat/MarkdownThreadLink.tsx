@@ -152,7 +152,11 @@ export function MarkdownThreadLink(props: {
   }
   if (missing && resolved === null) {
     const unknown = unknownThreadLinkLabel(props.link, props.environmentId, messages);
-    return <UnresolvedChip label={props.label ?? unknown} tooltip={unknown} />;
+    return (
+      <span data-unresolved-thread="">
+        <UnresolvedChip label={props.label ?? unknown} tooltip={unknown} />
+      </span>
+    );
   }
   const ref = resolved?.ref ?? writtenRef;
   const title = resolved?.metadata.title.trim() || props.label || gt`Thread`;

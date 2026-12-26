@@ -22,7 +22,8 @@ export interface OverviewSendRequest {
   /** Where the box sits, in the report's own coordinates. */
   readonly top: number;
   readonly left: number;
-  /** The first is the default: the thread that asked, then the captain. */
+  readonly requireChoice: boolean;
+  readonly selection?: Pick<AssistantCitation, "messageId" | "start" | "end">;
   readonly targets: ReadonlyArray<OverviewSendTarget>;
   readonly initialText: string;
   readonly quote: AssistantCitation | null;
@@ -39,13 +40,15 @@ export function OverviewSendBox(props: {
   const { request } = props;
   const [text, setText] = useState(request.initialText);
   const [quote, setQuote] = useState(request.quote);
-  const [to, setTo] = useState(() => targetKey(request.targets[0]!.ref));
+  const [to, setTo] = useState(() =>
+    request.requireChoice ? null : targetKey(request.targets[0]!.ref),
+  );
   const [state, setState] = useState<SendBoxState>("idle");
-  const target = request.targets.find((t) => targetKey(t.ref) === to) ?? request.targets[0]!;
+  const target = request.targets.find((t) => targetKey(t.ref) === to);
 
   const send = async () => {
     const body = quote ? formatAssistantCitationForComposer(quote, text.trim()) : text.trim();
-    if (body.trim() === "" || state === "sending") return;
+    if (!target || body.trim() === "" || state === "sending") return;
     setState("sending");
     const outcome = await sendToThread(target.ref, body.trim());
     if (outcome !== "sent") {
@@ -66,14 +69,14 @@ export function OverviewSendBox(props: {
     >
       <div className="mb-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
         <span>To</span>
-        {request.targets.length > 1 ? (
+        {request.requireChoice || request.targets.length > 1 ? (
           <Select
             value={to}
             onValueChange={(value) => value !== null && setTo(value)}
             disabled={state === "sending"}
           >
             <SelectTrigger aria-label="Send to" className="w-auto min-w-0" size="sm">
-              <SelectValue>{target.title}</SelectValue>
+              <SelectValue>{target?.title ?? "Choose a thread"}</SelectValue>
             </SelectTrigger>
             <SelectPopup>
               {request.targets.map((t) => (
@@ -84,7 +87,7 @@ export function OverviewSendBox(props: {
             </SelectPopup>
           </Select>
         ) : (
-          <span className="font-medium text-foreground">{target.title}</span>
+          <span className="font-medium text-foreground">{target?.title}</span>
         )}
         <button
           type="button"
@@ -114,8 +117,8 @@ export function OverviewSendBox(props: {
         size="sm"
         value={text}
         readOnly={state === "sending"}
-        aria-label={`Message to ${target.title}`}
-        placeholder={quote ? `Ask ${target.title}…` : "Write a message…"}
+        aria-label={target ? `Message to ${target.title}` : "Message"}
+        placeholder={quote && target ? `Ask ${target.title}…` : "Write a message…"}
         onFocus={(event) => {
           const end = event.currentTarget.value.length;
           event.currentTarget.setSelectionRange(end, end);
@@ -139,13 +142,19 @@ export function OverviewSendBox(props: {
           role={state === "failed" || state === "unknown" ? "status" : undefined}
           className={`mr-auto text-xs ${state === "failed" || state === "unknown" ? "text-destructive" : "text-muted-foreground"}`}
         >
-          {state === "failed"
-            ? "Couldn’t send. Try again."
-            : state === "unknown"
-              ? "T3 didn’t confirm it. Check the thread before sending again."
-              : "⏎ send · ⇧⏎ new line · Esc close"}
+          {!target
+            ? "The linked thread is unavailable. Choose where to send."
+            : state === "failed"
+              ? "Couldn’t send. Try again."
+              : state === "unknown"
+                ? "T3 didn’t confirm it. Check the thread before sending again."
+                : "⏎ send · ⇧⏎ new line · Esc close"}
         </span>
-        <Button size="compact" disabled={state === "sending"} onClick={() => void send()}>
+        <Button
+          size="compact"
+          disabled={!target || state === "sending"}
+          onClick={() => void send()}
+        >
           {state === "sending" ? "Sending…" : state === "unknown" ? "Send again" : "Send"}
         </Button>
       </div>
