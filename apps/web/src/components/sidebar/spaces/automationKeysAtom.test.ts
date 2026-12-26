@@ -1,4 +1,5 @@
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import * as DateTime from "effect/DateTime";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
@@ -29,7 +30,7 @@ const runThread: AutomationShellInput = {
   title: "Hourly PR check",
   createdBy: "user",
   creationSource: "web",
-  createdAt: new Date("2026-12-02T10:00:00.000Z") as never,
+  createdAt: DateTime.makeUnsafe("2026-12-02T10:00:00.000Z"),
   latestUserMessageAt: "2026-12-02T10:00:01.000Z",
   latestUserAuthoredMessageAt: null,
 };

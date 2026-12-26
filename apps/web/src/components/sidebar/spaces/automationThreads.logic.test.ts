@@ -1,4 +1,5 @@
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
 
@@ -40,7 +41,7 @@ const shell = (overrides: Partial<AutomationShellInput>): AutomationShellInput =
   title: "Fix the login bug",
   createdBy: "user",
   creationSource: "web",
-  createdAt: new Date("2026-12-02T10:00:00.000Z") as unknown as AutomationShellInput["createdAt"],
+  createdAt: DateTime.makeUnsafe("2026-12-02T10:00:00.000Z"),
   ...overrides,
 });
 
@@ -88,7 +89,7 @@ describe("classifyAutomationThread", () => {
       classifyAutomationThread(
         runShell({
           title: "Hourly PR check",
-          createdAt: new Date("2026-12-01T15:00:00.000Z") as never,
+          createdAt: DateTime.makeUnsafe("2026-12-01T15:00:00.000Z"),
         }),
         index,
       ),
@@ -104,7 +105,7 @@ describe("classifyAutomationThread", () => {
       classifyAutomationThread(
         runShell({
           title: "Hourly PR check",
-          createdAt: new Date("2026-11-01T00:00:00.000Z") as never,
+          createdAt: DateTime.makeUnsafe("2026-11-01T00:00:00.000Z"),
         }),
         index,
       ),
@@ -114,7 +115,7 @@ describe("classifyAutomationThread", () => {
       classifyAutomationThread(
         runShell({
           title: "Hourly PR check",
-          createdAt: new Date("2026-12-02T11:00:00.000Z") as never,
+          createdAt: DateTime.makeUnsafe("2026-12-02T11:00:00.000Z"),
         }),
         index,
       ),
