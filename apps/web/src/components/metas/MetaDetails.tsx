@@ -37,6 +37,7 @@ function DetailsContent({
   const { checkpoint, openTasks, proposals, rollup, inboxWaiting } = detail;
   const role = matchThread(new Map([[meta.id, meta]]), threadRef, true)?.session.role;
   const links = linkedMetas(meta, metas, true);
+  const linksIncomplete = metas.incomplete || detail.incomplete;
   const root = useRef<HTMLDivElement>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Reveal a requested section after the lazy panel has mounted.
   useLayoutEffect(() => {
@@ -188,11 +189,11 @@ function DetailsContent({
             </ul>
           </Part>
         )}
-        {links.length > 0 && (
+        {(links.length > 0 || linksIncomplete) && (
           <Part
             part="linked"
             title="Linked Metas"
-            note={metas.incomplete ? "Incomplete" : links.length}
+            note={linksIncomplete ? "Incomplete" : links.length}
           >
             <div className="-ms-2.5 -me-1">
               {links.map((item) => (
