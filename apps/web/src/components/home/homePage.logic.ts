@@ -333,6 +333,25 @@ export function deriveOpenPullRequests(threads: ReadonlyArray<HomeThread>): Open
   );
 }
 
+/** Recheck a fresh launch against live shells even after the user has left Home. */
+export function stillListedPullRequests(
+  listed: ReadonlyArray<HomeThread>,
+  current: ReadonlyArray<HomeThread>,
+): ReadonlySet<string> {
+  // A hidden link alone cannot keep the selection alive. A newer merge anywhere still rules it out.
+  const keyOf = (thread: HomeThread) => `${thread.environmentId}:${thread.id}`;
+  const shown = new Set(listed.map(keyOf));
+  const latest = groupPullRequests(current);
+  const open = new Set<string>();
+  for (const [key, { link }] of groupPullRequests(
+    current.filter((thread) => shown.has(keyOf(thread))),
+  )) {
+    if (link.snapshot?.state === "open" && latest.get(key)?.link.snapshot?.state === "open")
+      open.add(key);
+  }
+  return open;
+}
+
 /** Linked pull requests no environment has synced yet, so their state is unknown. */
 export function countUnsyncedPullRequests(threads: ReadonlyArray<HomeThread>): number {
   let count = 0;

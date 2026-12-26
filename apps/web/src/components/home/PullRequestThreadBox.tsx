@@ -289,6 +289,7 @@ function ThreadForm(
     (!starting && obstacle === null && chosen.length > 0 && text.trim() !== "");
 
   const steps = pullRequestStartSteps({
+    listedThreads: home.threads,
     messages,
     openScratchProject: machines.openScratchProject,
     link: (thread, url) => changeLink(thread, url, true),

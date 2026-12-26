@@ -79,6 +79,10 @@ text, and would run a `$skill` in a title as if Thomas had typed it.
 | a chosen one gets a thread before Start     | Its chip says so and it is left out                                         |
 | a chosen one gets a thread during the start | Nothing starts, and the box says which one                                  |
 
+If a selected pull request leaves the list while Home prepares the thread, the whole start stops.
+After leaving Home, each target must still be open on a thread listed when Start was pressed.
+A newer merged or closed snapshot also stops the start. The draft stays in the box.
+
 Repeating an uncertain start is safe: the server answers a launch it already has with the thread it made. A refusal
 alone isn't certain. The server can start the run and fail afterwards, so Home asks whether the thread exists before
 it calls a start failed and uses new ids. A refused repeat never settles the first try.

@@ -50,6 +50,8 @@ export interface StartSteps {
   readonly prepare: (
     request: StartRequest,
   ) => Promise<Omit<StartAttempt, keyof StartRequest> | null>;
+  /** Still open on the latest visible shells, even when Home is no longer mounted. */
+  readonly listed: () => ReadonlySet<string>;
   /** The pull requests a thread has begun on since they were selected, by name. */
   readonly taken: (request: StartRequest) => ReadonlyArray<string>;
   /** "failed" only when it is certain that this try started nothing. */
@@ -206,6 +208,13 @@ export async function startPullRequestThread(
   if (attempt === null) {
     const prepared = await steps.prepare(request);
     if (prepared === null) {
+      set({ status: "failed" });
+      return { outcome: "failed", attempt: null };
+    }
+    // The message already names every target. Never send a stale list or silently shorten it.
+    const { selected } = get();
+    const listed = steps.listed();
+    if (request.pullRequests.some(({ key }) => !selected.includes(key) || !listed.has(key))) {
       set({ status: "failed" });
       return { outcome: "failed", attempt: null };
     }

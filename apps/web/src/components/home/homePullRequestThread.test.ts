@@ -16,6 +16,7 @@ import {
 import {
   clearPullRequestSelection,
   linkStartedThread,
+  observePullRequests,
   selectPullRequests,
   type StartAttempt,
   startPullRequestThread,
@@ -122,6 +123,7 @@ describe("starting", () => {
       commandId: CommandId.make(`command-${ids}`),
       createdAt: "2026-12-10T12:00:00.000Z",
     })),
+    listed: () => new Set([key, "two"]),
     taken: () => [],
     launch: vi.fn<StartSteps["launch"]>(launch),
     link: vi.fn<StartSteps["link"]>(async () => {}),
@@ -171,6 +173,22 @@ describe("starting", () => {
     ]);
   });
 
+  it("stops the whole start when a target leaves during preparation and keeps the draft", async () => {
+    const run = steps(async () => "sent");
+    const start = startPullRequestThread(request, run);
+    observePullRequests([key], []);
+    await start;
+    expect(run.launch).not.toHaveBeenCalled();
+    expect(state()).toMatchObject({ selected: [key], gone: ["two"], text: "Fix them" });
+  });
+
+  it("checks for closed pull requests even after leaving Home", async () => {
+    const run = steps(async () => "sent");
+    await startPullRequestThread(request, { ...run, listed: () => new Set([key]) });
+    expect(run.launch).not.toHaveBeenCalled();
+    expect(state().text).toBe("Fix them");
+  });
+
   it("launches nothing without a place to start", async () => {
     const run = steps(async () => "sent");
     run.prepare.mockResolvedValueOnce(null);
@@ -185,6 +203,7 @@ describe("starting", () => {
     const attempts: StartAttempt[] = [];
     const run = steps(async (attempt) => outcomes[attempts.push(attempt) - 1]!);
     await startPullRequestThread(request, run);
+    observePullRequests([key], []);
     writePullRequestMessage("Changed since");
     expect(state()).toMatchObject({ status: "unknown", text: "Fix them" });
     await startPullRequestThread({ ...request, message: "Changed since" }, run);

@@ -30,9 +30,11 @@ import {
   resolveSelectableProviderInstanceEntry,
 } from "../../providerInstances";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { readVisibleThreadShells } from "../../state/entities";
 import { readEnvironment } from "../../state/environments";
 import { environmentThreadShells, threadEnvironment } from "../../state/threads";
 import { stackedThreadToast, toastManager } from "../ui/toast";
+import { type HomeThread, stillListedPullRequests } from "./homePage.logic";
 import { threadsAtWork } from "./homePullRequests.logic";
 import { pinMachine, pinModel, type StartAttempt, type StartSteps } from "./homePullRequestsStore";
 
@@ -167,6 +169,7 @@ export function pullRequestStartSteps(input: {
     failureTitle: string,
   ) => Promise<{ readonly id: ProjectId } | null>;
   readonly link: StartSteps["link"];
+  readonly listedThreads: ReadonlyArray<HomeThread>;
 }): StartSteps {
   return {
     prepare: async ({ environmentId }) => {
@@ -187,6 +190,7 @@ export function pullRequestStartSteps(input: {
         createdAt: new Date().toISOString(),
       };
     },
+    listed: () => stillListedPullRequests(input.listedThreads, readVisibleThreadShells()),
     taken: ({ pullRequests }) => {
       const atWork = threadsAtWork(appAtomRegistry.get(environmentThreadShells.threadShellsAtom));
       return pullRequests.filter(({ key }) => atWork.has(key)).map(({ ref }) => ref);
