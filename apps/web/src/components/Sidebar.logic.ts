@@ -50,6 +50,7 @@ import { useDeadlinePassed } from "../hooks/useDeadline";
 import { legacyProjectCwdPreferenceKey } from "../uiStateStore";
 import { isElectron } from "../env";
 import { shouldShowThreadJumpHintsForModifiers } from "../keybindings";
+import { awayRowId } from "./sidebar/superpin/superpinRows.logic";
 import { isTerminalFocused, subscribeToTerminalFocusChanges } from "../lib/terminalFocus";
 import { isPreviewFocused } from "../lib/previewFocus";
 import { isModelPickerOpen, subscribeToModelPickerVisibility } from "../modelPickerVisibility";
@@ -262,6 +263,8 @@ export type SidebarListItem =
        * list, so a drop never takes one of them for its bounds.
        */
       readonly nested?: readonly string[];
+      /** Custom (tkstang/thread-nesting): its row in Needs you or Working, besides the one in its place. */
+      readonly away?: true;
     }
   | {
       /** A thread group's heading. Its members follow it. */
@@ -276,7 +279,8 @@ export type SidebarListItem =
   | { readonly kind: "marker"; readonly marker: SidebarListMarker };
 
 export function sidebarListItemId(item: SidebarListItem): string {
-  return item.kind === "marker" ? sidebarMarkerId(item.marker) : item.key;
+  if (item.kind === "marker") return sidebarMarkerId(item.marker);
+  return item.kind === "thread" && item.away ? awayRowId(item.key) : item.key;
 }
 
 /**

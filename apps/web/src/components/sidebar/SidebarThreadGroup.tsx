@@ -312,6 +312,8 @@ export function SidebarThreadGroup(props: {
   canPin: boolean;
   /** Pins the threads under the heading, or in Pinned unpins every pinned thread of the group. */
   onPin: (outlineId: string) => void;
+  /** Custom (tkstang/thread-nesting): its members but for those away in Needs you or Working. */
+  resting: readonly Thread[];
   /** Dragging the heading moves the group. */
   draggable: boolean;
   /** The drag left the list, so the heading stays in place. */
@@ -369,7 +371,7 @@ export function SidebarThreadGroup(props: {
   const snoozeGateNow = new Date(snoozeGateNowMs).toISOString();
   let snoozeGateEdgeAt: number | null = null;
   if (menuOpen && !snoozed) {
-    for (const member of members) {
+    for (const member of props.resting) {
       const messageAt = Date.parse(member.latestUserMessageAt ?? "");
       if (Number.isNaN(messageAt)) continue;
       if (!hasQueuedTurnStart(member, { now: member.latestUserMessageAt ?? "" })) continue;
@@ -672,7 +674,8 @@ export function SidebarThreadGroup(props: {
               <MenuSub>
                 <MenuSubTrigger
                   disabled={
-                    !props.canSettle || !members.every((t) => canSnooze(t, { now: snoozeGateNow }))
+                    !props.canSettle ||
+                    !props.resting.every((t) => canSnooze(t, { now: snoozeGateNow }))
                   }
                 >
                   <ClockIcon />

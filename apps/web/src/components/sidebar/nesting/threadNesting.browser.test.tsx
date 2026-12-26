@@ -1,4 +1,5 @@
 import "~/index.css";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -19,6 +20,7 @@ import {
 } from "../../../../test/fakeEnvironment";
 import { centerOf, dragTo, mouse } from "../../../../test/mouseDrag";
 import { openApp } from "../../../../test/openApp";
+import { THREAD_CONTEXT_DROP_EVENT } from "../../chat/threadContextDrag";
 import { useSuperpins } from "../superpin/superpinStore";
 import { useThreadNestingStore } from "./threadNestingStore";
 
@@ -104,14 +106,23 @@ const working = (thread: FakeThread): FakeThread => ({
   runs: thread.runs.map((run) => ({ ...run, status: "running", completedAt: null })),
 });
 
-it("keeps a working thread in sight under its working starter, whether that is folded or not", async () => {
+it("a working thread also keeps its place while quiet ones are under it, and those stay out of Working", async () => {
   localStorage.clear();
   localStorage.setItem("t3code:sidebar:working-expanded", "true");
+  const group = { id: "crew", name: "Crew" };
   const open = threadWithHistory("open", 1);
-  const lead = working(threadWithHistory("chief", 1));
-  const busy = { ...working(threadWithHistory("mcp:busy", 1)), launchedByAgent: true as const };
-  const quiet = { ...threadWithHistory("mcp:quiet", 1), launchedByAgent: true as const };
-  using _environment = installFakeEnvironment([open, busy, quiet, lead]);
+  const lead = { ...working(threadWithHistory("chief", 1)), group };
+  const child = (id: string) => ({
+    ...threadWithHistory(`mcp:${id}`, 1),
+    launchedByAgent: true as const,
+    group,
+  });
+  const [busy, quiet] = [working(child("busy")), child("quiet")];
+  using _nesting = freshNesting([`${ENVIRONMENT_ID}:${lead.id}`]);
+  using _environment = installFakeEnvironment([open, busy, quiet, lead], {
+    settings: { threadGroupsEnabled: true },
+    acceptCommands: true,
+  });
   using _records = answerRpc(ORCHESTRATION_V2_WS_METHODS.getThreadProjection, () =>
     Effect.succeed({
       thread: { launchedFrom: { threadId: lead.id } },
@@ -123,28 +134,58 @@ it("keeps a working thread in sight under its working starter, whether that is f
   await page.viewport(1400, 900);
   await using _app = await openApp(`/${ENVIRONMENT_ID}/${open.id}`);
 
-  const under = () =>
-    [...document.querySelectorAll("[data-nested-rows] [data-sidebar-row]")].map((row) =>
-      row.getAttribute("data-sidebar-row")?.slice(`${ENVIRONMENT_ID}:`.length),
+  const rows = (section: string) =>
+    [
+      ...document.querySelectorAll(
+        `li[data-sidebar-section="${section}"] [data-sidebar-row]:not([data-sidebar-row^="group:"])`,
+      ),
+    ].map((row) => row.getAttribute("data-sidebar-row")?.replace(`${ENVIRONMENT_ID}:`, ""));
+  const inWorking = [`:away:${lead.id}`, busy.id];
+  await expect.poll(() => rows("active")).toEqual([lead.id, quiet.id, open.id]);
+  expect(rows("working")).toEqual(inWorking);
+
+  // Folding its group, or the threads under it, hides nothing that works.
+  const heading = document.querySelector<HTMLElement>('[data-sidebar-row="group:active:crew"]')!;
+  await userEvent.click(heading);
+  await expect.poll(() => rows("active")).toEqual([open.id]);
+  expect(rows("working")).toEqual(inWorking);
+  await userEvent.click(heading);
+  await expect.poll(() => rows("active")).toEqual([lead.id, quiet.id, open.id]);
+
+  // Either row is the thread.
+  const away = () => rowOf(`:away:${ENVIRONMENT_ID}:${lead.id}`, "");
+  await userEvent.click(away());
+  await expect.poll(() => away().getAttribute("aria-current")).toBe("page");
+  expect(rowOf(lead.id).getAttribute("aria-current")).toBe("page");
+
+  // Dragging the heading into the chat takes both of its rows.
+  const dropped: string[][] = [];
+  const onDrop = (event: Event) =>
+    dropped.push(
+      (event as CustomEvent<ReadonlyArray<ScopedThreadRef>>).detail.map((ref) => ref.threadId),
     );
-  const nest = page.getByRole("button", { name: "1 thread it started" });
-  await expect.element(nest).toHaveAttribute("aria-expanded", "false");
-  expect(under()).toEqual([busy.id]);
-  // The sidebar ignores presses on a row it just moved.
-  await vi.waitFor(
-    async () => {
-      if (nest.element().getAttribute("aria-expanded") === "false") await nest.click();
-      expect(nest.element().getAttribute("aria-expanded")).toBe("true");
-    },
-    { timeout: 5_000 },
-  );
-  await vi.waitFor(() => expect(under()).toEqual([busy.id, quiet.id]));
+  document.addEventListener(THREAD_CONTEXT_DROP_EVENT, onDrop, { capture: true });
+  const chat = { x: 800, y: 820 };
+  await dragTo(centerOf(heading), chat);
+  await mouse("mouseReleased", chat, false);
+  await expect.poll(() => dropped.at(-1)).toEqual([lead.id, quiet.id]);
+  document.removeEventListener(THREAD_CONTEXT_DROP_EVENT, onDrop, { capture: true });
+
+  // A sweep goes by where the rows are.
+  const settle = rowOf(quiet.id).querySelector('button[aria-label="Settle thread"]')!;
+  await userEvent.hover(rowOf(quiet.id));
+  const top = centerOf(rowOf(lead.id));
+  await dragTo(centerOf(settle), top);
+  await mouse("mouseReleased", top, false);
+  await expect
+    .poll(() =>
+      dispatchedCommands().flatMap((c) => (c.type === "thread.settle" ? [c.threadId] : [])),
+    )
+    .toEqual([lead.id, quiet.id]);
 });
 
-const rowOf = (id: string) =>
-  document.querySelector<HTMLElement>(
-    `[data-sidebar-row="${CSS.escape(`${ENVIRONMENT_ID}:${id}`)}"]`,
-  )!;
+const rowOf = (id: string, prefix = `${ENVIRONMENT_ID}:`) =>
+  document.querySelector<HTMLElement>(`[data-sidebar-row="${CSS.escape(`${prefix}${id}`)}"]`)!;
 /** The store reads storage once, when it loads, so each test starts it over. */
 function freshNesting(unfolded: ReadonlyArray<string> = []): Disposable {
   const clear = { unfolded: [], detached: [], placed: {} };

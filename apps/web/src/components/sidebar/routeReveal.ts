@@ -2,6 +2,8 @@ import { useRef } from "react";
 
 import { observeResize } from "~/lib/observeResize";
 
+import { threadKeyOfRow } from "./superpin/superpinRows.logic";
+
 import {
   filterVisibleThreadListThreads,
   type VisibleThreadListThread,
@@ -60,12 +62,7 @@ export function useActiveRowReveal(
     }
     // Keyboard activation should reveal the focused copy, even when its twin mounts first.
     const focused = row.ownerDocument.activeElement?.closest<HTMLElement>("[data-sidebar-row]");
-    if (
-      focused &&
-      focused !== row &&
-      (focused.dataset.superpin === rowKey ||
-        (row.dataset.superpin === rowKey && focused.dataset.sidebarRow === rowKey))
-    )
+    if (focused && focused !== row && threadKeyOfRow(focused.dataset.sidebarRow ?? "") === rowKey)
       return undefined;
     let frameId: number | null = null;
     let stopWaiting: (() => void) | null = null;

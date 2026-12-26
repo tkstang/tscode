@@ -98,8 +98,9 @@ Checks after a T3 update:
   (dec_k3ivfqodqers). No group heading shows in Working.
 - With a Space open, Working lists that Space's threads. **Working from all Spaces** adds
   the rest ([every-space.md](every-space.md)).
-- A thread listed under the one that started it leaves it while it works
-  ([thread-nesting.md](thread-nesting.md)).
+- A thread listed under the one that started it leaves it while it works. One with quiet threads under it
+  keeps a row in its place besides the one in Working ([thread-nesting.md](thread-nesting.md)). For that,
+  `activePlaces` also names ungrouped working threads, at the place they had.
 
 ## Constraints shared with the rest of the fork
 

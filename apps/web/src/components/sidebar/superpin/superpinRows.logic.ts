@@ -9,6 +9,7 @@ export function superpinRows(
   keys: readonly string[],
   sections: {
     readonly searchableThreads: readonly Thread[];
+    /** With the threads in Needs you or Working that belong there. */
     readonly pinnedThreads: readonly Thread[];
     readonly activeThreads: readonly Thread[];
   },
@@ -22,7 +23,7 @@ export function superpinRows(
     }
   }
   const rows = keys.flatMap((key) => listed.get(key) ?? []);
-  // An idle, ungrouped row moves here with its children. Every other row stays where it is.
+  // An ungrouped row moves here with its children. A grouped one stays where it is.
   const solo = new Set<string>();
   const remaining = (threads: readonly Thread[]) =>
     listed.size === 0
@@ -43,6 +44,25 @@ export function superpinRows(
     active,
     hosts: rows.filter((thread) => solo.has(keyOf(thread))),
   };
+}
+
+/** The row to rename a thread in: `wanted`, or another of its rows once that one is gone. */
+export function renameRowOf(
+  key: string,
+  wanted: string | null,
+  drawn: {
+    readonly rowIds: readonly string[];
+    readonly shownKeys: ReadonlySet<string>;
+    readonly superpins: Pick<ReturnType<typeof superpinRows>, "listed" | "solo">;
+  },
+): string {
+  const { rowIds, shownKeys, superpins } = drawn;
+  const rows = [
+    ...(shownKeys.has(key) && !superpins.solo.has(key) ? [key] : []),
+    ...rowIds.filter((id) => id === awayRowId(key)),
+    ...(superpins.listed.has(key) ? [`:superpin:${key}`] : []),
+  ];
+  return rows.find((id) => id === wanted) ?? rows[0] ?? key;
 }
 
 function physicalRows(list: HTMLElement) {
@@ -75,6 +95,10 @@ export function sweepRows(list: HTMLElement, target: EventTarget | null, key: st
   return { origin: origin ?? key, rows: physicalRows(list) };
 }
 
+/** The row in Needs you or Working of a thread that also has one in its place (tkstang/thread-nesting). */
+export const awayRowId = (threadKey: string) => `:away:${threadKey}`;
+export const isAwayRow = (id: string) => id.startsWith(":away:");
+
 export function threadKeyOfRow(id: string) {
-  return id.replace(/^:superpin:/, "");
+  return id.replace(/^:(?:superpin|away):/, "");
 }

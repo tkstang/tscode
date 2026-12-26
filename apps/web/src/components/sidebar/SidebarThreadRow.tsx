@@ -182,6 +182,7 @@ import { useOwnerWindow } from "~/lib/ownerWindow";
 import { visibleClock } from "~/lib/visibleClock";
 import { useThreadHasUnsentDraft } from "../../composerDraftStore";
 import { ThreadNestArrow } from "./nesting/ThreadNestArrow";
+import { awayRowId } from "./superpin/superpinRows.logic";
 import type { ThreadNest } from "./nesting/threadNesting.logic";
 import { useThreadIntentPrefetch } from "./useThreadIntentPrefetch";
 
@@ -929,6 +930,8 @@ type SidebarThreadRowProps = {
   inboxRow?: boolean;
   superpin?: boolean;
   superpinned?: boolean;
+  /** Custom (tkstang/thread-nesting): in Needs you or Working, of a thread that keeps its own row too. */
+  away?: boolean;
   sortable?: SortableThreadRowBag | undefined;
   dropVerb: SidebarDropVerb | null;
   dragOverPinned: boolean;
@@ -954,7 +957,7 @@ type SidebarThreadRowProps = {
   timestampFormat: TimestampFormat;
   onThreadClick: (event: ReactMouseEvent, threadRef: ScopedThreadRef) => void;
   onThreadActivate: (threadRef: ScopedThreadRef, rowKey?: string) => void;
-  onStartRename: (threadRef: ScopedThreadRef, title: string, fromSuperpin?: boolean) => void;
+  onStartRename: (threadRef: ScopedThreadRef, title: string, rowKey?: string) => void;
   onRenameTitleChange: (title: string) => void;
   onCommitRename: (threadRef: ScopedThreadRef, title: string) => void;
   onCancelRename: () => void;
@@ -965,7 +968,7 @@ type SidebarThreadRowProps = {
     position: { x: number; y: number },
     source: ContextMenuSource,
     fromSearch?: boolean,
-    fromSuperpin?: boolean,
+    rowKey?: string,
   ) => void;
   onSettle: (threadRef: ScopedThreadRef) => void;
   onActionSweepStart: (
@@ -992,6 +995,7 @@ type SidebarThreadRowProps = {
 
 // Mounted only while renaming, so each rename starts uncommitted.
 function ThreadRenameInput(props: {
+  edited: boolean;
   title: string;
   onTitleChange: (title: string) => void;
   onCommit: () => void;
@@ -1021,7 +1025,11 @@ function ThreadRenameInput(props: {
       dir="auto"
       aria-label={gt`Thread title`}
       onChange={(event) => props.onTitleChange(event.target.value)}
-      onFocus={(event) => event.currentTarget.select()}
+      onFocus={({ currentTarget: input }) => {
+        // custom: a rename goes on in another row when its own moves, after what was typed (tkstang/thread-nesting)
+        if (props.edited) input.setSelectionRange(input.value.length, input.value.length);
+        else input.select();
+      }}
       onKeyDown={handleKeyDown}
       onBlur={() => {
         if (!settledRef.current) props.onCommit();
@@ -1083,7 +1091,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const threadRef = scopeThreadRef(thread.environmentId, thread.id);
   const threadKey = scopedThreadKey(threadRef);
   // custom: the open answer popover takes the hover card's place (tkstang/sidebar-answer)
-  const rowKey = props.superpin ? `:superpin:${threadKey}` : threadKey;
+  const rowKey = props.superpin
+    ? `:superpin:${threadKey}`
+    : props.away
+      ? awayRowId(threadKey)
+      : threadKey;
   const answerOpen = useSidebarAnswerOpen(rowKey);
   const canOperateThread = useEnvironmentScope(thread.environmentId, AuthOrchestrationOperateScope);
   const canTriageThread = !useEnvironmentScopeDenied(
@@ -1242,7 +1254,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       { x: event.clientX, y: event.clientY },
       contextMenuSourceOf(event),
       false,
-      props.superpin,
+      rowKey,
     );
   };
   const handleKeyDown = (event: ReactKeyboardEvent) => {
@@ -1253,7 +1265,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope)
     ) {
       event.preventDefault();
-      onStartRename(threadRef, thread.title, props.superpin);
+      onStartRename(threadRef, thread.title, rowKey);
       return;
     }
     if (event.key !== "Enter" && event.key !== " ") return;
@@ -1273,7 +1285,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     }
     if ((event.target as HTMLElement).closest("button, a, input")) return;
     event.preventDefault();
-    onStartRename(threadRef, thread.title, props.superpin);
+    onStartRename(threadRef, thread.title, rowKey);
   };
   const [isFileDragOver, setIsFileDragOver] = useState(false);
   const fileDropHandlers = onFileDropThreads
@@ -1444,6 +1456,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     );
   const title = isRenaming ? (
     <ThreadRenameInput
+      edited={renamingTitle !== thread.title}
       title={renamingTitle}
       onTitleChange={onRenameTitleChange}
       onCommit={() => onCommitRename(threadRef, renamingTitle)}

@@ -5,6 +5,7 @@ import { HandleTable } from "./handles.logic";
 import {
   buildProposal,
   machineLeadsClash,
+  pickMachine,
   type LaunchTarget,
   type ProposalContext,
 } from "./proposals.logic";
@@ -166,6 +167,40 @@ describe("propose_action", () => {
     expect(await readBack({ action: "answer", thread: "t1", answers: [{ options: [1, 2] }] })).toBe(
       "one-option-only",
     );
+  });
+
+  it("refuses words beside an answer or a launch, which would be lost with the condition they hold", async () => {
+    const yes = { action: "answer", thread: "t1", answers: [{ options: [1] }] };
+    expect(await readBack({ ...yes, text: "only after tests pass" })).toBe("text-beside-answers");
+    expect(await buildProposal({ ...yes, text: " " }, context())).toMatchObject({ ok: true });
+    expect(
+      await buildProposal(
+        { ...yes, answers: [{ text: "Exponential, only after tests pass" }] },
+        context(),
+      ),
+    ).toMatchObject({
+      ok: true,
+      proposal: { request: { answers: { backoff: "Exponential, only after tests pass" } } },
+    });
+    // Whichever of the other fields holds them.
+    const condition = "only after tests pass";
+    const launch = { action: "launch", machine: "dev", project: "stoa", prompt: "Deploy" };
+    const run = { action: "run-skill", machine: "dev", project: "stoa", skill: "debrief" };
+    for (const [act, fields, code] of [
+      [yes, ["prompt", "arguments"], "text-beside-answers"],
+      [launch, ["text", "arguments"], "text-beside-launch"],
+      [run, ["text", "prompt"], "text-beside-launch"],
+      [{ action: "settle", thread: "t1" }, ["text"], "text-beside-action"],
+    ] as const) {
+      for (const field of fields) {
+        expect(await readBack({ ...act, [field]: condition })).toBe(code);
+      }
+    }
+    const reply = { action: "reply", thread: "t1", text: condition };
+    expect(await readBack({ ...reply, answers: [{ options: [1] }] })).toBe("text-beside-action");
+    expect(await buildProposal({ ...reply, answers: [], prompt: "" }, context())).toMatchObject({
+      ok: true,
+    });
   });
 
   it("refuses an answer with nothing pending, and voids one whose question changed", async () => {
@@ -608,6 +643,25 @@ describe("propose_action", () => {
         ctx,
       ),
     ).toBe("destination-ambiguous");
+  });
+
+  it("never takes another machine for one that is turned off", () => {
+    const machine = (environmentId: string, label: string, connected = true) => ({
+      environmentId,
+      label,
+      connected,
+    });
+    const [dev, backup, studio] = [
+      machine("dev", "Dev"),
+      machine("backup", "Dev Backup"),
+      machine("studio", "Studio", false),
+    ];
+    const known = [dev, backup, studio];
+    expect(pickMachine(known, [backup, studio], "dev")).toEqual({ code: "not-connected" });
+    expect(pickMachine(known, known, "dev")).toBe(dev);
+    expect(pickMachine(known, [backup], "backup")).toBe(backup);
+    expect(pickMachine(known, known, "studio")).toEqual({ code: "not-connected" });
+    expect(pickMachine(known, known, "laptop")).toEqual({ code: "machine-not-found" });
   });
 
   it("treats machine names as clashing when one could run into the other's lead", () => {

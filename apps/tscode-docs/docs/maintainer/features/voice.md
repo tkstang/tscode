@@ -171,7 +171,9 @@ The model's call alone never undoes. Spoken undo is refused unless all of these 
   left out is never taken for it.
 - **An option or text, not both.** Options go by number or exact label; a label two options share names
   neither. When Thomas picks an option and adds notes, voice sends text, the option then the notes, so
-  the notes aren't lost (2026-12-21).
+  the notes aren't lost (2026-12-21). Words the model puts beside the answers instead of inside one are refused, and
+  nothing is sent: "yes, but only after tests pass" would otherwise arrive as a bare yes (2026-12-26). The same goes for
+  every act: words in a field it doesn't send stop it. For a question that takes only its options, voice tells Thomas so.
 
 ### Naming the target
 
@@ -191,6 +193,8 @@ spoken read-back, and still refuse an act:
 
 - **Where.** A launch needs a machine and project by name, and uses the model and mode a new thread there
   would start with. It starts in the project's own folder, not a new worktree.
+- **A machine that is off is never swapped for another.** The name is matched among all machines, then that one has to be on
+  and connected. Among the enabled ones only, "Dev" would settle for "Dev Backup" (2026-12-26).
 - **Ambiguous places are refused:** when another machine and project, offline ones included, could begin
   the same words, or when another environment's name equals this machine's or runs into it with "in".
 - **Only allowed skills run** (V4), from the list in Settings. Names are letters and digits joined by

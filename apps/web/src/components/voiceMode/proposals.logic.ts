@@ -87,6 +87,21 @@ export type ProposalResult =
   | { readonly ok: true; readonly proposal: VoiceProposal }
   | { readonly ok: false; readonly code: string };
 
+/** The fields that can hold what Thomas said. */
+const WORD_FIELDS = ["answers", "text", "prompt", "arguments"] as const;
+/** The one of them each action sends. The others act on a thread's state and send none. */
+const SENT_WORDS: Partial<Record<ProposeAction, (typeof WORD_FIELDS)[number]>> = {
+  answer: "answers",
+  reply: "text",
+  steer: "text",
+  launch: "prompt",
+  "run-skill": "arguments",
+};
+const isBlank = (value: unknown) =>
+  value == null ||
+  (typeof value === "string" && value.trim() === "") ||
+  (Array.isArray(value) && value.length === 0);
+
 /** Builds a proposal from the model's arguments, or refuses with a closed code. */
 export async function buildProposal(
   input: unknown,
@@ -116,6 +131,19 @@ export async function buildProposal(
   }
   const allowed = context.thread === undefined ? EVERYTHING_ACTIONS : THREAD_MODE_ACTIONS;
   if (!allowed.includes(action as ProposeAction)) return { ok: false, code: "action-not-offered" };
+  // The rest would be lost, so "yes, but only after tests pass" could arrive as a bare yes.
+  const sent = SENT_WORDS[action as ProposeAction];
+  if (WORD_FIELDS.some((field) => field !== sent && !isBlank(args[field]))) {
+    return {
+      ok: false,
+      code:
+        sent === "answers"
+          ? "text-beside-answers"
+          : sent === "prompt" || sent === "arguments"
+            ? "text-beside-launch"
+            : "text-beside-action",
+    };
+  }
   const built =
     action === "launch" || action === "run-skill"
       ? await launchProposal(action, args, context)
@@ -527,6 +555,50 @@ function closed(sentence: string): string {
  */
 export function namesASkill(text: string): boolean {
   return /[\p{Sc}/]/u.test(text);
+}
+
+const fold = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/gu, " ")
+    .trim();
+
+/** One match by folded name, else a closed code. */
+export function pickNamed<T>(
+  candidates: readonly T[],
+  name: (candidate: T) => string,
+  wanted: string,
+  codes: { readonly none: string; readonly many: string },
+): T | { readonly code: string } {
+  const folded = fold(wanted);
+  if (folded === "") return { code: codes.none };
+  const exact = candidates.filter((candidate) => fold(name(candidate)) === folded);
+  const found =
+    exact.length > 0
+      ? exact
+      : candidates.filter((candidate) => fold(name(candidate)).includes(folded));
+  if (found.length === 0) return { code: codes.none };
+  return found.length === 1 ? (found[0] as T) : { code: codes.many };
+}
+
+/**
+ * The machine a launch names. It is chosen among all of them, then has to be on: with "Dev" turned
+ * off, the name must not settle for "Dev Backup".
+ */
+export function pickMachine<
+  T extends { readonly environmentId: string; readonly connected: boolean },
+>(
+  known: readonly { readonly environmentId: string; readonly label: string }[],
+  enabled: readonly T[],
+  wanted: string,
+): T | { readonly code: string } {
+  const named = pickNamed(known, (entry) => entry.label, wanted, {
+    none: "machine-not-found",
+    many: "machine-ambiguous",
+  });
+  if ("code" in named) return named;
+  const machine = enabled.find(({ environmentId }) => environmentId === named.environmentId);
+  return machine?.connected ? machine : { code: "not-connected" };
 }
 
 /**

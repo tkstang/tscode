@@ -36,15 +36,17 @@ A thread that an agent started from another thread lists under that thread.
 - **The link is what the server recorded**, never a guess from titles, groups or times: the launch
   link (`launchedFrom`), or without one the sender of the first message. That covers threads started
   before nightly 6627, and tasks an agent on another machine delegated here.
-- **A quiet started thread goes with its parent** (dec_bouvmr3kv4lz). While the parent is in Needs
-  you or Working, the threads it started list folded under it there, and return with it. Threads
-  that start others are mostly in those two sections, so nesting within one section almost never
-  showed. The heading counts leave them out.
-- **A started thread that itself waits or works** lists under its parent while both are in the same
-  section, Needs you or Working, and stays in sight when the parent is folded: folding hides only
-  quiet ones (dec_wjzdymsfvujt in `custom-t3`, 2026-12-24). With its parent elsewhere it keeps its own
-  row in its section, or lists under an earlier ancestor there, and comes back under its parent
-  after. It counts in its section's heading either way. A parent with nothing to hide has no arrow.
+- **A quiet started thread stays where it is** while its parent waits or works (dec_6ursa3esa54p
+  in `custom-t3`, 2026-12-26). The parent then has two rows: one in Needs you or Working, and one in its own place
+  with the quiet threads under it. Before, those went along to Working, where Thomas asked why
+  finished threads were listed. The parent has to keep its row, or they would have nowhere to be.
+  With no quiet thread under it, it lists only in Needs you or Working.
+- **Both rows are the same thread:** opening, selecting, answering or dragging either does the same.
+  The arrow is on the one in its place, which counts and folds the quiet ones.
+- **A started thread that itself waits or works** lists under its parent in Needs you or Working while
+  both are in the same one, and is never folded there (dec_wjzdymsfvujt in `custom-t3`, 2026-12-24).
+  With its parent elsewhere it keeps its own row in its section, or lists under an earlier ancestor
+  there. It counts in its section's heading either way.
 - **Hold a dragged thread over another** for half a second and it nests there when let go
   (dec_ydsgqv2b62lt in `custom-t3`, 2026-12-24). The row lights up and the drag says "Nest under …".
   Moving on makes it a plain drag again, and a drag that doesn't stop still reorders. It joins the
@@ -56,21 +58,20 @@ A thread that an agent started from another thread lists under that thread.
   ungrouped threads have no such title. Both drops have Undo.
 - **Both must be in the same group** of the same Space, or both in none. A started thread also keeps
   its own place while its parent is snoozed or settled.
-- While Needs you or Working is closed, the quiet threads of its rows stay in their own section, so
-  closing it hides nothing else.
+- Opening or closing Needs you or Working changes nothing in the rest of the list.
 - **One level deep.** A thread started by a nested one lists under the topmost ancestor in its place.
 - **The open thread always shows.** Its parent unfolds for it. Folding that parent, or collapsing the
   group, leaves the open thread's row and its parent.
 - **Detach from …** (dec_wa25hzu35hw2) in a nested thread's menu lists it by itself on this device,
   with Undo. **Put back under …** reverses it. Moving the thread to another group takes it out of
   the nest too. A thread put under another by hand has Detach also while it lists elsewhere.
-- A group's count counts the nested threads in its section, not those that went with a parent to
-  Needs you or Working, as it leaves out the parent. A group with nothing else shows no heading
-  until they return. **Send message**, **Settle finished threads**, **Open as split** and **Mark all
-  as read** in a group's menu reach them too. **Settle group**, **Snooze group** and **Pin group** act on
-  the rows under its heading only, as they leave out the parent.
+- A group's count counts every row under its heading, also a parent that waits or works and keeps
+  its row there. **Send message**, **Settle finished threads**, **Open as split** and **Mark all
+  as read** in a group's menu reach them too. **Pin group** acts on
+  the rows under its heading only, **Settle group** and **Snooze group** on those that don't wait or work.
 - Settling a thread leaves the ones it started.
-- Dragging a thread takes the rows shown under it along but orders only that thread. A nested row
+- Dragging a thread takes the rows shown under it along but orders only that thread. One that waits
+  or works can't be put in another place, from either row. A nested row
   can be dragged to the composer, out of its nest or under another thread, not to a place in the order.
 - Jump keys, next and previous thread, and Shift-click ranges skip folded rows.
 - **Nest started threads**, on by default, is in the Sort and fold menu and in Settings → Custom T3 →
@@ -78,8 +79,8 @@ A thread that an agent started from another thread lists under that thread.
 
 Agent calls, not decided by Thomas: a pinned thread is never nested, since folding would hide what
 was pinned; a thread whose direct parent is listed elsewhere still nests under an earlier ancestor;
-project folders, Snoozed and Settled don't nest; a closed Needs you or Working holds no nested
-threads; dragging a thread to another group leaves the ones it started behind; several selected
+project folders, Snoozed and Settled don't nest; quiet threads stay out of Needs you as they do out of
+Working, though Thomas spoke of Working only; dragging a thread to another group leaves the ones it started behind; several selected
 threads, rows from other Spaces and threads that would end up under one they started themselves
 don't nest by dragging.
 
@@ -94,11 +95,17 @@ don't nest by dragging.
   for a minute, then twice as long each time, up to an hour.
 - `nestThreads` runs after the sections are made and sorted. It only moves threads next to their
   parent. Inside their own section they stay in its list, so everything that counts or groups the
-  section still sees them. Those whose parent lists in another section leave their list and come
+  section still sees them. Those whose parent is pinned leave their list and come
   back in `carried`: `withCarried` puts them after that parent where the drawn order is built, and
-  counts, groups and drops of either section don't see them. It also puts a waiting or working
-  one after the parent it lists under. Anything that acts on
+  counts, groups and drops of either section don't see them. Anything that acts on
   every thread of a group, in any section, must use `withCarried` too, or it silently skips them.
+- The sections go in with the threads away in Needs you or Working at their places (`pinnedPlaces`,
+  `activePlaces`), and come out with only those that hold quiet ones, in `keptKeys`. So one thread can
+  be in two of the sidebar's lists: a list made of several must name each thread once.
+  `sectionByThreadKey` says Needs you or Working for it, so it never sorts.
+- Its row in Needs you or Working has the id `:away:<key>`, as a superpin's has `:superpin:<key>`.
+  `threadKeyOfRow` gives the thread. The drop planner never sees that row. `withBusy` puts the ones
+  that wait or work after the parent they list under there.
 - Nested rows are drawn inside their parent's list item and are not items of the sortable list. A
   drop reads its neighbours' order keys, and a nested row's key belongs to another place in the
   list. `pinnedRows` and `activeRows` in `Sidebar.tsx` are the sections as a drag sees them.
@@ -132,6 +139,8 @@ Checks after a T3 update:
 - Open a nested thread, then collapse its group: the open row and its parent stay.
 - Reload: no thread is read again.
 - Hold a thread over another, in Active and in Working: it lights up and nests. Drag it back out.
+- Send a message to a thread with a finished one under it: it shows in Working too, and the finished
+  one doesn't move there.
 
 ## Ports
 

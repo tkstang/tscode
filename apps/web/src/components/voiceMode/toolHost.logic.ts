@@ -228,6 +228,16 @@ const ERROR_HINTS: Readonly<Record<string, string>> = {
     "The thread asks something else now. Read it with get_thread_status, tell Thomas it changed, and answer only with what he then says.",
   "unknown-option": "Use an option's number or its exact label from get_thread_status.",
   "unknown-question": "Give each answer its question number from get_thread_status.",
+  "text-beside-answers":
+    "Nothing was sent: the text beside answers would be lost. Where the question takes free text, put it in that question's own text: the label of every option he chose, then his notes. Otherwise tell Thomas it takes only its options, and send his choice alone only if he then says so.",
+  "text-beside-launch":
+    "Nothing was started: part of the words would be lost. Put all of what Thomas asked for in prompt for a launch, or in arguments for a skill, and leave the other fields out.",
+  "text-beside-action":
+    "Nothing was done: part of the words would be lost. A reply or steer sends text only, so put everything there. The other acts send no words and take no condition: if Thomas gave one, tell him so and ask.",
+  "free-text-not-allowed":
+    "This question takes only its options. Tell Thomas, and send his choice without his notes only if he then says so.",
+  "too-few-options-chosen":
+    "This question needs more of its options, given in options and not as text. Ask Thomas which. If he added notes, tell him they can't go with them, and send the options alone only if he then says so.",
   "option-and-text":
     "Give options or text, not both. To keep Thomas's notes, send text: the option's label, then his notes.",
 };
@@ -245,8 +255,8 @@ function proposeTool(threadMode: boolean): RealtimeTool {
     type: "function",
     name: "take_action",
     description: threadMode
-      ? "Does an act on this session's thread that Thomas asked for, at once (a reply, answer or steer goes after a 2 s undo delay). Returns done and status, or an error code to explain in plain words. answers give options by number or label, or text; text is a reply or a steer (joining the running turn); preset is a snooze."
-      : "Does an act Thomas asked for, at once (a reply, answer or launch goes after a 2 s undo delay). Returns done and status, or an error code to explain in plain words. thread is a handle; answers give options by number or label, or text; text is a reply; preset is a snooze; machine, project and prompt start a thread; skill and arguments run an allowed skill in a new thread.",
+      ? "Does an act on this session's thread that Thomas asked for, at once (a reply, answer or steer goes after a 2 s undo delay). Returns done and status, or an error code to explain in plain words. answers give options by number or label, or text, which also holds any note or condition; the outer text is only a reply or a steer (joining the running turn); preset is a snooze."
+      : "Does an act Thomas asked for, at once (a reply, answer or launch goes after a 2 s undo delay). Returns done and status, or an error code to explain in plain words. thread is a handle; answers give options by number or label, or text, which also holds any note or condition; the outer text is only a reply; preset is a snooze; machine, project and prompt start a thread; skill and arguments run an allowed skill in a new thread.",
     parameters: {
       type: "object",
       properties: {
