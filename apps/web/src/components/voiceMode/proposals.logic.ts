@@ -557,6 +557,50 @@ export function namesASkill(text: string): boolean {
   return /[\p{Sc}/]/u.test(text);
 }
 
+const fold = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/gu, " ")
+    .trim();
+
+/** One match by folded name, else a closed code. */
+export function pickNamed<T>(
+  candidates: readonly T[],
+  name: (candidate: T) => string,
+  wanted: string,
+  codes: { readonly none: string; readonly many: string },
+): T | { readonly code: string } {
+  const folded = fold(wanted);
+  if (folded === "") return { code: codes.none };
+  const exact = candidates.filter((candidate) => fold(name(candidate)) === folded);
+  const found =
+    exact.length > 0
+      ? exact
+      : candidates.filter((candidate) => fold(name(candidate)).includes(folded));
+  if (found.length === 0) return { code: codes.none };
+  return found.length === 1 ? (found[0] as T) : { code: codes.many };
+}
+
+/**
+ * The machine a launch names. It is chosen among all of them, then has to be on: with "Dev" turned
+ * off, the name must not settle for "Dev Backup".
+ */
+export function pickMachine<
+  T extends { readonly environmentId: string; readonly connected: boolean },
+>(
+  known: readonly { readonly environmentId: string; readonly label: string }[],
+  enabled: readonly T[],
+  wanted: string,
+): T | { readonly code: string } {
+  const named = pickNamed(known, (entry) => entry.label, wanted, {
+    none: "machine-not-found",
+    many: "machine-ambiguous",
+  });
+  if ("code" in named) return named;
+  const machine = enabled.find(({ environmentId }) => environmentId === named.environmentId);
+  return machine?.connected ? machine : { code: "not-connected" };
+}
+
 /**
  * Whether two machines' launch leads ("on <machine> in <project>") could run into each other: the
  * same spoken name, or one being the other plus " in …".

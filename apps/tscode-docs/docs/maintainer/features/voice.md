@@ -193,6 +193,8 @@ spoken read-back, and still refuse an act:
 
 - **Where.** A launch needs a machine and project by name, and uses the model and mode a new thread there
   would start with. It starts in the project's own folder, not a new worktree.
+- **A machine that is off is never swapped for another.** The name is matched among all machines, then that one has to be on
+  and connected. Among the enabled ones only, "Dev" would settle for "Dev Backup" (2026-12-26).
 - **Ambiguous places are refused:** when another machine and project, offline ones included, could begin
   the same words, or when another environment's name equals this machine's or runs into it with "in".
 - **Only allowed skills run** (V4), from the list in Settings. Names are letters and digits joined by

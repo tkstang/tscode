@@ -5,6 +5,7 @@ import { HandleTable } from "./handles.logic";
 import {
   buildProposal,
   machineLeadsClash,
+  pickMachine,
   type LaunchTarget,
   type ProposalContext,
 } from "./proposals.logic";
@@ -642,6 +643,25 @@ describe("propose_action", () => {
         ctx,
       ),
     ).toBe("destination-ambiguous");
+  });
+
+  it("never takes another machine for one that is turned off", () => {
+    const machine = (environmentId: string, label: string, connected = true) => ({
+      environmentId,
+      label,
+      connected,
+    });
+    const [dev, backup, studio] = [
+      machine("dev", "Dev"),
+      machine("backup", "Dev Backup"),
+      machine("studio", "Studio", false),
+    ];
+    const known = [dev, backup, studio];
+    expect(pickMachine(known, [backup, studio], "dev")).toEqual({ code: "not-connected" });
+    expect(pickMachine(known, known, "dev")).toBe(dev);
+    expect(pickMachine(known, [backup], "backup")).toBe(backup);
+    expect(pickMachine(known, known, "studio")).toEqual({ code: "not-connected" });
+    expect(pickMachine(known, known, "laptop")).toEqual({ code: "machine-not-found" });
   });
 
   it("treats machine names as clashing when one could run into the other's lead", () => {
