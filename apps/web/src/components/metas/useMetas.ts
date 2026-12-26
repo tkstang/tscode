@@ -36,11 +36,10 @@ function usePolling<T>(
       await resource.load(revision);
       if (stopped || doc.hidden) return;
       view.clearTimeout(timer);
-      if (repeat || (openingThread && resource.store.getState().failure === "away")) {
-        timer = view.setTimeout(read, MINUTE);
-      } else {
+      if (repeat) timer = view.setTimeout(read, MINUTE);
+      // After an outage, coming back to the window tries again. Only Metas on screen polls.
+      else if (resource.store.getState().failure !== "away")
         doc.removeEventListener("visibilitychange", read);
-      }
     };
     doc.addEventListener("visibilitychange", read);
     void read();
@@ -56,6 +55,12 @@ export function useMetasOnOpen(thread: ScopedThreadRef | null) {
   const { index, hasToken, refused } = useReader();
   const key = thread && JSON.stringify([thread.environmentId, thread.threadId]);
   usePolling(index, !!key && hasToken && !refused, false, undefined, key);
+}
+
+/** One read, for a launcher that just opened. */
+export function useMetasOnce(enabled: boolean) {
+  const { index, hasToken, refused } = useReader();
+  usePolling(index, enabled && hasToken && !refused, false);
 }
 
 export function useAnswer<T>(resource: Resource<T>, enabled = true, revision?: number) {
@@ -74,7 +79,7 @@ export function useThreadMeta(
   const match = thread ? matchThread(index.data, thread) : undefined;
   usePolling(
     reader.index,
-    visible && (panel || !!match) && reader.hasToken && !reader.refused,
+    visible && (panel || !!match || index.failure === "away") && reader.hasToken && !reader.refused,
     true,
   );
   return { reader, index, match };

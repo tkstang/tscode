@@ -68,58 +68,73 @@ function decoder<T>(schema: Schema.Decoder<T>) {
   const decode = Schema.decodeUnknownOption(schema);
   return (value: unknown) => Option.getOrNull(decode(value));
 }
-function entries<T>(schema: Schema.Decoder<T>, values: readonly unknown[]) {
-  const parse = decoder(schema);
-  return values.map(parse).filter((value) => value !== null);
+/** Drops entries that don't fit and records it, so a shorter list never reads as the whole one. */
+function reading() {
+  const answer = {
+    incomplete: false,
+    entries<T>(schema: Schema.Decoder<T>, values: readonly unknown[]) {
+      const read = values.map(decoder(schema)).filter((value) => value !== null);
+      if (read.length < values.length) answer.incomplete = true;
+      return read;
+    },
+  };
+  return answer;
 }
+type Reading = ReturnType<typeof reading>;
 
-function cleanMeta(value: typeof entry.Type) {
+function cleanMeta(value: typeof entry.Type, answer: Reading) {
   return {
     ...value,
-    sessions: entries(session, value.sessions).sort(
-      (a, b) => Date.parse(b.since) - Date.parse(a.since),
-    ),
-    parents: entries(id, value.parents),
-    children: entries(id, value.children),
+    sessions: answer
+      .entries(session, value.sessions)
+      .sort((a, b) => Date.parse(b.since) - Date.parse(a.since)),
+    parents: answer.entries(id, value.parents),
+    children: answer.entries(id, value.children),
   };
 }
 
 export type Meta = ReturnType<typeof cleanMeta>;
-export type Index = Map<string, Meta>;
+export type Index = Map<string, Meta> & { incomplete?: boolean };
 export type Details = NonNullable<ReturnType<typeof parseDetails>>;
 export type Listing = NonNullable<ReturnType<typeof parseListing>>;
 
 export function parseIndex(value: unknown): Index | null {
   const result = decoder(index)(value);
   if (!result) return null;
+  const answer = reading();
   const metas = new Map<string, Meta>();
-  for (const item of entries(entry, result.metas)) metas.set(item.id, cleanMeta(item));
-  return metas;
+  for (const item of answer.entries(entry, result.metas))
+    metas.set(item.id, cleanMeta(item, answer));
+  return Object.assign(metas, { incomplete: answer.incomplete });
 }
 
 export function parseDetails(value: unknown, expectedId: string) {
   const result = decoder(details)(value);
   if (!result || result.meta.id !== expectedId) return null;
-  return {
+  const answer = reading();
+  const read = {
     ...result,
-    meta: cleanMeta(result.meta),
-    openTasks: entries(task, result.openTasks).sort(
-      (a, b) => Number(!!b.blocker) - Number(!!a.blocker),
-    ),
-    proposals: entries(proposal, result.proposals),
+    meta: cleanMeta(result.meta, answer),
+    openTasks: answer
+      .entries(task, result.openTasks)
+      .sort((a, b) => Number(!!b.blocker) - Number(!!a.blocker)),
+    proposals: answer.entries(proposal, result.proposals),
   };
+  return { ...read, incomplete: answer.incomplete };
 }
 
 export function parseListing(value: unknown, commit: string, records: boolean) {
   const result = decoder(listing)(value);
   if (!result || result.commit !== commit) return null;
-  return {
+  const answer = reading();
+  const read = {
     commit,
-    files: entries(file, result.files).filter(
-      (item) => item.path.startsWith("records/") === records,
-    ),
-    records: records ? 0 : (entries(folded, result.folded)[0]?.fileCount ?? 0),
+    files: answer
+      .entries(file, result.files)
+      .filter((item) => item.path.startsWith("records/") === records),
+    records: records ? 0 : (answer.entries(folded, result.folded)[0]?.fileCount ?? 0),
   };
+  return { ...read, incomplete: answer.incomplete };
 }
 
 export function matchThread(metas: Index | null, thread: ScopedThreadRef, includeClosed = false) {

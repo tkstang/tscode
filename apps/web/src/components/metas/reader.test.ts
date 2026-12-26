@@ -79,6 +79,44 @@ it("matches both written ids, preferring open leads then the newest session", ()
   expect(matchThread(parseIndex({ ...reply, metas }), ref)?.meta.id).toBe("project");
 });
 
+it("says when entries were left out, instead of passing off a shorter list as the whole one", () => {
+  const meta = {
+    id: "harbor",
+    alias: "harbor",
+    name: "Harbor",
+    description: "",
+    kind: "area",
+    revision: 1,
+    lastActivityAt: since,
+    closed: null,
+    sessions: [],
+    parents: [],
+    children: [],
+  };
+  const { children: _children, ...damaged } = meta;
+  const index = (metas: unknown[]) => parseIndex({ generatedAt: since, metas })?.incomplete;
+  expect(index([meta])).toBe(false);
+  expect(index([meta, damaged])).toBe(true);
+  expect(index([{ ...meta, sessions: [{ role: "lead" }] }])).toBe(true);
+  const task = { id: "t", title: "Load test", status: "open", nextAction: null, blocker: null };
+  const { blocker: _blocker, ...damagedTask } = task;
+  const details = (openTasks: unknown[]) =>
+    parseDetails(
+      {
+        meta,
+        workspaceCommit: "a".repeat(40),
+        checkpoint: null,
+        rollup: null,
+        openTasks,
+        proposals: [],
+        inboxWaiting: 0,
+      },
+      "harbor",
+    );
+  expect(details([task])).toMatchObject({ incomplete: false });
+  expect(details([damagedTask])).toMatchObject({ incomplete: true, openTasks: [] });
+});
+
 it("resolves paths once inside the Meta, never against a checkout or network share", () => {
   expect(metaPath("../notes%20here.md#top", "plans/next.md")).toBe("notes here.md");
   expect(metaPath("assets/a%23b.png", "plans/next.md")).toBe("plans/assets/a#b.png");

@@ -121,7 +121,11 @@ function DetailsContent({
           </Part>
         )}
         <Part part="tasks" title="Open tasks" note={openTasks.length}>
-          {openTasks.length === 0 && <p className="text-muted-foreground">No open tasks.</p>}
+          {openTasks.length === 0 && (
+            <p className="text-muted-foreground">
+              {detail.incomplete ? "No readable open tasks." : "No open tasks."}
+            </p>
+          )}
           <ul className="flex flex-col gap-3">
             {openTasks.map((task) => {
               const active = task.status === "in-progress";

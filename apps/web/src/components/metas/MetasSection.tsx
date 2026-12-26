@@ -150,7 +150,7 @@ function Section({
                   )}
                   {detail && (
                     <Fact label="Open tasks" onClick={() => show("tasks")}>
-                      {detail.openTasks.length}
+                      {detail.incomplete ? "Incomplete" : detail.openTasks.length}
                       {blocked > 0 && (
                         <>
                           {" · "}

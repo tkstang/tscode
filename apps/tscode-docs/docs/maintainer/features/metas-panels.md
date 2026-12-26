@@ -50,11 +50,17 @@ upstream version for that store. For example, when right panels move from 17 to 
 version skips migration for existing fork users. Taking the upstream positive version skips
 filtering on downgrade and can leave an unknown tab active.
 
-A thread opening can fetch the index once a minute. Only visible Metas UI in a visible window keeps
-polling. Details follow revision changes. Two concurrent reads leave room for other devices on the
+The migration keeps the known terminals when it comes from the same upstream version, whose shape is
+equal. Without them, a terminal closed elsewhere would keep its tab.
+
+A thread opening can fetch the index once a minute, and so can opening the right panel. Only visible
+Metas UI in a visible window keeps polling, during an outage too. With the section and panels closed,
+coming back to the window or opening a thread tries again. Details follow revision changes. Two concurrent reads leave room for other devices on the
 four-slot service. A busy service gets one quick retry. Outages dim the last answer and show its age.
 Without a cached answer, panels offer Retry. The section shows only what the index can supply
-and disappears if the index is unavailable too. A refused token clears answers and reports the
+and disappears if the index is unavailable too. Entries that don't fit the contract are left out, and
+the panels, the section and the launcher say so, because a shortened list would read as “no tasks” or
+“no Meta”. A refused token clears answers and reports the
 problem in Settings and open panels. Closing a Meta removes its section. Its details and files
 remain readable, with the outcome and date in the header. Files shows when the listing was read.
 The commit in the tooltip identifies a snapshot of the whole workspace, so it can change even

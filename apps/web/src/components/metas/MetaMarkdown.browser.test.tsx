@@ -2,13 +2,14 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { expect, it, vi } from "vite-plus/test";
 import { cdp, userEvent } from "vite-plus/test/browser";
-import { render } from "../../../test/render";
+import { fakeTimers, render } from "../../../test/render";
 import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
 import { parseDetails, parseIndex } from "./contract";
 import { MetaMarkdown } from "./MetaMarkdown";
 import { MetaPanel } from "./MetaPanel";
 import { openMeta, useSelection } from "./navigation";
 import { useReader } from "./reader";
+import { useMetasOnOpen, useThreadMeta } from "./useMetas";
 
 const threadRef = { environmentId: EnvironmentId.make("env"), threadId: ThreadId.make("chat") };
 const commit = "a".repeat(40);
@@ -104,7 +105,7 @@ it("moves focus to a linked Meta's heading, but never away from typing", async (
   const key = "tkstang:metas:reader";
   const update = () =>
     window.dispatchEvent(new StorageEvent("storage", { key, storageArea: localStorage }));
-  const fetch = vi.spyOn(window, "fetch").mockReturnValue(new Promise(() => {}));
+  const fetch = vi.spyOn(window, "fetch").mockRejectedValue(new TypeError("offline"));
   localStorage.setItem(
     key,
     JSON.stringify({ address: "https://reader.invalid", token: "metas_reader_demo" }),
@@ -175,5 +176,43 @@ it("moves focus to a linked Meta's heading, but never away from typing", async (
     localStorage.removeItem(key);
     update();
     useRightPanelStore.setState(useRightPanelStore.getInitialState());
+  }
+});
+
+it("stops asking during an outage once no part of Metas is on screen", async () => {
+  const key = "tkstang:metas:reader";
+  const update = () =>
+    window.dispatchEvent(new StorageEvent("storage", { key, storageArea: localStorage }));
+  localStorage.setItem(
+    key,
+    JSON.stringify({ address: "https://reader.invalid", token: "metas_reader_demo" }),
+  );
+  update();
+  const fetch = vi.spyOn(window, "fetch").mockRejectedValue(new TypeError("offline"));
+  const Chat = () => {
+    useMetasOnOpen(threadRef);
+    return null;
+  };
+  const Section = () => {
+    useThreadMeta(threadRef);
+    return null;
+  };
+  try {
+    using _timers = fakeTimers();
+    await using screen = await render(<Chat />);
+    await vi.advanceTimersByTimeAsync(6 * 60_000);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await screen.rerender(
+      <>
+        <Chat />
+        <Section />
+      </>,
+    );
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    expect(fetch.mock.calls.length).toBeGreaterThanOrEqual(3);
+  } finally {
+    fetch.mockRestore();
+    localStorage.removeItem(key);
+    update();
   }
 });

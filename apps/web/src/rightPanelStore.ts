@@ -152,6 +152,11 @@ export function decodeThreadSurface(surface: object): ThreadSurface | null {
 const RIGHT_PANEL_STORAGE_KEY = "t3code:right-panel-state:v2";
 // Custom (tkstang/metas-panels): a distinct version makes older builds filter unknown tabs on downgrade.
 const RIGHT_PANEL_STORAGE_VERSION = -17;
+const persistedTerminalObservations = (persisted: unknown) => {
+  const saved = (persisted as Partial<RightPanelStoreState> | null)
+    ?.terminalObservationsByThreadKey;
+  return saved ? { terminalObservationsByThreadKey: saved } : {};
+};
 
 export const PULL_REQUESTS_PANEL_REF = scopeThreadRef(
   EnvironmentId.make("pull-requests-panel"),
@@ -1866,7 +1871,13 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
           ),
         ),
       }),
-      migrate: migratePersistedRightPanelState,
+      // Custom (tkstang/metas-panels): T3's own version stores the same shape, so keep its terminals.
+      migrate: (persisted, version) => ({
+        ...migratePersistedRightPanelState(persisted),
+        ...(Math.abs(version) === Math.abs(RIGHT_PANEL_STORAGE_VERSION)
+          ? persistedTerminalObservations(persisted)
+          : {}),
+      }),
       onRehydrateStorage: () => (state) => {
         for (const thread of Object.values(state?.byThreadKey ?? {})) {
           for (const surface of thread.surfaces) {

@@ -7,6 +7,7 @@ import { useStore } from "zustand";
 import { lazyPanel } from "~/lib/lazyPanel";
 import { useReader } from "./reader";
 import { matchThread } from "./contract";
+import { useMetasOnce } from "./useMetas";
 import { openMeta, useSelection, type PanelProps } from "./navigation";
 
 export const MetaDetails = lazyPanel<PanelProps>(() => import("./MetaDetails"));
@@ -17,6 +18,7 @@ export function useMetasActions(ref: MetasRef) {
   const reader = useReader();
   const { data: index, failure } = useStore(reader.index.store);
   const selected = useSelection(ref);
+  useMetasOnce(!!ref);
   if (!ref || !reader.hasToken) return [];
   const match = matchThread(index, ref);
   const target = selected && index?.has(selected.id) ? selected : null;
@@ -45,7 +47,9 @@ export function useMetasActions(ref: MetasRef) {
       : failure
         ? "Metas isn't answering."
         : index
-          ? "This thread has no open Meta."
+          ? index.incomplete
+            ? "Part of Metas' answer couldn't be read."
+            : "This thread has no open Meta."
           : "Reading Metas…",
     onClick: () => {
       if (match) openMeta(ref, target ?? { id: match.meta.id, back: [] }, action.kind);

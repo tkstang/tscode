@@ -68,6 +68,23 @@ export function ClosedStatus({ closed }: Pick<Meta, "closed">) {
 
 // An outer read already said that Metas is away; the reads inside it stay quiet.
 const Announced = createContext(false);
+const AnnouncedIncomplete = createContext(false);
+
+const isIncomplete = (data: unknown) =>
+  typeof data === "object" && data !== null && "incomplete" in data && data.incomplete === true;
+
+function Incomplete({ data, children }: { data: unknown; children: ReactNode }) {
+  const announced = use(AnnouncedIncomplete);
+  if (announced || !isIncomplete(data)) return children;
+  return (
+    <AnnouncedIncomplete value={true}>
+      <FileSurfaceNotice>
+        Part of this answer couldn't be read, so something may be missing here.
+      </FileSurfaceNotice>
+      {children}
+    </AnnouncedIncomplete>
+  );
+}
 
 export function ReadState({
   answer,
@@ -109,13 +126,14 @@ export function ReadState({
       </div>
     );
   }
-  if (!answer.failure || announced) return children;
+  const content = <Incomplete data={answer.data}>{children}</Incomplete>;
+  if (!answer.failure || announced) return content;
   return (
     <Announced value={true}>
       <FileSurfaceNotice>
         Metas is unavailable. Last read {answer.at && <RelativeTime timestamp={answer.at} />}
       </FileSurfaceNotice>
-      <div className="flex min-h-0 flex-1 flex-col opacity-60">{children}</div>
+      <div className="flex min-h-0 flex-1 flex-col opacity-60">{content}</div>
     </Announced>
   );
 }
@@ -183,7 +201,7 @@ function Panel({ Content, ...props }: PanelProps & { Content: ComponentType<Cont
       ) : (
         <>
           <BackBar back={back} />
-          <Message title="No linked Meta" />
+          <Message title={index.data?.incomplete ? "No readable Meta" : "No linked Meta"} />
         </>
       )}
     </ReadState>

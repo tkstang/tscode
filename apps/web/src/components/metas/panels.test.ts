@@ -1,4 +1,5 @@
 // Custom (tkstang/metas-panels)
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { expect, it } from "vite-plus/test";
 import { selectThreadRightPanelState, useRightPanelStore } from "../../rightPanelStore";
@@ -15,6 +16,14 @@ it("round trips singleton tabs and closed history under versions distinct from u
   const saved = await storage!.getItem(name!);
   const read = () => selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, ref);
   expect(saved!.version).toBeLessThan(0);
+  // Coming from T3's own version: without the known terminals, a closed one would keep its tab.
+  const terminals = { [scopedThreadKey(ref)]: { ids: ["one"], snapshotId: "server" } };
+  await storage!.setItem(name!, {
+    state: { ...saved!.state, terminalObservationsByThreadKey: terminals } as never,
+    version: -saved!.version!,
+  });
+  await persist.rehydrate();
+  expect(useRightPanelStore.getState().terminalObservationsByThreadKey).toEqual(terminals);
   useRightPanelStore.setState(useRightPanelStore.getInitialState());
   await storage!.setItem(name!, saved!);
   await persist.rehydrate();
