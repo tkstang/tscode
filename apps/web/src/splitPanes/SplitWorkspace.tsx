@@ -16,6 +16,7 @@ import { startPaletteThreadDrag } from "../components/CommandPalette.drag";
 import { useThreadContextDragActive } from "../components/chat/threadContextDrag";
 import { ThreadRouteView } from "../components/ThreadRouteView";
 import { sideChatShortcutOwner } from "../components/chat/useChatShortcuts";
+import { threadKeyOfRow } from "../components/sidebar/superpin/superpinRows.logic";
 import { toastManager } from "../components/ui/toast";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { useStableCallback } from "../hooks/useStableCallback";
@@ -547,8 +548,8 @@ function useOptionClickToSplit(anchor: ScopedThreadRef | null) {
     const target = event.target instanceof Element ? event.target : null;
     if (target === null || target.closest("button, a, input") !== null) return;
     const row = target.closest<HTMLElement>("[data-sidebar-row]");
-    const key = row?.dataset.superpin ?? row?.dataset.sidebarRow;
-    const clicked = key == null ? null : parseScopedThreadKey(key);
+    const id = row?.dataset.sidebarRow;
+    const clicked = id === undefined ? null : parseScopedThreadKey(threadKeyOfRow(id));
     // Shelf, group and draft rows carry the same attribute; only a listed thread can be a pane.
     if (clicked === null || readThreadShell(clicked) === null) return;
     const split = findSplitForThread(useSplitPanesStore.getState(), anchor);

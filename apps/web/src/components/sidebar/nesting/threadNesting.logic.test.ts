@@ -15,7 +15,8 @@ import {
   decodeNestingSettings,
   isRowShown,
   nestThreads,
-  withNestedBeside,
+  withBusyRows,
+  withCarriedRows,
 } from "./threadNesting.logic";
 import { useThreadNestingStore } from "./threadNestingStore";
 
@@ -28,7 +29,10 @@ function thread(id: string, more: Partial<EnvironmentThreadShell> = {}): Environ
 }
 const inGroup = (id: string) => ({ group: { id, name: id } });
 
-/** The list nested by `links` from child to parent, as `parent > child, child` lines. `*` is busy. */
+/**
+ * The list nested by `links` from child to parent, as `parent > child, child` lines: first the open
+ * Needs you and Working, then the rest. `active` also names the threads away in those.
+ */
 function nested(
   active: readonly EnvironmentThreadShell[],
   links: Readonly<Record<string, string>>,
@@ -39,72 +43,80 @@ function nested(
     hosts?: ReadonlyArray<readonly EnvironmentThreadShell[]>;
   } = {},
 ) {
-  const [environmentId] = keyOf([...active, ...(more.hosts ?? []).flat()][0]!).split(":");
-  const { sections, nests, parentKeys } = nestThreads({
+  const [environmentId] = keyOf(active[0]!).split(":");
+  const hosts = more.hosts ?? [];
+  const { sections, nests, parentKeys, busyKeys } = nestThreads({
     sections: [more.pinned ?? [], active],
-    away: more.away ?? (more.hosts ?? []).flat(),
-    hosts: more.hosts ?? [],
+    away: more.away ?? hosts.flat(),
+    hosts,
     keyOf,
     startedBy: (key) => {
       const parent = links[key.slice(environmentId!.length + 1)];
       return parent === undefined ? null : `${environmentId}:${parent}`;
     },
   });
-  return [...(more.hosts ?? []).flat(), ...sections.flat()]
-    .filter((row) => !parentKeys.has(keyOf(row)))
-    .map((row) => {
-      const nest = nests.get(keyOf(row));
-      if (!nest) return row.id;
-      const away = nest.away.length > 0 ? ` (away ${nest.away.map(({ id }) => id)})` : "";
-      const busy = nest.busy.map(({ id }) => `${id}*`);
-      return `${row.id} > ${[...busy, ...nest.nested.map(({ id }) => id)].join(", ")}${away}`;
-    });
+  const line = (row: EnvironmentThreadShell, under: readonly EnvironmentThreadShell[]) =>
+    under.length === 0 ? row.id : `${row.id} > ${under.map(({ id }) => id).join(", ")}`;
+  return {
+    away: hosts
+      .flat()
+      .filter((row) => !busyKeys.has(keyOf(row)))
+      .map((row) => line(row, nests.get(keyOf(row))?.busy ?? [])),
+    rest: sections
+      .flat()
+      .filter((row) => !parentKeys.has(keyOf(row)) || busyKeys.has(keyOf(row)))
+      .map((row) => {
+        const nest = nests.get(keyOf(row));
+        const count = nest?.nested.length ? nest.away.map(({ id }) => id) : [];
+        return line(row, nest?.nested ?? []) + (count.length > 0 ? ` (away ${count})` : "");
+      }),
+  };
 }
 
 describe("nestThreads", () => {
   it("lists a grandchild under the topmost listed ancestor, also past one listed elsewhere", () => {
     const [a, b, c] = [thread("a"), thread("b"), thread("c")];
     const links = { b: "a", c: "b" };
-    expect(nested([c, b, a], links)).toEqual(["a > c, b"]);
-    expect(nested([c, a], links, { away: [b] })).toEqual(["a > c (away b)"]);
+    expect(nested([c, b, a], links).rest).toEqual(["a > c, b"]);
+    expect(nested([c, b, a], links, { away: [b] }).rest).toEqual(["a > c (away b)"]);
   });
 
-  it("lists quiet threads under their starter in an open Needs you or Working", () => {
+  it("keeps a row for a waiting or working thread in its place while quiet ones are under it", () => {
     const [a, b, c, d] = [thread("a"), thread("b"), thread("c"), thread("d")];
     const links = { b: "a", c: "b", d: "a" };
-    expect(nested([c, b], links, { hosts: [[d], [a]] })).toEqual(["d", "a > c, b (away d)"]);
-    // The nearest one there holds it, as that one is never nested itself.
-    expect(nested([c, a], links, { hosts: [[b]] })).toEqual(["b > c", "a"]);
-    // A waiting thread colors the count of the nearest ancestor that shows one.
-    const chain = { b: "a", c: "b", d: "a" };
-    expect(nested([d, a], chain, { hosts: [[b], [c]] })).toEqual(["b", "c", "a > d (away b,c)"]);
-    // A closed section would hide them, so they stay in their own.
-    expect(nested([c, b], links, { away: [a, d] })).toEqual(["b > c"]);
+    const all = [d, c, a, b];
+    const under = ["a > c, b (away d)"];
+    // Whether its section is open or closed.
+    expect(nested(all, links, { hosts: [[d], [a]] })).toEqual({ away: ["d", "a"], rest: under });
+    expect(nested(all, links, { away: [d, a] }).rest).toEqual(under);
+    // With no quiet one it can hold, it only lists there.
+    expect(nested([b, a], links, { hosts: [[], [a, b]] })).toEqual({ away: ["a > b"], rest: [] });
     const inG = thread("a", inGroup("g"));
-    expect(nested([b], links, { hosts: [[inG]] })).toEqual(["a", "b"]);
+    expect(nested([inG, b], links, { hosts: [[inG]] })).toEqual({ away: ["a"], rest: ["b"] });
   });
 
   it("lists a waiting or working thread under its starter only while both are in one section", () => {
     const [a, b, c, d] = [thread("a"), thread("b"), thread("c"), thread("d")];
     const links = { b: "a", c: "b", d: "b" };
-    expect(nested([d], links, { hosts: [[], [b, c, a]] })).toEqual(["a > b*, c*, d"]);
-    expect(nested([], links, { hosts: [[b], [a]] })).toEqual(["b", "a"]);
+    expect(nested([a, b, c, d], links, { hosts: [[], [b, c, a]] })).toEqual({
+      away: ["a > b, c"],
+      rest: ["a > d (away b,c)"],
+    });
+    expect(nested([a, b], links, { hosts: [[b], [a]] })).toEqual({ away: ["b", "a"], rest: [] });
     // The pin holds the starter's place, not that of what it started.
-    const pin = { pinnedAt: NOW };
-    // One without an arrow can't say how many more there are, so the one above it does.
-    const [q, e] = [thread("q"), thread("e")];
-    expect(nested([e, q], { ...links, a: "q", e: "q", c: "a" }, { hosts: [[c], [a, b]] })).toEqual([
-      "c",
-      "a > b*",
-      "q > e (away c,a)",
-    ]);
-    expect(nested([], links, { hosts: [[], [thread("b", pin), c, a]] })).toEqual(["b > c*", "a"]);
+    const pinned = thread("b", { pinnedAt: NOW });
+    expect(nested([a, c], links, { pinned: [pinned], hosts: [[], [pinned, c, a]] })).toEqual({
+      away: ["b > c", "a"],
+      rest: [],
+    });
   });
 
   it("nests only within one group, and never a pinned thread", () => {
     const pin = { pinnedAt: NOW };
-    expect(nested([thread("b"), thread("a", inGroup("g"))], { b: "a" })).toEqual(["b", "a"]);
-    expect(nested([thread("b")], { b: "a" }, { pinned: [thread("a", pin)] })).toEqual(["a > b"]);
+    expect(nested([thread("b"), thread("a", inGroup("g"))], { b: "a" }).rest).toEqual(["b", "a"]);
+    expect(nested([thread("b")], { b: "a" }, { pinned: [thread("a", pin)] }).rest).toEqual([
+      "a > b",
+    ]);
     expect(
       nested(
         [thread("other")],
@@ -116,7 +128,7 @@ describe("nestThreads", () => {
             thread("c", inGroup("g")),
           ],
         },
-      ),
+      ).rest,
     ).toEqual(["a > c", "b", "other"]);
   });
 });
@@ -131,7 +143,7 @@ function randomFrom(seed: number) {
   return { next, chance: (percent: number) => next(100) < percent };
 }
 
-it("shows every listed thread exactly once, whatever nests", () => {
+it("shows every thread once in its section, whatever nests, and twice only above quiet ones", () => {
   for (let seed = 0; seed < 400; seed += 1) {
     const { next, chance } = randomFrom(seed);
     const threads = Array.from({ length: 1 + next(14) }, (_, index) =>
@@ -165,56 +177,60 @@ it("shows every listed thread exactly once, whatever nests", () => {
       { hiddenKeys: outsideSpace, automationKeys: new Set() },
       keyOf,
     );
+    const away = [...partition.needsInputThreads, ...partition.workingThreads];
+    // As the sidebar has it: each section with the threads away from it, at their places.
+    const withAway = (
+      rows: readonly EnvironmentThreadShell[],
+      places: readonly EnvironmentThreadShell[],
+    ) => places.filter((row) => rows.includes(row) || away.includes(row));
     const before = [
-      partition.pinnedThreads,
+      withAway(partition.pinnedThreads, partition.pinnedPlaces),
       sortSidebarThreads(
-        partition.activeThreads,
+        withAway(partition.activeThreads, partition.activePlaces),
         { threads: THREAD_SORTS[next(4)]!, groups: GROUP_SORTS[next(3)]! },
         { places: partition.activePlaces, flat: false },
       ),
     ];
-    const away = [...partition.needsInputThreads, ...partition.workingThreads];
-    const hostSections = [
+    const hosts = [
       chance(70) ? partition.needsInputThreads : [],
       chance(70) ? partition.workingThreads : [],
     ];
-    const hosts = hostSections.flat();
     const nesting = nestThreads({
       sections: before,
       away,
-      hosts: hostSections,
+      hosts,
       keyOf,
       startedBy: (key) => (detached.has(key) ? null : (links.get(key) ?? null)),
     });
-    const { sections, carried, nests, parentKeys, busyKeys } = nesting;
-    const withCarried = (rows: readonly EnvironmentThreadShell[]) =>
-      withNestedBeside(nesting, rows, keyOf);
-    const listed = withCarried([...hosts, ...sections.flat()]);
-    const byKey = new Map(listed.map((row) => [keyOf(row), row]));
+    const { sections, carried, nests, parentKeys, busyKeys, keptKeys } = nesting;
+    const awayKeys = new Set(away.map(keyOf));
 
-    // Each section still holds its own threads, but for those listed under one elsewhere.
-    const carriedKeys = new Set([...carried.values()].flat().map(keyOf));
-    expect(
-      sections.map((rows) => rows.map(keyOf).sort()),
-      `list ${seed}`,
-    ).toEqual(
-      before.map((rows) =>
-        rows
+    // Needs you and Working list their own threads, each once.
+    for (const host of hosts) {
+      expect(withBusyRows(nesting, host, keyOf).map(keyOf).sort(), `list ${seed}`).toEqual(
+        host.map(keyOf).sort(),
+      );
+    }
+    // The rest lists every quiet thread once, and those away only with quiet ones under them.
+    const listed = withCarriedRows(nesting, sections.flat(), keyOf);
+    const byKey = new Map(listed.map((row) => [keyOf(row), row]));
+    expect(listed.map(keyOf).sort(), `list ${seed}`).toEqual(
+      [
+        ...before
+          .flat()
           .map(keyOf)
-          .filter((key) => !carriedKeys.has(key))
-          .sort(),
-      ),
+          .filter((key) => !awayKeys.has(key)),
+        ...keptKeys,
+      ].sort(),
     );
-    const drawn = listed.flatMap((row) =>
-      parentKeys.has(keyOf(row))
-        ? []
-        : [row, ...(nests.get(keyOf(row))?.busy ?? []), ...(nests.get(keyOf(row))?.nested ?? [])],
-    );
-    expect(drawn.map(keyOf).sort(), `list ${seed}`).toEqual(listed.map(keyOf).sort());
+    for (const key of keptKeys) {
+      expect(nests.get(key)!.nested.length, `list ${seed}`).toBeGreaterThan(0);
+      expect(parentKeys.has(key), `list ${seed}`).toBe(false);
+    }
     expect(
       [
-        ...listed,
-        ...away.filter((row) => !hosts.includes(row)),
+        ...before.flat().filter((row) => !awayKeys.has(keyOf(row))),
+        ...away,
         ...partition.snoozedThreads,
         ...partition.settledThreads,
       ]
@@ -222,19 +238,23 @@ it("shows every listed thread exactly once, whatever nests", () => {
         .sort(),
       `list ${seed}`,
     ).toEqual(keys.filter((key) => !outsideSpace.has(key)).sort());
+    // What is nested is drawn under its parent, and nothing else is there.
+    const drawn = listed.flatMap((row) =>
+      parentKeys.has(keyOf(row)) ? [] : [row, ...(nests.get(keyOf(row))?.nested ?? [])],
+    );
+    expect(drawn.map(keyOf).sort(), `list ${seed}`).toEqual(listed.map(keyOf).sort());
+    expect([...carried.values()].flat().every((row) => !awayKeys.has(keyOf(row)))).toBe(true);
     // A nested row has its parent's group, and that parent is not nested itself.
+    const known = new Map(threads.map((row) => [keyOf(row), row]));
     for (const [key, parent] of parentKeys) {
       expect(parentKeys.has(parent), `list ${seed}`).toBe(false);
-      expect(byKey.get(key)!.group?.id, `list ${seed}`).toBe(byKey.get(parent)!.group?.id);
+      expect(known.get(key)!.group?.id, `list ${seed}`).toBe(known.get(parent)!.group?.id);
     }
 
     // Folding hides rows, never the open one or the parent it is drawn in.
     const [collapsedGroups, unfolded] = [new Set([`g${next(3)}`]), pick(50)];
     const openThreadKey = listed.length > 0 ? keyOf(listed[next(listed.length)]!) : null;
-    // Needs you and Working have no group headings.
-    const isCollapsed = (key: string) =>
-      collapsedGroups.has(byKey.get(key)!.group?.id ?? "") &&
-      !hosts.includes(byKey.get(parentKeys.get(key) ?? key)!);
+    const isCollapsed = (key: string) => collapsedGroups.has(byKey.get(key)!.group?.id ?? "");
     const isShown = (key: string) =>
       isRowShown({
         key,

@@ -3,12 +3,14 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useEffect, useState } from "react";
 
+import { isAwayRow, threadKeyOfRow } from "../superpin/superpinRows.logic";
 import { mayHaveLaunchLink, requestLaunchLinks, useLaunchLinksStore } from "./launchLinks";
 import {
   isRowShown,
   nestThreads,
   type ThreadNesting,
-  withNestedBeside,
+  withBusyRows,
+  withCarriedRows,
 } from "./threadNesting.logic";
 import { setNestsUnfolded, useThreadNestingStore } from "./threadNestingStore";
 
@@ -25,12 +27,13 @@ export function useThreadNesting(input: {
   readonly enabled: boolean;
   /** Filtered rows that list only while they are open. Rows nested there would go with them. */
   readonly filteredKeys: ReadonlySet<string>;
+  /** Pinned, the main list and the superpins, with the `away` threads that belong there. */
   readonly pinned: readonly Thread[];
   readonly active: readonly Thread[];
   readonly superpins: { readonly hosts: readonly Thread[]; readonly solo: ReadonlySet<string> };
   /** The same Space's rows in Needs input and Working. */
   readonly away: readonly Thread[];
-  /** Those of them whose section is open. A closed one would hide what nests there. */
+  /** Those of them whose section is open, by section. */
   readonly hosts: ReadonlyArray<readonly Thread[]>;
   readonly connectedEnvironmentIds: readonly EnvironmentId[];
 }) {
@@ -42,7 +45,7 @@ export function useThreadNesting(input: {
   const links = enabled ? knownLinks : NO_LINKS;
   const connected = new Set(input.connectedEnvironmentIds);
   const unread = enabled
-    ? [...input.pinned, ...input.active, ...input.away, ...input.superpins.hosts]
+    ? [...new Set([...input.pinned, ...input.active, ...input.away, ...input.superpins.hosts])]
         .filter((thread) => mayHaveLaunchLink(thread) && connected.has(thread.environmentId))
         .map(keyOf)
         .filter((key) => knownLinks[key] === undefined)
@@ -73,20 +76,22 @@ export function useThreadNesting(input: {
   const startedBy = (key: string) =>
     placeOf(key) ??
     (detached.has(key) ? null : ((links as Readonly<Record<string, string | null>>)[key] ?? null));
+  const awayKeys = new Set(input.away.map(keyOf));
   const nesting = nestThreads<Thread>({
     sections: [input.pinned, input.active, input.superpins.hosts],
     away: input.away,
     hosts: input.hosts,
     holdsNoRows: input.filteredKeys,
     keyOf,
-    startedBy: (key) => (input.superpins.solo.has(key) ? null : startedBy(key)),
+    startedBy: (key) =>
+      input.superpins.solo.has(key) && !awayKeys.has(key) ? null : startedBy(key),
   });
   return {
     ...nesting,
     enabled,
     startedBy,
-    /** `rows` of a section, with what lists under each right after it, also from another section. */
-    withCarried: (rows: readonly Thread[]) => withNestedBeside(nesting, rows, keyOf),
+    withCarried: (rows: readonly Thread[]) => withCarriedRows(nesting, rows, keyOf),
+    withBusy: (rows: readonly Thread[]) => withBusyRows(nesting, rows, keyOf),
   };
 }
 
@@ -95,6 +100,9 @@ export function useShownThreads(input: {
   readonly nesting: Pick<ThreadNesting<Thread>, "nests" | "parentKeys" | "busyKeys">;
   /** Every listed thread in order, whether its row is drawn or not. */
   readonly threadKeys: readonly string[];
+  /** Their rows in order. A thread can have a second one. */
+  readonly rowIds: readonly string[];
+  readonly superpinned: ReadonlyMap<string, Thread>;
   readonly outlines: ReadonlyMap<string, { readonly collapsed: boolean }>;
   readonly openThreadKey: string | null;
 }) {
@@ -122,13 +130,20 @@ export function useShownThreads(input: {
     ),
   );
   return {
-    orderedThreadKeys: input.threadKeys.filter((key) => shown.has(key)),
+    // A folded group can hide a thread's row, but never the one in Pinned, Needs you or Working.
+    orderedThreadKeys: [
+      ...new Set(
+        input.rowIds
+          .filter((id) => isAwayRow(id) || shown.has(id) || input.superpinned.has(id))
+          .map(threadKeyOfRow),
+      ),
+    ],
     shownKeys: shown,
-    /** By the key of the thread they list under. */
+    /** Quiet ones, by the key of the thread they list under. */
     shownNested: new Map(
-      [...nests].map(([key, { busy, nested }]) => [
+      [...nests].map(([key, { nested }]) => [
         key,
-        [...busy, ...nested].map(keyOf).filter((nestedKey) => shown.has(nestedKey)),
+        nested.map(keyOf).filter((nestedKey) => shown.has(nestedKey)),
       ]),
     ),
     unfoldedKeys: unfolded,

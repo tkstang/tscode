@@ -73,6 +73,7 @@ In **Settings → Custom T3 → Sidebar**, under **Sidebar environment names**, 
 - Dragging to reorder is off unless both sorts are set to Your own order. Dragging to nest still works.
 - A pinned thread never nests under another. Nests are one level deep.
 - Folding a nest never hides a thread that waits or works. It lists in **Needs you** or **Working**.
+- A thread that waits or works shows twice while finished ones are nested under it: in **Needs you** or **Working**, and in its usual place with those under it.
 - A hidden thread still lists when it needs you, or when it failed and you haven't seen it.
 - Looks, sorting, nesting, hiding and nicknames are saved on this device only.
 

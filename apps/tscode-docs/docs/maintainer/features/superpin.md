@@ -11,7 +11,8 @@ thread in a fixed place while its usual row still moves (dec_iahiy7oxh6tw).
 - Right-click a thread and choose **Superpin**, or use **Superpin thread** in its header menu or the
   command palette. Drag superpins among themselves to set their order across Spaces.
 - A grouped thread keeps its group row, even in a pinned group. Folding the group leaves the superpin
-  visible. An idle thread without a group lists just once, with any nested threads under it.
+  visible. A thread without a group lists its nested threads under the superpin, and has no other row
+  while it is idle.
 - Needs you, Working, Snoozed and Settled keep their own rows. A project folder keeps the usual grouped
   thread. A superpin follows the open Space and the sidebar filters. Archiving removes the row from view.
 - **Unpin** clears both kinds of pin. Undo restores the kinds and order the thread had before.

@@ -5,6 +5,7 @@ import { useLayoutEffect, useState } from "react";
 
 import type { SidebarSection } from "../../Sidebar.logic";
 import { outlineGroupId } from "../SidebarThreadGroup";
+import { awayRowId, threadKeyOfRow } from "../superpin/superpinRows.logic";
 
 interface Point {
   readonly x: number;
@@ -49,14 +50,19 @@ const DRIFT_PX = 12;
 
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const rowElement = (key: string) =>
-  document.querySelector<HTMLElement>(
-    `[data-app-sidebar] [data-sidebar-row="${CSS.escape(key)}"]`,
-  ) ??
-  document.querySelector<HTMLElement>(`[data-app-sidebar] [data-superpin="${CSS.escape(key)}"]`);
+  [key, `:superpin:${key}`, awayRowId(key)]
+    .map((row) =>
+      document.querySelector<HTMLElement>(
+        `[data-app-sidebar] [data-sidebar-row="${CSS.escape(row)}"]`,
+      ),
+    )
+    .find((row) => row !== null) ?? null;
 const scrollTopOf = (key: string) =>
   rowElement(key)?.closest('[data-slot="scroll-area-viewport"]')?.scrollTop ?? 0;
-/** From a nest's first row to its last. A group's own threads are list items of their own. */
-const nestBounds = (parentKey: string): DOMRect | undefined => {
+/** From the first row to the last of the nest a row is in. A group's own threads are list items of their own. */
+const nestBounds = (draggedKey: string): DOMRect | undefined => {
+  const parentKey = rowElement(draggedKey)?.dataset.sidebarParent;
+  if (parentKey === undefined) return undefined;
   const parent = rowElement(parentKey)?.closest("li")?.getBoundingClientRect();
   if (parent === undefined) return undefined;
   const bottoms = [
@@ -127,12 +133,13 @@ function createNestDrop() {
   const rowAt = (point: Point) => {
     for (const element of document.elementsFromPoint(point.x, point.y)) {
       const row = element.closest<HTMLElement>("[data-sidebar-row]");
-      const key = row?.dataset.superpin ?? row?.dataset.sidebarRow;
+      const key = row?.dataset.sidebarRow && threadKeyOfRow(row.dataset.sidebarRow);
       if (key !== undefined && (key !== draggedKey || row?.dataset.superpin !== undefined)) {
-        // A superpin and its unfolded children are outside the section sort.
-        const superpinRow = row?.closest<HTMLElement>('li[data-thread-item^=":superpin:"]')?.dataset
-          .threadItem;
-        return { key, superpinRow };
+        // Superpins, second rows in Needs you or Working, and what is under them never sort.
+        const secondRow = row?.closest<HTMLElement>(
+          'li[data-thread-item^=":superpin:"], li[data-thread-item^=":away:"]',
+        )?.dataset.threadItem;
+        return { key, secondRow };
       }
     }
     return null;
@@ -149,7 +156,7 @@ function createNestDrop() {
     if (hit?.key === draggedKey) return null;
     const at = hit?.key ?? null;
     if (outlineGroupId(draggedKey) !== undefined) {
-      if (hit?.superpinRow) return null;
+      if (hit?.secondRow) return null;
       // A group moves others by its whole height, so the one in sight under its heading counts, and
       // the sorting only over the gap.
       const over = at ?? (input.sorts(draggedKey) ? overKey : null);
@@ -160,7 +167,7 @@ function createNestDrop() {
     // Rows that move aside leave the pointer over a gap, so there the sorting says which one it is.
     // Needs you, Working and inner groups never sort.
     const key =
-      !hit?.superpinRow &&
+      !hit?.secondRow &&
       input.sorts(draggedKey) &&
       section !== "needsInput" &&
       section !== "working" &&
@@ -170,13 +177,15 @@ function createNestDrop() {
     const parentKey = key === null ? null : resolveParent(draggedKey, key);
     if (parentKey === null) return null;
     const highlightKey =
-      hit?.superpinRow === `:superpin:${parentKey}` ? hit.superpinRow : parentKey;
+      hit?.secondRow !== undefined && threadKeyOfRow(hit.secondRow) === parentKey
+        ? hit.secondRow
+        : parentKey;
     return { draggedKey, parentKey, highlightKey };
   };
   const outTarget = (point: Point): NestDropTarget | null => {
     const parentKey = draggedKey === null ? undefined : input?.parentKeys.get(draggedKey);
     if (draggedKey === null || parentKey === undefined) return null;
-    const nest = nestBounds(parentKey);
+    const nest = nestBounds(draggedKey);
     if (nest === undefined || contains(nest, point)) return null;
     const key = rowAt(point)?.key ?? null;
     const lights = key !== null && input?.isOwnHeading(draggedKey, key);
@@ -186,7 +195,7 @@ function createNestDrop() {
     if (draggedKey === null || input === null || outlineGroupId(draggedKey) !== undefined)
       return null;
     const hit = rowAt(point);
-    if (hit === null || hit.superpinRow || hit.key === draggedKey) return null;
+    if (hit === null || hit.secondRow || hit.key === draggedKey) return null;
     const heading = input.joins(draggedKey, hit.key);
     return heading === null ? null : { draggedKey, parentKey: heading, highlightKey: heading };
   };

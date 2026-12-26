@@ -357,11 +357,9 @@ export function partitionThreadList<T extends PartitionableThread>(
     thread.pinnedAt != null || (thread.group != null && pinnedGroups.has(thread.group.id));
   // An unpinned member of a pinned group holds a place in that group too.
   const pinnedAway = away.filter(holdsPinnedPlace);
-  // Ungrouped working threads return to the top of Active instead, as the Working shelf does.
-  const activeWorking = [
-    ...workingAway.filter((thread) => thread.group && !holdsPinnedPlace(thread)),
-    ...needsInput.filter((thread) => !holdsPinnedPlace(thread)),
-  ];
+  // An ungrouped working thread keeps one too, for the threads it started (tkstang/thread-nesting),
+  // until it returns to the top of Active as the Working shelf has it.
+  const activeWorking = away.filter((thread) => !holdsPinnedPlace(thread));
   const pinnedAndAway = [...pinned, ...pinnedAway];
   const pinnedPlaces = adjacentGroupMembers(
     input.sortSections?.pinned(pinnedAndAway) ?? sortPinnedThreadsByOrderKey(pinnedAndAway),
