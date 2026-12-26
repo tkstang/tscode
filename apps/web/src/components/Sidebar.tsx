@@ -347,7 +347,7 @@ import { SidebarAnswerPopover } from "./sidebar/answer/SidebarAnswerPopover";
 // custom: the hat lists captains in place of the threads (tkstang/captains-list)
 import { CaptainsHat } from "./sidebar/captains/CaptainsHat";
 import { resolveCaptains } from "./sidebar/captains/captains.logic";
-import { useSidebarViewStore, leaveSidebarView } from "./sidebar/sidebarViewStore";
+import { showPickedSpace, useSidebarViewStore } from "./sidebar/sidebarViewStore";
 // custom: other orders for the main list (tkstang/sidebar-sort)
 import { isOwnOrder, sortSidebarThreads } from "./sidebar/sort/sidebarSort.logic";
 import { useSidebarSortStore } from "./sidebar/sort/sidebarSortStore";
@@ -1661,7 +1661,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     // custom: a Space window's Space is fixed; the stored filter is the main window's (tkstang/space-window)
     if (sidebarHost?.fixedSpace) return;
     clearSelection();
-    leaveSidebarView();
+    showPickedSpace();
     setPersistedProjectScopeKeys(keys);
     scrollSidebarToTop(sidebarContentRef.current);
   });

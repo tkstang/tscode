@@ -19,7 +19,14 @@ export function returnToThreads() {
   useSidebarViewStore.setState({ view: "threads" });
 }
 
-export function leaveSidebarView() {
+/** The list and Inbox share one Space, so a new one starts both at the top. Captains has none. */
+export function showPickedSpace() {
   sidebarScrollTop.threads = 0;
-  useSidebarViewStore.setState({ view: "threads" });
+  sidebarScrollTop.inbox = 0;
+  if (useSidebarViewStore.getState().view === "captains") {
+    useSidebarViewStore.setState({ view: "threads" });
+  }
+  document
+    .querySelector("[data-app-sidebar] [data-slot=scroll-area-viewport]")
+    ?.scrollTo({ top: 0 });
 }

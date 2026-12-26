@@ -13,9 +13,9 @@ Click the tray between **Home** and **Captains**. **Needs you** lists real reque
 **Blocked** lists threads that asked in a reply. Click a row to answer in the thread. You can
 also snooze or settle it, or right-click and choose **Not blocked on me**. Use **Undo** to put it back.
 
-Pick a [Space](spaces.md) from the name beside **Inbox** or the dots below. Inbox remembers its
-own Space. Search looks through the whole Space, even threads that need no answer. The tray
-counts real requests across all Spaces and machines, so it can show a number even in an empty Space.
+Pick a [Space](spaces.md) from the name beside **Inbox** or the dots below. Inbox and the thread
+list share it, so you stay in the same Space when you switch. Search looks through the whole Space,
+even threads that need no answer. The tray counts real requests across all Spaces and machines, so it can show a number even in an empty Space.
 
 In **All**, only captains appear under **Blocked** at first. Open **Inbox filters** to include
 other blocked threads or to choose machines. Turning off blocked threads also hides them in the

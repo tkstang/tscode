@@ -23,7 +23,6 @@ import {
 } from "../../ui/menu";
 import { Button } from "../../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../../ui/popover";
-import { selectInboxSpace } from "../inbox/useInbox";
 import { SidebarSortMenu } from "../sort/SidebarSortMenu";
 import { returnToThreads, useSidebarViewStore } from "../sidebarViewStore";
 import {
@@ -130,7 +129,8 @@ export function SidebarSpaceBar(props: {
   // An empty Space's placeholder is no project, so it is never saved into a Space.
   const savableScopeKeys = props.projectScopeKeys.filter((key) => !isEmptySpaceKey(key));
 
-  // A held Space follows its projects as hosts connect and projects are added or claimed.
+  // A held Space follows its projects as hosts connect and projects are added or claimed. Inbox
+  // lists every machine, so its projects are not the ones the thread list would hold.
   const syncKeys = inbox ? null : planSpaceSync(store, persistedScopeKeys, pickableKeys);
   const syncKey = syncKeys === null ? null : JSON.stringify(syncKeys);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- rewrites the persisted project scope when the selected Space's live membership changes
@@ -144,13 +144,6 @@ export function SidebarSpaceBar(props: {
   }, [syncKey, setPersistedScopeKeys]);
 
   const selectSpace = (id: string): boolean => {
-    if (inbox) {
-      selectInboxSpace(id);
-      props.gestureContainerRef.current
-        ?.closest("[data-slot=scroll-area-viewport]")
-        ?.scrollTo({ top: 0 });
-      return true;
-    }
     // Picking any Space, the held one included, lists the whole Space again.
     if (id !== AUTOMATIONS_SPACE_ID || store.automationsSpaceEnabled) store.setNarrowing(null);
     if (id === ALL_SPACE_ID) {
