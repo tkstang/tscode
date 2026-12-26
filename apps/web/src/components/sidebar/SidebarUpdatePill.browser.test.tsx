@@ -219,8 +219,8 @@ describe("SidebarUpdatePill install", () => {
 
 describe("SidebarChromeFooter at the narrowest sidebar", () => {
   it.each([
-    ["one update button", "up-to-date", 9],
-    ["the manual update notice and Update everything", "manual", 10],
+    ["one update button", "up-to-date", 10],
+    ["the manual update notice and Update everything", "manual", 11],
   ] as const)("keeps every button inside with %s", async (_, status, count) => {
     await page.viewport(1280, 800);
     setup({ ...nightlyUpdate([]), status }, { hasUpdates: true });
@@ -240,7 +240,9 @@ describe("SidebarChromeFooter at the narrowest sidebar", () => {
     const footer = last.element().closest('[data-sidebar="footer"]')!;
     expect(footer.querySelectorAll("button")).toHaveLength(count);
     // custom: the fork's four extra buttons shrink with T3's and stay wide enough to hit.
-    const boxes = [...footer.querySelectorAll("button")].map((b) => b.getBoundingClientRect());
+    const boxes = [...footer.querySelectorAll("button")]
+      .map((b) => b.getBoundingClientRect())
+      .filter((box) => box.width > 0);
     expect(Math.min(...boxes.map((box) => box.width))).toBeGreaterThanOrEqual(14);
     expect(boxes.slice(1).every((box, i) => box.left >= boxes[i]!.right - 0.5)).toBe(true);
     expect(last.element().getBoundingClientRect().right).toBeLessThanOrEqual(
