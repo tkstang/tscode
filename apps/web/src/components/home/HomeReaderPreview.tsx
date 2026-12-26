@@ -9,7 +9,11 @@ import { hideSessionUntilChanged } from "./homeReader";
 import { APP_LABEL, type ReaderRow } from "./homeReader.logic";
 import { formatAgo } from "./homePage.logic";
 
-export function HomeReaderPreview(props: { readonly row: ReaderRow; readonly nowMs: number }) {
+export function HomeReaderPreview(props: {
+  readonly row: ReaderRow;
+  readonly nowMs: number;
+  readonly onHide: () => void;
+}) {
   const { session, needsYou } = props.row;
   const app = APP_LABEL[session.app];
   const ago = formatAgo(session.since, props.nowMs);
@@ -38,6 +42,7 @@ export function HomeReaderPreview(props: { readonly row: ReaderRow; readonly now
           size="compact"
           onClick={() => {
             hideSessionUntilChanged(session);
+            props.onHide();
             // The button leaves with its row; keep focus in the list instead of the page body.
             requestAnimationFrame(() =>
               document

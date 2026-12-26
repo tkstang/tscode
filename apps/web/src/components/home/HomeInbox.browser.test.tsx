@@ -1,0 +1,291 @@
+import "~/index.css";
+import { EventId, NodeId, RuntimeRequestId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import type * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import { expect, it, vi } from "vite-plus/test";
+import { page, userEvent } from "vite-plus/test/browser";
+
+import {
+  dispatchedCommands,
+  ENVIRONMENT_ID,
+  type FakeDriver,
+  type FakeThread,
+  installFakeEnvironment,
+  pushThreadEvent,
+  rejectPendingCommand,
+  replaceFakeThreads,
+  threadWithHistory,
+} from "../../../test/fakeEnvironment";
+import { openApp } from "../../../test/openApp";
+import { useInboxPass } from "./homeInboxPass";
+import { EMPTY_PASS } from "./homeInboxPass.logic";
+
+// The socket is the only fake layer.
+// oxlint-disable-next-line t3code/no-mock-soup-in-tests -- the same fake as upstream's ChatView browser tests, which its config exempts by name
+vi.mock(
+  "../../../../../packages/client-runtime/src/connection/driver.ts",
+  async (importOriginal) => {
+    const [actual, { fakeDriver }, Layer] = await Promise.all([
+      importOriginal<{ readonly ConnectionDriver: Context.Key<unknown, FakeDriver> }>(),
+      import("../../../test/fakeEnvironment"),
+      import("effect/Layer"),
+    ]);
+    return { ...actual, layer: Layer.succeed(actual.ConnectionDriver, fakeDriver) };
+  },
+);
+
+const ago = (minutes: number) => DateTime.subtract(DateTime.nowUnsafe(), { minutes });
+
+/** The thread as an unread result that ended `minutes` ago, unless `shell` says otherwise. */
+const listed = (
+  thread: FakeThread,
+  minutes: number,
+  shell: FakeThread["shell"] = {},
+): FakeThread => ({
+  ...thread,
+  shell: {
+    latestRunCompletedAt: ago(minutes),
+    updatedAt: ago(minutes),
+    lastVisitedAt: ago(500),
+    ...shell,
+  },
+});
+
+function askingThread() {
+  const thread = threadWithHistory("asking", 1);
+  const ask = (name: string, minutes: number) => ({
+    request: {
+      id: RuntimeRequestId.make(name),
+      nodeId: NodeId.make(name),
+      providerTurnId: null,
+      nativeRequestRef: null,
+      kind: "user_input" as const,
+      status: "pending" as const,
+      responseCapability: { type: "message" as const },
+      createdAt: ago(minutes),
+      resolvedAt: null,
+    },
+    item: {
+      id: TurnItemId.make(`item-${name}`),
+      threadId: thread.id,
+      runId: null,
+      nodeId: NodeId.make(name),
+      providerThreadId: null,
+      providerTurnId: null,
+      nativeItemRef: null,
+      parentItemId: null,
+      ordinal: 10,
+      status: "waiting" as const,
+      title: null,
+      startedAt: ago(minutes),
+      completedAt: null,
+      updatedAt: ago(minutes),
+      type: "user_input_request" as const,
+      requestId: RuntimeRequestId.make(name),
+      questions: [
+        {
+          id: `${name}-question`,
+          header: name,
+          question: `The ${name} question?`,
+          options: [
+            { label: "Yes", description: "Go on" },
+            { label: "No", description: "Stop" },
+          ],
+        },
+      ],
+    },
+  });
+  const first = ask("first", 20);
+  const second = ask("second", 1);
+  return {
+    first: first.request,
+    second: second.request,
+    thread: {
+      ...thread,
+      items: [...thread.items, first.item, second.item],
+      runtimeRequests: [first.request, second.request],
+    },
+  };
+}
+
+/** The list outlives the page, so each test starts a pass of its own. */
+function setup() {
+  localStorage.removeItem("tkstang:home:kept");
+  useInboxPass.setState(EMPTY_PASS, true);
+}
+
+it("never lets a key answer a question that took the place of the one shown", async () => {
+  setup();
+  const { first, second, thread } = askingThread();
+  const result = threadWithHistory("result", 1);
+  const waiting = (request: typeof first) => listed(thread, 30, { pendingRuntimeRequest: request });
+  using _environment = installFakeEnvironment([listed(result, 5), waiting(first)], {
+    acceptCommands: true,
+  });
+  await page.viewport(1400, 900);
+  await using app = await openApp("/home/inbox");
+  await expect.element(app.getByText("The first question?")).toBeVisible();
+  await expect.element(app.getByText("2 here")).toBeVisible();
+  await userEvent.keyboard("1");
+  await expect
+    .element(app.getByRole("button", { name: /Yes/ }))
+    .toHaveAttribute("aria-pressed", "true");
+
+  pushThreadEvent({
+    id: EventId.make("first-answered-elsewhere"),
+    type: "runtime-request.updated",
+    threadId: thread.id,
+    occurredAt: ago(0),
+    payload: { ...first, status: "resolved", resolvedAt: ago(0) },
+  });
+  replaceFakeThreads([listed(result, 5), waiting(second)]);
+  await expect.element(app.getByText(/Already answered somewhere else/)).toBeVisible();
+  await expect.element(app.getByText("1 here")).toBeVisible();
+  await userEvent.keyboard("2s");
+  const answers = () =>
+    dispatchedCommands().filter((command) => command.type === "runtime-request.respond");
+  expect(answers()).toEqual([]);
+  expect(app.getByText("The second question?").query()).toBeNull();
+
+  await app.getByRole("button", { name: "1 new" }).click();
+  await expect.element(app.getByText("The second question?")).toBeVisible();
+  await userEvent.keyboard("2{Enter}");
+  // The answer goes to the question shown, and the reader moves on to what is left.
+  await expect.element(app.getByRole("article", { name: "Thread result" })).toBeVisible();
+  expect(answers()).toMatchObject([{ requestId: "second", answers: { "second-question": "No" } }]);
+  const worked = app.getByRole("list", { name: "Work list" });
+  await expect
+    .element(worked.getByRole("button", { name: /Answered\. Thread asking/ }))
+    .toBeVisible();
+  expect(dispatchedCommands().filter((command) => command.type === "thread.settle")).toEqual([]);
+});
+
+it("keeps a result with T3's automatic settling off, and puts that back with Mark unread", async () => {
+  setup();
+  const [one, two] = [threadWithHistory("one", 1), threadWithHistory("two", 1)];
+  using _environment = installFakeEnvironment([listed(one, 5), listed(two, 9)], {
+    acceptCommands: true,
+    capabilities: { threadAutoSettleOptOut: true },
+  });
+  const sent = (type: string) =>
+    dispatchedCommands().filter((command) => (command.type as string) === type);
+  await page.viewport(1400, 900);
+  await using app = await openApp("/home/inbox");
+  await expect.element(app.getByRole("article", { name: "Thread one" })).toBeVisible();
+  await userEvent.keyboard("e");
+  await expect.element(app.getByRole("article", { name: "Thread two" })).toBeVisible();
+  await vi.waitFor(() =>
+    expect(sent("thread.auto-settle.set")).toMatchObject([{ threadId: one.id, enabled: false }]),
+  );
+  replaceFakeThreads([
+    listed(one, 5, { lastVisitedAt: ago(0), autoSettleDisabledAt: ago(0) }),
+    listed(two, 9),
+  ]);
+
+  const worked = app.getByRole("list", { name: "Work list" });
+  await worked.getByRole("button", { name: /Kept\. Thread one/ }).click();
+  const preview = app.getByRole("article", { name: "Thread one" });
+  await preview.getByRole("button", { name: /Mark unread/ }).click();
+  await vi.waitFor(() => expect(sent("thread.mark-unread")).toHaveLength(1));
+  await vi.waitFor(() =>
+    expect(sent("thread.auto-settle.set").at(-1)).toMatchObject({
+      threadId: one.id,
+      enabled: true,
+    }),
+  );
+});
+
+it("holds automatic settling until T3 confirms, and settles only the run shown", async () => {
+  setup();
+  const [one, two] = [threadWithHistory("one", 1), threadWithHistory("two", 1)];
+  let refuse: string | null = null;
+  using _environment = installFakeEnvironment([listed(one, 5), listed(two, 9)], {
+    acceptCommands: true,
+    capabilities: { threadAutoSettleOptOut: true },
+    holdCommand: (command) => command.type === refuse,
+  });
+  const sent = (type: string) =>
+    dispatchedCommands().filter((command) => (command.type as string) === type);
+  const off = { lastVisitedAt: ago(0), autoSettleDisabledAt: ago(0) };
+  const kept = () => JSON.parse(localStorage.getItem("tkstang:home:kept") ?? "{}");
+  const key = `${ENVIRONMENT_ID}:${one.id}`;
+  await page.viewport(1400, 900);
+  await using app = await openApp("/home/inbox");
+  await expect.element(app.getByRole("article", { name: "Thread one" })).toBeVisible();
+  await userEvent.keyboard("e");
+  await vi.waitFor(() => expect(sent("thread.auto-settle.set")).toHaveLength(1));
+  replaceFakeThreads([listed(one, 5, off), listed(two, 9)]);
+
+  // T3 refuses to turn it back on: the record stays, so the next try still can.
+  refuse = "thread.auto-settle.set";
+  await userEvent.keyboard("{Meta>}z{/Meta}");
+  await vi.waitFor(() => expect(sent("thread.auto-settle.set")).toHaveLength(2));
+  await rejectPendingCommand("The machine is busy");
+  await expect.element(page.getByText("Couldn’t turn automatic settling back on")).toBeVisible();
+  expect(kept()[key]).toEqual({ off: true });
+
+  // A newer run came up on another machine: the settle names the run on screen and is refused.
+  refuse = "thread.settle";
+  const worked = app.getByRole("list", { name: "Work list" });
+  await worked.getByRole("button", { name: /Thread two/ }).click();
+  await userEvent.keyboard("s");
+  await vi.waitFor(() =>
+    expect(sent("thread.settle")).toMatchObject([
+      { threadId: two.id, expectedLatestRunId: two.runs[0]!.id },
+    ]),
+  );
+  await rejectPendingCommand("The thread received another run before settlement.");
+  await expect.element(page.getByText("“Thread two” has newer work")).toBeVisible();
+  await expect
+    .element(worked.getByRole("button", { name: /Unread result\. Thread two/ }))
+    .toBeVisible();
+
+  // Settling the kept one ends the Keep, and Undo brings back both it and its opt-out.
+  refuse = null;
+  await worked.getByRole("button", { name: /Thread one/ }).click();
+  await app
+    .getByRole("article", { name: "Thread one" })
+    .getByRole("button", { name: /Settle/ })
+    .click();
+  await vi.waitFor(() =>
+    expect(sent("thread.auto-settle.set").at(-1)).toMatchObject({ enabled: true }),
+  );
+  await vi.waitFor(() => expect(kept()[key]).toBeUndefined());
+  await userEvent.keyboard("{Meta>}z{/Meta}");
+  await vi.waitFor(() =>
+    expect(sent("thread.auto-settle.set").at(-1)).toMatchObject({ enabled: false }),
+  );
+  expect(kept()[key]).toEqual({ off: true });
+});
+
+it("sends nothing Thomas hasn't seen while a key is held or he is typing", async () => {
+  setup();
+  const { first, thread } = askingThread();
+  const optional = { id: "more", header: "more", question: "Anything else?", options: [] };
+  const items = thread.items.map((item) =>
+    item.type === "user_input_request"
+      ? { ...item, questions: [...item.questions, { ...optional, required: false }] }
+      : item,
+  );
+  using _environment = installFakeEnvironment(
+    [listed({ ...thread, items }, 30, { pendingRuntimeRequest: first })],
+    { acceptCommands: true },
+  );
+  await page.viewport(1400, 900);
+  await using app = await openApp("/home/inbox");
+  await expect.element(app.getByText("The first question?")).toBeVisible();
+  const box = app.getByRole("textbox", { name: "Your answer" });
+  await box.fill("Yes, on Friday");
+  await userEvent.keyboard("{Shift>}{Meta>}s{/Meta}{/Shift}");
+  await userEvent.keyboard("{Enter>5/}");
+  await expect.element(app.getByText("Anything else?")).toBeVisible();
+  await app.getByRole("button", { name: "Back" }).click();
+  app.getByRole("button", { name: "Next" }).element().focus();
+  await userEvent.keyboard("{Enter>5/}");
+  await expect.element(app.getByText("Anything else?")).toBeVisible();
+  expect(
+    dispatchedCommands().filter(({ type }) =>
+      ["thread.settle", "runtime-request.respond"].includes(type),
+    ),
+  ).toEqual([]);
+});

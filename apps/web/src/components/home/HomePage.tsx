@@ -52,6 +52,7 @@ import {
   type WaitingReason,
 } from "./homePage.logic";
 import { cn } from "~/lib/utils";
+import { interruptedThreads } from "./homeInbox.logic";
 import { homeKeysAllowed } from "./homeKeys";
 import { HomeOptionsMenu } from "./HomeOptionsMenu";
 import { useHomeReader, useHomeReaderPolling, useHomeReaderSettings } from "./homeReader";
@@ -244,6 +245,8 @@ function useHomeData() {
     now,
     nowMs,
     threads,
+    // custom: the Inbox lists a machine's work once it first answers (tkstang/inbox-list)
+    liveEnvironmentIds: enabledIds.filter((_, index) => shellStatuses[index] === "live"),
     tasksByEnvironment,
     threadCoverage,
     taskCoverage,
@@ -297,7 +300,9 @@ export function HomePage() {
     hidden: readerHidden,
     unreachable: false,
   }).filter((row) => row.needsYou);
-  const needsCount = waiting.length + waitingSessions.length;
+  // custom: runs cut off by a crash or restart count as stopped (tkstang/inbox-list)
+  const interrupted = interruptedThreads(home.threads, { now: home.now });
+  const needsCount = waiting.length + waitingSessions.length + interrupted.length;
   const asksQuestion =
     waiting.some((item) => item.reason === "input" || item.reason === "blocked") ||
     waitingSessions.some((row) => row.session.kind !== "approval");

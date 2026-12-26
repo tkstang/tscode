@@ -53,6 +53,7 @@ below are agent calls.
   the window it was opened in, since a Space window can list the same thread as the main one.
 - `SidebarAnswerPopover.tsx` sits beside the list in `Sidebar.tsx`, not in a row. Only while it is
   open does it subscribe to the whole thread.
+- `home/useBoundRequest.ts` ties a card to one request, for the popover and Home's Inbox.
 - `home/RequestCards.tsx` holds the cards, drafts and sends for both Home and the sidebar. A request
   is claimed before its answer goes out and stays claimed once the server has taken it, because it
   can list as pending for a moment longer. Neither place can then answer it again.

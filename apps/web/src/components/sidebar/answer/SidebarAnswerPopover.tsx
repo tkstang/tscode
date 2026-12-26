@@ -1,7 +1,6 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 // Custom (tkstang/sidebar-answer): answers a waiting thread beside its sidebar row, with the cards
 // Home's Inbox uses. See fork/features/sidebar-answer.md.
-import { useAtomValue } from "@effect/atom-react";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import * as Option from "effect/Option";
 import { SquareArrowOutUpRightIcon } from "lucide-react";
@@ -11,7 +10,7 @@ import { isEditableFocused } from "~/lib/editableFocus";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { textDirection } from "~/textDirection";
 import { useThreadShell } from "~/state/entities";
-import { environmentThreadDetails, useEnvironmentThread } from "~/state/threads";
+import { useEnvironmentThread } from "~/state/threads";
 import ChatMarkdown from "../../ChatMarkdown";
 import {
   ApprovalCard,
@@ -19,13 +18,12 @@ import {
   type RequestCardKeys,
   type RequestSendOutcome,
   UnsentDraft,
-  useRequestSend,
-  useRequestUnconfirmed,
 } from "../../home/RequestCards";
+import { useBoundRequest } from "../../home/useBoundRequest";
 import { Button } from "../../ui/button";
 import { Popover, PopoverPopup } from "../../ui/popover";
 import { stackedThreadToast, toastManager } from "../../ui/toast";
-import { answerableRequests, canAnswerInPlace } from "./sidebarAnswer.logic";
+import { canAnswerInPlace } from "./sidebarAnswer.logic";
 import {
   closeSidebarAnswer,
   type SidebarAnswerTarget,
@@ -126,25 +124,19 @@ function SidebarAnswerBody(props: {
   const [openedTitle] = useState(shell?.title ?? "");
   const title = shell?.title ?? openedTitle;
   const state = useEnvironmentThread(environmentId, threadId);
-  const pending = useAtomValue(environmentThreadDetails.pendingRequestsAtom(target.threadRef));
-  const projection = Option.getOrNull(state.data);
-  const latest = projection?.messages.findLast((message) => message.role === "assistant");
+  const latest = Option.getOrNull(state.data)?.messages.findLast(
+    (message) => message.role === "assistant",
+  );
 
   // The one request this popover answers. It moves on to another only when asked to, so an answer
   // can't land on a question that took the first one's place.
   const [requestId, setRequestId] = useState(target.requestId);
-  const requests = answerableRequests(pending);
-  const current = requests.find((entry) => entry.request.requestId === requestId) ?? null;
-  const [lastSeen, setLastSeen] = useState(current);
-  if (current !== null && current !== lastSeen && current.request !== lastSeen?.request)
-    setLastSeen(current);
-  const send = useRequestSend(target.threadRef, requestId);
-  const unconfirmed = useRequestUnconfirmed(target.threadRef, requestId);
-  const record = projection?.runtimeRequests.find((request) => request.id === requestId);
-  const closed = record ? record.status !== "pending" : state.status === "deleted";
-  // While its answer is on its way the card stays, though the request may already have closed.
   // This popover's own send closes it, so the card also stays for the fade.
-  const card = send === "sending" || (send === "sent" && !open) ? lastSeen : send ? null : current;
+  const { card, closed, current, note, requests } = useBoundRequest(
+    target.threadRef,
+    requestId,
+    !open,
+  );
   const next = closed && card === null ? (requests[0] ?? null) : null;
 
   const opensThread = open && current !== null && !canAnswerInPlace(current);
@@ -210,17 +202,7 @@ function SidebarAnswerBody(props: {
       ) : null}
       {card !== null ? null : (
         <p role="status" className="text-sm text-muted-foreground">
-          {send === "sent"
-            ? "Answered."
-            : closed && unconfirmed
-              ? "This request is closed. Your answer may have arrived before the connection was lost."
-              : closed
-                ? record?.status === "resolved"
-                  ? "Already answered somewhere else. Nothing was sent from here."
-                  : "No longer waiting for this answer. Nothing was sent from here."
-                : Option.isSome(state.error)
-                  ? "Couldn’t load this thread."
-                  : "Loading…"}
+          {note}
         </p>
       )}
       {closed ? (

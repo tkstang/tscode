@@ -467,7 +467,11 @@ export function createThreadEnvironmentAtoms<R, E>(
     pendingSyncAtom: optimistic.pendingSyncAtom,
     // Queued inside the optimistic update, so it stays shown until the queued entry replaces it.
     settle: optimistic.wrap(
-      optimistic.queueWhenOffline(commands.settle, () => ({ type: "settle" as const })),
+      // custom: a settle sent later still names the run it was meant for (tkstang/inbox-list)
+      optimistic.queueWhenOffline(commands.settle, ({ expectedLatestRunId }) => ({
+        type: "settle" as const,
+        ...(expectedLatestRunId === undefined ? {} : { expectedLatestRunId }),
+      })),
       () => ThreadShellUpdates.settle,
     ),
     unsettle: optimistic.cancelQueued(

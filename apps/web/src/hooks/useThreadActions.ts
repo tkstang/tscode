@@ -19,7 +19,7 @@ import {
   EnvironmentAuthorizationError,
   sessionGrantsScope,
 } from "@t3tools/contracts/auth";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, type RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { resolveWorktreeCleanup } from "@t3tools/shared/projectSettings";
 import * as Cause from "effect/Cause";
@@ -1077,7 +1077,11 @@ export function useThreadActions() {
     return result;
   };
 
-  const settleThread = async (target: ScopedThreadRef) => {
+  const settleThread = async (
+    target: ScopedThreadRef,
+    // custom: Home's Inbox names the run it shows and hears of an Undo (tkstang/inbox-list)
+    custom: { expectedLatestRunId?: RunId | undefined; onUndone?: () => Promise<void> } = {},
+  ) => {
     if (!readEnvironmentServerConfigLoaded(target.environmentId)) {
       return AsyncResult.failure(
         Cause.fail(
@@ -1099,7 +1103,7 @@ export function useThreadActions() {
     const action = ThreadUndo.begin("settle", scopedThreadKey(target));
     const result = await settleThreadMutation({
       environmentId: target.environmentId,
-      input: { threadId: target.threadId },
+      input: { threadId: target.threadId, expectedLatestRunId: custom.expectedLatestRunId },
     });
     if (result._tag !== "Success") {
       action.finish();
@@ -1111,7 +1115,11 @@ export function useThreadActions() {
     showThreadUndoNotice({
       action: "Settled",
       claim: action,
-      undo: () => runUndoPlan(target, undoPlan),
+      undo: async () => {
+        const undone = await runUndoPlan(target, undoPlan);
+        if (undone._tag === "Success") await custom.onUndone?.();
+        return undone;
+      },
       failureTitle: msg("Failed to undo settle"),
     });
     return result;

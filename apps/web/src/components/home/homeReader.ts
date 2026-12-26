@@ -120,6 +120,8 @@ interface ReaderState {
   /** When Switchboard last answered, in ms; brought up to date when a failure shows. */
   readonly answeredAt: number | null;
   readonly hidden: HiddenSessions;
+  /** Counts changes of the endpoint or token: rows read before one never show after it. */
+  readonly reading: number;
 }
 
 /** The last answer outlives Home, so reopening it shows the last rows while the next read runs. */
@@ -128,6 +130,7 @@ export const useHomeReader = create<ReaderState>(() => ({
   failure: null,
   answeredAt: null,
   hidden: typeof window === "undefined" ? {} : readHidden(),
+  reading: 0,
 }));
 
 function setHidden(hidden: HiddenSessions): void {
@@ -163,7 +166,12 @@ function forget(): void {
   inFlight = null;
   lastContent = "";
   lastOkAt = null;
-  useHomeReader.setState({ answer: null, failure: null, answeredAt: null });
+  useHomeReader.setState({
+    answer: null,
+    failure: null,
+    answeredAt: null,
+    reading: generation,
+  });
 }
 
 function setFailure(failure: ReaderFailure): void {

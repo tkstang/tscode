@@ -28,9 +28,20 @@ edit the reply and try again. A sent choice shows a ✓ until the report changes
 
 ## Work through the Inbox
 
-The Inbox lists **Needs you**, **Ready for you** (results you haven't read), **Working** and **Snoozed**. Working and Snoozed start folded.
+The Inbox is one list, most urgent first: questions and approvals, then manual steps and **Blocked** threads, then runs that stopped, then results you haven't read. Results more than a week old share one folded row.
 
-Select a thread to read its latest reply and answer its question or approval there. For a question, press a number to pick an option, then ⏎ to send. Text you type goes along with your pick, or is the answer if you pick nothing ([more](needs-you.md#add-a-note-or-answer-in-your-own-words)). **Open**, **Snooze**, **Settle** and **Pin** sit above the reply. All the Inbox keys are in [Shortcuts and settings](shortcuts.md).
+Select a thread to read its latest reply and act on it:
+
+- **Answer.** For a question, press a number to pick an option, then ⏎ to send. Text you type goes along with your pick, or is the answer if you pick nothing ([more](needs-you.md#add-a-note-or-answer-in-your-own-words)).
+- **Reply.** Blocked threads, stopped runs and results have a message box. Press R to go to it. If a thread isn't really blocked, choose **Not blocked on me**.
+- **Keep** (E) marks a result read and leaves it under **Kept**, where T3 won't settle it by itself. **Mark unread** brings it back.
+- **Settle** (S) closes it. **Open**, **Snooze** and **Pin** work as elsewhere.
+
+A finished row stays where it is and says what happened, and the next one opens. When you come back to the Inbox, finished rows fold into **Done this pass**. To leave them in place, turn off **Fold finished rows when I come back** under **More**.
+
+New work never moves the list. It waits behind the **new** button at the top until you click it.
+
+**Working**, **Snoozed** and **Kept** are folded below the list and can be opened from the bar. All the Inbox keys are in [Shortcuts and settings](shortcuts.md).
 
 ## Check pull requests
 
@@ -53,7 +64,6 @@ Tick **Open on start** in Home's options button, or turn on **Open Home when T3 
 ## Good to know
 
 - Home covers every Space but follows the sidebar's filters. A hidden thread still lists when it needs you.
-- A **Blocked** thread has no question to answer in the Inbox. Open it to reply.
 - If a send can't be confirmed, ⏎ won't repeat it. Check the thread, then use **Send again**.
 - A note at the top of a list names any machine Home couldn't reach, so an empty list there may not mean all clear.
 - The Overview thread, Open on start and the Home keys are saved per device.

@@ -270,7 +270,15 @@ const make = Effect.gen(function* () {
       const thread = { environmentId, threadId };
       const [update, operation] =
         action.type === "settle"
-          ? [ThreadShellUpdates.settle, settleThread({ threadId, commandId })]
+          ? [
+              ThreadShellUpdates.settle,
+              settleThread({
+                threadId,
+                commandId,
+                // custom: tkstang/inbox-list
+                expectedLatestRunId: action.expectedLatestRunId,
+              }),
+            ]
           : [
               ThreadShellUpdates.snooze(action),
               snoozeThread({ threadId, commandId, snoozedUntil: action.snoozedUntil }),

@@ -23,6 +23,7 @@ import {
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ProviderApprovalDecision } from "@t3tools/contracts/providerPolicy";
 import { type Ref, useImperativeHandle } from "react";
 import { create } from "zustand";
 
@@ -41,7 +42,8 @@ export interface RequestCardKeys {
 }
 
 export type RequestSendOutcome =
-  | { readonly ok: true }
+  /** `decision` for an approval. */
+  | { readonly ok: true; readonly decision?: ProviderApprovalDecision }
   | { readonly ok: false; readonly message: string };
 
 /**
@@ -324,7 +326,8 @@ export function QuestionCard(props: {
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault();
-              advance();
+              // The box stays for the next question, so a held key would answer that one too.
+              if (!event.repeat) advance();
             }
           }}
           className="resize-none rounded-md border bg-background px-2 py-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
@@ -342,6 +345,10 @@ export function QuestionCard(props: {
         <Button
           size="compact"
           disabled={!canRespond || sending || !answered}
+          onKeyDown={(event) => {
+            // A held Enter clicks again and again, and Next turns into Answer under it.
+            if (event.key === "Enter" && event.repeat) event.preventDefault();
+          }}
           onClick={(event) => {
             // The second click of a double click on Next would send a last question nobody read.
             if (last && event.detail > 1) return;
@@ -406,7 +413,7 @@ export function ApprovalCard(props: {
               return result;
             }
             endSend(key, null);
-            props.onSendEnd?.({ ok: true });
+            props.onSendEnd?.({ ok: true, decision });
             return result;
           }}
         />

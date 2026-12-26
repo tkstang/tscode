@@ -1,0 +1,493 @@
+/* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
+// Custom (tkstang/inbox-list): holds the Inbox still. The list is a snapshot of rows. What T3 says
+// now decides whether a row is still open, and work that came up since waits outside until asked for.
+import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
+import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
+
+import {
+  compareInboxRows,
+  type InboxRow,
+  type LiveInbox,
+  SIDE_IDS,
+  type SideId,
+  type ThreadInboxRow,
+  type WorkGroup,
+} from "./homeInbox.logic";
+
+/** What the Inbox itself did to a row. */
+export interface RowOutcome {
+  readonly label: string;
+  /**
+   * The row counts as finished although T3 still lists it, until T3 agrees: an answered request
+   * stays pending for a moment. After that, T3 listing it again means it was undone.
+   */
+  readonly holds: boolean;
+  /** Nothing takes it back: an answer, a decision or a message. */
+  readonly sent: boolean;
+}
+
+interface HeldSide {
+  readonly open: boolean;
+  readonly rows: ReadonlyArray<InboxRow>;
+}
+
+export interface InboxPass {
+  /** The work list in the order it is shown. */
+  readonly rows: ReadonlyArray<InboxRow>;
+  readonly outcomes: Readonly<Record<string, RowOutcome>>;
+  /** Rows finished before this visit, shown under "Done this pass". */
+  readonly folded: ReadonlySet<string>;
+  readonly showDone: boolean;
+  readonly showOld: boolean;
+  readonly sides: Readonly<Record<SideId, HeldSide>>;
+  readonly query: string;
+  /** Null shows the empty page. */
+  readonly selected: string | null;
+  /** Nothing re-sorts once Thomas has used the list. */
+  readonly touched: boolean;
+  /** Machines, and Switchboard, that have answered since the pass began. */
+  readonly heard: ReadonlySet<string>;
+  /** Where other apps list and which token read them: their held rows go when either changes. */
+  readonly apps: string;
+}
+
+const CLOSED: HeldSide = { open: false, rows: [] };
+
+export const EMPTY_PASS: InboxPass = {
+  rows: [],
+  outcomes: {},
+  folded: new Set(),
+  showDone: false,
+  showOld: false,
+  sides: { working: CLOSED, snoozed: CLOSED, kept: CLOSED },
+  query: "",
+  selected: null,
+  touched: false,
+  heard: new Set(),
+  apps: "",
+};
+
+export interface PassRow {
+  /** As T3 has it now while it lists the row, else as it was last held. */
+  readonly row: InboxRow;
+  /** What happened to it; null while it is open. */
+  readonly outcome: string | null;
+}
+
+export interface PassSide {
+  readonly id: SideId;
+  readonly open: boolean;
+  readonly rows: ReadonlyArray<PassRow>;
+  /** How many T3 has now. */
+  readonly count: number;
+  /** Of those, how many came after the section was opened. */
+  readonly added: number;
+}
+
+export interface PassView {
+  /** Rows in place, finished ones included. */
+  readonly rows: ReadonlyArray<PassRow>;
+  /** Finished before this visit. */
+  readonly done: ReadonlyArray<PassRow>;
+  readonly sides: ReadonlyArray<PassSide>;
+  /** Open rows by kind. */
+  readonly here: Readonly<Record<WorkGroup, number>>;
+  /** Work T3 has that the list doesn't show yet. */
+  readonly arrivals: ReadonlyArray<InboxRow>;
+}
+
+/** Whether T3 has something newer on the row's thread than what the row stands for. */
+export function isSuperseded(row: InboxRow, live: LiveInbox): boolean {
+  if (live.work.some((other) => other.key === row.key && other.id !== row.id)) return true;
+  if (row.kind === "app") return false;
+  const thread = live.threads.get(row.key);
+  return thread !== undefined && (thread.latestRun?.runId ?? null) !== row.runId;
+}
+
+/** Why a row T3 no longer lists left, as far as its thread tells. */
+function outcomeNow(row: InboxRow, live: LiveInbox, recorded: RowOutcome | undefined): string {
+  if (recorded?.sent) return recorded.label;
+  if (row.kind === "app") return recorded?.label ?? "No longer waiting";
+  const thread = live.threads.get(row.key);
+  if (thread === undefined || thread.archivedAt !== null || thread.deletedAt !== null)
+    return "No longer listed";
+  if (thread.settledOverride === "settled") return "Settled";
+  if (effectiveSnoozed(thread, { now: live.now })) return "Snoozed";
+  if (recorded !== undefined && (thread.latestRun?.runId ?? null) === row.runId)
+    return recorded.label;
+  const next = live.work.find((other) => other.key === row.key);
+  if (next !== undefined && SIDE_IDS.some((side) => side === row.group))
+    return next.group === "results"
+      ? "Finished"
+      : next.group === "stopped"
+        ? "Stopped"
+        : "Needs you";
+  if (next !== undefined && row.group !== "needs") return "Newer work";
+  if (isThreadWorking(thread)) return "Working";
+  if (row.group === "snoozed") return "Awake";
+  if (row.group === "needs") return "No longer waiting";
+  return row.group === "working" ? "Finished" : "Read";
+}
+
+function passRows(
+  rows: ReadonlyArray<InboxRow>,
+  listed: ReadonlyArray<InboxRow>,
+  pass: InboxPass,
+  live: LiveInbox,
+): ReadonlyArray<PassRow> {
+  const now = new Map(listed.map((row) => [row.id, row]));
+  return rows.map((held) => {
+    const row = now.get(held.id);
+    const recorded = pass.outcomes[held.id];
+    // A result that turns a week old while it is listed stays out of the fold; one that turns out
+    // to ask something leaves it.
+    const shown =
+      row === undefined
+        ? held
+        : row.group !== "results" || row.old === held.old
+          ? row
+          : { ...row, old: held.old };
+    if (row !== undefined && !recorded?.holds) return { row: shown, outcome: null };
+    return {
+      row: shown,
+      outcome: recorded?.holds ? recorded.label : outcomeNow(held, live, recorded),
+    };
+  });
+}
+
+const sameRows = (a: ReadonlyArray<InboxRow>, b: ReadonlyArray<InboxRow>) =>
+  a.length === b.length && a.every((row, index) => row.id === b[index]!.id);
+
+/**
+ * The held rows in today's order, once one of them has changed kind: whether a reply asks something
+ * is read a moment after the threads, so on a fresh start a Blocked thread first looks like a result.
+ */
+function resorted(rows: ReadonlyArray<InboxRow>, work: ReadonlyArray<InboxRow>) {
+  const held = new Map(rows.map((row) => [row.id, row]));
+  const now = work.filter((row) => held.has(row.id));
+  return now.length === rows.length && now.some((row) => row.rank !== held.get(row.id)!.rank)
+    ? now
+    : null;
+}
+
+const missingFrom = (listed: ReadonlyArray<InboxRow>, held: ReadonlyArray<InboxRow>) => {
+  const ids = new Set(held.map((row) => row.id));
+  return listed.filter((row) => !ids.has(row.id));
+};
+
+export function viewPass(pass: InboxPass, live: LiveInbox): PassView {
+  const all = passRows(pass.rows, live.work, pass, live);
+  const isDone = ({ row, outcome }: PassRow) => outcome !== null && pass.folded.has(row.id);
+  const here = { needs: 0, stopped: 0, results: 0, apps: 0 };
+  for (const { row, outcome } of all) if (outcome === null) here[row.group as WorkGroup] += 1;
+  return {
+    rows: all.filter((entry) => !isDone(entry)),
+    done: all.filter(isDone),
+    sides: SIDE_IDS.map((id) => {
+      const held = pass.sides[id];
+      const listed = live.sides[id];
+      return {
+        id,
+        open: held.open,
+        rows: passRows(held.rows, listed, pass, live),
+        count: listed.length,
+        added: held.open ? missingFrom(listed, held.rows).length : 0,
+      };
+    }),
+    here,
+    arrivals: missingFrom(live.work, pass.rows),
+  };
+}
+
+const firstOpen = (rows: ReadonlyArray<PassRow>) =>
+  rows.find(({ outcome }) => outcome === null)?.row.id ?? null;
+
+/** The selected row, wherever it lists. */
+export function selectedRow(pass: InboxPass, view: PassView): PassRow | null {
+  if (pass.selected === null) return null;
+  for (const rows of [view.rows, view.done, ...view.sides.map((side) => side.rows)]) {
+    const found = rows.find(({ row }) => row.id === pass.selected);
+    if (found) return found;
+  }
+  return null;
+}
+
+export type Matches = (row: InboxRow) => boolean;
+const everything: Matches = () => true;
+
+/** What J and K walk through, in the order shown. A filter opens every section. */
+function walkable(pass: InboxPass, view: PassView): ReadonlyArray<PassRow> {
+  const filtering = pass.query.trim() !== "";
+  return [
+    ...(pass.showDone || filtering ? view.done : []),
+    ...view.rows,
+    ...view.sides.flatMap((side) => (side.open || filtering ? side.rows : [])),
+  ];
+}
+
+const reveal = (pass: InboxPass, view: PassView, selected: string | null): InboxPass => ({
+  ...pass,
+  selected,
+  touched: true,
+  // The fold of old results opens once the walk reaches it.
+  showOld: pass.showOld || view.rows.some(({ row }) => row.id === selected && row.old),
+});
+
+/** The next or previous open row; finished ones are passed over. Stays put at either end. */
+export function stepPass(
+  pass: InboxPass,
+  view: PassView,
+  step: -1 | 1,
+  matches: Matches = everything,
+): InboxPass {
+  const rows = walkable(pass, view);
+  const from = rows.findIndex(({ row }) => row.id === pass.selected);
+  const candidates =
+    from < 0 ? rows : step === 1 ? rows.slice(from + 1) : rows.slice(0, from).toReversed();
+  const next = candidates.find(({ row, outcome }) => outcome === null && matches(row));
+  return next ? reveal(pass, view, next.row.id) : pass;
+}
+
+/**
+ * The row that takes the reader after `id` is finished: the next open one in its own list, then
+ * what was skipped before it. After a section's last row the reader returns to the work list.
+ */
+export function rowAfter(
+  pass: InboxPass,
+  view: PassView,
+  id: string,
+  matches: Matches = everything,
+): PassRow | null {
+  const lists = [view.rows, ...view.sides.map((side) => side.rows)];
+  const rows = lists.find((list) => list.some(({ row }) => row.id === id)) ?? view.rows;
+  const from = rows.findIndex(({ row }) => row.id === id);
+  return (
+    [...rows.slice(from + 1), ...rows.slice(0, Math.max(0, from)), ...view.rows].find(
+      ({ row, outcome }) => outcome === null && row.id !== id && matches(row),
+    ) ?? null
+  );
+}
+
+/**
+ * Records what was done to a row, or null when its thread will say so itself, as after Settle and
+ * Snooze. The reader moves on only if it still shows that row.
+ */
+export function finishRow(
+  pass: InboxPass,
+  live: LiveInbox,
+  id: string,
+  outcome: RowOutcome | null,
+  matches?: Matches,
+): InboxPass {
+  const done = outcome === null ? pass : { ...pass, outcomes: { ...pass.outcomes, [id]: outcome } };
+  if (pass.selected !== id) return done;
+  const view = viewPass(done, live);
+  return reveal(done, view, rowAfter(done, view, id, matches)?.row.id ?? null);
+}
+
+/** Forgets what was done to a row, after it failed or was undone. */
+export function reopenRow(pass: InboxPass, id: string): InboxPass {
+  const { [id]: _outcome, ...outcomes } = pass.outcomes;
+  return { ...pass, outcomes };
+}
+
+/**
+ * Takes arrivals in at their place in the order, without moving the rows already there against
+ * each other, and selects the first. `keys` limits it to some threads, whose new row then takes
+ * the place of the finished one. With nothing left open, taking in all of them starts a new pass.
+ */
+export function admitArrivals(
+  pass: InboxPass,
+  live: LiveInbox,
+  keys?: ReadonlySet<string>,
+): InboxPass {
+  const view = viewPass(pass, live);
+  const arrivals = view.arrivals.filter((row) => keys === undefined || keys.has(row.key));
+  const first = arrivals[0];
+  if (first === undefined) return pass;
+  // Taking in everything ends a search, or the row it selects could be one the search hides.
+  const base = {
+    ...(keys === undefined ? filterPass(pass, live, "", everything) : pass),
+    touched: true,
+  };
+  let rows: ReadonlyArray<InboxRow>;
+  if (keys === undefined && firstOpen(view.rows) === null) {
+    rows = arrivals;
+  } else {
+    const open = new Set(
+      view.rows.flatMap(({ row, outcome }) => (outcome === null ? [row.id] : [])),
+    );
+    const next = [...pass.rows];
+    for (const arrival of arrivals) {
+      const old = next.findIndex((row) => row.key === arrival.key);
+      if (keys !== undefined && old >= 0) {
+        next[old] = arrival;
+        continue;
+      }
+      // A thread lists once: its newer work replaces what was finished.
+      if (old >= 0) next.splice(old, 1);
+      const before = next.findIndex(
+        (row) => (open.has(row.id) || arrivals.includes(row)) && compareInboxRows(arrival, row) < 0,
+      );
+      if (before < 0) next.push(arrival);
+      else next.splice(before, 0, arrival);
+    }
+    rows = next;
+  }
+  const admitted = { ...base, rows };
+  return reveal(admitted, viewPass(admitted, live), first.id);
+}
+
+/** Opens or folds a section; opening it lists what is there now. */
+export function toggleSide(
+  pass: InboxPass,
+  live: LiveInbox,
+  id: SideId,
+  open = !pass.sides[id].open,
+): InboxPass {
+  const next = {
+    ...pass,
+    touched: true,
+    sides: { ...pass.sides, [id]: open ? { open, rows: live.sides[id] } : CLOSED },
+  };
+  const view = viewPass(next, live);
+  // Folding the section the reader shows a row of puts the reader back on the work list.
+  return next.selected !== null && selectedRow(next, view) === null
+    ? { ...next, selected: firstOpen(view.rows) }
+    : next;
+}
+
+/** Opens a section from the bar and selects its first row. */
+export function openSide(pass: InboxPass, live: LiveInbox, id: SideId): InboxPass {
+  const opened = { ...toggleSide(pass, live, id, true), query: "" };
+  const first: ThreadInboxRow | undefined = live.sides[id][0];
+  return first ? { ...opened, selected: first.id } : opened;
+}
+
+/** Selects a kind's first open row from the bar. */
+export function jumpToGroup(pass: InboxPass, view: PassView, group: WorkGroup): InboxPass {
+  const target = view.rows.find(({ row, outcome }) => outcome === null && row.group === group);
+  return target ? reveal({ ...pass, query: "" }, view, target.row.id) : pass;
+}
+
+/** Searches every section. Folded ones hold what they had when the search began. */
+export function filterPass(
+  pass: InboxPass,
+  live: LiveInbox,
+  query: string,
+  matches: Matches,
+): InboxPass {
+  const starts = pass.query.trim() === "" && query.trim() !== "";
+  const ends = query.trim() === "";
+  const next: InboxPass = {
+    ...pass,
+    query,
+    touched: true,
+    sides: Object.fromEntries(
+      SIDE_IDS.map((id) => {
+        const side = pass.sides[id];
+        if (side.open) return [id, side];
+        if (starts) return [id, { open: false, rows: live.sides[id] }];
+        // The row found by searching stays in the reader, so its section stays open.
+        const found = side.rows.some((row) => row.id === pass.selected);
+        return [id, !ends ? side : found ? { ...side, open: true } : CLOSED];
+      }),
+    ) as InboxPass["sides"],
+  };
+  const view = viewPass(next, live);
+  const current = selectedRow(next, view);
+  if (current !== null && matches(current.row)) return next;
+  const first = walkable(next, view).find(({ row, outcome }) => outcome === null && matches(row));
+  return { ...next, selected: first?.row.id ?? null };
+}
+
+/**
+ * Brings the pass up to date with T3. Once it has begun, only two things can change the list:
+ * what is still being read on a fresh start, before Thomas has used it, and other apps moving or
+ * being read with another token, which `apps` tells apart.
+ */
+export function syncPass(
+  pass: InboxPass,
+  live: LiveInbox,
+  input: {
+    readonly sources: ReadonlyArray<string>;
+    readonly apps: string;
+    readonly matches?: (query: string) => Matches;
+  },
+): InboxPass {
+  let next = pass;
+  if (input.apps !== pass.apps) {
+    const threads = pass.rows.filter((row) => row.kind === "thread");
+    const apps = live.work.filter((row) => row.kind === "app");
+    const rows: InboxRow[] = [...threads];
+    for (const app of apps) {
+      const before = rows.findIndex((row) => compareInboxRows(app, row) < 0);
+      if (before < 0) rows.push(app);
+      else rows.splice(before, 0, app);
+    }
+    next = { ...next, apps: input.apps, rows };
+    const view = viewPass(next, live);
+    if (next.selected !== null && selectedRow(next, view) === null)
+      next = {
+        ...next,
+        selected: rowAfter(next, view, next.selected, input.matches?.(next.query))?.row.id ?? null,
+      };
+  }
+  const answered = input.sources.some((source) => !pass.heard.has(source));
+  if (answered) next = { ...next, heard: new Set([...pass.heard, ...input.sources]) };
+  // Before any machine has answered, the list shows the threads saved on this device.
+  if (!pass.touched && (answered || (pass.heard.size === 0 && !sameRows(next.rows, live.work))))
+    next = { ...next, rows: live.work, selected: live.work[0]?.id ?? null };
+  else if (!pass.touched) {
+    const rows = resorted(next.rows, live.work);
+    if (rows !== null) next = { ...next, rows, selected: rows[0]?.id ?? null };
+  }
+
+  const holding = Object.entries(next.outcomes).filter(([, outcome]) => outcome.holds);
+  if (holding.length === 0) return next;
+  // Once T3 has agreed that a row is finished, T3 alone says whether it opens again. A Keep also
+  // ends when the result turns out to ask something: nothing recorded here may hide that.
+  const listed = new Map(
+    [...live.work, ...SIDE_IDS.flatMap((id) => live.sides[id])].map((row) => [row.id, row]),
+  );
+  const agreed = holding.filter(([id, { sent }]) => {
+    const row = listed.get(id);
+    return row === undefined || (!sent && row.group !== "results");
+  });
+  if (agreed.length > 0) {
+    next = {
+      ...next,
+      outcomes: {
+        ...next.outcomes,
+        ...Object.fromEntries(
+          agreed.map(([id, outcome]) => [id, { ...outcome, holds: false }] as const),
+        ),
+      },
+    };
+  }
+  return next;
+}
+
+/** A new visit: what was finished before it folds, unless Thomas keeps it unfolded. */
+export function enterPass(
+  pass: InboxPass,
+  live: LiveInbox,
+  options: { readonly fold: boolean; readonly matches?: Matches },
+): InboxPass {
+  const view = viewPass(pass, live);
+  const done = view.rows.filter(({ outcome }) => outcome !== null).map(({ row }) => row.id);
+  const next = {
+    ...pass,
+    showDone: false,
+    folded: options.fold ? new Set([...pass.folded, ...done]) : new Set<string>(),
+  };
+  if (pass.selected === null) return next;
+  const current = selectedRow(pass, view);
+  // Its title may have changed meanwhile, so the filter is asked again.
+  if (current !== null && current.outcome === null && (options.matches?.(current.row) ?? true))
+    return next;
+  return {
+    ...next,
+    selected: rowAfter(pass, view, pass.selected, options.matches)?.row.id ?? null,
+  };
+}
