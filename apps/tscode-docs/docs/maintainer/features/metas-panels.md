@@ -11,7 +11,7 @@ without asking an agent to repeat the handoff.
 
 A council agreed on the design on December 25, 2026. That day Thomas answered three questions.
 A reader token can read every Meta. Version means the Meta’s revision. A linked row must offer
-both the Meta and its leading thread. Thomas has not approved the built version.
+both the Meta and its leading thread. On December 26 he chose to install it and judge it with his real Metas.
 
 ## Reading a thread
 
