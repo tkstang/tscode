@@ -136,7 +136,7 @@ function Section({
                       {summary && (
                         <p
                           dir="auto"
-                          className="line-clamp-2 px-1.5 pb-1 text-xs text-foreground/80"
+                          className="mb-1 line-clamp-2 px-1.5 text-xs text-foreground/80"
                         >
                           {summary}
                         </p>
