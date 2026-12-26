@@ -6,10 +6,13 @@ import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { InlineButton } from "../ui/button";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { TsCodeVersion, useT3Version } from "./TsCodeVersion";
 
 export function AboutVersionTitle() {
   const gt = useGT();
   const messages = useMessages();
+  // custom: T3's own version, which this build does not change (tkstang/two-versions)
+  const version = useT3Version() ?? APP_VERSION;
   const { copyToClipboard } = useCopyToClipboard<void>({
     target: {
       target: "version",
@@ -28,28 +31,30 @@ export function AboutVersionTitle() {
   });
 
   return (
-    <span className="inline-flex items-baseline gap-2">
-      <span>
-        <T>Version</T>
+    <span className="flex flex-col gap-1">
+      <span className="inline-flex items-baseline gap-2">
+        {}
+        <span>{"T3 Code"}</span>
+        <code className="text-2xs font-medium">
+          <SharedTooltipTrigger
+            render={
+              <InlineButton
+                tone="muted"
+                aria-label={gt`Copy version ${{ version }}`}
+                onClick={() => copyToClipboard(version, undefined)}
+              >
+                {version}
+              </InlineButton>
+            }
+            label={
+              <>
+                <T>Copy version</T>
+              </>
+            }
+          />
+        </code>
       </span>
-      <code className="text-2xs font-medium">
-        <SharedTooltipTrigger
-          render={
-            <InlineButton
-              tone="muted"
-              aria-label={gt`Copy version ${{ version: APP_VERSION }}`}
-              onClick={() => copyToClipboard(APP_VERSION, undefined)}
-            >
-              {APP_VERSION}
-            </InlineButton>
-          }
-          label={
-            <>
-              <T>Copy version</T>
-            </>
-          }
-        />
-      </code>
+      <TsCodeVersion />
     </span>
   );
 }

@@ -24,8 +24,9 @@ T3 remembers the folder on this device. When a new build is put in the same fold
 
 ## Check that it matches T3
 
-A build is made for one version of T3. Compare **About T3 Code (Nightly)** in the app's menu with `BUILD-INFO.txt` in the build's folder. If you
-updated T3 and something looks wrong, go back to T3's own version until there is a new build.
+A build is made for one version of T3. **Settings › About** shows both: T3 Code's version, and TS Code's with the version it was built for.
+If they don't match, a notice says so when the app starts. Go back to T3's own version with **View › Restore Bundled Frontend** until
+there is a new build.
 
 ## Good to know
 

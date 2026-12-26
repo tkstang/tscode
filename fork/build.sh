@@ -5,7 +5,7 @@ cd "${0:A:h}/.." || exit 1
 upstream=$(git describe --tags --abbrev=0 --match 'v*nightly*') || exit 1
 commit=$(git rev-parse HEAD)
 PATH=$PWD/node_modules/.bin:${VP_HOME:-$HOME/.local/share/vite-plus}/bin:$PATH
-APP_VERSION=${upstream#v} vp run --no-cache build || exit 1
+VITE_TS_CODE_COMMIT=${commit[1,10]} APP_VERSION=${upstream#v} vp run --no-cache build || exit 1
 grep -rFq --include='*.js' "${upstream#v}" apps/web/dist || { echo "the build lacks ${upstream#v}"; exit 1; }
 # After the build, which takes a while: the checkout must be clean and still the same.
 [[ -z $(git status --porcelain) && $(git rev-parse HEAD) == $commit ]] || commit="$commit plus changes"

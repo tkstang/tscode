@@ -32,3 +32,4 @@ space-proposals	data-space-proposal
 group-nesting	t3code:custom:group-nesting:v1
 follow-spaces	t3code:custom:space-follower:v1
 superpin	t3code:custom:superpins:v1
+two-versions	ts-code-version
