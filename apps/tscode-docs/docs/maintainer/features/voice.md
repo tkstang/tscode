@@ -171,7 +171,9 @@ The model's call alone never undoes. Spoken undo is refused unless all of these 
   left out is never taken for it.
 - **An option or text, not both.** Options go by number or exact label; a label two options share names
   neither. When Thomas picks an option and adds notes, voice sends text, the option then the notes, so
-  the notes aren't lost (2026-12-21).
+  the notes aren't lost (2026-12-21). Words the model puts beside the answers instead of inside one are refused, and
+  nothing is sent: "yes, but only after tests pass" would otherwise arrive as a bare yes (2026-12-26). The same goes for
+  every act: words in a field it doesn't send stop it. For a question that takes only its options, voice tells Thomas so.
 
 ### Naming the target
 
