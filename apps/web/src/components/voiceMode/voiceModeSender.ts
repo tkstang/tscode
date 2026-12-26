@@ -5,6 +5,7 @@ import {
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type {
   EnvironmentId,
@@ -42,7 +43,11 @@ type Settled = Parameters<typeof isAtomCommandOutcomeUnknown>[0];
 
 /** Sent, refused, or unknown: a lost connection, or a message T3 never confirmed. */
 function outcome(result: Settled): SendResult {
-  if (result._tag === "Success") return { outcome: "sent" };
+  if (result._tag === "Success") {
+    // Offline replay can discard the change when newer work arrives.
+    if (ThreadUndo.queuedOnDevice(result.value)) return { outcome: "unknown", queued: true };
+    return { outcome: "sent" };
+  }
   if (isAtomCommandOutcomeUnknown(result)) return { outcome: "unknown" };
   const error = squashAtomCommandFailure(result);
   const message = error instanceof Error ? error.message : String(error);

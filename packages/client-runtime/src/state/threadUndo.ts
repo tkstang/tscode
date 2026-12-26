@@ -123,6 +123,16 @@ export function isExpiredSnoozeRestoreFailure(error: unknown, snoozedUntil: stri
   return /is not in the future/i.test(message);
 }
 
+/** The device recorded the action, but replay can still drop it if new work arrives. */
+export function queuedOnDevice(value: unknown): boolean {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "queuedOnDevice" in value &&
+    value.queuedOnDevice === true
+  );
+}
+
 /**
  * True when a step cancelled a change that was still waiting to sync. The server never applied
  * it, so the rest of the plan has nothing to restore; see `restoresAfterDeviceCancel`.

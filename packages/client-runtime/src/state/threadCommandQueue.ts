@@ -121,7 +121,11 @@ export class ThreadCommandQueue extends Context.Service<
       thread: ScopedThreadRef,
       action: PendingThreadTriage["action"],
       send: Effect.Effect<A, E, R>,
-    ) => Effect.Effect<A | { readonly sequence: number }, E | ThreadTriageOutboxStorageError, R>;
+    ) => Effect.Effect<
+      A | { readonly sequence: number; readonly queuedOnDevice: true },
+      E | ThreadTriageOutboxStorageError,
+      R
+    >;
     /** Undoes a settle or snooze; one still on the device is dropped without asking the server. */
     readonly cancelQueued: <A extends { readonly sequence: number }, E, R>(
       thread: ScopedThreadRef,

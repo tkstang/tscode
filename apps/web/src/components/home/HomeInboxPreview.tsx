@@ -50,7 +50,7 @@ const isShown = (rowId: string) =>
 function reportUnseen(row: ThreadInboxRow, description: string) {
   if (isShown(row.id)) return;
   toastManager.add(
-    stackedThreadToast({ type: "error", title: `Couldn’t answer “${row.title}”`, description }),
+    stackedThreadToast({ type: "error", title: `Response to “${row.title}”`, description }),
   );
 }
 

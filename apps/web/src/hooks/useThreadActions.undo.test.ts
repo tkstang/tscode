@@ -261,6 +261,22 @@ describe("delete navigation", () => {
 });
 
 describe("settle and snooze Undo", () => {
+  it("keeps Undo available without confirming offline changes or restorations", async () => {
+    const queued = AsyncResult.success({ sequence: 1, queuedOnDevice: true });
+    commands.settle.mockResolvedValueOnce(queued);
+    const actions = useThreadActions();
+    await actions.settleThread(target);
+    expect(useThreadUndoNotice.getState().notice).toMatchObject({ unconfirmed: true });
+    await currentUndo()();
+    expect(commands.unsettle).toHaveBeenCalledOnce();
+
+    threadShell.snoozedUntil = "2100-01-08T00:00:00.000Z";
+    commands.snooze.mockResolvedValue(queued);
+    await actions.snoozeThread(target, "2100-01-01T00:00:00.000Z");
+    expect(useThreadUndoNotice.getState().notice).toMatchObject({ unconfirmed: true });
+    await currentUndo()();
+    expect(announce).toHaveBeenLastCalledWith(expect.stringMatching(/undo.*unconfirmed/i));
+  });
   it("re-pins and re-snoozes a thread that settling had cleared", async () => {
     const snoozedUntil = "2030-01-01T09:00:00.000Z";
     threadShell.pinnedAt = "2026-01-01T00:00:00.000Z";

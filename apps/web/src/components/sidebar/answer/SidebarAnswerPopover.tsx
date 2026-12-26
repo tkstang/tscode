@@ -158,7 +158,7 @@ function SidebarAnswerBody(props: {
       toastManager.add(
         stackedThreadToast({
           type: "error",
-          title: `Couldn’t answer “${title}”`,
+          title: `Response to “${title}”`,
           description: outcome.message,
         }),
       );

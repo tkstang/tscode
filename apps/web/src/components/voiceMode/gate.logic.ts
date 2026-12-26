@@ -34,7 +34,7 @@ export interface GateProposal<R> {
 export interface GateSubmitter<R> {
   submitConfirmed(request: R): Promise<
     | { readonly ok: true; readonly kind: string }
-    /** Sent, but whether T3 received it is unknown: it is never sent again. */
+    /** Unconfirmed. Voice must not repeat it, even if the device still has it for replay. */
     | { readonly ok: "unknown"; readonly kind: string }
     | { readonly ok: false; readonly code: string }
   >;
@@ -127,7 +127,8 @@ export class ActGate<R> {
     if (result.ok === "unknown") {
       return {
         unknown: what,
-        status: "It may have reached T3; tell Thomas to check there. It won't be sent again.",
+        status:
+          "T3 hasn’t confirmed it. Tell Thomas to check in T3 after reconnecting. Do not repeat it.",
       };
     }
     return { error: result.code };

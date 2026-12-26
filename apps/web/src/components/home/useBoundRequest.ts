@@ -41,7 +41,7 @@ export function useBoundRequest(
       send === "sent"
         ? "Answered."
         : closed && unconfirmed
-          ? "This request is closed. Your answer may have arrived before the connection was lost."
+          ? "This request is closed. Your answer may have arrived."
           : closed
             ? record?.status === "resolved"
               ? "Already answered somewhere else. Nothing was sent from here."

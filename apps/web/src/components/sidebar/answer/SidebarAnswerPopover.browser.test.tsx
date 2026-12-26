@@ -1,13 +1,16 @@
 import "~/index.css";
 import { EventId, NodeId, RuntimeRequestId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
 import type * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 // The thread route loads ChatView lazily; its first transform would eat the test's timeout.
 import "~/components/ChatView";
 import {
+  answerRpc,
   dispatchedCommands,
   ENVIRONMENT_ID,
   type FakeDriver,
@@ -45,8 +48,10 @@ const answers = () =>
 
 function waitingThread(
   question: { readonly options?: []; readonly allowCustomAnswer?: false } = {},
+  // Drafts and warnings outlive a test under their thread's ID.
+  id = "waiting",
 ) {
-  const thread = threadWithHistory("waiting", 1);
+  const thread = threadWithHistory(id, 1);
   const ask = (name: string) => ({
     request: {
       id: RuntimeRequestId.make(name),
@@ -142,6 +147,34 @@ it("answers the request it opened for once, and never the one that takes its pla
 
   await popover.getByRole("button", { name: "Show its next request" }).click();
   await expect.element(popover.getByText("The second question?")).toBeVisible();
+});
+
+const UNCONFIRMED = "T3 didn’t confirm this response. Check the thread before you answer again.";
+
+it("keeps warning that an answer may have arrived after a second try is refused", async () => {
+  const { thread } = waitingThread({}, "unconfirmed");
+  const other = threadWithHistory("other", 1);
+  using _environment = environment([other, thread]);
+  await page.viewport(1400, 900);
+  await using app = await openApp(`/${ENVIRONMENT_ID}/${other.id}`);
+  await app.getByRole("button", { name: "Needs input. Answer here" }).click();
+  const popover = page.getByRole("dialog", { name: "Answer the thread" });
+  await expect.element(popover.getByText("The first question?")).toBeVisible();
+  await userEvent.keyboard("1");
+  const answer = popover.getByRole("button", { name: "Answer", exact: true });
+  const warning = popover.getByRole("alert");
+  {
+    using _lost = answerRpc(ORCHESTRATION_V2_WS_METHODS.dispatchCommand, () =>
+      Effect.die(new Error("The server stopped mid-answer")),
+    );
+    await answer.click();
+    await expect.element(warning).toHaveTextContent(UNCONFIRMED);
+  }
+  await answer.click();
+  await vi.waitFor(() => expect(answers()).toHaveLength(1));
+  await rejectPendingCommand("The machine refused it");
+  await expect.element(answer).toBeEnabled();
+  await expect.element(warning).toHaveTextContent(UNCONFIRMED);
 });
 
 it("opens the thread for a question that loads with nothing to pick or type", async () => {

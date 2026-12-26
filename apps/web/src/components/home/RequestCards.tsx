@@ -12,7 +12,7 @@ import {
 import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import {
   type AtomCommandResult,
-  isAtomCommandInterrupted,
+  isAtomCommandOutcomeUnknown,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import {
@@ -66,34 +66,45 @@ const requestKey = (environmentId: string, threadId: string, requestId: string) 
   `${environmentId}:${threadId}:${requestId}`;
 
 /** The answer may have arrived, so nothing may claim that it was not sent. */
-const CONNECTION_LOST = "The connection was lost. Check the thread before you answer again.";
+const UNCONFIRMED = "T3 didn’t confirm this response. Check the thread before you answer again.";
 
 /** False when the request is already being answered, so no request is answered twice. */
 function claimSend(key: string): boolean {
   if (useRequestDrafts.getState().sends[key] !== undefined) return false;
-  useRequestDrafts.setState(({ sends, errors: { [key]: _error, ...errors } }) => ({
-    sends: { ...sends, [key]: "sending" },
-    errors,
-  }));
+  useRequestDrafts.setState(({ sends, errors }) => {
+    const { [key]: previous, ...rest } = errors;
+    return {
+      sends: { ...sends, [key]: "sending" },
+      errors: previous === UNCONFIRMED ? errors : rest,
+    };
+  });
   return true;
 }
 
 /** `error` is null for an answer the server took. */
+function endSend(key: string, error: string): string;
+function endSend(key: string, error: null): null;
 function endSend(key: string, error: string | null) {
+  // A refused retry says nothing about an earlier response whose acknowledgement was lost.
+  const message =
+    error !== null && useRequestDrafts.getState().errors[key] === UNCONFIRMED ? UNCONFIRMED : error;
   useRequestDrafts.setState(({ sends, errors }) => {
-    if (error === null) return { sends: { ...sends, [key]: "sent" } };
+    if (message === null) {
+      const { [key]: _error, ...rest } = errors;
+      return { sends: { ...sends, [key]: "sent" }, errors: rest };
+    }
     const { [key]: _send, ...rest } = sends;
-    return { sends: rest, errors: { ...errors, [key]: error } };
+    return { sends: rest, errors: { ...errors, [key]: message } };
   });
+  return message;
 }
 
 function sendFailureMessage(
   result: Extract<AtomCommandResult<unknown, unknown>, { readonly _tag: "Failure" }>,
   fallback: string,
 ): string {
-  // A connection that closes mid-send reads as interrupted, and the answer may have arrived.
-  if (isAtomCommandInterrupted(result)) {
-    return CONNECTION_LOST;
+  if (isAtomCommandOutcomeUnknown(result)) {
+    return UNCONFIRMED;
   }
   const failure = squashAtomCommandFailure(result);
   return failure instanceof Error ? failure.message : fallback;
@@ -108,11 +119,10 @@ export function useRequestSend(ref: ScopedThreadRef, requestId: string | null) {
   );
 }
 
-/** Whether the last answer went out on a connection that was lost before the server confirmed it. */
+/** Whether the last response may have arrived without confirmation. */
 export function useRequestUnconfirmed(ref: ScopedThreadRef, requestId: string) {
   return useRequestDrafts(
-    (store) =>
-      store.errors[requestKey(ref.environmentId, ref.threadId, requestId)] === CONNECTION_LOST,
+    (store) => store.errors[requestKey(ref.environmentId, ref.threadId, requestId)] === UNCONFIRMED,
   );
 }
 
@@ -156,7 +166,7 @@ export function UnsentDraft(props: {
       draftText(allDrafts[key]) !== "",
   );
   const unconfirmed = useRequestDrafts(
-    (store) => droppedKey !== undefined && store.errors[droppedKey] === CONNECTION_LOST,
+    (store) => droppedKey !== undefined && store.errors[droppedKey] === UNCONFIRMED,
   );
   if (droppedKey === undefined) return null;
   return (
@@ -229,8 +239,7 @@ export function QuestionCard(props: {
       input: { threadId: props.threadId, requestId: request.requestId, answers },
     });
     if (result._tag === "Failure") {
-      const message = sendFailureMessage(result, "Couldn’t send the answer.");
-      endSend(key, message);
+      const message = endSend(key, sendFailureMessage(result, "Couldn’t send the answer."));
       props.onSendEnd?.({ ok: false, message });
       return;
     }
@@ -407,8 +416,10 @@ export function ApprovalCard(props: {
               input: { threadId: props.threadId, requestId, decision },
             });
             if (result._tag === "Failure") {
-              const message = sendFailureMessage(result, "Couldn’t send the decision.");
-              endSend(key, message);
+              const message = endSend(
+                key,
+                sendFailureMessage(result, "Couldn’t send the decision."),
+              );
               props.onSendEnd?.({ ok: false, message });
               return result;
             }

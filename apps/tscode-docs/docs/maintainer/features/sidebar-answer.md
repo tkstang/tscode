@@ -41,7 +41,8 @@ below are agent calls.
 - It answers only the request the row showed. When that closes elsewhere, the popover says so, keeps
   the typed text on screen and offers the thread's next request behind a button.
 - Sending shows progress and then closes the popover. A failure leaves it open with the draft and
-  the error, or shows a toast if it was closed meanwhile. There is no Undo: an answer can't be taken
+  the error, or shows a toast if it was closed meanwhile. If T3 loses the confirmation, check the
+  thread before answering again. The response may already have arrived. There is no Undo: an answer can't be taken
   back.
 
 ## How it works

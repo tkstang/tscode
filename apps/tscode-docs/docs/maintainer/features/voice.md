@@ -153,7 +153,8 @@ The model's call alone never undoes. Spoken undo is refused unless all of these 
 
 - **Nothing arrives twice.** After a dropped connection T3 resends the same command, up to twice, and the
   server ignores one it already took. Voice never sends an unconfirmed act again itself: it says it doesn't
-  know whether the act arrived. An undo with an unknown outcome is never offered again.
+  know whether the act arrived. A settle or snooze saved offline stays unconfirmed in Voice.
+  Check the thread after reconnecting. New work can cancel that change. An undo with an unknown outcome is never offered again.
 - **Text is sent as written or refused.** Over 2,000 characters, or anything that looks like a credential,
   is refused, never cut or masked.
 

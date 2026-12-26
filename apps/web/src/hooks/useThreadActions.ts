@@ -1114,6 +1114,7 @@ export function useThreadActions() {
     }
     showThreadUndoNotice({
       action: "Settled",
+      unconfirmed: ThreadUndo.queuedOnDevice(result.value),
       claim: action,
       undo: async () => {
         const undone = await runUndoPlan(target, undoPlan);
@@ -1269,6 +1270,7 @@ export function useThreadActions() {
     }
     showThreadUndoNotice({
       action: "Snoozed",
+      unconfirmed: ThreadUndo.queuedOnDevice(result.value),
       claim: action,
       undo: () => runUndoPlan(target, undoPlan),
       failureTitle:

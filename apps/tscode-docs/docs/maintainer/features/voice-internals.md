@@ -338,7 +338,8 @@ For "tell the release thread to go ahead":
 | Mark read, mark unread             | `visit`, `markUnread`                                                 |
 
 9. **Outcome.** Sent, refused, or unknown. Unknown covers a lost connection, a message T3 never confirmed, and
-   any exception after the request may have left. Unknown is never sent again. One case is recognized by T3's
+   any exception after the request may have left. It also covers a settle or snooze saved locally.
+   Voice never repeats it. The device can still replay it if the thread hasn’t changed. One case is recognized by T3's
    error text, "did not confirm the message". If that wording changes or is translated, voice would wrongly say
    nothing was sent.
 
