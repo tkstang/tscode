@@ -1,6 +1,6 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 // Custom (tkstang/metas-panels)
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { maskMarkdownFrontmatter } from "@t3tools/shared/markdownFrontmatter";
 import { ChevronRightIcon, DiamondIcon, FolderOpenIcon } from "lucide-react";
 import type { ReactNode } from "react";

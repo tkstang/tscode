@@ -1,6 +1,6 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 // Custom (tkstang/metas-panels)
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { msg } from "gt-react";
 import { DiamondIcon, FolderOpenIcon } from "lucide-react";
 import { useStore } from "zustand";

@@ -1,5 +1,5 @@
 // Custom (tkstang/metas-panels)
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { expect, it, vi } from "vite-plus/test";
 import { matchThread, metaPath, parseIndex, parseDetails, parseListing } from "./contract";
 import { readerAddress, saveSettings, useReader } from "./reader";

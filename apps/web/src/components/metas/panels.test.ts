@@ -1,5 +1,5 @@
 // Custom (tkstang/metas-panels)
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { expect, it } from "vite-plus/test";
 import { selectThreadRightPanelState, useRightPanelStore } from "../../rightPanelStore";
 import { useClosedViewStore } from "../../closedViewStore";

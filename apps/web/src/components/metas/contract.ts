@@ -1,6 +1,7 @@
 // Custom (tkstang/metas-panels)
-import { Option, Schema } from "effect";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
 
 const count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));

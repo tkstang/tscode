@@ -1,6 +1,6 @@
 // Custom (tkstang/metas-panels)
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { create } from "zustand";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { useReader } from "./reader";
