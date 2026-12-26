@@ -6,7 +6,7 @@ import { AudioWaveformIcon } from "lucide-react";
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { useVoiceMode, voiceActive, voiceMode, voiceModeRunning } from "./voiceModeController";
-import { threadItemKey } from "./voiceReads.logic";
+import { threadItemKey } from "@t3tools/client-runtime/voice-mode/voiceReads.logic";
 
 export function VoiceModeThreadButton(props: {
   readonly environmentId: string;

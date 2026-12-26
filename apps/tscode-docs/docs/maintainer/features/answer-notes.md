@@ -43,7 +43,8 @@ options such as an MCP server's form fields, get no new ✕.
 
 ## Known gaps
 
-- The phone app and voice mode's answers keep upstream's behavior. Dictating into a question's text box doesn't
+- The phone app and voice mode's answers keep upstream's behavior. Voice can close a question, with or without his
+  words ([voice.md](voice.md)). Dictating into a question's text box doesn't
   differ from typing.
 - What upstream's recovery drops is dropped here too: an attachment over the limit, and text typed in one place while
   the question is answered in another. Unsent answers don't survive a reload.

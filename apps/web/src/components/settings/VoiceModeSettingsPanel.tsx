@@ -3,13 +3,14 @@
 import { PlusIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 
-import { sessionKeyUrl } from "../voiceMode/keyEndpoint.logic";
+import { sessionKeyUrl } from "@t3tools/client-runtime/voice-mode/keyEndpoint.logic";
 import {
   DEFAULT_VOICE_SKILLS,
   useVoiceModeSettings,
   writeVoiceModeSettings,
 } from "../voiceMode/voiceModeSettings";
 import { clearVoiceMeasures, useVoiceMeasures } from "../voiceMode/voiceModeMeasures";
+import { voiceMode } from "../voiceMode/voiceModeController";
 import { VOICE_MODE_SHORTCUT_LABEL } from "../voiceMode/voiceModeShortcut.logic";
 import { Button } from "../ui/button";
 import { SettingsPageContainer, SettingsSection } from "./settingsLayout";
@@ -22,6 +23,7 @@ export function VoiceModeSettingsPanel() {
     <SettingsPageContainer>
       <KeyEndpointSection />
       <SkillsSection />
+      <ConversationsSection />
       <MeasuresSection />
     </SettingsPageContainer>
   );
@@ -188,6 +190,36 @@ function SkillsSection() {
           </Button>
         )}
       </form>
+    </SettingsSection>
+  );
+}
+
+function ConversationsSection() {
+  const [state, setState] = useState<"kept" | "forgotten" | "failed">("kept");
+  return (
+    <SettingsSection
+      id="voice-mode-conversations"
+      title="Last conversations"
+      description="Voice keeps what was said in the last few conversations in this browser's storage, so it can pick up a dropped call when you ask. After a week they're deleted the next time the app starts or you use voice."
+    >
+      <div className="flex items-center gap-2 p-3">
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() =>
+            void voiceMode.forgetTalks().then((done) => setState(done ? "forgotten" : "failed"))
+          }
+        >
+          Forget conversations
+        </Button>
+        {state === "kept" ? null : (
+          <p role="status" className="text-sm">
+            {state === "forgotten"
+              ? "Forgotten, with any call still running."
+              : "Couldn't delete them. Try again."}
+          </p>
+        )}
+      </div>
     </SettingsSection>
   );
 }

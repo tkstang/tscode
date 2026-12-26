@@ -184,6 +184,36 @@ export function questionAttachmentDraftId(
   );
 }
 
+// Custom (tkstang/voice): an answer sent by voice would throw this away.
+/** Whether the user has typed or attached an answer to this request that hasn't been sent. */
+export function hasUnsentQuestionAnswer(
+  environmentId: EnvironmentId,
+  threadId: ThreadId,
+  requestId: RuntimeRequestId,
+): boolean {
+  const answers =
+    usePendingUserInputAnswers.getState()[userInputDraftKey(environmentId, threadId, requestId)];
+  if (Object.values(answers ?? {}).some((answer) => answer.customAnswer?.trim())) return true;
+  const prefix = questionAttachmentDraftPrefix(environmentId, threadId);
+  // Words still being dictated into it, or into a citation in it, aren't in the draft yet.
+  const owner = `${prefix}${encodeURIComponent(`${JSON.stringify([requestId]).slice(0, -1)},`)}`;
+  const citation = JSON.stringify(["citation", owner]).slice(0, -2);
+  if (hasActiveVoiceInputMatching((key) => key.startsWith(owner) || key.startsWith(citation)))
+    return true;
+  const keys = new Set(
+    [
+      ...Object.entries(useComposerDraftStore.getState().draftsByThreadKey)
+        .filter(([, draft]) => draft.images.length > 0 || draft.files.length > 0)
+        .map(([key]) => key),
+      ...Object.entries(useQuestionAttachmentPreparation.getState().counts)
+        .filter(([, count]) => count > 0)
+        .map(([key]) => key),
+      ...pendingKeyOwners(),
+    ].filter((key) => key.startsWith(prefix)),
+  );
+  return resolvedQuestionDraftKeys(keys, prefix, [requestId]).length < keys.size;
+}
+
 type OpenQuestionAttachmentDraft = {
   readonly draftId: DraftId;
   readonly requestKeys: ReadonlyArray<DraftId>;

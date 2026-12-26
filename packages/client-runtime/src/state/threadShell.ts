@@ -183,7 +183,7 @@ export function subagentRequest(thread: OrchestrationV2ThreadShell): PendingSuba
 }
 
 /** A user-only card or wait keeps its mark through roll-ups; clients see it as user_input. */
-type RolledUpRequest = PendingSubagentRequest | "user_only_input";
+export type RolledUpRequest = PendingSubagentRequest | "user_only_input";
 
 const REQUEST_RANK = { user_input: 0, user_only_input: 1, approval: 2 } as const;
 
@@ -204,7 +204,8 @@ const wakeIsPending = (parent: OrchestrationV2ThreadShell, askedAt: DateTime.Utc
       atOrAfter(parent.latestRunCompletedAt, askedAt))
   );
 
-const rolledUpRequest = (
+/** Exported for voice, which names the subagents a parent is marked for. custom: (tkstang/voice) */
+export const rolledUpRequest = (
   thread: OrchestrationV2ThreadShell,
   request: PendingSubagentRequest | null,
 ): RolledUpRequest | null =>

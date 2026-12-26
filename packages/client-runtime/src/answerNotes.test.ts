@@ -2,6 +2,8 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   buildPendingUserInputAnswers,
+  closedUnanswered,
+  closingAnswers,
   isReplyInText,
   replyInTextAnswers,
   setPendingUserInputCustomAnswer as type,
@@ -68,6 +70,16 @@ describe("closing a question to reply in text", () => {
     expect(Object.keys(answers ?? {})).toEqual(["q", "other"]);
     expect(isReplyInText(answers)).toBe(true);
     expect(isReplyInText({ q: "Skip" })).toBe(false);
+    // Closed with words the thread is answered, but what was typed for the question still wasn't sent.
+    const said = closingAnswers(["same text", "same text", "other"], "Hold off");
+    expect(said["same text"]).toContain("Hold off");
+    expect([isReplyInText(said), closedUnanswered(said), closedUnanswered(answers)]).toEqual([
+      false,
+      true,
+      true,
+    ]);
+    const typed = "I closed this question without choosing. Can you explain it?";
+    expect(closedUnanswered({ q: typed })).toBe(false);
   });
 
   it.each([

@@ -2,7 +2,7 @@
 // fork/features/voice-internals.md.
 import { useSyncExternalStore } from "react";
 
-import type { SessionMeasures } from "./measure.logic";
+import type { SessionMeasures } from "@t3tools/client-runtime/voice-mode/measure.logic";
 
 const STORAGE_KEY = "t3code:custom:voice-mode:measures:v1";
 const KEPT_SESSIONS = 50;

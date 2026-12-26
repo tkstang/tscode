@@ -7,7 +7,7 @@ description: "Asking what is waiting, hearing a thread, and answering or startin
 
 Edits in upstream files are marked `custom: … (tkstang/voice)`.
 A spoken conversation about T3's threads: ask what is waiting, hear what a thread says, answer it,
-send it a message or start a new one. Web and desktop only, English only.
+send it a message or start a new one. Web, desktop and the [iPhone app](mobile-voice.md), English only.
 
 [voice-internals.md](voice-internals.md) explains how it works inside: the session, audio, tools, timings, cost,
 where to look for improvements, and what a port to another client has to keep.
@@ -45,7 +45,8 @@ too, from their live tests. The rest carries over from Switchboard or is an agen
 | A thread's status and last messages   | yes        | yes                 | read only                                   |
 | A recap of a time window              | yes        | yes, of that thread | read only                                   |
 | Answer a thread's open question       | yes        | yes                 | after 2 s                                   |
-| Send a message (reply)                | yes        | yes                 | after 2 s, behind a running turn            |
+| Close a question, and say why instead | yes        | yes                 | after 2 s                                   |
+| Send a message (reply)                | yes        | yes                 | after 2 s, joins a running turn             |
 | Steer the running turn                | no         | yes                 | after 2 s, joins the turn                   |
 | Start a thread, or run a skill in one | yes        | no                  | after 2 s                                   |
 | Say when a thread's work is done      | yes        | yes                 | when it stops, if the session is still open |
@@ -59,7 +60,51 @@ too, from their live tests. The rest carries over from Switchboard or is an agen
 - **Describing a thread is enough.** Voice offers its best guess ("Voice in T3, right?") or names the
   close matches, and never asks for an exact title (2026-12-21: it had made Thomas recite one).
 - **A message can go to any thread,** asking or not; an answer needs an open question. Told to answer a
-  thread with no question, voice sends a message instead, without asking again (2026-12-21).
+  thread with no question, voice sends a message instead, without asking again (2026-12-21). Since
+  2026-12-25 the code does this itself when the answer is plain words. If voice had said that thread, or a
+  subagent of it, was waiting on him, nothing is sent and it asks (`request-gone`): "yes" may have been meant for that. While such a request
+  is still open but can't be answered there, voice says so instead (`request-elsewhere`).
+- **A message joins the work under way** (Thomas, 2026-12-25), or starts a turn. Before, it queued and
+  sat unread until the turn ended. It still queues when the agent can't go on without him or T3 can't steer it. A
+  question asked without stopping, such as Codex's async ones, doesn't hold it up, unless an older request or a card for a
+  secret does. Then, or when the thread can't be read to find out, it queues.
+- **A question can be closed instead of answered** (`close-question`, Thomas, 2026-12-26: "dismiss the needs input
+  question and just send a freeform text reply instead"). His words go as the question's answer, marked as not a choice,
+  so the agent reads them at once. They only go where an agent reads the answer as text
+  ([answer-notes.md](answer-notes.md)), never into a form.
+- **A message sent while a question holds the agent waits behind it.** Voice says so and offers to close that question,
+  and his yes counts for no other. Closing then sends no words of its own: the agent is told to end its turn, and queued
+  messages follow in order.
+- **What he typed for a question is never thrown away.** Neither client answers or closes a question by voice while an
+  unsent answer to it is on that device, or on the Mac while one is still being dictated. What he types in the thread's own question after voice's answer has left goes to the
+  message box, as it does when the question is closed from another device. An answer from another device still deletes it,
+  as upstream does. The cards in Home and the sidebar keep theirs however the question ended, and show it as a draft that
+  wasn't sent, to copy or forget.
+- **A subagent's request shows on the thread it works for,** as in the Inbox. Voice names the subagent and
+  the kind of approval (a command, a file change), never the command itself; approving stays in the app.
+- **A dropped call can be picked up.** Voice starts each conversation fresh. When Thomas refers to an earlier
+  one or says he was cut off, it looks it up with `get_past_conversation`; it never does so unasked
+  (2026-12-25). Each device keeps its last few conversations, redacted, as they happen:
+  this browser's storage, or a file on the phone that isn't backed up. After a week they are deleted the next time
+  the app starts or voice is used. Once voice has read one, only a new turn may act, on every client. They aren't shared between devices.
+  Reading one sends its text to OpenAI again. Forget them in the voice settings.
+- **An earlier call about this thread comes first** (Thomas, 2026-12-26, dec_2vvuaojdtcv7 of the `voice-in-ts-code`
+  Meta). In a session about one thread, or narrowed to one, "last time" is the last call about that thread. Looking
+  further back than those, voice only says what another call was about and when, and asks. It reads that call, and no
+  other, only in a later turn than the one it was named in, and the page enforces that. With several named, voice has to
+  say which. An offer lapses when the session moves to another thread. Whether he said yes is
+  the model's reading. Nothing comes back if he speaks again, the session moves to another thread or that call goes on
+  in another window first. A session about everything that hasn't narrowed reads the latest. A call that moved between
+  threads counts as about the last one.
+- **Voice can file feedback about itself** (`submit_voice_feedback`, Thomas, 2026-12-26) with the transcript and the codes
+  of what it refused. After reading an earlier conversation, or a thread on the phone, it needs his next words first, as
+  acts do. It goes to the Switchboard owner's `/voice/feedback` with the voice token, never through the act gate, so
+  it works when sending doesn't. Unsent feedback stays on the
+  device for up to 30 days and goes when voice next starts, only to the endpoint it was meant for. Forget removes
+  the conversations from it. Two windows sending at once, or an
+  answer lost on the way back, can file a report twice; the owner gives each its own ID and ignores ours. Copy on the voice card, on the phone and the Mac, gives the same to paste.
+- **An option can be said short,** by how its label begins when only one does. Words beyond the label are refused, since
+  a condition would be lost.
 - **Notes and summaries:** asked to send them, voice writes them from the conversation. A dictated
   message goes in Thomas's words. It never makes up text, and asks when something is missing.
 - In a session about everything, asking about one thread opens it in the main window (V6), which marks it
@@ -107,8 +152,9 @@ The model asks for an act with `take_action`. The page does it only when all of 
 - **It answers Thomas's latest turn.** The turn that began the model's response must still be the
   latest, and be transcribed. "Wait, no" while voice is reading a thread stops the act.
 - **That turn began with the assistant quiet,** or it may be the assistant heard back through the
-  speakers. A turn counts as over the assistant if it began while audio played, within 300 ms of its end
-  (800 ms after an interruption, since queued audio still plays), or at an unknown time.
+  speakers. A turn is suspect if it began while audio played or soon after, and refused only
+  if its words are also like the ones voice had just said (`maybe-echo`), or can't be compared. Timing alone used to
+  refuse every quick "yes", over and over (Thomas, 2026-12-26).
 - **No system note has reached the model since that turn began,** so a note can't set off an act. Notes wait for
   1.5 s of quiet, so one doesn't land between a request and its act.
 - **All of it still holds just before the act is queued.** Ending the session stops it too.
@@ -141,13 +187,18 @@ These are instructions to the model, with no check behind them:
 
 The model's call alone never undoes. Spoken undo is refused unless all of these hold:
 
-- Thomas's latest turn is, as a whole, an undo phrase: "undo that", "cancel it", "take it back". "Don't
-  undo that" isn't one.
-- The turn isn't possible echo. It is if it began over the assistant (as above), repeats the assistant's
+- Thomas has spoken, and for something still waiting, any words will do ("never mind", "don't send it yet") if the call
+  answers that turn. Nothing has gone out, so the model's reading is enough, and no list of phrases has them all. To reverse
+  something done, his latest turn has to be, as a whole, an undo phrase ("undo that", "please cancel it", "can you take it
+  back"; "don't undo that" isn't one), or, as the model reads it, a yes to voice asking whether to reverse it, in his very next words.
+- The turn isn't possible echo. It is if it sounds like the assistant and began while it spoke (as above), repeats its
   words, or began within 3 s of the end of assistant speech containing undo, cancel, revert, take, stop or
   send. The words are the ones said when the turn began.
-- It isn't the turn that asked for the act, and hasn't already undone something.
-- No act was done, and no newer turn began, while the undo was being checked.
+- The turn hasn't already undone something, and to reverse something done, isn't the turn that asked for it. Once a turn
+  has asked to undo, even if that did nothing, nothing else in it is done: voice says what it would do instead, and his yes does it.
+  A turn that is such a phrase never does anything else, so an act the model repeats can't go out again. When
+  he means "Stop." or "Cancel it." as a message or an answer, voice asks once more, and his yes sends it.
+- No newer turn began while the undo was being checked, and to reverse something done, no act was done meanwhile.
 
 ### Sending
 
@@ -225,7 +276,9 @@ microphone doesn't use up a key.
 ### Storage
 
 `localStorage["t3code:custom:voice-mode:v1"]` holds the endpoint, token and skills. `…:voice-mode:measures:v1`
-holds numbers and error codes about the last 50 sessions, never what was said
+holds numbers and error codes about the last 50 sessions, never what was said. `…:voice-mode:talks:v1` (on the phone, a
+cache file) holds the latest conversation and the three before it; `talks.logic.ts` redacts, bounds and expires them.
+Measurements stay without what was said
 ([voice-internals.md](voice-internals.md#measurements)). Captions, tool
 results and audio stay in memory.
 
@@ -256,24 +309,26 @@ The short version. [voice-internals.md](voice-internals.md) has the detail.
 
 ### Key files
 
-In `apps/web/src/components/voiceMode/`, ported from Switchboard at 782442c:
+`voiceMode.ts`, `sender.ts`, `reads.ts`, `launchTarget.ts`, `realtimeSocket.ts` and every `.logic.ts` file except
+`pcm` are in `packages/client-runtime/src/voiceMode/`, shared with [the phone](mobile-voice.md). The rest is in
+`apps/web/src/components/voiceMode/`. Ported from Switchboard at 782442c:
 
-| File                                           | Holds                                                  |
-| ---------------------------------------------- | ------------------------------------------------------ |
-| `gate.logic.ts`                                | The safety boundary: whether an act may happen         |
-| `session.logic.ts`                             | The session: turns, responses, interruptions, limits   |
-| `toolHost.logic.ts`                            | The tools, the model's instructions, the undo phrases  |
-| `proposals.logic.ts`, `intents.logic.ts`       | Building an act, its summary and its refusals          |
-| `acts.logic.ts`, `voiceModeSender.ts`          | The 2 s delay and undo; sending with T3's commands     |
-| `voiceModeLaunch.ts`, `skillResults.logic.ts`  | Where a launch goes; reading a skill's result          |
-| `doneWatch.logic.ts`                           | Saying when asked-about work is done                   |
-| `measure.logic.ts`, `voiceModeMeasures.ts`     | What each session measures, and where it is kept       |
-| `readTools.logic.ts`, `activity.logic.ts`      | Waiting, find, status; recaps                          |
-| `voiceReads.logic.ts`, `voiceModeReads.ts`     | Thread data from the page                              |
-| `voiceModeController.ts`, `voiceModeAudio.ts`  | The page's one session; microphone, playback, worklets |
-| `realtime.logic.ts`, `realtimeSocket.ts`       | OpenAI's protocol and socket                           |
-| `keyEndpoint.logic.ts`, `voiceModeSettings.ts` | Fetching a key; settings                               |
-| `VoiceModePanel.tsx`, `VoiceModeShortcut.tsx`  | The panel; ⌘⇧Space and Esc                             |
+| File                                           | Holds                                                 |
+| ---------------------------------------------- | ----------------------------------------------------- |
+| `gate.logic.ts`                                | The safety boundary: whether an act may happen        |
+| `session.logic.ts`                             | The session: turns, responses, interruptions, limits  |
+| `toolHost.logic.ts`                            | The tools, the model's instructions, the undo phrases |
+| `proposals.logic.ts`, `intents.logic.ts`       | Building an act, its summary and its refusals         |
+| `acts.logic.ts`, `sender.ts`                   | The 2 s delay and undo; sending with T3's commands    |
+| `launchTarget.ts`, `skillResults.logic.ts`     | Where a launch goes; reading a skill's result         |
+| `doneWatch.logic.ts`                           | Saying when asked-about work is done                  |
+| `measure.logic.ts`, `voiceModeMeasures.ts`     | What each session measures, and where it is kept      |
+| `readTools.logic.ts`, `activity.logic.ts`      | Waiting, find, status; recaps                         |
+| `voiceReads.logic.ts`, `reads.ts`              | Thread data from the client                           |
+| `voiceMode.ts`, `voiceModeAudio.ts`            | The one session; microphone, playback, worklets       |
+| `realtime.logic.ts`, `realtimeSocket.ts`       | OpenAI's protocol and socket                          |
+| `keyEndpoint.logic.ts`, `voiceModeSettings.ts` | Fetching a key; settings                              |
+| `VoiceModePanel.tsx`, `VoiceModeShortcut.tsx`  | The panel; ⌘⇧Space and Esc                            |
 
 The settings page is `components/settings/VoiceModeSettingsPanel.tsx`.
 
@@ -367,9 +422,10 @@ Each of these needs Thomas's say before it changes:
   result. An instruction inside it could lead to an act on that turn, and the only guard is that the model
   is told not to follow it.
 - **Anyone in the room can ask voice to act.** The microphone can't tell who spoke.
-- **A request or an "undo" said over the assistant is refused,** since it may be echo. Talking stops the
-  assistant; then say it again, or use the panel's Undo.
-- **The 300 ms guard relies on latency estimates.** A device slower than them shortens it.
+- **A request that repeats voice's own words over it is refused,** since it may be echo: "go ahead" over "should I go
+  ahead?". Voice asks once more. Starting with "yes" is enough, unless voice had just said "yes" itself. Other words wait for voice's full transcript. An echo
+  misheard as other words could pass; the 2 s undo is what remains.
+- **When a turn is suspect relies on latency estimates.** A device slower than them shortens that.
 - **Skills installed but not allowed aren't checked** for sounding like the one being run: the page can't
   list them.
 - **Names are clipped to 200 characters in summaries,** and the target isn't checked again before sending.

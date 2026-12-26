@@ -108,6 +108,8 @@ export function buildPendingUserInputAnswers(
   return Object.fromEntries(entries);
 }
 
+const CLOSED = "I closed this question without choosing.";
+const REPLY_INSTEAD = `${CLOSED} My reply instead: `;
 const REPLY_IN_TEXT =
   "I closed this question without choosing. I'll reply in my own words in my next message. Don't guess an answer or ask again: end your turn now and wait for that message.";
 
@@ -121,6 +123,39 @@ export function replyInTextAnswers(request: {
 }): Record<string, string> | null {
   if (request.responseCapability !== "live" || !request.questions.every(takesNote)) return null;
   return Object.fromEntries(request.questions.map((question) => [question.id, REPLY_IN_TEXT]));
+}
+
+/**
+ * What closing questions by voice answers: the user's words instead, or, with none, to wait for the
+ * next message. Only for questions `takesNote` allows, whose answers the agent reads as text.
+ */
+export function closingAnswers(
+  questionIds: readonly string[],
+  words: string | undefined,
+): Record<string, string> {
+  // Claude's IDs are the questions' own text, so two can share one: the words take the first.
+  return Object.fromEntries(
+    [...new Set(questionIds)].map((id, at) => [
+      id,
+      words === undefined
+        ? REPLY_IN_TEXT
+        : at === 0
+          ? `${REPLY_INSTEAD}${words}`
+          : `${CLOSED} My reply is in the answer to another question here.`,
+    ]),
+  );
+}
+
+/** Closed without choosing, here or by voice: what the user had typed for it was never sent. */
+export function closedUnanswered(answers: unknown): boolean {
+  return (
+    isReplyInText(answers) ||
+    (typeof answers === "object" &&
+      answers !== null &&
+      Object.values(answers).some(
+        (answer) => typeof answer === "string" && answer.startsWith(REPLY_INSTEAD),
+      ))
+  );
 }
 
 /** Such an answer carries nothing the user typed, so their text goes back to the message box. */

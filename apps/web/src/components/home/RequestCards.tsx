@@ -143,6 +143,17 @@ function draftText(drafts: Record<string, PendingUserInputDraftAnswer> | undefin
     .join("\n\n");
 }
 
+/** Whether this question has typed text, here or beside a sidebar row, that hasn't been sent. */
+export function hasUnsentCardAnswer(
+  environmentId: EnvironmentId,
+  threadId: ThreadId,
+  requestId: string,
+): boolean {
+  const key = requestKey(environmentId, threadId, requestId);
+  const { drafts, sends } = useRequestDrafts.getState();
+  return sends[key] === undefined && draftText(drafts[key]) !== "";
+}
+
 /**
  * What was typed for a question that closed unsent: the given request's, or without one that of
  * any of the thread's requests no longer pending.

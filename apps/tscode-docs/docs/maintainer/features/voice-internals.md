@@ -11,8 +11,8 @@ what, the order things happen in, every timing and limit, and what a port to ano
 
 Checked against `tkstang/custom-6683` at 43818c19d0 (2026-12-24), then updated for measurements, held notices and
 "tell me when it's done", added the same day. A change to voice that makes something here
-wrong updates this page in the same commit. Paths are under `apps/web/src/components/voiceMode/` unless they
-say otherwise.
+wrong updates this page in the same commit. The shared files are in `packages/client-runtime/src/voiceMode/`, and the web
+client's own (`voiceMode*.ts`, the worklets, the panel) in `apps/web/src/components/voiceMode/`.
 
 ## The shape of it
 
@@ -33,7 +33,7 @@ flowchart LR
   Tools -->|reads| Reads[T3 state and queries]
   Tools -->|take_action| Gate[ActGate]
   Gate --> Acts[VoiceActs, 2 s undo]
-  Acts --> Sender[voiceModeSender]
+  Acts --> Sender[sender]
   Sender -->|T3 commands| Server[The thread's T3 server]
   Server --> Agent[The thread's agent]
 ```
@@ -48,12 +48,12 @@ Four things follow from that shape:
   Thomas asked to hear about is done ([Watching for the end](#watching-for-the-end)). For anything else Thomas has to ask.
 - **There is no MCP and no server tool** in the path. An agent can't drive voice, and voice can't call an agent's
   tools.
-- **Everything ends with the page.** Closing or reloading it drops the session, its transcript and any act still in
+- **Everything ends with the page.** Closing or reloading it drops the session, its captions and any act still in
   its 2 s delay.
 
 ## A session from start to end
 
-`voiceModeController.ts` owns the page's single `VoiceSession`, its audio, and the state the panel shows.
+`createVoiceMode` in `voiceMode.ts` owns the client's single `VoiceSession`, its audio, and the state the panel shows.
 `session.logic.ts` is the state machine. It knows nothing about browsers: the socket, the key, the microphone, the
 clock and the tools are passed in.
 
@@ -185,8 +185,11 @@ turn that the calling response answers. The API doesn't say which turn that is, 
   unknown start. After an interruption the assistant counts as audible for 500 ms more, since audio already
   queued still
   plays, which makes the guard 800 ms. The start is `audio_start_ms`, which the code takes to include the 300 ms
-  prefix, so real speech has to begin about 600 ms after the assistant ends, or 1.1 s after an interruption.
-  Lowering `prefix_padding_ms` therefore weakens the guard;
+  prefix, so real speech within about 600 ms of the assistant's end, or 1.1 s of an interruption, is suspect.
+  Most answers are that quick, so `echo.logic.ts` then compares the words: with all of what was playing if the first word came while it was audible, else only
+  with the end of what played last, as only that can still echo. The assistant's words are read at the decision,
+  since a transcript can arrive after its audio. While they are incomplete only a leading "yes" passes; unknown
+  words or an unknown start stay refused;
 - the assistant's latest words, and when its audio last ended, for the undo check.
 
 The transcript is added when it arrives, often after the model has already started to answer. `take_action` and
@@ -224,7 +227,9 @@ Each response's turn is fixed when `response.created` arrives. When several rows
 | Any response was created without an ID                     | None for it **and every later one**, until it has ended and Thomas then begins a turn with nothing under way |
 
 A response that answers no turn can still talk and read, but `take_action` refuses it. Undo is different:
-`cancel_last_action` is judged by Thomas's latest words, whichever response calls it.
+an undo phrase
+counts whichever response calls `cancel_last_action`. A turn in any other words counts only for the response that
+answers it, and then cancels only what hasn't gone out, unless it is his yes to being asked.
 
 The page asks for one response at a time:
 
@@ -245,16 +250,18 @@ The page asks for one response at a time:
 `toolHost.logic.ts` defines the tools and the model's instructions. The model gets a JSON result or an error code,
 never an exception.
 
-| Tool                 | Everything | One thread | Does                                                                           |
-| -------------------- | ---------- | ---------- | ------------------------------------------------------------------------------ |
-| `get_attention`      | yes        | no         | What's waiting: 10 threads unless asked, 20 at most, with counts               |
-| `find_threads`       | yes        | no         | Up to 5 matches for a spoken description                                       |
-| `get_thread_status`  | yes        | yes        | Status, open question, last 3 messages                                         |
-| `get_activity`       | yes        | yes        | A recap of a time window, up to 48 hours                                       |
-| `focus_thread`       | yes        | no         | Makes one thread the default for later status reads                            |
-| `watch_thread`       | yes        | yes        | Says later when the work a thread has under way stops                          |
-| `take_action`        | yes        | yes        | The acts that session allows; [voice.md](voice.md#what-you-can-say) lists them |
-| `cancel_last_action` | yes        | yes        | Undo                                                                           |
+| Tool                    | Everything | One thread | Does                                                                                                         |
+| ----------------------- | ---------- | ---------- | ------------------------------------------------------------------------------------------------------------ |
+| `get_attention`         | yes        | no         | What's waiting: 10 threads unless asked, 20 at most, with counts                                             |
+| `find_threads`          | yes        | no         | Up to 5 matches for a spoken description                                                                     |
+| `get_thread_status`     | yes        | yes        | Status, open question, last 3 messages                                                                       |
+| `get_activity`          | yes        | yes        | A recap of a time window, up to 48 hours                                                                     |
+| `focus_thread`          | yes        | no         | Makes one thread the default for later status reads and earlier calls                                        |
+| `watch_thread`          | yes        | yes        | Says later when the work a thread has under way stops                                                        |
+| `get_past_conversation` | yes        | yes        | An earlier conversation on this device, this thread's own first; another is only named until Thomas says yes |
+| `submit_voice_feedback` | yes        | yes        | Files feedback about voice itself, with the transcript, outside the act gate                                 |
+| `take_action`           | yes        | yes        | The acts that session allows; [voice.md](voice.md#what-you-can-say) lists them                               |
+| `cancel_last_action`    | yes        | yes        | Undo                                                                                                         |
 
 A single-thread session's tools leave out the `thread` argument for acts, and an act on any other thread is refused
 even if one is named. `focus_thread` only changes a default: a focused session can still act on other threads.
@@ -280,14 +287,15 @@ even if one is named. `focus_thread` only changes a default: a focused session c
 
 `fields.logic.ts` is the list of text that may leave the page. It is masked for credentials, then cut:
 
-| Field                     | Limit in characters                       |
-| ------------------------- | ----------------------------------------- |
-| Title, project, machine   | 200 each                                  |
-| Question                  | 1,000                                     |
-| Option label, description | 200, 400                                  |
-| Status messages           | Last 3, 400 each                          |
-| Recap messages            | Last 2 per thread, 300 each, 6,000 in all |
-| A launched skill's result | 2,000                                     |
+| Field                           | Limit in characters                            |
+| ------------------------------- | ---------------------------------------------- |
+| Title, project, machine         | 200 each                                       |
+| Question                        | 1,000                                          |
+| Option label, description       | 200, 400                                       |
+| Status messages                 | Last 3, 400 each                               |
+| Recap messages                  | Last 2 per thread, 300 each, 6,000 in all      |
+| A launched skill's result       | 2,000                                          |
+| A saved call (`talks.logic.ts`) | 1,000 a line, 8,000 in all, newest lines first |
 
 Tool output, commands, diffs, attachments and approval contents are never sent. Threads are named `t1`, `t2` and so
 on for the session, so voice never adds T3's IDs or links. Any written in a title or message do pass through. The
@@ -303,9 +311,9 @@ fields.
 The
 model is told to follow a hint that needs nothing new from Thomas, and never to say a code aloud or invent a
 reason.
-Add a hint in `ERROR_HINTS` when a live test shows the model stuck on a code. Hints reach only refusals from
-`buildProposal`; the gate's and the hold's (`not-asked`, `too-many-acts`, `not-permitted`, a late
-`question-changed`) carry none.
+Add a hint in `ERROR_HINTS` when a live test shows the model stuck on a code; it goes with that code from a
+proposal or the gate. The turn checks (`not-asked`, `not-heard`, `spoke-again`, `maybe-echo`, `read-since-asked`)
+have their own, in `TURN_HINTS` and `READ_SINCE_HINT`. Codes in neither, such as `too-many-acts`, carry none.
 
 ## An act, step by step
 
@@ -327,16 +335,16 @@ For "tell the release thread to go ahead":
    launch
    waits 2 s; anything else is sent now.
 7. The model is told `done`, with "reply, sending in 2 seconds", and says what it did.
-8. **Send** (`voiceModeSender.ts`), with T3's own command:
+8. **Send** (`sender.ts`), with T3's own command:
 
-| Act                                | Command                                                               |
-| ---------------------------------- | --------------------------------------------------------------------- |
-| Answer                             | `respondToUserInput`, after reading the question a third time         |
-| Reply                              | `startComposerTurn`, queued behind a running turn                     |
-| Steer                              | `startComposerTurn`, joining the running turn                         |
-| Launch, run a skill                | `startTurn` with `createThread`; a skill is a prompt starting `/name` |
-| Settle, unsettle, snooze, unsnooze | The command of the same name                                          |
-| Mark read, mark unread             | `visit`, `markUnread`                                                 |
+| Act                                | Command                                                                                                                                                                                          |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Answer                             | `respondToUserInput`, after reading the question a third time                                                                                                                                    |
+| Reply                              | `startComposerTurn`, `auto`: joins a running turn; queued while the agent is stopped until Thomas acts, which the thread is read for when the shell shows only a question asked without stopping |
+| Steer                              | `startComposerTurn`, joining the running turn                                                                                                                                                    |
+| Launch, run a skill                | `startTurn` with `createThread`; a skill is a prompt starting `/name`                                                                                                                            |
+| Settle, unsettle, snooze, unsnooze | The command of the same name                                                                                                                                                                     |
+| Mark read, mark unread             | `visit`, `markUnread`                                                                                                                                                                            |
 
 9. **Outcome.** Sent, refused, or unknown. Unknown covers a lost connection, a message T3 never confirmed, and
    any exception after the request may have left. It also covers a settle or snooze saved locally.
@@ -420,7 +428,8 @@ prompt, never in a chat, a log or this repository.
 | Acts per turn                                    | 3                                     | `ACTS_PER_TURN`, `gate.logic.ts`                                        |
 | Message, prompt or answer text                   | 2,000 characters                      | `VOICE_TEXT_MAX`, `intents.logic.ts`                                    |
 | Acts shown                                       | last 3, plus any waiting              | `KEPT`, `acts.logic.ts`                                                 |
-| Captions kept                                    | 40                                    | `voiceModeController.ts`                                                |
+| Captions shown                                   | 40                                    | `voiceMode.ts`                                                          |
+| Captions copied or kept                          | 200                                   | `KEPT_LINES`, `talks.logic.ts`                                          |
 | Sessions measured                                | last 50                               | `voiceModeMeasures.ts`                                                  |
 
 The prefix, the echo guard, the extra after an interruption, the undo guard, the acts per turn and the undo delay
@@ -506,36 +515,17 @@ Choose from measured sessions, not from this table alone.
 
 ## Porting to another client
 
-Voice runs only in the web client today. This is what a native client would keep, replace and decide. It is
-advice from
-reading the code: **none of it has been tried on a phone.**
-
-### Keep, and share if possible
-
-These files hold the behavior and most of the tests, and use no browser interface beyond what is listed under
-[Check in the runtime](#check-in-the-runtime):
-
-- `session.logic.ts`, `gate.logic.ts`, `acts.logic.ts`: the conversation, the safety boundary, the delay and undo.
-- `toolHost.logic.ts`, `proposals.logic.ts`, `intents.logic.ts`, `handles.logic.ts`: tools, instructions and acts.
-- `readTools.logic.ts`, `activity.logic.ts`, `window.logic.ts`, `skillResults.logic.ts`, `doneWatch.logic.ts`:
-  reads, recaps and watches.
-- `measure.logic.ts`: what a session measures. It is optional: leave out `observe` and nothing is recorded.
-- `fields.logic.ts`, `redact.logic.ts`: what may leave the device.
-- `realtime.logic.ts`, `keyEndpoint.logic.ts`, `spend.logic.ts`, `readback.logic.ts`, `presentation.logic.ts`.
-
-Share them rather than copy them. Two copies of the gate would drift, and each would need its own safety review.
-`voiceReads.logic.ts` is the snag: it takes `deriveWaitingForYou` from `components/home/homePage.logic.ts` in the
-web app. `readTools`, `proposals`, `skillResults`, `activity` and `toolHost` all depend on it, so none of them
-can be shared until that rule moves somewhere both clients can import.
+Voice runs in the web client, and in the iPhone app on the phone branch ([Voice on the phone](mobile-voice.md)). The phone
+shares everything in `packages/client-runtime/src/voiceMode`. Two copies of the gate would drift, and each would need its
+own safety review, so a third client should pass its pieces to `createVoiceMode` too.
 
 ### Replace
 
 | Web file                                                        | What the replacement must provide                                                         |
 | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | `voiceModeAudio.ts` and the worklets                            | 24 kHz PCM16 frames with capture times; playback by item with played reports; flush; mute |
-| `realtimeSocket.ts`                                             | A socket that can offer the two subprotocols, or an equivalent way to pass the key        |
 | `voiceModeSettings.ts`                                          | Secure storage for the token, not plain preferences                                       |
-| `voiceModeReads.ts`, `voiceModeSender.ts`, `voiceModeLaunch.ts` | The client's own thread state, hide rules and commands                                    |
+| `voiceModeReads.ts`, `voiceModeSender.ts`, `voiceModeLaunch.ts` | The client's own thread state, hide rules and commands, passed to the shared modules      |
 | `voiceModeController.ts`                                        | One session for the app, tied to its lifecycle                                            |
 | `VoiceModePanel.tsx` and the entry points                       | State, captions, cost, and an Undo that is always reachable during the 2 s                |
 
@@ -554,24 +544,15 @@ can be shared until that rule moves somewhere both clients can import.
 
 ### Decide before building
 
-- **Leaving the app during the 2 s.** The delay is a JavaScript timer. If the system suspends the app, the
-  message may be
-  late or never sent, while voice has already said it was. Send it at once, cancel it, or keep the app awake.
-- **Calls, Siri and alarms** take the audio. Decide whether the session pauses or ends.
-- **Changing networks** drops the socket, and there is no resume today.
-- **Locking the screen,** and whether listening continues in the background at all.
-- **Cellular data,** given the figures above.
+Leaving the app during the 2 s, calls and Siri, changing networks (the socket drops, and there is no resume), locking the
+screen, and cellular data. [What the phone chose](mobile-voice.md#the-rules-the-phone-adds).
 
 ### Check in the runtime
 
-**React Native's `URL` breaks the key request.** `sessionKeyUrl` in `keyEndpoint.logic.ts` assigns `pathname` and
-`hash`, which are read-only in React Native 0.88.1. The panel would blame the endpoint ("Couldn't reach the key
-endpoint"). Build the address another way there.
-
-The shared files also use `fetch`, `Promise.withResolvers`, `toSorted`, `toReversed`, `findLast`, `btoa` and
-`atob`, `AbortSignal.timeout`,
-`Intl.DateTimeFormat` with time zones, and regular expressions with Unicode properties. The web runtime has all of
-them. Confirm each in the mobile JavaScript engine, or add a replacement.
+The shared files run in the phone app's JavaScript engine: key request, socket, tools and sends all worked in the
+simulator on 2026-12-24. `toSorted` and `toReversed` are missing there, and lint refuses them in the shared package.
+Recaps, snoozing and launches have not been run there. Recaps and snoozing rely on `Intl.DateTimeFormat` with time
+zones.
 
 ### Prove it on a device
 
@@ -588,7 +569,8 @@ On the speaker, with the volume up, in a real room:
 ## Testing
 
 ```sh
-(cd apps/web && vp test run src/components/voiceMode)   # the logic tests and one browser test
+(cd packages/client-runtime && vp test run src/voiceMode)   # the logic and the wiring
+(cd apps/web && vp test run src/components/voiceMode)       # web audio and one browser test
 vp run check apps/web/src/components/voiceMode   # from the repository root: format, lint and types
 ```
 
@@ -609,20 +591,21 @@ A live check uses Thomas's key and can act on real threads, so it needs their ag
 
 Voice writes no log. [Measurements](#measurements) show times and error codes, not what happened. The panel's
 transcript and act list are the only record of that, and closing the panel or starting
-again drops the transcript. Copy it first: Copy gives the last 40 captions, without the acts, during a session or
-after a normal end. After a dropped connection neither the captions nor Copy is shown.
+again drops the captions (voice can still look the conversation up). Copy first: it gives up to 200 captions, more than the
+card shows, then this conversation's acts still on the card and how each ended, and the codes of what was refused. After a
+dropped connection the Mac shows the acts but neither captions nor Copy; the phone still shows all three.
 
-| Symptom                                      | Likely cause                                                                                                                                                              | Look at                                                 |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| Voice asks again for something already asked | `not-asked`: the turn overlapped the assistant, Thomas spoke again, a note came in, the transcript failed or took over 2 s, or its response couldn't be matched to a turn | `latestUserTurn`, `responseTurns` in `session.logic.ts` |
-| "That thread isn't asking for a reply"       | The model used `answer` on a thread with no open question                                                                                                                 | `no-pending-request` in `ERROR_HINTS`                   |
-| An answer is refused as changed              | The thread asked something new, someone else answered it, or reading it again failed                                                                                      | `questionsRead`, `questionSignature`                    |
-| It gives a reason that isn't in the code     | The model made it up; the code is all it was given                                                                                                                        | `ACTING_INSTRUCTIONS`                                   |
-| It interrupts itself                         | Its own audio is reaching the microphone                                                                                                                                  | Echo cancellation, speaker volume                       |
-| It answers noises                            | The speech threshold is too low for the room                                                                                                                              | `SERVER_VAD`                                            |
-| It picks the wrong thread                    | Word matching favored another title                                                                                                                                       | `findThreads` scoring                                   |
-| It never leaves "Connecting…"                | An unanswered microphone prompt. The other three steps give up within 15 s each                                                                                           | [Starting](#starting)                                   |
-| "Voice disconnected" partway through         | The socket dropped                                                                                                                                                        | Start again; there is no resume                         |
+| Symptom                                      | Likely cause                                                                                                                                                                                                                                         | Look at                                                 |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Voice asks again for something already asked | `maybe-echo`: his words over the assistant were its own. `not-heard`: no transcript within 2 s. `spoke-again`: a newer turn. `not-asked`: a note came in, or the response matched no turn. `read-since-asked`: thread text that was new to the model | `latestUserTurn`, `responseTurns` in `session.logic.ts` |
+| "That thread isn't asking for a reply"       | An `answer` that picked an option, or the model misread `not-asked`. After a request, see `request-gone`                                                                                                                                             | `no-pending-request` in `ERROR_HINTS`                   |
+| An answer is refused as changed              | The thread asked something new, someone else answered it, or reading it again failed                                                                                                                                                                 | `questionsRead`, `questionSignature`                    |
+| It gives a reason that isn't in the code     | The model made it up; the code is all it was given                                                                                                                                                                                                   | `ACTING_INSTRUCTIONS`                                   |
+| It interrupts itself                         | Its own audio is reaching the microphone                                                                                                                                                                                                             | Echo cancellation, speaker volume                       |
+| It answers noises                            | The speech threshold is too low for the room                                                                                                                                                                                                         | `SERVER_VAD`                                            |
+| It picks the wrong thread                    | Word matching favored another title                                                                                                                                                                                                                  | `findThreads` scoring                                   |
+| It never leaves "Connecting…"                | An unanswered microphone prompt. The other three steps give up within 15 s each                                                                                                                                                                      | [Starting](#starting)                                   |
+| "Voice disconnected" partway through         | The socket dropped                                                                                                                                                                                                                                   | Start again; there is no resume                         |
 
 The model's own choices can't be read back from the code. When reporting a cause, say whether it was seen in the
 transcript or worked out from the source.

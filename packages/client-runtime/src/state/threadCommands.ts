@@ -474,6 +474,8 @@ export function createThreadEnvironmentAtoms<R, E>(
       })),
       () => ThreadShellUpdates.settle,
     ),
+    /** As `settle`, but fails while disconnected instead of being kept and sent later. */
+    settleNow: optimistic.wrap(commands.settle, () => ThreadShellUpdates.settle),
     unsettle: optimistic.cancelQueued(
       optimistic.wrap(commands.unsettle, ThreadShellUpdates.unsettle),
       "settle",
@@ -485,6 +487,8 @@ export function createThreadEnvironmentAtoms<R, E>(
       })),
       ThreadShellUpdates.snooze,
     ),
+    /** As `snooze`, but fails while disconnected instead of being kept and sent later. */
+    snoozeNow: optimistic.wrap(commands.snooze, ThreadShellUpdates.snooze),
     unsnooze: optimistic.cancelQueued(
       optimistic.wrap(commands.unsnooze, () => ThreadShellUpdates.unsnooze),
       "snooze",

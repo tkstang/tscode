@@ -50,6 +50,7 @@ to check after an update. Read the page before changing the feature, and change 
 - [New thread beside this one](new-beside.md) - The shortcut that opens a new thread next to the one on screen.
 - [Voice mode](voice.md) - Asking what is waiting, hearing a thread, and answering or starting one by speaking.
 - [Voice mode: how it works inside](voice-internals.md) - Its session, audio, tools, timings and cost, and what a port must keep.
+- [Voice on the phone](mobile-voice.md) - What the iPhone app adds to voice, and what is unproven.
 
 ### Home
 

@@ -8,8 +8,11 @@ import { useEffect, useState } from "react";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
-import type { ActView } from "./acts.logic";
-import type { VoiceStateView, VoiceUnavailableCode } from "./session.logic";
+import type { ActView } from "@t3tools/client-runtime/voice-mode/acts.logic";
+import type {
+  VoiceStateView,
+  VoiceUnavailableCode,
+} from "@t3tools/client-runtime/voice-mode/session.logic";
 import { useVoiceMode, voiceActive, voiceMode } from "./voiceModeController";
 import { useVoiceModeDock } from "./useVoiceModeDock";
 
@@ -128,11 +131,8 @@ export function VoiceModePanel() {
     .join(" · ");
   const ended = state.state === "idle";
   const copyTranscript = () => {
-    const text = captions
-      .map((caption) => `${caption.role === "user" ? "You" : "Voice"}: ${caption.text}`)
-      .join("\n");
     void navigator.clipboard
-      ?.writeText(text)
+      ?.writeText(voiceMode.transcript())
       .then(() => {
         setCopied(true);
         setTimeout(() => setCopied(false), 1500);

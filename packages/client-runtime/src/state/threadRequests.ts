@@ -14,7 +14,7 @@ import type {
   ProviderRequestKind,
 } from "@t3tools/contracts/providerPolicy";
 import * as Atom from "effect/reactivity/Atom";
-import { isReplyInText } from "../answerNotes.ts";
+import { closedUnanswered } from "../answerNotes.ts";
 import { parseThreadKey, threadKey } from "./entities.ts";
 import {
   getProjectionArrayReplacementIndex,
@@ -506,6 +506,37 @@ function notifyThreadRequestsResolved(event: ThreadRequestsResolved): void {
   }
 }
 
+// custom: the answers voice sent, by `userInputDraftKey`, until their request's end is announced. It
+// refuses to answer over a draft, so one that is there when its answer closes the question was typed
+// later and never sent. (tkstang/voice)
+const voiceAnswers = new Map<string, Set<{ readonly answers: string }>>();
+
+/** custom: voice is sending `answers`. Call the result if they were refused. (tkstang/voice) */
+export function sendingVoiceAnswer(
+  environmentId: EnvironmentId,
+  threadId: ThreadId,
+  requestId: RuntimeRequestId,
+  answers: Readonly<Record<string, unknown>>,
+): () => void {
+  const key = userInputDraftKey(environmentId, threadId, requestId);
+  const sent = { answers: JSON.stringify(answers) };
+  const outstanding = voiceAnswers.get(key) ?? new Set();
+  voiceAnswers.set(key, outstanding.add(sent));
+  return () => {
+    outstanding.delete(sent);
+    if (outstanding.size === 0 && voiceAnswers.get(key) === outstanding) voiceAnswers.delete(key);
+  };
+}
+
+/** Whether voice's own answer resolved it, not one from elsewhere that came first. */
+function takeVoiceAnswer(key: string, answers: unknown): boolean {
+  const outstanding = voiceAnswers.get(key);
+  if (outstanding === undefined) return false;
+  voiceAnswers.delete(key);
+  const resolved = JSON.stringify(answers);
+  return [...outstanding].some((sent) => sent.answers === resolved);
+}
+
 /**
  * Tracks one thread's announced pending requests. Feed it the runtime requests
  * of each authoritative projection; it notifies on the first one and whenever an
@@ -535,7 +566,10 @@ export function makeThreadRequestsResolvedAnnouncer(
     if (!resolvedSome) return;
     const unansweredRequestIds = runtimeRequests.flatMap((request) =>
       request.status !== "pending" &&
-      (request.answers === undefined || isReplyInText(request.answers))
+      // custom: first, so it is let go however the request ended. (tkstang/voice)
+      (takeVoiceAnswer(userInputDraftKey(environmentId, threadId, request.id), request.answers) ||
+        request.answers === undefined ||
+        closedUnanswered(request.answers))
         ? [request.id]
         : [],
     );

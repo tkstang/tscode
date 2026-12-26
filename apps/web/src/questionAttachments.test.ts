@@ -12,7 +12,10 @@ import {
 } from "@t3tools/contracts/baseSchemas";
 import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts/chatAttachment";
 import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, it, onTestFinished, vi } from "vite-plus/test";
+import { clearPendingKeysWhere, usePendingKeys } from "./components/chat/pendingKeys";
 import {
   addPreparingComposerImages,
   cancelPreparingComposerImages,
@@ -29,6 +32,7 @@ import {
   questionAttachmentDraftId,
   changeQuestionAttachmentPreparation,
   clearQuestionAttachmentDraft,
+  hasUnsentQuestionAnswer,
   holdQuestionAttachmentPreparation,
   setQuestionAttachmentsAside,
   trackPendingUserInputRequest,
@@ -42,6 +46,13 @@ vi.mock("./lib/attachmentUploadQueue", () => ({ releaseDraftAttachments: release
 const environmentId = EnvironmentId.make("environment-1");
 const threadId = ThreadId.make("thread-1");
 const requestId = ApprovalRequestId.make("request-1");
+const dictation = vi.hoisted(() => ({ ownerKey: null as string | null }));
+vi.mock("./speech/voiceInputSession", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./speech/voiceInputSession")>()),
+  hasActiveVoiceInputMatching: (matches: (ownerKey: string) => boolean) =>
+    dictation.ownerKey !== null && matches(dictation.ownerKey),
+}));
+
 beforeEach(() => {
   useComposerDraftStore.setState({ draftsByThreadKey: {}, draftThreadsByThreadKey: {} });
   useQuestionAttachmentPreparation.setState({ counts: {} });
@@ -321,6 +332,44 @@ it.each(["failed send", "stopped question"] as const)(
     expect(dropped.length === 0 || visible.length > 0).toBe(true);
   },
 );
+
+it("knows an unsent answer, typed or attached, for that question's request only", () => {
+  const other = ApprovalRequestId.make("request-2");
+  const unsent = () =>
+    [requestId, other].map((id) =>
+      hasUnsentQuestionAnswer(environmentId, threadId, RuntimeRequestId.make(id)),
+    );
+  expect(unsent()).toEqual([false, false]);
+  const key = userInputDraftKey(environmentId, threadId, requestId);
+  usePendingUserInputAnswers.setState({ [key]: { q: { customAnswer: "Hold on" } } });
+  expect(unsent()).toEqual([true, false]);
+  usePendingUserInputAnswers.setState({}, true);
+  useQuestionAttachmentPreparation.setState({
+    counts: { [questionAttachmentDraftId(environmentId, threadId, other, "q")]: 1 },
+  });
+  expect(unsent()).toEqual([false, true]);
+  useQuestionAttachmentPreparation.setState({ counts: {} });
+  // Words still being dictated into the question, or into a comment on a quote in it.
+  const dictated = questionAttachmentDraftId(environmentId, threadId, requestId, "q");
+  onTestFinished(() => void (dictation.ownerKey = null));
+  for (const ownerKey of [dictated, JSON.stringify(["citation", dictated, "quote-1"])]) {
+    dictation.ownerKey = ownerKey;
+    expect(unsent()).toEqual([true, false]);
+  }
+  dictation.ownerKey = null;
+  // A pasted key not saved yet.
+  let pasteKey!: ReturnType<typeof usePendingKeys>[1];
+  const owner = questionAttachmentDraftId(environmentId, threadId, requestId, "q");
+  renderToStaticMarkup(
+    createElement(() => {
+      pasteKey = usePendingKeys(owner, owner)[1];
+      return null;
+    }),
+  );
+  onTestFinished(() => clearPendingKeysWhere(() => true));
+  pasteKey(() => [{ id: 1, name: "EXAMPLE_KEY", value: "example", text: "example" }]);
+  expect(unsent()).toEqual([true, false]);
+});
 
 it("persists question voice drafts while pending and stops writing once resolved", () => {
   const request = RuntimeRequestId.make("voice-question");

@@ -1,377 +1,51 @@
-/* oxlint-disable t3code/no-untranslated-copy -- personal English-only customization */
-// Custom (tkstang/voice): the page's one voice session, its audio and what the panel shows.
+// Custom (tkstang/voice): the page's one voice mode, on the web client's audio, storage and state.
 // See fork/features/voice.md.
 import { useSyncExternalStore } from "react";
 
-import type { HandleTable } from "./handles.logic";
-import { fetchSessionKey } from "./keyEndpoint.logic";
-import { browserRealtime } from "./realtimeSocket";
 import {
-  VoiceSession,
-  type VoiceCaption,
-  type VoiceEndReason,
-  type VoiceStateView,
-  type VoiceTools,
-} from "./session.logic";
-import { VoiceActs, type ActView } from "./acts.logic";
-import { DoneWatches } from "./doneWatch.logic";
-import { ActGate } from "./gate.logic";
-import type { VoiceActRequest } from "./intents.logic";
-import { createToolHost } from "./toolHost.logic";
-import { SessionMeasure } from "./measure.logic";
+  fetchSessionKey,
+  sendVoiceFeedback,
+} from "@t3tools/client-runtime/voice-mode/keyEndpoint.logic";
+import { browserRealtime } from "@t3tools/client-runtime/voice-mode/realtimeSocket";
+import { createVoiceMode, type VoiceModeView } from "@t3tools/client-runtime/voice-mode/voiceMode";
+import { randomUUID } from "../../lib/utils";
 import { voiceClock } from "./voiceClock";
-import { resolveLaunchTarget } from "./voiceModeLaunch";
-import { voiceModeSender } from "./voiceModeSender";
-import { startVoiceAudio, type VoiceAudio } from "./voiceModeAudio";
-import {
-  forgetLaunchedThreads,
-  listLaunchedThread,
-  onVoiceThreadsChanged,
-  voiceModeReads,
-} from "./voiceModeReads";
-import { skillResultNote, skillWatchStep, type SkillWatch } from "./skillResults.logic";
+import { startVoiceAudio } from "./voiceModeAudio";
+import { voiceModeLaunch } from "./voiceModeLaunch";
 import { recordVoiceMeasures } from "./voiceModeMeasures";
+import { onVoiceThreadsChanged, scopedVoiceReads } from "./voiceModeReads";
+import { voiceModeSender } from "./voiceModeSender";
+import { voiceFeedbackStore, voiceTalkStore } from "./voiceTalkStore";
 import { readVoiceModeSettings } from "./voiceModeSettings";
-import { threadItemKey } from "./voiceReads.logic";
 
-/** A single-thread session's thread (decision V7). */
-export interface VoiceModeThread {
-  readonly environmentId: string;
-  readonly threadId: string;
-  readonly title: string;
-}
+export { voiceActive } from "@t3tools/client-runtime/voice-mode/voiceMode";
 
-/** The transcript kept after End, until the next session starts (bounded). */
-const MAX_CAPTIONS = 40;
-
-export interface VoiceModeView {
-  readonly state: VoiceStateView;
-  readonly captions: readonly VoiceCaption[];
-  /** The microphone or playback failed to open. */
-  readonly audioFailed: boolean;
-  /** The panel shows: a session runs, failed, or its transcript is kept after End. */
-  readonly open: boolean;
-  /** How long the last session ran, once it ended. */
-  readonly endedAfterSeconds?: number;
-  /** The thread the session is about: a single-thread session, or one voice narrowed to. */
-  readonly about?: { readonly key: string; readonly title: string };
-  /** Recent confirmed acts: waiting in their undo delay, sent, or how they ended. */
-  readonly acts: readonly ActView[];
-}
-
-const IDLE: VoiceStateView = { state: "idle", muted: false };
-const CLOSED: VoiceModeView = {
-  state: IDLE,
-  captions: [],
-  audioFailed: false,
-  open: false,
-  acts: [],
-};
-
-let view = CLOSED;
-const listeners = new Set<() => void>();
-function set(next: Partial<VoiceModeView>) {
-  view = { ...view, ...next };
-  for (const listener of listeners) listener();
-}
-
-export const voiceActive = (state: VoiceStateView): boolean =>
-  state.state !== "idle" && state.state !== "unavailable";
-
-let audio: VoiceAudio | undefined;
-let abort: AbortController | undefined;
-let audioFailed = false;
-
-function releaseAudio() {
-  abort?.abort();
-  abort = undefined;
-  void audio?.stop();
-  audio = undefined;
-}
-
-let startThread: VoiceModeThread | undefined;
-let navigate: ((environmentId: string, threadId: string) => void) | undefined;
-let shownSelection = 0;
-
-function titleOf(key: string): string | undefined {
-  return voiceModeReads.reachable().find((item) => item.key === key)?.title;
-}
-
-/** "Answer to Retry webhook deliveries": an act and its thread, for the panel. */
-function actLabel(request: VoiceActRequest): string {
-  if (request.kind === "launch") return `New thread: ${request.title}`;
-  const title =
-    titleOf(threadItemKey(request.target.environmentId, request.target.threadId)) ?? "a thread";
-  return `${ACT_WORDS[request.kind]} ${title}`;
-}
-
-const ACT_WORDS: Record<Exclude<VoiceActRequest["kind"], "launch">, string> = {
-  answer: "Answer to",
-  reply: "Reply to",
-  steer: "Steer",
-  snooze: "Snooze",
-  unsnooze: "Unsnooze",
-  settle: "Settle",
-  unsettle: "Unsettle",
-  "mark-read": "Mark read:",
-  "mark-unread": "Mark unread:",
-};
-
-// One for the page: an act in its undo delay still sends after End unless undone.
-const acts = new VoiceActs(voiceModeSender, actLabel, {
-  note: (text, owner) => {
-    if (owner === sessionOwner) session.note(text);
-  },
-  changed: () => set({ acts: acts.views() }),
-  launched: ({ skill, ...thread }, owner) => {
-    if (owner === undefined || owner !== sessionOwner || !voiceModeRunning()) return;
-    listLaunchedThread(threadItemKey(thread.environmentId, thread.threadId));
-    if (skill === undefined) return;
-    skillWatches.push({ ...thread, skill, seenWorking: false });
-    checkWatches();
-  },
-  tellWhenDone: (watch, owner) => {
-    if (owner === undefined || owner !== sessionOwner || !voiceModeRunning()) return;
-    doneWatches?.add(watch);
-    checkWatches();
-  },
-});
-
-/** The live session's acts owner; skill runs it launched are watched until they finish (V4). */
-let sessionOwner: object | undefined;
-let skillWatches: SkillWatch[] = [];
-let stopWatching: (() => void) | undefined;
-/** The live session's own, so a late read from an ended one can't speak into the next. */
-let doneWatches: DoneWatches | undefined;
-
-const watching = () => skillWatches.length + (doneWatches?.size ?? 0) > 0;
-
-/** Follows the threads only while something is watched. */
-function checkWatches() {
-  if (watching()) stopWatching ??= onVoiceThreadsChanged(checkWatches);
-  checkSkillWatches();
-  doneWatches?.check();
-  if (watching()) return;
-  stopWatching?.();
-  stopWatching = undefined;
-}
-
-function checkSkillWatches() {
-  const owner = sessionOwner;
-  const items = voiceModeReads.reachable();
-  skillWatches = skillWatches.filter((watch) => {
-    const key = threadItemKey(watch.environmentId, watch.threadId);
-    const step = skillWatchStep(
-      watch,
-      items.find((item) => item.key === key),
-    );
-    if (step.step === "wait") return true;
-    if (step.step === "note") session.note(step.note);
-    else
-      void voiceModeReads.read(watch.environmentId, watch.threadId).then((state) => {
-        if (sessionOwner === owner) session.note(skillResultNote(watch, step.item, state));
-      });
-    return false;
-  });
-}
-
-function clearWatches() {
-  forgetLaunchedThreads();
-  skillWatches = [];
-  doneWatches?.clear();
-  doneWatches = undefined;
-  stopWatching?.();
-  stopWatching = undefined;
-}
-
-function tools(handles: HandleTable): VoiceTools {
-  const thread = startThread;
-  // This session's acts: the only ones its voice undo can reach.
-  const owner = {};
-  sessionOwner = owner;
-  clearWatches();
-  const watches = new DoneWatches({
-    reads: voiceModeReads,
-    note: (text) => {
-      if (sessionOwner === owner) session.note(text);
-    },
-  });
-  doneWatches = watches;
-  return createToolHost({
-    acting: {
-      gate: new ActGate(acts.forSession(owner)),
-      undo: () => acts.undo(owner),
-      lastUserTurn: (waitMs) => session.latestUserTurn(waitMs),
-      currentTurn: () => session.currentTurn(),
-      launchTarget: (machine, project) =>
-        resolveLaunchTarget(voiceModeReads.machines(), machine, project),
-      skills: () => readVoiceModeSettings().skills,
-    },
-    reads: voiceModeReads,
-    handles,
-    watch: async (environmentId, threadId) => {
-      const result = await watches.addThread(environmentId, threadId);
-      if (sessionOwner === owner) checkWatches();
-      return result;
-    },
-    ...(thread === undefined
-      ? {}
-      : {
-          thread: {
-            key: threadItemKey(thread.environmentId, thread.threadId),
-            title: thread.title,
-          },
-        }),
-    timeZone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
-    focused: (key) => set({ about: { key, title: titleOf(key) ?? "a thread" } }),
-  });
-}
-
-/** A thread voice names opens in the focused pane (the main window's route). */
-function followSelection(state: VoiceStateView) {
-  const version = state.selectionVersion ?? 0;
-  if (state.selectedKey === undefined || version === shownSelection) return;
-  shownSelection = version;
-  if (startThread !== undefined) return;
-  const item = voiceModeReads.reachable().find((entry) => entry.key === state.selectedKey);
-  if (item !== undefined) navigate?.(item.environmentId, item.threadId);
-}
-
-const measure = new SessionMeasure();
-
-const session = new VoiceSession({
-  observe: (event) => {
-    const measures = measure.observe(event);
-    if (measures !== undefined) recordVoiceMeasures(measures);
-  },
-  // The gate's timing evidence and the capture times share this clock.
+export const voiceMode = createVoiceMode({
   now: voiceClock,
   connect: browserRealtime,
   key: () => fetchSessionKey(readVoiceModeSettings()),
-  tools,
-  playback: "page",
-  askMicrophone: async () => {
-    const controller = new AbortController();
-    abort = controller;
-    try {
-      audio = await startVoiceAudio({
-        signal: controller.signal,
-        frame: (pcm, capturedAt) => session.audio(pcm, capturedAt),
-        played: (report) => session.played(report),
-      });
-      return true;
-    } catch (error) {
-      // A refused permission is a denial; anything else is an audio failure.
-      audioFailed = !(error instanceof DOMException && error.name === "NotAllowedError");
-      return false;
-    }
-  },
-  sink: {
-    state: (state) => {
-      const terminal = !voiceActive(state) && state.state !== "connecting";
-      if (terminal) {
-        releaseAudio();
-        sessionOwner = undefined;
-        clearWatches();
-      } else audio?.mute(state.muted);
-      followSelection(state);
-      const startedAt = view.state.startedAt;
-      set({
-        state,
-        ...(terminal && startedAt !== undefined
-          ? { endedAfterSeconds: Math.floor((Date.now() - Date.parse(startedAt)) / 1000) }
-          : {}),
-        ...(state.state === "unavailable" ? { audioFailed } : {}),
-      });
+  skills: () => readVoiceModeSettings().skills,
+  startAudio: startVoiceAudio,
+  microphoneDenied: (error) => error instanceof DOMException && error.name === "NotAllowedError",
+  reads: scopedVoiceReads,
+  onThreadsChanged: onVoiceThreadsChanged,
+  sender: voiceModeSender,
+  launch: voiceModeLaunch,
+  recordMeasures: recordVoiceMeasures,
+  talks: voiceTalkStore,
+  feedback: {
+    newId: randomUUID,
+    destination: async () => readVoiceModeSettings().endpoint || undefined,
+    send: async (report, to) => {
+      const settings = readVoiceModeSettings();
+      return settings.endpoint === to && sendVoiceFeedback(settings, { ...report, client: "web" });
     },
-    caption: (caption) => {
-      const captions = [...view.captions];
-      const index = captions.findIndex((line) => line.id === caption.id);
-      // Updates keep their original turn position.
-      if (index < 0) captions.push(caption);
-      else captions[index] = caption;
-      set({ captions: captions.slice(-MAX_CAPTIONS) });
-    },
-    output: (output) => audio?.play(output.id, output.audio),
-    flush: () => audio?.flush(),
+    store: voiceFeedbackStore,
   },
 });
 
-/** A session is connecting or live. */
-export const voiceModeRunning = (): boolean =>
-  voiceActive(view.state) || view.state.state === "connecting";
-
-export const voiceMode = {
-  /** Starts a session about everything, or about one thread (V7). */
-  start(thread?: VoiceModeThread): void {
-    if (voiceModeRunning()) return;
-    audioFailed = false;
-    startThread = thread;
-    shownSelection = 0;
-    set({
-      ...CLOSED,
-      acts: view.acts,
-      open: true,
-      state: { state: "connecting", muted: false },
-      ...(thread === undefined
-        ? {}
-        : {
-            about: {
-              key: threadItemKey(thread.environmentId, thread.threadId),
-              title: thread.title,
-            },
-          }),
-    });
-    void session.start();
-  },
-  /** Starts again with the last session's scope. */
-  restart(): void {
-    voiceMode.start(startThread);
-  },
-  /** Where a thread voice names opens; the main window's router registers it. */
-  setNavigator(next: typeof navigate): () => void {
-    navigate = next;
-    return () => {
-      if (navigate === next) navigate = undefined;
-    };
-  },
-  stop(reason: VoiceEndReason = "button"): void {
-    session.stop(reason);
-  },
-  toggle(): void {
-    if (voiceModeRunning()) voiceMode.stop("button");
-    else voiceMode.start();
-  },
-  mute(): void {
-    const next = !view.state.muted;
-    // Close the page's frame gate at once, before the session publishes its state.
-    audio?.mute(next);
-    session.mute(next);
-  },
-  /** Hides the panel after a session, dropping its kept transcript. */
-  dismiss(): void {
-    if (voiceModeRunning() || view.acts.some((act) => act.state === "waiting")) return;
-    set({ ...CLOSED, acts: view.acts });
-  },
-  /** The panel's Undo: the last act, cancelled in its delay or reversed. */
-  async undo(id?: number): Promise<void> {
-    const result = await acts.undo(undefined, id);
-    if ("undone" in result)
-      session.note(
-        `Thomas undid the ${result.undone} with the Undo button${result.sent ? "; it was reversed" : "; it was never sent"}. Acknowledge briefly.`,
-      );
-    else if (result.error === "undo-unknown")
-      session.note(
-        "Thomas pressed Undo. T3 hasn’t confirmed the reversal. Tell him to check in T3 after reconnecting. Do not repeat it.",
-      );
-  },
-};
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
+export const voiceModeRunning = voiceMode.running;
 
 export function useVoiceMode(): VoiceModeView {
-  return useSyncExternalStore(subscribe, () => view);
+  return useSyncExternalStore(voiceMode.subscribe, voiceMode.view);
 }

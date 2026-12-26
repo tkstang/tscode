@@ -3,6 +3,7 @@
 import { chooseRecordingMicrophone } from "../../speech/browserMicrophones";
 import { requestMicrophone } from "../../speech/requestMicrophone";
 import captureUrl from "./captureWorklet.ts?worker&url";
+import type { VoiceAudio, VoiceAudioOptions } from "@t3tools/client-runtime/voice-mode/voiceMode";
 import type { PlayedReport } from "./pcm.logic";
 import playbackUrl from "./playbackWorklet.ts?worker&url";
 import { voiceClock } from "./voiceClock";
@@ -16,23 +17,7 @@ const INPUT_SLACK_MS = 20;
 const OUTPUT_SLACK_MS = 30;
 const MAX_LATENCY_MS = 1_000;
 
-export interface VoiceAudio {
-  stop(): Promise<void>;
-  mute(muted: boolean): void;
-  /** Queues one reply frame (PCM16 24 kHz) under its audio item. */
-  play(id: string, audio: Uint8Array): void;
-  /** Drops queued playback: a barge-in, or the session ended. */
-  flush(): void;
-}
-
-interface AudioOptions {
-  readonly signal: AbortSignal;
-  /**
-   * Each 40 ms microphone frame, PCM16 LE mono 24 kHz, with when its last sample was captured
-   * (epoch ms, from the audio clock, so a busy main thread can't make it look later).
-   */
-  readonly frame: (pcm: Uint8Array, capturedAt: number) => void;
-  readonly played: (report: PlayedReport) => void;
+interface AudioOptions extends VoiceAudioOptions {
   readonly level?: (value: number, source: "input" | "output") => void;
 }
 

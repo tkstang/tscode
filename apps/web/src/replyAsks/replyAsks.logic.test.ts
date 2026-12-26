@@ -3,13 +3,33 @@ import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchest
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { replyInTextAnswers } from "@t3tools/client-runtime/answer-notes";
 import * as DateTime from "effect/DateTime";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import { makeThreadFixture } from "../test-fixtures";
-import { markReplyAsk, replyAsksUser, runAsksUser } from "./replyAsks.logic";
+import {
+  markReplyAsk,
+  replyAskFromProjection,
+  replyAsksUser,
+  runAsksUser,
+} from "./replyAsks.logic";
 
 // Shapes real replies closed with, reworded.
 describe("replyAsksUser", () => {
+  it("reads the status line on Hermes when matchAll omits named groups", () => {
+    const matchAll = String.prototype.matchAll;
+    using _hermes = vi.spyOn(String.prototype, "matchAll").mockImplementation(function (
+      this: string,
+      regexp: RegExp,
+    ) {
+      const matches = Array.from(matchAll.call(this, regexp));
+      for (const match of matches) delete match.groups;
+      return matches.values();
+    });
+    expect(replyAsksUser("**Needs you:** Choose a release date.")).toBe(true);
+    expect(replyAsksUser("**Needs you:** Nothing.\n\nAll checks passed.")).toBe(false);
+    expect(replyAsksUser("Waiting on your approval")).toBe(true);
+  });
+
   it.each([
     ["a status line", 'All checks pass.\n\n**Needs you:** reply "D1 A" or "D1 B".'],
     ["a bullet in a status block", '- **Now:** idle.\n- **Needs you:** say "go" for the fix.'],
@@ -180,4 +200,50 @@ it("gives way to what the thread is known to be doing", () => {
   // Parked on a subagent or a watched pull request: still Waiting, not blocked.
   const parked = { ...thread, runtime: { ...runtime, status: "idle" as const } };
   expect(markReplyAsk(parked, record).replyAsks).toBeUndefined();
+});
+
+it("requires the current run's finished reply and gives its proposed plan precedence", () => {
+  const runId = RunId.make("latest");
+  const run = {
+    id: runId,
+    ordinal: 2,
+    status: "completed" as const,
+    completedAt: DateTime.makeUnsafe("2026-01-01T00:01:00.000Z"),
+  };
+  const message = { runId, role: "assistant" as const, streaming: false, text: "Please approve." };
+  const olderPlan = {
+    runId: RunId.make("older"),
+    kind: "proposed_plan" as const,
+    status: "active" as const,
+  };
+  const read = (change: object = {}) =>
+    replyAskFromProjection(
+      {
+        runs: [run],
+        messages: [message],
+        plans: [olderPlan],
+        runtimeRequests: [],
+        ...change,
+      } as unknown as Parameters<typeof replyAskFromProjection>[0],
+      runId,
+    );
+  expect(read()).toEqual({ runId, asks: true });
+  expect(read({ plans: [{ ...olderPlan, runId }] })).toEqual({ runId, asks: false });
+  expect(read({ messages: [{ ...message, streaming: true }] })).toBeUndefined();
+  expect(read({ runs: [run, { ...run, id: RunId.make("newer"), ordinal: 3 }] })).toBeUndefined();
+  const lost = {
+    kind: "user_input",
+    status: "resolved",
+    responseCapability: { type: "live" },
+    createdAt: run.completedAt,
+    resolvedAt: run.completedAt,
+    decision: "cancel",
+  };
+  expect(
+    read({
+      runs: [{ ...run, startedAt: run.completedAt }],
+      messages: [{ ...message, text: "All done." }],
+      runtimeRequests: [lost],
+    }),
+  ).toEqual({ runId, asks: true });
 });
