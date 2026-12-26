@@ -22,6 +22,7 @@ once. The window reloads by itself when a new one is in place.
 - **To T3's own version:** choose **View → Restore Bundled Frontend**.
 - **To the build before this one:** load the newest `backup` folder for the same T3 version. They are
   next to the build you use, and the number after `backup-` is the end of the version. The window reloads.
+  Pick `ts-code` again afterwards: new builds only go there, and old backups are deleted.
 
 ## Check that it matches T3
 

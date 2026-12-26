@@ -2,12 +2,45 @@
 # Installs apps/web/dist as ~/Code/t3-frontends/ts-code, the folder T3 loads, on each Mac named,
 # keeps the build it replaces as a backup, and tags the commit installed/<nightly>-<n>.
 #   fork/install.sh <ssh-host|local>...
+#   fork/install.sh --back <ssh-host|local>...   swaps in the newest backup for the T3 there
 # The folder keeps its name across nightlies, so it is picked once in T3. T3 WATCHES it: its
 # window reloads as soon as the new build is in place.
 # Refuses a Mac whose T3 is another version than the build. Keeps the two newest backups.
 set -e -o pipefail
 cd "${0:A:h}/.."
-(( $# )) || { echo "usage: fork/install.sh <ssh-host|local>..."; exit 2; }
+back=0
+if [[ $1 == --back ]]; then back=1; shift; fi
+(( $# )) || { echo "usage: fork/install.sh [--back] <ssh-host|local>..."; exit 2; }
+
+on() {
+  local host=$1
+  shift
+  if [[ $host == local ]]; then zsh -s -- "$@"; else ssh $host zsh -s -- "$@"; fi
+}
+
+if (( back )); then
+  for host in $@; do
+    on $host $(date +%Y%m%d%H%M%S) <<'BACK' || { echo "NOT changed on $host"; exit 1; }
+cd ~/Code/t3-frontends || exit 1
+mkdir .installing || { echo "another install is running, or one was cut off: remove ~/Code/t3-frontends/.installing"; exit 1; }
+trap 'rmdir .installing' EXIT
+installed=$(defaults read "/Applications/T3 Code (Nightly).app/Contents/Info" CFBundleShortVersionString) || exit 1
+backups=(ts-code-backup-${installed##*.}-<->(N/On))
+[[ -d ts-code && ! -L ts-code ]] && (( $#backups )) || { echo "no backup for ${installed##*.}"; exit 1; }
+was=$(sed -n 's/^Upstream: .*\.\([0-9][0-9]*\)$/\1/p' ts-code/BUILD-INFO.txt)
+kept=ts-code-backup-${was:-0}-$1
+[[ ! -e $kept ]] && mv ts-code $kept || { echo "couldn't move ts-code; nothing changed"; exit 1; }
+if ! mv $backups[1] ts-code; then
+  mv $kept ts-code && echo "FAILED  the swap; the build is back"
+  exit 1
+fi
+echo "ts-code is $(sed -n 's/^Commit: //p' ts-code/BUILD-INFO.txt | cut -c1-10) again; the other one is $kept"
+BACK
+    echo "went back on $host"
+  done
+  exit 0
+fi
+
 [[ -z $(git status --porcelain) ]] || { echo "uncommitted changes"; exit 1; }
 remote=$(git remote -v | awk '/[:\/]tkstang\/tscode(\.git)? \(push\)$/ { print $1; exit }')
 [[ -n $remote ]] || { echo "no remote for the fork"; exit 1; }
@@ -26,12 +59,6 @@ tag=$(next_install_tag "$remote" "$nightly")
 stamp=$(date +%Y%m%d%H%M%S)
 incoming=ts-code-incoming-$stamp
 
-on() {
-  local host=$1
-  shift
-  if [[ $host == local ]]; then zsh -s -- "$@"; else ssh $host zsh -s -- "$@"; fi
-}
-
 install_on() {
   local host=$1 target differences
   [[ $host == local ]] && target=~/Code/t3-frontends/$incoming/ || target=$host:Code/t3-frontends/$incoming/
@@ -44,11 +71,14 @@ PREPARE
   rsync -rct $dist/ $target || return 1
   differences=$(rsync -rctni --delete $dist/ $target) || return 1
   [[ -z $differences ]] || { echo "FAILED  the upload differs; the live build is untouched\n$differences"; return 1; }
-  on $host $incoming $stamp <<'SWAP' || return 1
+  on $host $incoming $stamp ${upstream#v} <<'SWAP' || return 1
 cd ~/Code/t3-frontends || exit 1
 live=ts-code incoming=$1
 mkdir .installing || { echo "another install is running, or one was cut off: remove ~/Code/t3-frontends/.installing"; exit 1; }
 trap 'rmdir .installing' EXIT
+# Again: T3 can have been updated during the upload.
+installed=$(defaults read "/Applications/T3 Code (Nightly).app/Contents/Info" CFBundleShortVersionString) || exit 1
+[[ $installed == $3 ]] || { rm -r -- $incoming; echo "T3 is on $installed now; nothing changed"; exit 1; }
 [[ ! -L $live && ( ! -e $live || -d $live ) ]] || { echo "$live is not a plain folder; left alone"; exit 1; }
 if [[ -d $live ]]; then
   was=$(sed -n 's/^Upstream: .*\.\([0-9][0-9]*\)$/\1/p' $live/BUILD-INFO.txt)

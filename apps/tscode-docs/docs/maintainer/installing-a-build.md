@@ -14,8 +14,12 @@ a Mac picks it under **View → Use Custom Frontend…** once and never again, a
 script to choose it: the choice is a question about trust that only the person at the Mac can answer.
 
 The script refuses a Mac whose T3 is another version than the build. So after a T3 update the old build stays for the minute until
-the matching one is in. To go back, choose the newest `ts-code-backup-<nightly>-…` folder for the nightly T3 is on, or
-build an `installed/…` tag. **View → Restore Bundled Frontend** is T3's own.
+the matching one is in.
+
+To go back, run `fork/install.sh --back <ssh-host|local>...`. It puts the newest backup for the T3 on that Mac into the same folder and
+keeps the other build as a backup, so running it again undoes it. Don't have him pick a backup folder: T3 would stay on it, and
+later installs delete old backups. For an older build, check out its `installed/…` tag. **View → Restore Bundled Frontend** is
+T3's own.
 
 For a live preview, run `vp run dev:web` (or `vp run dev:web --share` for a trusted tailnet) and open the printed
 URL with **View → Use Custom Frontend…**. For a remote one, compare the fingerprint with the one in the terminal
