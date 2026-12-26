@@ -25,6 +25,7 @@
   - [Scripts](docs/maintainer/scripts.md) — What each script in the fork folder does.
   - Features
     - [Features](docs/maintainer/features/index.md) — One page per feature of the web client: why it exists, the decision behind each choice, how it works, and what to check after an update.
+    - [Sidebar Inbox](docs/maintainer/features/sidebar-inbox.md) — A focused list of requests and blocked threads with its own Space.
     - [Needs Input](docs/maintainer/features/needs-input.md) — The section for threads waiting on an answer or approval, and why they go back to their place.
     - [Blocked threads](docs/maintainer/features/reply-asks.md) — Finding threads that asked for something in a reply, without a question card.
     - [Working shelf slots](docs/maintainer/features/working-shelf-slots.md) — Every working thread in one place, with its place in the list kept.
@@ -32,7 +33,9 @@
     - [Every Space](docs/maintainer/features/every-space.md) — Switches that bring other Spaces' waiting, blocked or working threads into the open one.
     - [Spaces](docs/maintainer/features/spaces.md) — Named sets of projects, groups and threads, and how the sidebar shows one at a time.
     - [Publish Spaces](docs/maintainer/features/mobile-spaces.md) — How one desktop profile shares Space definitions with a phone and protects the last complete copy.
+    - [Two versions](docs/maintainer/features/two-versions.md) — Why Settings shows T3's version and TS Code's apart, and warns when they don't match.
     - [Follow another Mac](docs/maintainer/features/follow-spaces.md) — How a second desktop shows the Spaces one Mac publishes, and why it can't edit them.
+    - [Superpins](docs/maintainer/features/superpin.md) — Keep a thread at the top of Pinned while its usual row follows the work.
     - [Groups inside groups](docs/maintainer/features/group-nesting.md) — Two levels of thread groups: how they list, fold and move, and where the link is kept.
     - [Proposed Spaces in chat](docs/maintainer/features/space-proposals.md) — A box in a chat message that lists Space changes an agent suggests, with Apply and Undo.
     - [Space dots](docs/maintainer/features/space-dots.md) — The Space drop-down and dots: switching, styling, ordering and temporary Spaces.
@@ -51,6 +54,7 @@
     - [Voice mode](docs/maintainer/features/voice.md) — Asking what is waiting, hearing a thread, and answering or starting one by speaking.
     - [Voice mode: how it works inside](docs/maintainer/features/voice-internals.md) — Voice's session, audio, tools, timings, cost and data use, where to improve it, and what a port to another client must keep.
     - [Home Inbox](docs/maintainer/features/home-inbox.md) — Home's tabs: a chosen thread's report, threads to act on, pull requests and automations.
+    - [Home pull requests](docs/maintainer/features/home-pull-requests.md) — Home's Pull requests page: groups by who has the next step, and one new thread for several pull requests.
     - [Overview Send](docs/maintainer/features/overview-send.md) — Answering the report on Overview, or messaging any thread it mentions.
     - [Home Reader](docs/maintainer/features/home-reader.md) — Waiting sessions from other coding apps in Home's Inbox.
     - [Home](docs/maintainer/features/home.md) — What Home may list, opening it at startup, and its history.

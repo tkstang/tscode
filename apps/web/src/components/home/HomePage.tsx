@@ -3,25 +3,15 @@ import { connectionStatusTitle } from "@t3tools/client-runtime/connection";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { Link, Outlet, useNavigate, useRouter } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { msg, T, useGT, useMessages, type Msg } from "gt-react";
-import {
-  createContext,
-  type MouseEvent,
-  type ReactNode,
-  useContext,
-  useEffect,
-  useState,
-} from "react";
+import { msg, useGT, useMessages, type Msg } from "gt-react";
+import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 
-import { useOpenLink } from "../../browser/useOpenLink";
 import { isElectron } from "../../env";
-import { useClientSettings } from "../../hooks/useSettings";
-import { pullRequestLinkPanelTarget } from "../../lib/openPullRequestLink";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import { useThreadsWithReplyAsks } from "../../replyAsks/replyAsksStore";
 import { useProjects, useVisibleThreadShells } from "../../state/entities";
 import { environmentAtomList, environmentIdsKey } from "../../state/environmentAtomList";
-import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
+import { useEnvironments } from "../../state/environments";
 import { formatEnvironmentQueryError } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { environmentShell } from "../../state/shell";
@@ -31,7 +21,6 @@ import { registerCommands } from "../../shortcuts/dispatcher";
 import { Badge } from "../ui/badge";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { SidebarInset } from "../ui/sidebar";
-import { stackedThreadToast, toastManager } from "../ui/toast";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import {
   type AutomationRunBadge,
@@ -42,9 +31,6 @@ import {
   deriveWaitingForYou,
   type FeedCoverage,
   formatAgo,
-  type OpenPullRequestItem,
-  openPullRequestsSummary,
-  type PullRequestAttention,
   shellFeedState,
   summarizeFeedCoverage,
   taskFeedState,
@@ -58,6 +44,7 @@ import { HomeOptionsMenu } from "./HomeOptionsMenu";
 import { useHomeReader, useHomeReaderPolling, useHomeReaderSettings } from "./homeReader";
 import { deriveReaderRows } from "./homeReader.logic";
 import { needsYouBadge } from "./homeStatusColors";
+import { useHomePullRequestGroups } from "./useHomePullRequestGroups";
 
 const scheduledTasksByEnvironmentAtom = environmentAtomList(
   "home-scheduled-tasks",
@@ -92,31 +79,6 @@ export const WAITING_LABEL: Record<WaitingReason, string | Msg> = {
   failed: msg({ context: "thread status" })`Failed`,
   limited: msg({ context: "thread status: usage limited" })`Limited`,
   finished: msg({ context: "thread status" })`Done`,
-};
-
-// Reuses the pull request page's strings where one says the same thing.
-const PR_LABEL: Record<PullRequestAttention, string | Msg> = {
-  failing: msg("Checks failing"),
-  "changes-requested": msg("Changes requested"),
-  conflicting: msg("Has conflicts"),
-  rebase: msg("Needs rebase"),
-  pending: msg("Checks running"),
-  "review-required": msg("Review required"),
-  ready: msg("Checks passing"),
-  approved: msg({ context: "review decision" })`Approved`,
-  unknown: msg("Not synced"),
-};
-
-const PR_VARIANT: Record<PullRequestAttention, "error" | "warning" | "success" | "secondary"> = {
-  failing: "error",
-  "changes-requested": "warning",
-  conflicting: "warning",
-  rebase: "warning",
-  pending: "secondary",
-  "review-required": "secondary",
-  ready: "success",
-  approved: "success",
-  unknown: "secondary",
 };
 
 /** Dispatch status, never the agent's outcome: "Dispatched" means the run started. */
@@ -229,6 +191,7 @@ function useHomeData() {
 
   const waiting = deriveWaitingForYou(threads, { now });
   const pullRequests = deriveOpenPullRequests(threads);
+  const pullRequestGroups = useHomePullRequestGroups(pullRequests, threads);
   const unsyncedPullRequests = countUnsyncedPullRequests(threads);
   const runs = deriveRecentAutomationRuns(tasksByEnvironment, { limit: 12 });
 
@@ -252,6 +215,7 @@ function useHomeData() {
     taskCoverage,
     waiting,
     pullRequests,
+    pullRequestGroups,
     unsyncedPullRequests,
     runs,
     projectTitle,
@@ -269,13 +233,6 @@ export function useHome(): HomeData {
   if (data === null) throw new Error("useHome must be used inside Home");
   return data;
 }
-
-const ATTENTION_PULL_REQUESTS: ReadonlySet<PullRequestAttention> = new Set([
-  "failing",
-  "changes-requested",
-  "conflicting",
-  "rebase",
-]);
 
 /** Home's pages, in tab order; [ and ] step through them. */
 const HOME_PAGES = ["/home", "/home/inbox", "/home/pull-requests", "/home/automations"] as const;
@@ -306,9 +263,9 @@ export function HomePage() {
   const asksQuestion =
     waiting.some((item) => item.reason === "input" || item.reason === "blocked") ||
     waitingSessions.some((row) => row.session.kind !== "approval");
-  const pullRequestCount = home.pullRequests.filter((item) =>
-    ATTENTION_PULL_REQUESTS.has(item.attention),
-  ).length;
+  // custom: the tab counts the page's Needs you group (tkstang/home-pull-requests)
+  const pullRequestCount =
+    home.pullRequestGroups.find((group) => group.id === "needs")?.rows.length ?? 0;
   const automationCount = home.runs.filter(
     (item) => item.badge === "failed" || item.badge === "blocked",
   ).length;
@@ -406,45 +363,6 @@ function HomePageBody(props: { readonly children: ReactNode }) {
   );
 }
 
-export function HomePullRequestsPage() {
-  const gt = useGT();
-  const home = useHome();
-  const openPullRequest = useOpenHomePullRequest();
-  const summary = openPullRequestsSummary({
-    openCount: home.pullRequests.length,
-    unsyncedCount: home.unsyncedPullRequests,
-  });
-  return (
-    <HomePageBody>
-      <HomePanel
-        title={gt`Open pull requests`}
-        count={home.pullRequests.length}
-        coverage={home.threadCoverage}
-        notes={THREAD_COVERAGE_NOTES}
-        empty={
-          summary.empty === "unconfirmed"
-            ? gt`No confirmed open pull requests. Linked pull requests not synced yet, state unknown: ${home.unsyncedPullRequests}`
-            : gt`No open pull requests are linked to a thread.`
-        }
-        footer={
-          summary.footer
-            ? gt`Linked pull requests not synced yet, state unknown: ${home.unsyncedPullRequests}`
-            : null
-        }
-      >
-        {home.pullRequests.map((item) => (
-          <PullRequestRow
-            key={item.key}
-            item={item}
-            onOpenThread={home.openThread}
-            onOpenPullRequest={(event) => openPullRequest(event, item)}
-          />
-        ))}
-      </HomePanel>
-    </HomePageBody>
-  );
-}
-
 export function HomeAutomationsPage() {
   const gt = useGT();
   const navigate = useNavigate();
@@ -483,14 +401,13 @@ export function HomeAutomationsPage() {
   );
 }
 
-function HomePanel(props: {
+export function HomePanel(props: {
   readonly title: string;
   readonly subtitle?: string;
   readonly count: number;
   readonly coverage: FeedCoverage;
   readonly notes: CoverageNotes;
   readonly empty: string;
-  readonly footer?: string | null;
   readonly className?: string;
   readonly children: ReactNode;
 }) {
@@ -533,9 +450,6 @@ function HomePanel(props: {
       ) : (
         <ul className="divide-y">{props.children}</ul>
       )}
-      {props.footer ? (
-        <p className="border-t px-3 py-1.5 text-xs text-muted-foreground">{props.footer}</p>
-      ) : null}
     </section>
   );
 }
@@ -547,105 +461,6 @@ export function coverageNotes(coverage: FeedCoverage, notes: CoverageNotes) {
         coverage[kind].length > 0 ? [{ kind, text: notes[kind](coverage[kind].join(", ")) }] : [],
       )
     : [];
-}
-
-/**
- * Opens a pull request the way a PR link in a thread does (`pullRequestLinkPanelTarget`, the
- * opener's own resolver), scoped to the linked thread's environment and project so the pull
- * requests page selects it. Modified clicks, or the in-app setting off, open it in the browser.
- */
-function useOpenHomePullRequest() {
-  const navigate = useNavigate();
-  const messages = useMessages();
-  const primaryEnvironmentId = usePrimaryEnvironmentId();
-  const openInApp = useClientSettings((settings) => settings.pullRequestLinksOpenInApp);
-  const openLink = useOpenLink(undefined);
-  return (event: MouseEvent<HTMLElement>, item: OpenPullRequestItem) => {
-    if (event.button > 1) return;
-    event.preventDefault();
-    const external =
-      event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button === 1;
-    if (openInApp && !external) {
-      const thread = item.threads[0];
-      const resolve = (scoped: boolean) =>
-        pullRequestLinkPanelTarget({
-          url: item.url,
-          environmentId: scoped ? thread?.environmentId : undefined,
-          projectId: scoped ? thread?.projectId : undefined,
-          primaryEnvironmentId,
-          lendHostProject: false,
-        });
-      // The linked thread's project first; then any environment with a matching project.
-      const target = (thread ? resolve(true) : null) ?? resolve(false);
-      if (target !== null) {
-        void navigate({
-          to: "/pull-requests",
-          search: {
-            involvement: "all",
-            state: "all",
-            repository: target.repository,
-            number: target.number,
-            ...(target.host === undefined ? {} : { selectedHost: target.host }),
-            selectedProjectId: target.project.id,
-            selectedEnvironmentId: target.project.environmentId,
-          },
-        });
-        return;
-      }
-    }
-    void openLink(item.url, { event }).catch((error: unknown) => {
-      console.error(error);
-      toastManager.add(
-        stackedThreadToast({
-          type: "error",
-          title: messages(msg("Unable to open pull request link")),
-        }),
-      );
-    });
-  };
-}
-
-function PullRequestRow(props: {
-  readonly item: OpenPullRequestItem;
-  readonly onOpenThread: (environmentId: EnvironmentId, threadId: ThreadId) => void;
-  readonly onOpenPullRequest: (event: MouseEvent<HTMLElement>) => void;
-}) {
-  const gt = useGT();
-  const messages = useMessages();
-  const { item } = props;
-  const firstThread = item.threads[0];
-  return (
-    <li className="flex items-center gap-2 px-3 py-2 text-sm">
-      <Badge variant={PR_VARIANT[item.attention]} size="sm">
-        {messages(PR_LABEL[item.attention])}
-      </Badge>
-      {/* A real link, so middle and modified clicks reach the opener (auxclick) like a PR link. */}
-      <a
-        href={item.url}
-        target="_blank"
-        rel="noreferrer"
-        className="min-w-0 flex-1 cursor-pointer truncate text-left hover:underline"
-        onClick={props.onOpenPullRequest}
-        onAuxClick={props.onOpenPullRequest}
-      >
-        {item.isDraft ? `${gt({ context: "pull request filter" })`Draft`} · ` : ""}
-        {item.title}
-      </a>
-      <span className="shrink-0 text-xs text-muted-foreground">
-        {item.repository.split("/").pop()}#{item.number}
-      </span>
-      {firstThread ? (
-        <button
-          type="button"
-          className="shrink-0 cursor-pointer text-xs text-muted-foreground hover:text-foreground"
-          onClick={() => props.onOpenThread(firstThread.environmentId, firstThread.threadId)}
-        >
-          <T>Thread</T>
-          {item.threads.length > 1 ? ` +${item.threads.length - 1}` : ""}
-        </button>
-      ) : null}
-    </li>
-  );
 }
 
 function AutomationRow(props: {

@@ -128,7 +128,8 @@ Checks after a T3 update:
 
 `apps/web/src/groupSelectionStore.ts` and, under `apps/web/src/components/sidebar/bulk/`:
 `bulkSend.logic.ts` (who is skipped and why), `bulkSendStore.ts` (the send), `bulkSendTargets.ts`
-(live thread state), `BulkSendDialog.tsx`, `BulkGroupItems.tsx`, `bulkThreadActions.ts`,
+(live thread state), `BulkSendDialog.tsx`, `skillCompletion.tsx` (the `$` list, shared with
+[home-pull-requests.md](home-pull-requests.md)), `BulkGroupItems.tsx`, `bulkThreadActions.ts`,
 `bulkRead.ts`; `narrowToGroups` in `spaces/spaceNarrowing.logic.ts`; `messageTurn` and `sendOutcome`
 in `home/overviewSend.ts`. Tests: `bulkSend.test.ts`, `groupSelectionStore.test.ts`,
 `spaceNarrowing.logic.test.ts`.

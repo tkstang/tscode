@@ -234,7 +234,7 @@ interface PullRequestGroup {
   >;
 }
 
-function pullRequestKey(link: ThreadPullRequestLink): string {
+export function pullRequestKey(link: ThreadPullRequestLink): string {
   return `${link.host}/${link.repository}#${link.number}`.toLowerCase();
 }
 

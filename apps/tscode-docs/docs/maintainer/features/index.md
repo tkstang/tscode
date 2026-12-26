@@ -54,6 +54,7 @@ to check after an update. Read the page before changing the feature, and change 
 ### Home
 
 - [Home Inbox](home-inbox.md) - Home's tabs: a chosen thread's report, threads to act on, pull requests and automations.
+- [Home pull requests](home-pull-requests.md) - Pull requests by who has the next step, and one new thread for several of them.
 - [Overview Send](overview-send.md) - Answering the report on Overview, or messaging any thread it mentions.
 - [Home Reader](home-reader.md) - Waiting sessions from other coding apps in Home's Inbox.
 - [Home](home.md) - What Home may list, opening it at startup, and its history.

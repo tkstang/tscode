@@ -45,7 +45,23 @@ New work never moves the list. It waits behind the **new** button at the top unt
 
 ## Check pull requests
 
-**Pull requests** lists the pull requests linked to your threads that were open when last checked, most urgent first. Click a title to open it, or **Thread** to go to its thread.
+**Pull requests** lists the pull requests linked to your threads that were open when last checked, by who has the next step:
+
+- **Needs you**: something is wrong, and no thread is working on it. The number on the tab counts these.
+- **Ready to merge**: approved, or checks pass and no review is waiting.
+- **In progress**: a thread, a check or a reviewer has the next step.
+- **Not synced**: T3 doesn't know their state yet.
+
+Click a title to open the pull request, or the thread's name to go to its thread.
+
+### Start one thread for several pull requests
+
+1. Select them with the checkbox that shows when you point at a row. ⇧-click selects a range. One that a thread is already working on can't be selected.
+2. In the box at the bottom, pick **Fix**, **Babysit**, **Land** or **Self-review**, or write what to do. Type `$` to find any skill. An option is missing when the chosen machine and model don't have its skill, and gray while T3 doesn't know. **Land** merges, so it is never filled in for you.
+3. Choose the model, effort and machine. **See full message** shows exactly what is sent.
+4. Press ⏎ or **Start thread**. You stay on Home. Pull requests with a problem move to **In progress**; ready ones stay in **Ready to merge** and show the thread at work.
+
+If the thread doesn't start, your message stays in the box.
 
 ## Check automations
 
@@ -68,4 +84,4 @@ Tick **Open on start** in Home's options button, or turn on **Open Home when T3 
 - A note at the top of a list names any machine Home couldn't reach, so an empty list there may not mean all clear.
 - The Overview thread, Open on start and the Home keys are saved per device.
 
-How it works: [Home Inbox](../maintainer/features/home-inbox.md)
+How it works: [Home Inbox](../maintainer/features/home-inbox.md) and [Home pull requests](../maintainer/features/home-pull-requests.md)

@@ -3,15 +3,11 @@
 // fork/features/bulk-send.md.
 import { useAtomValue } from "@effect/atom-react";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
-import type { ServerProviderSkill } from "@t3tools/contracts/server";
-import { detectComposerTrigger, replaceTextRange } from "@t3tools/shared/composerTrigger";
-import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
 import { XIcon } from "lucide-react";
-import { useId, useRef, useState, type KeyboardEvent } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 
 import { clearSidebarSelection } from "~/groupSelectionStore";
 import { cn } from "~/lib/utils";
-import { searchProviderSkills } from "~/providerSkillSearch";
 import { textDirection } from "~/textDirection";
 import { useProviderWorkspaceSnapshotRefresh } from "../../chat/useProviderWorkspaceSnapshotRefresh";
 import { DialogWindow } from "../../DialogWindow";
@@ -44,8 +40,7 @@ import {
   namedSkills,
   sendBulkMessage,
 } from "./bulkSendTargets";
-
-const MAX_SKILLS = 50;
+import { searchSkills, type SkillRow, useSkillCompletion } from "./skillCompletion";
 
 const RESULT_LABEL: Record<SendResult, string> = {
   sending: "sending…",
@@ -97,11 +92,6 @@ function BulkSendDialog() {
   const [targetsAtom] = useState(() => bulkSendTargetsAtom(openedWith));
   const opened = useAtomValue(targetsAtom);
   const panelRef = useRef<HTMLDivElement>(null);
-  const listId = useId();
-  const [caret, setCaret] = useState(text.length);
-  const [highlighted, setHighlighted] = useState(0);
-  // Escape puts the skill list away until the next `$`.
-  const [dismissedAt, setDismissedAt] = useState<number | null>(null);
 
   const named = namedSkills({ text, pickedSkills }, opened);
   const targets = opened.filter((target) => threadKeys.includes(target.key));
@@ -125,55 +115,15 @@ function BulkSendDialog() {
   const retrying = receiving.some((target) => results[target.key] === "failed");
   const hasResults = Object.keys(results).length > 0;
 
-  const trigger = sending ? null : detectComposerTrigger(text, caret);
-  const skillTrigger =
-    trigger?.kind === "skill" &&
-    text[trigger.rangeStart] === "$" &&
-    trigger.rangeStart !== dismissedAt
-      ? trigger
-      : null;
-  const skillRows = skillTrigger ? findSkills(receiving, skillTrigger.query) : [];
-  const active = skillRows[Math.min(highlighted, skillRows.length - 1)];
-
-  const focusText = (at?: number) => {
-    const field = panelRef.current?.querySelector("textarea");
-    field?.focus();
-    if (at !== undefined) field?.setSelectionRange(at, at);
-  };
-  const pick = (skill: ServerProviderSkill) => {
-    if (!skillTrigger) return;
-    const next = replaceTextRange(
-      text,
-      skillTrigger.rangeStart,
-      skillTrigger.rangeEnd,
-      `$${skill.name} `,
-    );
-    pickBulkSkill(skill.name, next.text);
-    setCaret(next.cursor);
-    // The field holds the new text only after this render.
-    queueMicrotask(() => focusText(next.cursor));
-  };
+  const completion = useSkillCompletion({
+    text,
+    disabled: sending,
+    find: (query) => findSkills(receiving, query),
+    onPick: pickBulkSkill,
+    field: () => panelRef.current?.querySelector("textarea"),
+  });
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.nativeEvent.isComposing) return;
-    if (skillTrigger && event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      setDismissedAt(skillTrigger.rangeStart);
-      return;
-    }
-    if (active) {
-      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-        event.preventDefault();
-        const step = event.key === "ArrowDown" ? 1 : -1;
-        setHighlighted((skillRows.indexOf(active) + step + skillRows.length) % skillRows.length);
-        return;
-      }
-      if ((event.key === "Enter" && !event.shiftKey) || (event.key === "Tab" && !event.shiftKey)) {
-        event.preventDefault();
-        pick(active.skill);
-        return;
-      }
-    }
+    if (event.nativeEvent.isComposing || completion.onKeyDown(event)) return;
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
       if (!event.repeat) void send();
@@ -216,77 +166,40 @@ function BulkSendDialog() {
                         ? null
                         : () => {
                             leaveOutOfBulkSend(target.key);
-                            focusText();
+                            completion.focus();
                           }
                     }
                   />
                 ))}
             </ul>
             <Notes receiving={receiving} chips={chips} />
-            {text.includes("$") ? (
-              // Scans run while a skill can be named, also with the list closed.
-              <div hidden={skillTrigger === null} className="rounded-lg border p-1">
-                <div
-                  id={listId}
-                  role="listbox"
-                  aria-label="Skills"
-                  className="max-h-56 overflow-y-auto"
-                >
-                  {skillRows.map((row) => (
-                    <SkillOption
-                      key={row.skill.name}
-                      id={`${listId}-${row.skill.name}`}
-                      skill={row.skill}
-                      coverage={
-                        row.lacking > 0
-                          ? `${receiving.length - row.lacking} of ${countOf(receiving.length, "thread")}`
-                          : null
-                      }
-                      active={row === active}
-                      onPick={() => pick(row.skill)}
-                    />
-                  ))}
-                </div>
-                {/* One line: the first scan still running speaks for all of them. */}
-                <p
-                  role="status"
-                  className="px-2 py-1.5 text-xs text-muted-foreground empty:hidden *:not-first:hidden"
-                >
-                  {scansOf(opened).map((scan) => (
+            {/* Scans run while a skill can be named, also with the list closed. */}
+            {text.includes("$")
+              ? completion.list(
+                  scansOf(opened).map((scan) => (
                     <SkillScan
                       key={`${scan.environmentId}:${scan.instanceId}:${scan.gitCwd}`}
                       {...scan}
                     />
-                  ))}
-                  {skillRows.length === 0 ? <span>No skill matches</span> : null}
-                </p>
-              </div>
-            ) : null}
+                  )),
+                )
+              : null}
             <Textarea
               autoFocus
               rows={3}
               value={text}
               readOnly={sending}
-              role="combobox"
+              {...completion.fieldProps}
               aria-label="Message"
-              aria-expanded={skillTrigger !== null}
-              aria-controls={skillTrigger ? listId : undefined}
-              aria-activedescendant={active ? `${listId}-${active.skill.name}` : undefined}
-              aria-autocomplete="list"
               placeholder="Message, or $ for skills"
               onFocus={(event) => {
                 if (event.currentTarget.selectionStart === 0) {
                   event.currentTarget.setSelectionRange(text.length, text.length);
                 }
               }}
-              onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
               onChange={(event) => {
                 editBulkSend(event.target.value);
-                setCaret(event.target.selectionStart);
-                setHighlighted(0);
-                if (dismissedAt !== null && event.target.value[dismissedAt] !== "$") {
-                  setDismissedAt(null);
-                }
+                completion.onEdit(event.target);
               }}
               onKeyDown={onKeyDown}
             />
@@ -301,7 +214,7 @@ function BulkSendDialog() {
               variant="outline"
               onClick={() => {
                 startBulkSendOver();
-                focusText();
+                completion.focus();
               }}
             >
               New message
@@ -358,7 +271,7 @@ function Notes(props: {
   );
 }
 
-function TargetChip(props: {
+export function TargetChip(props: {
   readonly title: string;
   readonly note: string | null;
   readonly failed: boolean;
@@ -399,55 +312,24 @@ function TargetChip(props: {
   );
 }
 
-function SkillOption(props: {
-  readonly id: string;
-  readonly skill: ServerProviderSkill;
-  readonly coverage: string | null;
-  readonly active: boolean;
-  readonly onPick: () => void;
-}) {
-  const { skill, active } = props;
-  return (
-    <div
-      ref={(row) => {
-        if (active) row?.scrollIntoView({ block: "nearest" });
-      }}
-      id={props.id}
-      role="option"
-      aria-selected={active}
-      // The message field keeps the focus.
-      onPointerDown={(event) => event.preventDefault()}
-      onClick={props.onPick}
-      className={cn(
-        "flex min-h-8 cursor-pointer items-center gap-2.5 rounded-sm px-2 text-xs hover:bg-accent",
-        active && "bg-accent",
-      )}
-    >
-      <span className="shrink-0 text-sm font-medium">{formatProviderSkillDisplayName(skill)}</span>
-      <span className="min-w-0 flex-1 truncate text-muted-foreground" dir="auto">
-        {skill.shortDescription ?? skill.description}
-      </span>
-      {props.coverage ? (
-        <span className="shrink-0 text-muted-foreground">{props.coverage}</span>
-      ) : null}
-    </div>
-  );
-}
-
-/** Skills any receiving thread has, best match first, with how many threads are known to lack each. */
-function findSkills(receiving: ReadonlyArray<BulkSendTarget>, query: string) {
+/** Skills any receiving thread has, best match first, with how many threads have one that some lack. */
+function findSkills(receiving: ReadonlyArray<BulkSendTarget>, query: string): SkillRow[] {
   const lists = receiving.map((target) => target.skills);
-  const found = searchProviderSkills(
+  return searchSkills(
     lists.flatMap((skills) => skills ?? []),
     query,
-    MAX_SKILLS,
-  ).slice(0, MAX_SKILLS);
-  return found.map((skill) => ({
-    skill,
-    lacking: lists.filter(
+  ).map((skill) => {
+    const lacking = lists.filter(
       (skills) => skills !== null && !skills.some((candidate) => candidate.name === skill.name),
-    ).length,
-  }));
+    ).length;
+    return {
+      skill,
+      note:
+        lacking > 0
+          ? `${receiving.length - lacking} of ${countOf(receiving.length, "thread")}`
+          : null,
+    };
+  });
 }
 
 function scansOf(targets: ReadonlyArray<BulkSendTarget>) {
