@@ -21,6 +21,11 @@ import {
   installFakeEnvironment,
   type FakeDriver,
 } from "../../../test/fakeEnvironment";
+import { render } from "../../../test/render";
+import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
+import { SidebarHostContext } from "../sidebar/sidebarHost";
+import { NewThreadLandsIn } from "./newThreadPicker/NewThreadSpaces";
+import { useHeldSpacePickerScope } from "./newThreadPicker/useHeldSpacePickerScope";
 import { openApp } from "../../../test/openApp";
 
 // The socket is the only fake layer.
@@ -210,4 +215,65 @@ it("lists the new thread itself in a Space from the hint or the Add to Space men
   await page.getByRole("menuitemcheckbox", { name: "Personal" }).click();
   await expect.element(page.getByText("Lands in: Unspaced")).toBeVisible();
   expect(useSidebarSpacesStore.getState().spaces[0]?.threadKeys).toEqual([]);
+});
+
+it("a draft in a fixed Personal window filters and adds there while the main window holds Work", async () => {
+  const initial = useSidebarSpacesStore.getState();
+  const ui = useUiStateStore.getState();
+  using _reset = {
+    [Symbol.dispose]() {
+      useSidebarSpacesStore.setState(initial);
+      ui.setSidebarProjectScopeKeys(ui.sidebarProjectScopeKeys);
+    },
+  };
+  const work = { id: "work", name: "Work", projectKeys: ["office"] };
+  const personal = { id: "personal", name: "Personal", projectKeys: ["home"] };
+  useSidebarSpacesStore.setState({
+    spaces: [work, personal],
+    selection: { spaceId: work.id, appliedKeys: work.projectKeys },
+  });
+  ui.setSidebarProjectScopeKeys(work.projectKeys);
+  const active = scopeProjectRef(ENVIRONMENT_ID, PROJECT_ID);
+  const group = {
+    projectKey: "notes",
+    displayName: "Notes",
+    memberProjectRefs: [active],
+  } as Partial<SidebarProjectSnapshot> as SidebarProjectSnapshot;
+  function Picker() {
+    const scope = useHeldSpacePickerScope({
+      open: true,
+      activeProjectKey: "notes",
+      pickableKeys: ["office", "home", "notes"],
+    });
+    return <span>{["office", "home", "notes"].filter(scope.includes).join(",")}</span>;
+  }
+  await using screen = await render(
+    <SidebarHostContext
+      value={{
+        openTarget: null,
+        readOpenThreadRef: () => null,
+        open: vi.fn(),
+        newThread: vi.fn(),
+        fixedSpace: {
+          name: personal.name,
+          selection: { spaceId: personal.id, appliedKeys: personal.projectKeys },
+          scopeKeys: personal.projectKeys,
+        },
+      }}
+    >
+      <Picker />
+      <NewThreadLandsIn
+        draftId={null}
+        activeProjectRef={active}
+        activeProjectGroup={group}
+        pickableGroups={[group]}
+      />
+    </SidebarHostContext>,
+  );
+  await screen.getByRole("button", { name: /Add Notes to/ }).click();
+  expect(useSidebarSpacesStore.getState().spaces.map((space) => space.projectKeys)).toEqual([
+    ["office"],
+    ["home", "notes"],
+  ]);
+  await expect.element(screen.getByText("home,notes")).toBeVisible();
 });

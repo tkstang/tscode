@@ -1,7 +1,8 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { type EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { afterEach, expect, it } from "vite-plus/test";
+import { afterEach, expect, it, vi } from "vite-plus/test";
 
+import { createMemoryStorage } from "../lib/storage";
 import {
   panesOf,
   resumableSplit,
@@ -120,3 +121,111 @@ it("a saved collapsed grid is read back until its time is up", () => {
   expect(sanitizeCollapsedSplits(saved, at + RESUME_GRID_MS - 1)).toMatchObject([{ kept: a, at }]);
   expect(sanitizeCollapsedSplits(saved, at + RESUME_GRID_MS)).toEqual([]);
 });
+
+async function withTabs(check: (tab: () => Promise<typeof store>) => Promise<void>) {
+  const localStorage = createMemoryStorage();
+  vi.stubGlobal("window", { localStorage });
+  const tab = async () => {
+    vi.resetModules();
+    return (await import("./splitPanesStore")).useSplitPanesStore.getState;
+  };
+  try {
+    await check(tab);
+  } finally {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  }
+}
+it("a stale tab can expand and edit without erasing or reviving another tab’s grids", () =>
+  withTabs(async (tab) => {
+    const main = await tab();
+    main().openTogether([a, b]);
+    const other = await tab();
+    expect(other().splits.map(panesOf)).toEqual([[a, b]]);
+    main().openTogether([c, d]);
+    other().setExpanded(a);
+    expect((await tab())().splits.map(panesOf)).toEqual([
+      [a, b],
+      [c, d],
+    ]);
+    other().removeThread(b);
+    expect((await tab())().splits.map(panesOf)).toEqual([[c, d]]);
+    main().collapseGrid(main().splits.find((s) => panesOf(s)[0]?.threadId === c.threadId)!.id, c);
+    const saved = (await tab())();
+    expect(saved.splits).toEqual([]);
+    expect(saved.collapsed.map((entry) => panesOf(entry.split))).toEqual([[c, d]]);
+  }));
+
+it.each([true, false])(
+  "a stale close cannot remove a pane from a different grid (routed %s)",
+  (routed) =>
+    withTabs(async (tab) => {
+      const main = await tab();
+      main().openTogether([a, b]);
+      const other = await tab();
+      const id = other().splits[0]!.id;
+      main().openTogether([b, c]);
+      if (routed) other().reconcile(b, { kind: "remove" }, true, id);
+      else other().removeThread(b, id);
+      expect((await tab())().splits.map(panesOf)).toEqual([[b, c]]);
+    }),
+);
+
+it("ignores a collapse when the keeper has left the saved grid", () =>
+  withTabs(async (tab) => {
+    const main = await tab();
+    main().openTogether([a, b, c]);
+    const other = await tab();
+    main().removeThread(a);
+    other().collapseGrid(other().splits[0]!.id, a);
+    expect((await tab())().splits.map(panesOf)).toEqual([[b, c]]);
+  }));
+
+it("applies a resize when only another grid changed", () =>
+  withTabs(async (tab) => {
+    const main = await tab();
+    main().openTogether([a, b]);
+    const other = await tab();
+    const { id, root } = other().splits[0]!;
+    if (root.kind !== "branch") throw new Error("Expected split");
+    const resized = {
+      ...root,
+      children: root.children.map((child, index) => ({
+        ...child,
+        weight: index === 0 ? 0.25 : 0.75,
+      })),
+    };
+    main().openTogether([c, d]);
+    other().setRoot(id, root, resized);
+    expect((await tab())().splits[0]!.root).toEqual(resized);
+  }));
+
+it.each(["place", "replace"])("ignores a drop onto a pane moved in another tab (%s)", (mode) =>
+  withTabs(async (tab) => {
+    const main = await tab();
+    main().openTogether([a, b]);
+    const other = await tab();
+    main().openTogether([b, c]);
+    if (mode === "place") other().place(b, [d], { mode: "half", path: [], side: "right" });
+    else other().replacePane(b, d);
+    expect((await tab())().splits.map(panesOf)).toEqual([[b, c]]);
+  }),
+);
+
+it("accepts a resize after another tab round-trips fractional pane weights", () =>
+  withTabs(async (tab) => {
+    const main = await tab();
+    main().openTogether([a, b, c]);
+    const { id, root } = main().splits[0]!;
+    const weighted = (weights: number[]) => ({
+      kind: "branch" as const,
+      axis: "row" as const,
+      children: [a, b, c].map((pane, i) => ({ node: leaf(pane), weight: weights[i]! })),
+    });
+    const before = weighted([0.6, 0.2, 0.2]);
+    main().setRoot(id, root, before);
+    const other = await tab();
+    other().openTogether([d, ref("e")]);
+    main().setRoot(id, before, weighted([0.5, 0.25, 0.25]));
+    expect((await tab())().splits[0]!.root).toEqual(weighted([0.5, 0.25, 0.25]));
+  }));

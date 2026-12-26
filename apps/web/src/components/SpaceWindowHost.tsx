@@ -344,34 +344,34 @@ function SpaceWindowView({ entry }: { readonly entry: SpaceWindow }) {
                       }}
                     />
                   </SidebarProvider>
+                  <div className="flex min-w-0 flex-1 flex-col border-l border-border">
+                    {shownDraft !== null && draftId !== null ? (
+                      <ChatView
+                        key={draftId}
+                        draftId={draftId}
+                        environmentId={shownDraft.environmentId}
+                        threadId={shownDraft.threadId}
+                        routeKind="draft"
+                      />
+                    ) : shownThreadRef === null ? (
+                      <Empty className="flex-1">
+                        <EmptyHeader>
+                          <EmptyTitle>{`Pick a thread`}</EmptyTitle>
+                        </EmptyHeader>
+                      </Empty>
+                    ) : poppedOut ? (
+                      <PoppedOutThreadState threadRef={shownThreadRef} />
+                    ) : (
+                      // A sent draft keeps its key, so its chat is not drawn again.
+                      <ChatView
+                        key={draftId ?? undefined}
+                        environmentId={shownThreadRef.environmentId}
+                        threadId={shownThreadRef.threadId}
+                        routeKind="server"
+                      />
+                    )}
+                  </div>
                 </SidebarHostContext>
-                <div className="flex min-w-0 flex-1 flex-col border-l border-border">
-                  {shownDraft !== null && draftId !== null ? (
-                    <ChatView
-                      key={draftId}
-                      draftId={draftId}
-                      environmentId={shownDraft.environmentId}
-                      threadId={shownDraft.threadId}
-                      routeKind="draft"
-                    />
-                  ) : shownThreadRef === null ? (
-                    <Empty className="flex-1">
-                      <EmptyHeader>
-                        <EmptyTitle>{`Pick a thread`}</EmptyTitle>
-                      </EmptyHeader>
-                    </Empty>
-                  ) : poppedOut ? (
-                    <PoppedOutThreadState threadRef={shownThreadRef} />
-                  ) : (
-                    // A sent draft keeps its key, so its chat is not drawn again.
-                    <ChatView
-                      key={draftId ?? undefined}
-                      environmentId={shownThreadRef.environmentId}
-                      threadId={shownThreadRef.threadId}
-                      routeKind="server"
-                    />
-                  )}
-                </div>
                 <VoiceModePanel />
               </ComposerHandleContext>
             </SharedTooltipProvider>

@@ -60,7 +60,8 @@ Checks after a T3 update, in the desktop app (a browser build never shows the me
 - New thread, and its keys (`chat.new`, `chat.newLocal`), start a draft on the right, in the
   open thread's project when the Space lists it and otherwise in the Space's first project; the
   main window stays put. A project row's or group's new thread and a draft row open there too,
-  and a sent draft stays open as its thread.
+  and a sent draft stays open as its thread. The project picker and Add suggestion follow this
+  window’s Space. The Add to Space menu still lists other Spaces.
 - Settings links and the project menu's settings go to the main window and bring it to the front.
   Settling the open thread moves to the next card or shows "Pick a thread"; it never starts a
   thread in the main window. Archiving it from the window starts a draft in its project, and

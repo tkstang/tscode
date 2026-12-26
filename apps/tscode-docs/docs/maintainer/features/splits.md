@@ -34,6 +34,7 @@ preference (`mem_…`) instead; read it with `metas record get <id>`.
 Saved splits are stored per browser profile in localStorage under
 `t3code-fork:split-panes:v1`. Only the layouts are saved, with grids collapsed
 in the last hour. Which pane is expanded is not saved.
+Before editing a layout, a tab reads any newer grids saved by other tabs in this profile.
 Nothing syncs between devices or reaches the server.
 
 ## Updating T3

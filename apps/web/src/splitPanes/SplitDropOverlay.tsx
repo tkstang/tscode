@@ -201,7 +201,7 @@ function ActiveOverlay(props: OverlayProps & { readonly ghost: ThreadContextDrag
       toastManager.add({ type: "warning", title: SPLIT_COPY.showHereTakesOne(dropped.length) });
     }
     const wasOpen = leavesOf(root).some((node) => sameThread(node.ref, first));
-    replacePane(hit.paneRef, first);
+    if (!replacePane(hit.paneRef, first)) return;
     // The routed thread left the split, so the route follows the pane it was in. A swap keeps it.
     if (sameThread(hit.paneRef, routeRef) && !wasOpen) {
       void navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(first) });

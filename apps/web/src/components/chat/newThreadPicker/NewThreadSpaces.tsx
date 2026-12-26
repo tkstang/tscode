@@ -9,7 +9,7 @@ import { useComposerDraftStore, type DraftId } from "~/composerDraftStore";
 import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
 import { useQuietThreadShells } from "~/state/entities";
 import { useEnvironments } from "~/state/environments";
-import { useUiStateStore } from "~/uiStateStore";
+import { useSidebarSpaceScope } from "../../sidebar/sidebarHost";
 import { ComposerContextLabel } from "../../ComposerContextLabel";
 import { resolveHeldSelection, spaceListsThread } from "../../sidebar/spaces/sidebarSpaces.logic";
 import { useSidebarSpacesStore } from "../../sidebar/spaces/sidebarSpacesStore";
@@ -132,8 +132,7 @@ export function NewThreadLandsIn(props: {
   readonly pickableGroups: readonly SidebarProjectSnapshot[];
 }) {
   const spaces = useSidebarSpacesStore((state) => state.spaces);
-  const selection = useSidebarSpacesStore((state) => state.selection);
-  const persistedScopeKeys = useUiStateStore((ui) => ui.sidebarProjectScopeKeys);
+  const { selection, persistedScopeKeys } = useSidebarSpaceScope();
   const groupsEnabled = useThreadGroupsEnabled(props.activeProjectRef?.environmentId ?? null);
   const draftGroup = useComposerDraftStore((store) =>
     props.draftId ? (store.getDraftSession(props.draftId)?.group ?? null) : null,
