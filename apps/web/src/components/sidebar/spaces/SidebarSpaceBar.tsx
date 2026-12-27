@@ -24,6 +24,7 @@ import {
 import { Button } from "../../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../../ui/popover";
 import { SidebarSortMenu } from "../sort/SidebarSortMenu";
+import { useMetasViewStore } from "../metas/metasViewStore";
 import { returnToThreads, useSidebarViewStore } from "../sidebarViewStore";
 import {
   ALL_SPACE_ID,
@@ -86,6 +87,8 @@ export function SidebarSpaceBar(props: {
   const navigate = useNavigate();
   const store = useSidebarSpacesStore();
   const captainsOpen = useSidebarViewStore((state) => state.view === "captains");
+  const metasOpen = useSidebarViewStore((state) => state.view === "metas");
+  const metasGroups = useMetasViewStore((state) => state.arrangement === "groups");
   const [menuOpen, setMenuOpen] = useState(false);
   const [iconSpaceId, setIconSpaceId] = useState<string | null>(null);
   const [page, setPage] = useState<SpaceMenuPage>(LIST_PAGE);
@@ -321,15 +324,15 @@ export function SidebarSpaceBar(props: {
   return (
     <div className="flex items-center gap-1 px-1 pt-1" data-custom="sidebar-space-bar">
       <div className="flex min-w-0 flex-1 items-center gap-1">
-        {inbox ? (
+        {inbox || metasOpen ? (
           <button
             type="button"
-            aria-label="Back to threads from Inbox"
+            aria-label={`Back to threads from ${inbox ? "Inbox" : "Metas"}`}
             className={SPACE_NAME_CLASS_NAME}
             onClick={returnToThreads}
           >
             <ChevronLeftIcon aria-hidden className="size-3.5 shrink-0" />
-            Inbox
+            {inbox ? "Inbox" : "Metas"}
           </button>
         ) : null}
         <Popover
@@ -355,7 +358,7 @@ export function SidebarSpaceBar(props: {
                   aria-label={`Spaces, ${activeName}${narrowedSpaceId === null ? "" : `, narrowed`}`}
                   className={cn(
                     SPACE_NAME_CLASS_NAME,
-                    inbox && "text-xs font-medium text-sidebar-muted-foreground",
+                    (inbox || metasOpen) && "text-xs font-medium text-sidebar-muted-foreground",
                   )}
                 />
               }
@@ -407,10 +410,13 @@ export function SidebarSpaceBar(props: {
         props.inboxFilters
       ) : (
         <>
-          <SidebarSortMenu
-            onSetGroupsCollapsed={props.onSetGroupsCollapsed}
-            onSetNestsFolded={props.onSetNestsFolded}
-          />
+          {/* custom: By Meta has its own order and folds (tkstang/metas-view) */}
+          {metasOpen && !metasGroups ? null : (
+            <SidebarSortMenu
+              onSetGroupsCollapsed={props.onSetGroupsCollapsed}
+              onSetNestsFolded={props.onSetNestsFolded}
+            />
+          )}
           <Menu>
             <MenuTrigger
               render={

@@ -9,15 +9,9 @@ import { useEffect, useRef } from "react";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { useThreadSelectionStore } from "~/threadSelectionStore";
 import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
-import { useUiStateStore } from "~/uiStateStore";
 import { CAPTAIN_TITLE } from "../captains/captains.logic";
-import {
-  ALL_SPACE_ID,
-  AUTOMATIONS_SPACE_ID,
-  resolveActiveSpaceId,
-  resolveSpaceRowMembership,
-} from "../spaces/sidebarSpaces.logic";
-import { useSidebarSpacesStore } from "../spaces/sidebarSpacesStore";
+import { ALL_SPACE_ID } from "../spaces/sidebarSpaces.logic";
+import { useHeldSpace } from "../spaces/useHeldSpace";
 
 const threadKey = (thread: EnvironmentThreadShell) =>
   scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
@@ -35,32 +29,10 @@ export function useInbox(input: {
     false,
     Schema.Boolean,
   );
-  const spaces = useSidebarSpacesStore((s) => s.spaces);
-  const scopeKeys = useUiStateStore((ui) => ui.sidebarProjectScopeKeys);
-  // A project filter that is no Space must not hide a request, so Inbox then lists every Space.
-  const id = useSidebarSpacesStore((s) => resolveActiveSpaceId(s, scopeKeys)) ?? ALL_SPACE_ID;
-  const space = spaces.find((s) => s.id === id);
-  const onlyAutomations = id === AUTOMATIONS_SPACE_ID;
-
-  const projects = new Map(
-    (input.open && space ? input.groups : []).map((group) => [
-      group.projectKey,
-      group.memberProjectRefs,
-    ]),
-  );
-  const member =
-    input.open && space
-      ? resolveSpaceRowMembership({
-          space,
-          spaces,
-          pickableKeys: [...projects.keys()],
-          memberProjectKeys: (key) =>
-            projects.get(key)?.map((ref) => ref.environmentId + ":" + ref.projectId) ?? [],
-        })
-      : null;
+  const held = useHeldSpace(input);
+  const { id, onlyAutomations } = held;
   const includes = (thread: EnvironmentThreadShell) =>
-    !input.excludedEnvironmentIds.has(thread.environmentId) &&
-    (onlyAutomations ? input.automationKeys.has(threadKey(thread)) : !member || member(thread));
+    !input.excludedEnvironmentIds.has(thread.environmentId) && held.includes(thread);
   const search = (thread: EnvironmentThreadShell) =>
     includes(thread) && (onlyAutomations || !input.filteredKeys.has(threadKey(thread)));
   const checksReply = (thread: EnvironmentThreadShell) =>

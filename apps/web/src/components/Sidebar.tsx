@@ -346,7 +346,8 @@ import {
 } from "./sidebar/SidebarSearchResults";
 import { SidebarAnswerPopover } from "./sidebar/answer/SidebarAnswerPopover";
 // custom: the hat lists captains in place of the threads (tkstang/captains-list)
-import { CaptainsHat } from "./sidebar/captains/CaptainsHat";
+import { AttentionButton } from "./sidebar/AttentionButton";
+import { HatIcon } from "./sidebar/captains/CaptainsHat";
 import { resolveCaptains } from "./sidebar/captains/captains.logic";
 import { showPickedSpace, useSidebarViewStore } from "./sidebar/sidebarViewStore";
 // custom: other orders for the main list (tkstang/sidebar-sort)
@@ -396,6 +397,11 @@ import {
 import { placeGroup } from "./sidebar/nesting/groupMenuActions";
 import { useGroupNesting } from "./sidebar/nesting/useGroupNesting";
 import { SidebarCaptains } from "./sidebar/captains/SidebarCaptains";
+import type { CompactRowContext } from "./sidebar/CompactThreadRow";
+// custom: Metas in the sidebar (tkstang/metas-view)
+import { MetasButton, MetasViewBar, SidebarMetas } from "./sidebar/metas/SidebarMetas";
+import { onlyMetaThreads, useMetasList, useMetasView } from "./sidebar/metas/useMetasView";
+import { useMetasViewStore } from "./sidebar/metas/metasViewStore";
 import { useSidebarView } from "./sidebar/useSidebarView";
 import { InboxButton, SidebarInbox, undoInboxDismissal } from "./sidebar/inbox/SidebarInbox";
 import { InboxFilters } from "./sidebar/inbox/InboxFilters";
@@ -1762,7 +1768,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     },
   });
   const showCaptains = view === "captains" && !searching;
-  const showThreadList = view === "threads" && !searching;
+  // custom: Metas by their groups are the thread list itself, narrowed (tkstang/metas-view)
+  const metasOpen = view === "metas";
+  const metasGroups = useMetasViewStore((state) => state.arrangement === "groups") && metasOpen;
+  const showMetas = metasOpen && !metasGroups && !searching;
+  const showThreadList = (view === "threads" || metasGroups) && !searching;
   const showInbox = inboxOpen && !searching;
   // Inbox and the hat use independent machine filters on the same partition.
   const shells = useQuietThreadShells(isSearchingThreads);
@@ -2049,12 +2059,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     },
   );
 
+  // custom: the threads that belong to a Meta (tkstang/metas-view)
+  const metasView = useMetasView({
+    open: metasOpen,
+    threads: listedThreads,
+    connectedEnvironmentIds,
+  });
   // custom: Spaces, hidden rules and the Filters toggles (tkstang/spaces-poc, tkstang/sidebar-attention)
   const sidebarFilters = useSidebarInboxThreads({
     threads: listedThreads,
     isSearching: isSearchingThreads,
     routeThreadKey: routeRowThreadKey,
-    spaceReveal,
+    // custom: Metas by their groups list only their threads, as a Space does its own. Search finds all.
+    spaceReveal: onlyMetaThreads(spaceReveal, isSearchingThreads ? null : metasView.includes),
     // custom: one project naming for the sidebar and Home's filters (tkstang/home-hidden)
     projectNamesOf: sidebarProjectNamesOf(projectGroups, projects),
   });
@@ -2064,7 +2081,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const workingEverySpace = useSidebarSpacesStore((state) => state.workingEverySpace);
   const sidebarSpaces = useSidebarSpacesStore((state) => state.spaces);
   const everySpaceRows: EverySpaceRows | null =
-    (needsInputEverySpace || blockedEverySpace || workingEverySpace) && !isSearchingThreads
+    (needsInputEverySpace || blockedEverySpace || workingEverySpace) &&
+    // Metas list the held Space's threads only.
+    !(isSearchingThreads || metasGroups)
       ? {
           needsInput: needsInputEverySpace,
           blocked: blockedEverySpace,
@@ -2137,9 +2156,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     inboxHiding,
     // The Automations Space lists what the filters leave out.
     filteredKeys: sidebarFilters.automationsOnly ? NO_FILTERED_KEYS : sidebarFilters.filteredKeys,
-    filtersGroups: spaceReveal.filtersGroups,
+    filtersGroups: spaceReveal.filtersGroups || metasGroups,
     acrossProjects: spaceReveal.acrossProjects,
-    spaceVisitorThread,
+    spaceVisitorThread: metasGroups ? undefined : spaceVisitorThread,
     everySpaceRows,
     delegatedUnderParent,
     routeRowThreadKey,
@@ -2166,6 +2185,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     waiting: everySpace.needsInputThreads,
     automationKeys: sidebarFilters.automationKeys,
     filteredKeys: sidebarFilters.filteredKeys,
+  });
+  const metasList = useMetasList({
+    view: metasView,
+    open: metasOpen,
+    groups: scopeGroups,
+    filters: sidebarFilters,
+    excludedEnvironmentIds,
+    everySpace,
   });
   const threadByKey = inboxOpen ? inbox.byKey : normalThreadByKey;
   // A moved captain's source stays listed when the regular sidebar excludes its destination.
@@ -2398,19 +2425,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const settledThreadKeysRef = useRef(settledThreadKeys);
   const snoozedThreadKeysRef = useRef(snoozedThreadKeys);
 
-  const { draftIds, routeDraftComposer } = useSidebarDrafts(
+  const { draftIds: listableDraftIds, routeDraftComposer } = useSidebarDrafts(
     scopedProjectKeys,
     routeDraftIdForRows,
     draftTerminalLabels,
     excludedEnvironmentIds,
     spaceReveal.includes,
   );
+  const draftIds = metasGroups ? EMPTY_DRAFT_IDS : listableDraftIds;
   // Draft rows sit above the threads, so jumps and traversal reach them first.
   // Search hides them, so they drop out while it is open.
   const listedDraftIds = showThreadList ? draftIds : EMPTY_DRAFT_IDS;
   const draftIdByRowKey = new Map<string, DraftId>(listedDraftIds.map((id) => [`draft:${id}`, id]));
-  // custom: Captains covers these rows, so keys must not reach them (tkstang/captains-list)
-  const orderedRowKeys = showCaptains ? [] : [...draftIdByRowKey.keys(), ...orderedThreadKeys];
+  // custom: Captains and Metas cover these rows, so keys must not reach them (tkstang/captains-list)
+  const orderedRowKeys =
+    showCaptains || showMetas ? [] : [...draftIdByRowKey.keys(), ...orderedThreadKeys];
   const routeDraftRowKey = `draft:${routeDraftIdForRows}`;
   const routeRowKey = draftIdByRowKey.has(routeDraftRowKey) ? routeDraftRowKey : routeRowThreadKey;
 
@@ -5285,6 +5314,34 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     shortcutLabelForCommand(keybindings, "chat.new") ??
     (canReuseCurrentProject ? shortcutLabelForCommand(keybindings, "chat.newLocal") : undefined);
   const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
+  // custom: what Captains and Metas draw their rows with
+  const compactRows: CompactRowContext = {
+    now: snoozeNow,
+    routeRowThreadKey,
+    routeThreadKey,
+    revealRef: revealActiveRow,
+    serverConfigs,
+    projectByKey,
+    projectIconFallbacksByKey,
+    projectDisplayNameByKey,
+    environmentLabelById,
+    environmentMachineById,
+    providerEntriesByEnvironment,
+    actions: {
+      readOpensPullRequestsInRightPanel,
+      timestampFormat,
+      onThreadActivate: activateThreadRow,
+      onContextMenu: handleSearchResultContextMenu,
+      onSettle: attemptSettleStable,
+      onUnsettle: attemptUnsettle,
+      onSnooze: attemptSnooze,
+      onUnsnooze: attemptUnsnooze,
+      onUnpin: attemptUnpin,
+      onAcknowledgeWoke: acknowledgeWoke,
+      onMarkUnread: markThreadUnread,
+      onFileDropThreads: handleFileDrop,
+    },
+  };
   return (
     <SidebarFolderDrop>
       {/* custom: a Space window names its Space instead (tkstang/space-window) */}
@@ -5448,7 +5505,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             )}
             {/* custom: global attention counts (tkstang/sidebar-attention). Over the captains they
                 would read as a count of that list (tkstang/captains-list). */}
-            {showCaptains || inboxOpen ? null : (
+            {showCaptains || inboxOpen ? null : metasOpen ? (
+              <MetasViewBar view={metasView} list={metasList} />
+            ) : (
               <SidebarStatusStrip
                 workingCount={
                   // The open thread lists whatever the filters say, so it counts here too.
@@ -5541,38 +5600,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               </p>
             )
           ) : null}
-          {/* custom: the captains, in place of the list (tkstang/captains-list) */}
+          {/* custom: the captains or the Metas, in place of the list (tkstang/captains-list, tkstang/metas-view) */}
           {showCaptains ? (
             <SidebarCaptains
               captains={captains.threads}
               waitingThreads={everySpace.needsInputThreads}
               scopeGroups={scopeGroups}
               threads={threads}
-              now={snoozeNow}
-              routeRowThreadKey={routeRowThreadKey}
-              routeThreadKey={routeThreadKey}
-              revealRef={revealActiveRow}
-              serverConfigs={serverConfigs}
-              projectByKey={projectByKey}
-              projectIconFallbacksByKey={projectIconFallbacksByKey}
-              projectDisplayNameByKey={projectDisplayNameByKey}
-              environmentLabelById={environmentLabelById}
-              environmentMachineById={environmentMachineById}
-              providerEntriesByEnvironment={providerEntriesByEnvironment}
-              actions={{
-                readOpensPullRequestsInRightPanel,
-                timestampFormat,
-                onThreadActivate: activateThreadRow,
-                onContextMenu: handleSearchResultContextMenu,
-                onSettle: attemptSettleStable,
-                onUnsettle: attemptUnsettle,
-                onSnooze: attemptSnooze,
-                onUnsnooze: attemptUnsnooze,
-                onUnpin: attemptUnpin,
-                onAcknowledgeWoke: acknowledgeWoke,
-                onMarkUnread: markThreadUnread,
-                onFileDropThreads: handleFileDrop,
-              }}
+              context={compactRows}
+            />
+          ) : showMetas ? (
+            <SidebarMetas
+              view={metasView}
+              list={metasList}
+              context={compactRows}
+              threads={allThreads}
             />
           ) : null}
           {/* A scope can hide every active thread; say so even when its project still has settled ones. */}
@@ -5797,6 +5839,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               ? groupIconColor(outline?.group.icon)
                               : undefined
                           }
+                          icon={metasView.iconOf?.(threadKey)}
                           layout={rowLayout}
                           calmMode={calm.mode}
                           section={section}
@@ -6357,12 +6400,23 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         }
         captainsHat={
           !sidebarHost?.fixedSpace && (captains.threads.length > 0 || view === "captains") ? (
-            <CaptainsHat
+            <AttentionButton
+              view="captains"
+              name="Captains"
+              icon={<HatIcon />}
               needInput={captains.needInput}
               needApproval={captains.needApproval}
               onToggle={sidebarView.toggleCaptains}
             />
           ) : null
+        }
+        metasButton={
+          <MetasButton
+            configured={metasView.configured}
+            needInput={metasList.needInput}
+            needApproval={metasList.needApproval}
+            onToggle={sidebarView.toggleMetas}
+          />
         }
       />
       {/* custom: outside the list, so a row that goes leaves it open (tkstang/sidebar-answer) */}

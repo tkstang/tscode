@@ -222,6 +222,7 @@ export const NEEDS_INPUT_SECTION_STYLE = {
 /** Custom: the indigo that marks a question, as on a row's Input status. */
 export const NEEDS_INPUT_INDIGO = {
   dot: "bg-indigo-500 dark:bg-indigo-300/90",
+  text: "text-indigo-600 dark:text-indigo-300",
   badge: "bg-indigo-500/15 text-indigo-600 dark:bg-indigo-300/15 dark:text-indigo-300",
 } as const;
 

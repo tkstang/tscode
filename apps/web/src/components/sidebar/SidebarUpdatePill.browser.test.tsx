@@ -10,7 +10,9 @@ import { ConfirmDialogHost } from "../ConfirmDialogHost";
 import { Sidebar, SidebarProvider } from "../ui/sidebar";
 import { SidebarChromeFooter } from "./SidebarChrome";
 import { InboxButton } from "./inbox/SidebarInbox";
-import { CaptainsHat } from "./captains/CaptainsHat";
+import { MetasIcon } from "../metas/MetasIcon";
+import { AttentionButton } from "./AttentionButton";
+import { HatIcon } from "./captains/CaptainsHat";
 import { SidebarUpdatePill } from "./SidebarUpdatePill";
 import type { UpdateEverythingRow } from "./updateEverything.logic";
 
@@ -219,8 +221,8 @@ describe("SidebarUpdatePill install", () => {
 
 describe("SidebarChromeFooter at the narrowest sidebar", () => {
   it.each([
-    ["one update button", "up-to-date", 10],
-    ["the manual update notice and Update everything", "manual", 11],
+    ["one update button", "up-to-date", 11],
+    ["the manual update notice and Update everything", "manual", 12],
   ] as const)("keeps every button inside with %s", async (_, status, count) => {
     await page.viewport(1280, 800);
     setup({ ...nightlyUpdate([]), status }, { hasUpdates: true });
@@ -230,7 +232,26 @@ describe("SidebarChromeFooter at the narrowest sidebar", () => {
           <SidebarChromeFooter
             isElectron
             inboxButton={<InboxButton count={12} onToggle={() => {}} />}
-            captainsHat={<CaptainsHat needInput={1} needApproval={0} onToggle={() => {}} />}
+            captainsHat={
+              <AttentionButton
+                view="captains"
+                name="Captains"
+                icon={<HatIcon />}
+                needInput={1}
+                needApproval={0}
+                onToggle={() => {}}
+              />
+            }
+            metasButton={
+              <AttentionButton
+                view="metas"
+                name="Metas"
+                icon={<MetasIcon />}
+                needInput={1}
+                needApproval={0}
+                onToggle={() => {}}
+              />
+            }
           />
         </Sidebar>
       </SidebarProvider>,
@@ -239,7 +260,7 @@ describe("SidebarChromeFooter at the narrowest sidebar", () => {
     await expect.element(last).toBeVisible();
     const footer = last.element().closest('[data-sidebar="footer"]')!;
     expect(footer.querySelectorAll("button")).toHaveLength(count);
-    // custom: the fork's four extra buttons shrink with T3's and stay wide enough to hit.
+    // custom: the fork's five extra buttons shrink with T3's and stay wide enough to hit.
     const boxes = [...footer.querySelectorAll("button")]
       .map((b) => b.getBoundingClientRect())
       .filter((box) => box.width > 0);

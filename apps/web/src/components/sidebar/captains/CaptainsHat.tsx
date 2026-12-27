@@ -1,11 +1,5 @@
-// Custom (tkstang/captains-list): the captain's hat, and the footer button that lists captains.
+// Custom (tkstang/captains-list): the captain's hat.
 import type { ComponentProps } from "react";
-
-import { cn } from "~/lib/utils";
-import { NEEDS_INPUT_INDIGO } from "../../Sidebar.logic";
-import { SharedTooltipTrigger } from "../../ui/shared-tooltip";
-import { SidebarMenuButton, SidebarMenuItem } from "../../ui/sidebar";
-import { useSidebarViewStore } from "../sidebarViewStore";
 
 export function HatIcon(props: ComponentProps<"svg">) {
   return (
@@ -27,49 +21,5 @@ export function HatIcon(props: ComponentProps<"svg">) {
       />
       <path d="M12 7.3v2.2" strokeWidth="2.4" />
     </svg>
-  );
-}
-
-/** Takes counts, not threads, so the footer renders only when what the hat says changes. */
-export function CaptainsHat(props: {
-  readonly needInput: number;
-  readonly needApproval: number;
-  readonly onToggle: () => void;
-}) {
-  const { needInput, needApproval } = props;
-  const open = useSidebarViewStore((state) => state.view === "captains");
-  const verb = (count: number) => (count === 1 ? "needs" : "need");
-  const label = [
-    "Captains",
-    ...(needInput > 0 ? [`${needInput} ${verb(needInput)} you`] : []),
-    ...(needApproval > 0 ? [`${needApproval} ${verb(needApproval)} approval`] : []),
-  ];
-  return (
-    <SidebarMenuItem className="min-w-0 *:max-w-full">
-      <SharedTooltipTrigger
-        render={
-          <SidebarMenuButton
-            aria-label={label.join(", ")}
-            aria-pressed={open}
-            data-custom="sidebar-captains-hat"
-            isActive={open}
-            onClick={props.onToggle}
-            size="icon"
-          >
-            <HatIcon />
-            {needInput + needApproval > 0 ? (
-              <span
-                aria-hidden
-                className={cn(
-                  "absolute right-0.5 top-0.5 size-2 rounded-full ring-2 ring-sidebar",
-                  needInput > 0 ? NEEDS_INPUT_INDIGO.dot : "bg-warning",
-                )}
-              />
-            ) : null}
-          </SidebarMenuButton>
-        }
-        label={label.join(" · ")}
-      />
-    </SidebarMenuItem>
   );
 }

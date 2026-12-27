@@ -2,7 +2,7 @@
 // Custom (tkstang/metas-panels)
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { maskMarkdownFrontmatter } from "@t3tools/shared/markdownFrontmatter";
-import { ChevronRightIcon, DiamondIcon, FolderOpenIcon } from "lucide-react";
+import { ChevronRightIcon, FolderOpenIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "~/lib/utils";
 import { ThreadDetailsControl } from "../chat/ThreadDetailsControl";
@@ -13,6 +13,7 @@ import {
 import { ThreadDetailsSection } from "../chat/ThreadDetailsSection";
 import { RelativeTime } from "../RelativeTime";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { MetasIcon } from "./MetasIcon";
 import { linkedMetas, type Index, type Meta } from "./contract";
 import { LinkedMeta } from "./LinkedMeta";
 import { openMeta, type Part } from "./navigation";
@@ -95,7 +96,7 @@ function Section({
       <div>
         <div className={cn(THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS, dim)}>
           <ThreadDetailsControl part="primary" onClick={() => show()}>
-            <DiamondIcon aria-hidden className={THREAD_DETAILS_PANEL_ICON_CLASS} />
+            <MetasIcon className={THREAD_DETAILS_PANEL_ICON_CLASS} />
             <span dir="auto" className="min-w-0 flex-1 truncate">
               {meta.name}
             </span>

@@ -1,6 +1,6 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 // Custom (tkstang/metas-panels)
-import { ArrowLeftIcon, DiamondIcon } from "lucide-react";
+import { ArrowLeftIcon } from "lucide-react";
 import { createContext, use, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { isEditableFocused } from "~/lib/editableFocus";
 import { FileSurfaceNotice } from "../files/fileSurfaceChrome";
@@ -9,6 +9,7 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Spinner } from "../ui/spinner";
+import { MetasIcon } from "./MetasIcon";
 import { matchThread, type Meta, type Index, type Details } from "./contract";
 import { type Selection, type PanelProps, selectMeta, useSelection } from "./navigation";
 import { type Answer, useReader } from "./reader";
@@ -42,7 +43,7 @@ function Message({ title, children }: { title: string; children?: ReactNode }) {
       role="status"
       className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 p-6 text-center"
     >
-      <DiamondIcon aria-hidden className="size-6 text-muted-foreground/60" />
+      <MetasIcon className="size-6" />
       <p className="text-sm font-medium">{title}</p>
       {children}
     </div>

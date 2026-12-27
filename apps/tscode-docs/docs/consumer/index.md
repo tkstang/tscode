@@ -24,6 +24,7 @@ Short guides to what TS Code adds to T3 Code. New to it? Read [Start here](start
 - [Split panes](split-panes.md) - Up to six threads side by side.
 - [Acting on many threads](many-threads.md) - Send one message to several, or settle them together.
 - [Captains](captains.md) - The threads that coordinate others.
+- [Metas](metas.md) - Only the threads that belong to your Metas.
 - [Voice mode](voice.md) - Ask what is waiting, and answer by speaking.
 
 ### Beyond the desktop

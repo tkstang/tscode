@@ -1,0 +1,288 @@
+/* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
+// Custom (tkstang/metas-view): the Metas in the sidebar, by area, project, mission and portfolio,
+// each opening the thread that leads it. See metas-view.md in the maintainer docs.
+import {
+  parseScopedThreadKey,
+  scopedThreadKey,
+  scopeThreadRef,
+} from "@t3tools/client-runtime/environment";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
+import { arrangeMetas, type MetaKind, type MetaNode } from "@tscode/shared/metas-view";
+import { Link } from "@tanstack/react-router";
+import { CheckIcon, ChevronDownIcon } from "lucide-react";
+import type { ComponentProps, ReactNode } from "react";
+
+import { cn } from "~/lib/utils";
+import { MetasIcon } from "../../metas/MetasIcon";
+import { openMeta } from "../../metas/navigation";
+import { RelativeTime } from "../../RelativeTime";
+import { NEEDS_INPUT_INDIGO } from "../../Sidebar.logic";
+import { SharedTooltipTrigger } from "../../ui/shared-tooltip";
+import { Toggle, ToggleGroup } from "../../ui/toggle-group";
+import { AttentionButton } from "../AttentionButton";
+import { type CompactRowContext, CompactThreadRow } from "../CompactThreadRow";
+import { useSidebarHost } from "../sidebarHost";
+import { useSidebarViewStore } from "../sidebarViewStore";
+import { setMetasView, useMetasViewStore } from "./metasViewStore";
+import type { MetasList, MetasView } from "./useMetasView";
+
+type Thread = EnvironmentThreadShell;
+type Node = MetaNode<Thread>;
+
+const SECTION_NAMES: Readonly<Record<MetaKind, string>> = {
+  area: "Areas",
+  project: "Projects",
+  mission: "Missions",
+  portfolio: "Portfolios",
+};
+const keyOf = (thread: Thread) => scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
+
+/** In the footer once Metas is connected in Settings. */
+export function MetasButton({
+  configured,
+  ...button
+}: { readonly configured: boolean } & Pick<
+  ComponentProps<typeof AttentionButton>,
+  "needInput" | "needApproval" | "onToggle"
+>) {
+  const open = useSidebarViewStore((state) => state.view === "metas");
+  // A Space window shows one Space.
+  const fixedSpace = useSidebarHost()?.fixedSpace;
+  if (fixedSpace || (!configured && !open)) return null;
+  return <AttentionButton view="metas" name="Metas" icon={<MetasIcon />} {...button} />;
+}
+
+/** Under the Space's name: the arrangement, the started threads, and how fresh the Metas are. */
+export function MetasViewBar({
+  view,
+  list,
+}: {
+  readonly view: MetasView;
+  readonly list: MetasList;
+}) {
+  const { arrangement, showStarted } = useMetasViewStore();
+  const { data, at, failure } = view.index;
+  const startedCount = list.openThreads.filter(
+    (thread) => view.places.get(keyOf(thread))?.role === "started" && list.includes(thread),
+  ).length;
+  const problem = view.refused ? (
+    <>
+      Metas refused the reader token.{" "}
+      <Link to="/settings/metas" className="underline underline-offset-2">
+        Settings
+      </Link>
+    </>
+  ) : failure && at ? (
+    <>
+      Metas last read <RelativeTime timestamp={at} />
+    </>
+  ) : failure ? (
+    "Metas isn’t answering. Trying again every minute."
+  ) : !data ? (
+    "Reading Metas…"
+  ) : data.incomplete ? (
+    "Some Metas couldn’t be read."
+  ) : null;
+  return (
+    <div data-custom="sidebar-metas-bar" className="flex flex-col gap-1 px-2 pt-1.5">
+      <div className="flex items-center gap-1.5">
+        <ToggleGroup
+          aria-label="Arrange by"
+          className="min-w-0 flex-1 *:flex-1"
+          value={[arrangement]}
+          onValueChange={([next]) => {
+            if (next === "metas" || next === "groups") setMetasView({ arrangement: next });
+          }}
+        >
+          <Toggle value="metas">By Meta</Toggle>
+          <Toggle value="groups">Groups</Toggle>
+        </ToggleGroup>
+        <SharedTooltipTrigger
+          label="Threads that a Meta’s thread started"
+          render={
+            <button
+              type="button"
+              aria-pressed={showStarted}
+              onClick={() => setMetasView({ showStarted: !showStarted })}
+              className={cn(
+                "flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 text-xs tabular-nums outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+                showStarted ? "text-sidebar-foreground" : "text-sidebar-muted-foreground",
+              )}
+            />
+          }
+        >
+          {showStarted ? <CheckIcon aria-hidden className="size-3" /> : null}
+          {`${startedCount} started`}
+        </SharedTooltipTrigger>
+      </div>
+      {problem === null ? null : (
+        <p role="status" className="px-0.5 text-2xs text-sidebar-muted-foreground">
+          {problem}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function SidebarMetas({
+  view,
+  list,
+  context,
+  threads,
+}: {
+  readonly view: MetasView;
+  readonly list: MetasList;
+  readonly context: CompactRowContext;
+  /** Every loaded thread. */
+  readonly threads: readonly Thread[];
+}) {
+  const showStarted = useMetasViewStore((state) => state.showStarted);
+  const metas = view.index.data;
+  if (!metas) return null;
+  const sections = arrangeMetas<Thread>({
+    metas,
+    places: view.places,
+    threads: new Map(threads.map((thread) => [keyOf(thread), thread])),
+    openKeys: new Set(list.openThreads.map(keyOf)),
+    waitingKeys: new Set(list.waitingThreads.map(keyOf)),
+    includes: list.includes,
+    everySpace: list.everySpace,
+    showStarted,
+    activityOf: (thread) => Date.parse(resolveThreadActivityTimestamp(thread) ?? "") || 0,
+  });
+  if (sections.length === 0) {
+    return (
+      <p role="status" className="px-2 py-6 text-center text-xs text-sidebar-muted-foreground">
+        {list.everySpace ? "No open Metas." : "No Metas in this Space."}
+      </p>
+    );
+  }
+  return (
+    <div data-custom="sidebar-metas">
+      {sections.map(({ kind, nodes }) => (
+        <section key={kind} aria-label={SECTION_NAMES[kind]} className="pb-2">
+          <h3 className="flex justify-between px-2 pt-2 pb-1 text-xs font-medium text-sidebar-muted-foreground">
+            {SECTION_NAMES[kind]}
+            <span className="font-normal tabular-nums">{nodes.length}</span>
+          </h3>
+          <ul className="flex flex-col">
+            {nodes.map((node) => (
+              <MetaRow key={node.meta.id} node={node} context={context} nested={false} />
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function MetaRow({
+  node,
+  context,
+  nested,
+}: {
+  readonly node: Node;
+  readonly context: CompactRowContext;
+  readonly nested: boolean;
+}) {
+  const { meta, lead, children, contributors, started } = node;
+  const chosen = useMetasViewStore((state) => state.unfolded[meta.id]);
+  // Started threads alone stay folded, because one Meta can have started many.
+  const unfolded = chosen ?? children.length + contributors.length > 0;
+  const below = children.length + contributors.length + started.length;
+  const arrow =
+    below === 0 ? (
+      <span aria-hidden className="-ms-1 -me-0.5 w-3 shrink-0" />
+    ) : (
+      <button
+        type="button"
+        aria-label={`${below} under ${meta.name}${!unfolded && node.waits ? ", needs you" : ""}`}
+        aria-expanded={unfolded}
+        onClick={(event) => {
+          event.stopPropagation();
+          setMetasView({
+            unfolded: { ...useMetasViewStore.getState().unfolded, [meta.id]: !unfolded },
+          });
+        }}
+        // Its row opens the thread on Enter and Space.
+        onKeyDown={(event) => event.stopPropagation()}
+        className={cn(
+          "relative -ms-1 -me-0.5 flex h-5 w-3 shrink-0 cursor-pointer items-center justify-center rounded-sm outline-none before:absolute before:-inset-x-1 before:-inset-y-0.5 hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+          !unfolded && node.waits ? NEEDS_INPUT_INDIGO.text : "text-icon-muted",
+        )}
+      >
+        <ChevronDownIcon aria-hidden className={cn("size-3 shrink-0", !unfolded && "-rotate-90")} />
+      </button>
+    );
+  const rows: ReactNode =
+    below > 0 && unfolded ? (
+      <>
+        {children.length + contributors.length > 0 ? (
+          <ul className="ms-3.5 flex flex-col border-s border-sidebar-border">
+            {children.map((child) => (
+              <MetaRow key={child.meta.id} node={child} context={context} nested />
+            ))}
+            {contributors.map((thread) => (
+              <CompactThreadRow
+                key={keyOf(thread)}
+                thread={thread}
+                context={context}
+                titleNote="contributor"
+              />
+            ))}
+          </ul>
+        ) : null}
+        {started.length > 0 ? (
+          <ul
+            aria-label={`Started by ${meta.name}`}
+            className="ms-3.5 flex flex-col border-s border-dashed border-sidebar-border"
+          >
+            {started.map((thread) => (
+              <CompactThreadRow key={keyOf(thread)} thread={thread} context={context} />
+            ))}
+          </ul>
+        ) : null}
+      </>
+    ) : null;
+  const note = nested ? meta.kind : undefined;
+  if (lead === null) {
+    const beside = context.routeThreadKey ? parseScopedThreadKey(context.routeThreadKey) : null;
+    return (
+      <li className="list-none">
+        <div className="flex h-9 items-center gap-1.5 rounded-md px-2.5 text-sm text-sidebar-muted-foreground hover:bg-sidebar-row-hover">
+          {arrow}
+          <MetasIcon className="size-4 shrink-0 opacity-50 grayscale" />
+          <SharedTooltipTrigger
+            label={beside ? "Open Meta Details" : "Open a thread to read this Meta beside it"}
+            render={
+              <button
+                type="button"
+                aria-disabled={beside === null}
+                onClick={() => {
+                  if (beside) openMeta(beside, { id: meta.id, back: [] });
+                }}
+                className="min-w-0 flex-1 cursor-pointer truncate rounded-sm text-start outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+              />
+            }
+          >
+            <span dir="auto">{meta.name}</span>
+            {note ? <span className="text-xs"> · {note}</span> : null}
+          </SharedTooltipTrigger>
+          <span className="shrink-0 text-xs">{node.hasLead ? "Not loaded" : "No thread"}</span>
+        </div>
+        {rows}
+      </li>
+    );
+  }
+  return (
+    <CompactThreadRow
+      thread={{ ...lead, title: meta.name }}
+      context={context}
+      leading={arrow}
+      icon={<MetasIcon className="size-4 shrink-0" />}
+      titleNote={note}
+      nestedRows={rows}
+    />
+  );
+}

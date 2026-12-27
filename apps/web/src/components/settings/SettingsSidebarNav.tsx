@@ -30,7 +30,6 @@ import {
   LayersIcon,
   AudioWaveformIcon,
   PanelLeftIcon,
-  DiamondIcon,
   HouseIcon,
   PaletteIcon,
   SearchIcon,
@@ -46,6 +45,7 @@ import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useAtomValue } from "@effect/atom-react";
 import { T, useGT, useMessages, part, plural } from "gt-react";
 
+import { MetasIcon } from "../metas/MetasIcon"; // custom: Metas (tkstang/metas-view)
 import { mcpFailuresByEnvironmentAtom } from "../../state/presentation";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { cn } from "../../lib/utils";
@@ -112,7 +112,7 @@ const SETTINGS_SECTION_ICONS: Readonly<
   "/settings/spaces": LayersIcon,
   "/settings/sidebar": PanelLeftIcon,
   "/settings/home": HouseIcon, // custom: Home (tkstang/home-reader)
-  "/settings/metas": DiamondIcon, // custom: Metas (tkstang/metas-panels)
+  "/settings/metas": MetasIcon, // custom: Metas (tkstang/metas-panels)
   "/settings/voice-mode": AudioWaveformIcon, // custom: voice mode (tkstang/voice)
   "/settings/chat": MessageSquareTextIcon,
   "/settings/diffs": FileDiffIcon,

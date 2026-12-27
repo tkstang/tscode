@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./answer-notes": "./src/answerNotes.ts",
+    "./metas-view": "./src/metasView.ts",
     "./waiting-for-you": "./src/waitingForYou.ts",
     "./mobile-spaces/*": "./src/mobileSpaces/*.ts",
     "./voice-mode/*": "./src/voiceMode/*.ts"

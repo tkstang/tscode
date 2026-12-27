@@ -23,7 +23,7 @@ export function useSidebarView(input: {
 }) {
   const { contentRef, view, isSearching, enabled } = input;
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- one viewport serves the thread list, Inbox and Captains
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- one viewport serves the thread list, Inbox, Captains and Metas
   useLayoutEffect(() => {
     const viewport = viewportOf(contentRef.current);
     if (!enabled || !viewport || isSearching) return;
@@ -62,5 +62,6 @@ export function useSidebarView(input: {
   return {
     toggleCaptains: useStableCallback(() => toggle("captains")),
     toggleInbox: useStableCallback(() => toggle("inbox")),
+    toggleMetas: useStableCallback(() => toggle("metas")),
   };
 }

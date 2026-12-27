@@ -252,9 +252,11 @@ function SidebarUtilityItem({
 
 const SidebarUtilityMenu = memo(function SidebarUtilityMenu({
   captainsHat,
+  metasButton,
   inboxButton,
 }: {
   captainsHat: ReactNode;
+  metasButton: ReactNode;
   inboxButton: ReactNode;
 }) {
   const navigate = useNavigate();
@@ -331,6 +333,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu({
           />
           {inboxButton}
           {captainsHat}
+          {metasButton}
           {/* custom: voice mode beside Home (tkstang/voice) */}
           <VoiceModeSidebarItem />
           <SidebarUtilityItem
@@ -364,6 +367,8 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu({
           ) : null}
           {!hiddenEntries.includes("usage") ? (
             <SidebarUtilityItem
+              // custom: makes room for the Metas button at the narrowest; the command palette opens it too
+              className="@max-[14.5rem]:[li:has([data-custom=sidebar-metas-button])~&]:hidden"
               icon={<ChartNoAxesColumnIcon />}
               label={gt`Usage`}
               onClick={handleUsageClick}
@@ -400,11 +405,14 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu({
 export const SidebarChromeFooter = memo(function SidebarChromeFooter({
   isElectron,
   captainsHat = null,
+  metasButton = null,
   inboxButton = null,
 }: {
   isElectron: boolean;
   /** custom: lists captains; null when no thread is one (tkstang/captains-list) */
   captainsHat?: ReactNode;
+  /** custom: null until Metas is connected (tkstang/metas-view) */
+  metasButton?: ReactNode;
   inboxButton?: ReactNode;
 }) {
   return (
@@ -415,7 +423,11 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter({
         <SidebarUpdateArchitectureWarning />
       </div>
       <div className={cn(isElectron && "drag-region")}>
-        <SidebarUtilityMenu inboxButton={inboxButton} captainsHat={captainsHat} />
+        <SidebarUtilityMenu
+          inboxButton={inboxButton}
+          captainsHat={captainsHat}
+          metasButton={metasButton}
+        />
       </div>
     </SidebarFooter>
   );

@@ -1,0 +1,158 @@
+import "~/index.css";
+import { NodeId, RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
+import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
+import type * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import { expect, it, vi } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
+
+// The thread route loads ChatView lazily; its first transform would eat the test's timeout.
+import "~/components/ChatView";
+import {
+  answerRpc,
+  ENVIRONMENT_ID,
+  type FakeDriver,
+  installFakeEnvironment,
+  threadWithHistory,
+} from "../../../../test/fakeEnvironment";
+import { openApp } from "../../../../test/openApp";
+import { saveSettings } from "../../metas/reader";
+import { returnToThreads } from "../sidebarViewStore";
+import { useSidebarSpacesStore } from "../spaces/sidebarSpacesStore";
+import { setMetasView } from "./metasViewStore";
+
+// The socket and the Metas reader are the only fake layers.
+// oxlint-disable-next-line t3code/no-mock-soup-in-tests -- the same fake as upstream's ChatView browser tests, which its config exempts by name
+vi.mock(
+  "../../../../../../packages/client-runtime/src/connection/driver.ts",
+  async (importOriginal) => {
+    const [actual, { fakeDriver }, Layer] = await Promise.all([
+      importOriginal<{ readonly ConnectionDriver: Context.Key<unknown, FakeDriver> }>(),
+      import("../../../../test/fakeEnvironment"),
+      import("effect/Layer"),
+    ]);
+    return { ...actual, layer: Layer.succeed(actual.ConnectionDriver, fakeDriver) };
+  },
+);
+
+const READER = "https://metas.invalid";
+const at = "2026-03-17T19:12:28.000Z";
+const meta = (id: string, kind: string, lead: string | null, parents: string[] = []) => ({
+  id,
+  alias: id,
+  name: `${id} Meta`,
+  description: "",
+  kind,
+  revision: 1,
+  lastActivityAt: at,
+  closed: null,
+  sessions: lead
+    ? [{ role: "lead", since: at, threadLink: `t3-thread://v2/${ENVIRONMENT_ID}/${lead}` }]
+    : [],
+  parents,
+  children: [],
+});
+
+it("lists only the threads of Metas, by Meta or in their groups, in the held Space", async () => {
+  localStorage.clear();
+  const group = { id: "crew", name: "Crew" };
+  const lead = { ...threadWithHistory("lead", 1), group };
+  const started = {
+    ...threadWithHistory("mcp:started", 1),
+    launchedByAgent: true as const,
+    group,
+  };
+  const other = { ...threadWithHistory("other", 1), group };
+  const oven = {
+    ...threadWithHistory("oven", 1),
+    runtimeRequests: [
+      {
+        id: RuntimeRequestId.make("asks"),
+        nodeId: NodeId.make("asks"),
+        providerTurnId: null,
+        nativeRequestRef: null,
+        kind: "user_input" as const,
+        status: "pending" as const,
+        responseCapability: { type: "message" as const },
+        createdAt: DateTime.makeUnsafe(at),
+        resolvedAt: null,
+      },
+    ],
+  };
+  using _environment = installFakeEnvironment([lead, started, other, oven], {
+    settings: { threadGroupsEnabled: true },
+  });
+  using _records = answerRpc(ORCHESTRATION_V2_WS_METHODS.getThreadProjection, () =>
+    Effect.succeed({
+      thread: { launchedFrom: { threadId: lead.id } },
+      runs: [],
+      messages: [],
+      turnItems: [],
+    }),
+  );
+  const environmentFetch = window.fetch;
+  using _reader = vi.spyOn(window, "fetch").mockImplementation((request, init) =>
+    String(request instanceof Request ? request.url : request).startsWith(READER)
+      ? Promise.resolve(
+          Response.json({
+            generatedAt: at,
+            metas: [
+              meta("Bakery", "area", "lead"),
+              meta("Oven", "project", "oven", ["Bakery"]),
+              meta("Idea", "mission", null),
+            ],
+          }),
+        )
+      : environmentFetch(request, init),
+  );
+  const spaces = useSidebarSpacesStore.getState();
+  using _cleanup = {
+    [Symbol.dispose]() {
+      returnToThreads();
+      saveSettings("");
+      setMetasView({ arrangement: "metas", showStarted: true, unfolded: {} });
+      useSidebarSpacesStore.setState(spaces);
+    },
+  };
+  useSidebarSpacesStore.setState({
+    spaces: [
+      {
+        id: "ovens",
+        name: "Ovens",
+        projectKeys: [],
+        threadKeys: [`${ENVIRONMENT_ID}:${oven.id}`],
+      },
+    ],
+  });
+  saveSettings(READER, "metas_reader_test");
+  await page.viewport(1400, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/${other.id}`);
+  const rows = () =>
+    [...document.querySelectorAll("[data-app-sidebar] [data-sidebar-row]")].flatMap((row) => {
+      const [environment, id] = row.getAttribute("data-sidebar-row")!.split(/:(.*)/);
+      return environment === ENVIRONMENT_ID ? [id] : [];
+    });
+
+  // The footer says that one of them waits, before the view opens.
+  await page.getByRole("button", { name: "Metas, 1 needs you" }).click();
+  await expect.element(page.getByText("Idea Meta")).toBeVisible();
+  await expect.element(page.getByText(started.title, { exact: true })).toBeVisible();
+  expect(rows()).toEqual([lead.id, oven.id, started.id]);
+  await expect.element(page.getByRole("button", { name: /^Oven Meta/ })).toBeVisible();
+
+  await page.getByRole("button", { name: "1 started" }).click();
+  await expect.element(page.getByText(started.title, { exact: true })).not.toBeInTheDocument();
+
+  // The open thread belongs to no Meta, so it stays out here too.
+  await page.getByRole("button", { name: "Groups", exact: true }).click();
+  await expect.element(page.getByRole("button", { name: /^Crew/ }).first()).toBeVisible();
+  expect(rows()).toEqual([oven.id, lead.id]);
+
+  await page.getByRole("button", { name: "By Meta" }).click();
+  await page.getByRole("button", { name: /^Ovens/ }).click();
+  await expect.element(page.getByText("Idea Meta")).not.toBeInTheDocument();
+  await expect.element(page.getByRole("button", { name: /^Bakery Meta/ })).toBeVisible();
+  await page.getByRole("button", { name: "Back to threads from Metas" }).click();
+  await expect.element(page.getByRole("button", { name: /^Bakery Meta/ })).not.toBeInTheDocument();
+});

@@ -1,7 +1,7 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 // Custom (tkstang/metas-panels)
 import { FileTree, useFileTree } from "@pierre/trees/react";
-import { ChevronRightIcon, DiamondIcon, XIcon } from "lucide-react";
+import { ChevronRightIcon, XIcon } from "lucide-react";
 import { Fragment, useEffect, useState } from "react";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { useTheme } from "~/hooks/useTheme";
@@ -16,6 +16,7 @@ import { Button } from "../ui/button";
 import { InputGroup, InputGroupInput } from "../ui/input-group";
 import { RefreshIcon } from "../ui/refresh-icon";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { MetasIcon } from "./MetasIcon";
 import { LocalImage, MetaMarkdown } from "./MetaMarkdown";
 import { BackButton, ClosedStatus, MetaPanel, ReadState, type ContentProps } from "./MetaPanel";
 import { openMeta, refreshSelection, type PanelProps } from "./navigation";
@@ -196,7 +197,7 @@ function Files({
     <div className="@container flex min-h-0 flex-1 flex-col">
       <header className="flex h-9 shrink-0 items-center gap-1.5 border-b border-border/60 px-2 text-xs">
         <BackButton back={back} />
-        <DiamondIcon aria-hidden className="ms-1 size-3.5 shrink-0 text-muted-foreground" />
+        <MetasIcon className="ms-1 size-3.5 shrink-0" />
         <h2 ref={headingRef} tabIndex={-1} dir="auto" className="min-w-0 truncate font-medium">
           {meta.name}
         </h2>

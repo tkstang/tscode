@@ -1,0 +1,120 @@
+import { expect, it } from "vite-plus/test";
+
+import { arrangeMetas, attachedThreads, type MetaEntry, placeMetaThreads } from "./metasView.ts";
+
+const link = (id: string) => `t3-thread://v2/env/${id}`;
+const key = (id: string) => `env:${id}`;
+const meta = (
+  id: string,
+  kind: MetaEntry["kind"],
+  options: { lead?: string; helper?: string; parents?: string[]; closed?: boolean } = {},
+): MetaEntry => ({
+  id,
+  name: id,
+  kind,
+  closed: options.closed ? { at: "2026-01-01T00:00:00Z", outcome: null } : null,
+  lastActivityAt: "2026-01-01T00:00:00Z",
+  parents: options.parents ?? [],
+  sessions: [
+    ...(options.lead
+      ? [{ role: "lead" as const, since: "2026-01-01T00:00:00Z", threadLink: link(options.lead) }]
+      : []),
+    ...(options.helper
+      ? [
+          {
+            role: "contributor" as const,
+            since: "2026-01-02T00:00:00Z",
+            threadLink: link(options.helper),
+          },
+        ]
+      : []),
+  ],
+});
+
+interface Options {
+  readonly startedBy?: Record<string, string>;
+  readonly waiting?: readonly string[];
+  readonly space?: readonly string[];
+  readonly showStarted?: boolean;
+}
+
+/** The arrangement as text: `kind: name[child, child](thread, thread)`. */
+function arranged(entries: MetaEntry[], ids: readonly string[], options: Options = {}) {
+  const metas = new Map(entries.map((entry) => [entry.id, entry]));
+  const keys = ids.map(key);
+  const places = placeMetaThreads(attachedThreads(metas.values()), keys, (from) => {
+    const starter = options.startedBy?.[from.slice("env:".length)];
+    return starter === undefined ? null : key(starter);
+  });
+  type Node = ReturnType<typeof arrangeMetas<string>>[number]["nodes"][number];
+  const show = (node: Node): string =>
+    node.meta.name +
+    (node.children.length > 0 ? `[${node.children.map(show).join(", ")}]` : "") +
+    (node.contributors.length + node.started.length > 0
+      ? `(${[...node.contributors, ...node.started].join(", ")})`
+      : "");
+  return arrangeMetas<string>({
+    metas,
+    places,
+    threads: new Map(ids.map((id) => [key(id), id])),
+    openKeys: new Set(keys),
+    waitingKeys: new Set((options.waiting ?? []).map(key)),
+    includes: (id) => options.space?.includes(id) ?? true,
+    everySpace: options.space === undefined,
+    showStarted: options.showStarted ?? true,
+    activityOf: (id) => ids.length - ids.indexOf(id),
+  }).map(({ kind, nodes }) => `${kind}: ${nodes.map(show).join(", ")}`);
+}
+
+it("lists children under their open parent and the rest by kind, those that wait first", () => {
+  const metas = [
+    meta("Garden", "area", { lead: "g" }),
+    meta("Bakery", "area", { lead: "b" }),
+    meta("Oven", "project", { lead: "o", parents: ["Bakery"] }),
+    meta("Shed", "project", { lead: "s", parents: ["Old"] }),
+    meta("Old", "area", { closed: true }),
+    meta("Fair", "mission"),
+  ];
+  expect(arranged(metas, ["g", "b", "o", "s"])).toEqual([
+    "area: Garden, Bakery[Oven]",
+    "project: Shed",
+    "mission: Fair",
+  ]);
+  expect(arranged(metas, ["g", "b", "o", "s"], { waiting: ["o"] })[0]).toBe(
+    "area: Bakery[Oven], Garden",
+  );
+});
+
+it("puts started threads under the nearest Meta, however far down, unless they have their own", () => {
+  const metas = [
+    meta("Bakery", "area", { lead: "b", helper: "h" }),
+    meta("Oven", "project", { lead: "o", parents: ["Bakery"] }),
+  ];
+  const ids = ["b", "h", "o", "one", "two", "three", "loop", "other"];
+  const startedBy = { o: "b", one: "b", two: "one", three: "o", loop: "other", other: "loop" };
+  expect(arranged(metas, ids, { startedBy })).toEqual(["area: Bakery[Oven(three)](h, one, two)"]);
+  expect(arranged(metas, ids, { startedBy, showStarted: false })).toEqual([
+    "area: Bakery[Oven](h)",
+  ]);
+});
+
+it("keeps a parent for a child in the held Space, and drops Metas without a thread there", () => {
+  const metas = [
+    meta("Bakery", "area", { lead: "b" }),
+    meta("Oven", "project", { lead: "o", parents: ["Bakery"] }),
+    meta("Garden", "area", { lead: "g" }),
+    meta("Idea", "area"),
+  ];
+  expect(arranged(metas, ["b", "o", "g"], { space: ["o"] })).toEqual(["area: Bakery[Oven]"]);
+});
+
+it("lists every Meta once when parents form a loop or there are several", () => {
+  const metas = [
+    meta("A", "project", { parents: ["B"] }),
+    meta("B", "project", { parents: ["A"] }),
+    meta("Area", "area"),
+    meta("Main", "project", { parents: ["Area"] }),
+    meta("Part", "project", { parents: ["Area", "Main"] }),
+  ];
+  expect(arranged(metas, [])).toEqual(["area: Area[Main[Part]]", "project: A, B"]);
+});

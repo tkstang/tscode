@@ -71,6 +71,14 @@ export function useAnswer<T>(resource: Resource<T>, enabled = true, revision?: n
   return answer;
 }
 
+/** The index for a list of Metas, read again each minute while it shows. */
+export function useMetasIndex(visible: boolean) {
+  const reader = useReader();
+  const index = useStore(reader.index.store);
+  usePolling(reader.index, visible && reader.hasToken && !reader.refused, true);
+  return { reader, index };
+}
+
 export function useThreadMeta(
   thread: ScopedThreadRef | undefined | null,
   panel = false,

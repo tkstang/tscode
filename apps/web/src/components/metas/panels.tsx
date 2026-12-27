@@ -2,9 +2,10 @@
 // Custom (tkstang/metas-panels)
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { msg } from "gt-react";
-import { DiamondIcon, FolderOpenIcon } from "lucide-react";
+import { FolderOpenIcon } from "lucide-react";
 import { useStore } from "zustand";
 import { lazyPanel } from "~/lib/lazyPanel";
+import { MetasIcon } from "./MetasIcon";
 import { useReader } from "./reader";
 import { matchThread } from "./contract";
 import { useMetasOnce } from "./useMetas";
@@ -27,7 +28,7 @@ export function useMetasActions(ref: MetasRef) {
       {
         kind: "meta-details",
         label: msg("Meta Details"),
-        icon: DiamondIcon,
+        icon: MetasIcon,
         shortcut: "I",
         onPreload: MetaDetails.preload,
       },

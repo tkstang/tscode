@@ -4,17 +4,15 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import { effectiveSnoozed, threadWokeAt } from "@t3tools/client-runtime/state/thread-settled";
-import { applySidebarCalm } from "@t3tools/client-runtime/thread-row-calm";
+import { threadWokeAt } from "@t3tools/client-runtime/state/thread-settled";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useGT } from "gt-react";
 import { ChevronDownIcon } from "lucide-react";
-import { type ComponentProps, useState } from "react";
+import { useState } from "react";
 
 import { useNowMinute } from "~/hooks/useNowMinute";
-import { useClientSettings } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
 import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
 import { useEnvironmentScope } from "~/state/session";
@@ -29,60 +27,23 @@ import { resolveThreadLastVisitedAt, UNREAD_TITLE_CLASS_NAME } from "../../Sideb
 import { InlineButton } from "../../ui/button";
 import { SharedTooltipTrigger } from "../../ui/shared-tooltip";
 import { resolveSidebarRowWait } from "../answer/sidebarAnswer.logic";
+import { type CompactRowContext, CompactThreadRow } from "../CompactThreadRow";
 import { useSidebarAnswerOpen } from "../answer/sidebarAnswerStore";
 import { readWatermark, resolveReadToggle } from "../calm/rowRead";
 import { SidebarRowMark } from "../calm/SidebarRowMark";
-import { useSidebarCalmStore } from "../calm/sidebarCalmStore";
-import { resolveSidebarRowLayout } from "../sidebarRowLayout";
-import { resolveSidebarThreadStatus, SidebarThreadRow, TopStatusIcon } from "../SidebarThreadRow";
+import { resolveSidebarThreadStatus, TopStatusIcon } from "../SidebarThreadRow";
 import { resolveSpaceMemberships } from "../spaces/sidebarSpaces.logic";
-import { useSuperpins } from "../superpin/superpinStore";
 import { useSidebarSpacesStore } from "../spaces/sidebarSpacesStore";
 import { NEUTRAL_SPACE_COLOR } from "../spaces/spaceDots.logic";
 import { captainName, replyPreview } from "./captains.logic";
 import { HatIcon } from "./CaptainsHat";
-
-type RowProps = ComponentProps<typeof SidebarThreadRow>;
-
-const EMPTY_PROVIDER_ENTRIES: RowProps["providerEntryByInstanceId"] = new Map();
-const noop = () => {};
 
 interface SharedProps {
   /** Every loaded thread, for the links in a reply. */
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
   /** Those that wait on the user in any Space, as in Needs you. */
   readonly waitingThreads: ReadonlyArray<EnvironmentThreadShell>;
-  /** The list's clock for snoozes and wakes. */
-  readonly now: string;
-  readonly routeRowThreadKey: string | null;
-  readonly routeThreadKey: string | null;
-  readonly revealRef: RowProps["revealRef"];
-  readonly serverConfigs: ReadonlySet<EnvironmentId>;
-  readonly projectByKey: ReadonlyMap<string, NonNullable<RowProps["project"]>>;
-  readonly projectIconFallbacksByKey: ReadonlyMap<
-    string,
-    NonNullable<RowProps["projectIconFallbacks"]>
-  >;
-  readonly projectDisplayNameByKey: ReadonlyMap<string, string>;
-  readonly environmentLabelById: ReadonlyMap<string, string>;
-  readonly environmentMachineById: ReadonlyMap<string, RowProps["environmentMachine"]>;
-  readonly providerEntriesByEnvironment: ReadonlyMap<string, RowProps["providerEntryByInstanceId"]>;
-  /** The list's own row handlers. */
-  readonly actions: Pick<
-    RowProps,
-    | "readOpensPullRequestsInRightPanel"
-    | "timestampFormat"
-    | "onThreadActivate"
-    | "onContextMenu"
-    | "onSettle"
-    | "onUnsettle"
-    | "onSnooze"
-    | "onUnsnooze"
-    | "onUnpin"
-    | "onAcknowledgeWoke"
-    | "onMarkUnread"
-    | "onFileDropThreads"
-  >;
+  readonly context: CompactRowContext;
 }
 
 const keyOf = (thread: Pick<EnvironmentThreadShell, "environmentId" | "id">) =>
@@ -150,7 +111,8 @@ function Captain({
   readonly onToggle: () => void;
 }) {
   const gt = useGT();
-  const { actions, revealRef } = shared;
+  const { context } = shared;
+  const { actions, revealRef } = context;
   const threadRef = scopeThreadRef(thread.environmentId, thread.id);
   const threadKey = scopedThreadKey(threadRef);
   const { query, reply } = useLatestThreadReply(threadRef);
@@ -164,7 +126,7 @@ function Captain({
   const { status, topStatus } = resolveSidebarThreadStatus(
     thread,
     resolveThreadLastVisitedAt(thread.lastVisitedAt, localLastVisitedAt),
-    threadWokeAt(thread, { now: shared.now }),
+    threadWokeAt(thread, { now: context.now }),
     gt,
   );
   const mark = pendingSync
@@ -173,8 +135,8 @@ function Captain({
   const canUseMark = canOperate && !pendingSync;
   const readToggle = canUseMark ? resolveReadToggle(thread, mark?.icon ?? null) : null;
   const name = captainName(thread.title);
-  const isActive = shared.routeRowThreadKey === threadKey;
-  const machineLabel = shared.environmentLabelById.get(thread.environmentId);
+  const isActive = context.routeRowThreadKey === threadKey;
+  const machineLabel = context.environmentLabelById.get(thread.environmentId);
   const preview = reply
     ? replyPreview(reply.text)
     : query.error
@@ -221,7 +183,7 @@ function Captain({
               >
                 <EnvironmentMachineIcon
                   aria-hidden
-                  kind={shared.environmentMachineById.get(thread.environmentId) ?? "server"}
+                  kind={context.environmentMachineById.get(thread.environmentId) ?? "server"}
                   className="size-3.5 text-icon-muted"
                 />
               </SharedTooltipTrigger>
@@ -283,7 +245,10 @@ function Captain({
 }
 
 /** By the clock, not the list's: an idle list would call yesterday's report today's. */
-function ReportTime(props: { readonly at: string; readonly format: RowProps["timestampFormat"] }) {
+function ReportTime(props: {
+  readonly at: string;
+  readonly format: CompactRowContext["actions"]["timestampFormat"];
+}) {
   const now = Date.parse(`${useNowMinute()}:00Z`);
   return <time dateTime={props.at}>{formatDayAwareTimestamp(props.at, props.format, now)}</time>;
 }
@@ -302,13 +267,8 @@ function LinkedThreads({
   readonly environmentId: EnvironmentId;
   readonly report: string;
 }) {
-  const { threads, actions } = shared;
-  const superpins = useSuperpins((state) => state.keys);
-  const storedLayout = useClientSettings((settings) => settings.sidebarRowLayout);
-  const calm = useSidebarCalmStore();
-  // One line each, whatever the list shows.
-  const mode = calm.mode === "zen" ? "zen" : "calm";
-  const layout = applySidebarCalm(resolveSidebarRowLayout(storedLayout), { ...calm, mode });
+  const { threads, context } = shared;
+  const { actions } = context;
   const threadByKey = new Map(threads.map((thread) => [keyOf(thread), thread]));
   const waitingKeys = new Set(shared.waitingThreads.map(keyOf));
   const waits = (ref: ScopedThreadRef) => Number(waitingKeys.has(scopedThreadKey(ref)));
@@ -326,8 +286,6 @@ function LinkedThreads({
       </p>
     );
   }
-  const openRow = (_event: unknown, threadRef: ScopedThreadRef) =>
-    actions.onThreadActivate(threadRef);
   return (
     <ul
       aria-label="Threads in the latest report"
@@ -351,55 +309,7 @@ function LinkedThreads({
             </li>
           );
         }
-        const project = `${thread.environmentId}:${thread.projectId}`;
-        const configLoaded = shared.serverConfigs.has(thread.environmentId);
-        const settled = thread.settledOverride === "settled";
-        const snoozed = !settled && effectiveSnoozed(thread, { now: shared.now });
-        const isActive = shared.routeRowThreadKey === threadKey;
-        return (
-          <SidebarThreadRow
-            key={threadKey}
-            {...actions}
-            thread={thread}
-            variant={settled || snoozed ? "slim" : "card"}
-            variantAction={settled ? "unsettle" : snoozed ? "unsnooze" : "settle"}
-            layout={layout}
-            calmMode={mode}
-            settlementSupported={configLoaded}
-            snoozeSupported={configLoaded}
-            pinningSupported={configLoaded}
-            multiplePullRequestsSupported={configLoaded}
-            isPinned={thread.pinnedAt != null || superpins.includes(threadKey)}
-            superpinned={superpins.includes(threadKey)}
-            snoozedUntil={snoozed ? (thread.snoozedUntil ?? null) : null}
-            wokeAt={threadWokeAt(thread, { now: shared.now })}
-            isActive={isActive}
-            revealRef={isActive ? shared.revealRef : undefined}
-            isRouteThread={shared.routeThreadKey === threadKey}
-            environmentLabel={shared.environmentLabelById.get(thread.environmentId) ?? null}
-            environmentMachine={shared.environmentMachineById.get(thread.environmentId) ?? "server"}
-            project={shared.projectByKey.get(project) ?? null}
-            projectIconFallbacks={shared.projectIconFallbacksByKey.get(project)}
-            projectDisplayName={shared.projectDisplayNameByKey.get(project) ?? null}
-            providerEntryByInstanceId={
-              shared.providerEntriesByEnvironment.get(thread.environmentId) ??
-              EMPTY_PROVIDER_ENTRIES
-            }
-            onThreadClick={openRow}
-            // No drag, sweep, rename or jump keys here, as in search results.
-            dropVerb={null}
-            dragOverPinned={false}
-            sweepAction={null}
-            jumpLabel={null}
-            isRenaming={false}
-            renamingTitle=""
-            onStartRename={noop}
-            onRenameTitleChange={noop}
-            onCommitRename={noop}
-            onCancelRename={noop}
-            onActionSweepStart={noop}
-          />
-        );
+        return <CompactThreadRow key={threadKey} thread={thread} context={context} />;
       })}
     </ul>
   );

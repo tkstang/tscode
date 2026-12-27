@@ -18,7 +18,8 @@ space-dots	sidebar-space-dots
 sidebar-answer	sidebar-answer-popover
 bulk-send	Bulk send can't message threads
 sidebar-inbox	tkstang:inbox:all-blocked
-captains-list	sidebar-captains-hat
+captains-list	sidebar-captains
+metas-view	sidebar-metas-bar
 sidebar-sort	sidebar-sort-button
 thread-nesting	sidebar-thread-nest
 open-as-split	open-as-split

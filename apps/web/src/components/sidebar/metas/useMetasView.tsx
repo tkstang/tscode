@@ -1,0 +1,145 @@
+// Custom (tkstang/metas-view): which listed threads belong to a Meta, from the Metas reader and T3's
+// own record of who started each thread.
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import type { SpaceRow } from "@t3tools/client-runtime/state/every-space-rows";
+import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { attachedThreads, type MetaPlace, placeMetaThreads } from "@tscode/shared/metas-view";
+import { useEffect } from "react";
+
+import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
+import { MetasIcon } from "../../metas/MetasIcon";
+import { useMetasIndex } from "../../metas/useMetas";
+import { mayHaveLaunchLink, requestLaunchLinks, useLaunchLinksStore } from "../nesting/launchLinks";
+import { useThreadNestingStore } from "../nesting/threadNestingStore";
+import { ALL_SPACE_ID } from "../spaces/sidebarSpaces.logic";
+import { useHeldSpace } from "../spaces/useHeldSpace";
+import type { SpaceRouteReveal } from "../spaces/useSpaceRouteReveal";
+import { useMetasViewStore } from "./metasViewStore";
+
+// One element, so it never renders a row again.
+const LEAD_ICON = <MetasIcon className="size-4 shrink-0" />;
+const NO_PLACES: ReadonlyMap<string, MetaPlace> = new Map();
+type ThreadRow = Pick<SpaceRow, "environmentId" | "id">;
+/** As scopedThreadKey, for the rows a Space's rule reads too. */
+const keyOf = (thread: ThreadRow) => `${thread.environmentId}:${thread.id}`;
+
+export function useMetasView(input: {
+  readonly open: boolean;
+  readonly threads: readonly EnvironmentThreadShell[];
+  readonly connectedEnvironmentIds: readonly EnvironmentId[];
+}) {
+  const { open } = input;
+  const { reader, index } = useMetasIndex(open);
+  const links = useLaunchLinksStore((state) => state.links);
+  const retries = useLaunchLinksStore((state) => state.retries);
+  const placed = useThreadNestingStore((state) => state.placed);
+  const { arrangement, showStarted } = useMetasViewStore();
+  const metas = index.data;
+  // Settled threads are history: only the ones attached to a Meta still count.
+  const current = metas
+    ? input.threads.filter(
+        (thread) => thread.archivedAt === null && thread.settledOverride !== "settled",
+      )
+    : [];
+  const places = metas
+    ? placeMetaThreads(
+        attachedThreads(metas.values()),
+        current.map(keyOf),
+        (key) => placed[key] ?? links[key],
+      )
+    : NO_PLACES;
+
+  const connected = new Set(input.connectedEnvironmentIds);
+  const unread = open
+    ? current
+        .filter((thread) => mayHaveLaunchLink(thread) && connected.has(thread.environmentId))
+        .map(keyOf)
+        .filter((key) => links[key] === undefined)
+    : [];
+  // Text, so the effect runs when the threads to read change, as in useThreadNesting.
+  const request = unread.length === 0 ? null : JSON.stringify([retries, ...unread]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- asks the servers which thread started each one in the open view
+  useEffect(() => {
+    if (request === null) return;
+    const [, ...keys] = JSON.parse(request) as [number, ...string[]];
+    requestLaunchLinks(keys);
+  }, [request]);
+
+  const groups = open && arrangement === "groups";
+  return {
+    configured: reader.hasToken,
+    refused: reader.refused,
+    index,
+    places,
+    /** The usual list, with only these threads. */
+    groups,
+    includes: groups
+      ? (thread: ThreadRow) => {
+          const role = places.get(keyOf(thread))?.role;
+          return role !== undefined && (showStarted || role !== "started");
+        }
+      : null,
+    /** There, a thread that leads a Meta shows the icon of Metas in place of its project's. */
+    iconOf: groups
+      ? (key: string) => (places.get(key)?.role === "lead" ? LEAD_ICON : undefined)
+      : null,
+  };
+}
+
+export type MetasView = ReturnType<typeof useMetasView>;
+
+/** Which threads of Metas the held Space lists, and how many wait on the user in any Space. */
+export function useMetasList(input: {
+  readonly view: Pick<MetasView, "places">;
+  readonly open: boolean;
+  readonly groups: readonly SidebarProjectSnapshot[];
+  readonly filters: {
+    readonly automationKeys: ReadonlySet<string>;
+    /** Rows the Filters leave out of every Space. */
+    readonly filteredKeys: ReadonlySet<string>;
+  };
+  readonly excludedEnvironmentIds: ReadonlySet<EnvironmentId>;
+  /** The sidebar's sections across every Space. */
+  readonly everySpace: {
+    readonly openThreads: readonly EnvironmentThreadShell[];
+    readonly needsInputThreads: readonly EnvironmentThreadShell[];
+  };
+}) {
+  const { view, excludedEnvironmentIds, open, groups } = input;
+  const { filteredKeys, automationKeys } = input.filters;
+  const { openThreads, needsInputThreads } = input.everySpace;
+  const space = useHeldSpace({ open, groups, automationKeys });
+  const waiting = needsInputThreads.filter((thread) => {
+    const key = keyOf(thread);
+    return view.places.has(key) && !filteredKeys.has(key);
+  });
+  const needApproval = waiting.filter(
+    (thread) => resolveThreadListRowStatus(thread) === "approval",
+  ).length;
+  return {
+    /** Open threads of every Space that are not listed under a parent. */
+    openThreads,
+    waitingThreads: needsInputThreads,
+    /** Whether the held Space, the machine filter and the Filters list this thread. */
+    includes: (thread: EnvironmentThreadShell) =>
+      space.includes(thread) &&
+      !excludedEnvironmentIds.has(thread.environmentId) &&
+      (space.onlyAutomations || !filteredKeys.has(keyOf(thread))),
+    everySpace: space.id === ALL_SPACE_ID,
+    needInput: waiting.length - needApproval,
+    needApproval,
+  };
+}
+
+export type MetasList = ReturnType<typeof useMetasList>;
+
+/** The held Space's rule, and only what the view includes. */
+export function onlyMetaThreads(
+  reveal: Pick<SpaceRouteReveal, "includes">,
+  only: ((thread: ThreadRow) => boolean) | null,
+): Pick<SpaceRouteReveal, "includes"> {
+  if (only === null) return reveal;
+  const { includes } = reveal;
+  return { includes: (row) => only(row) && (includes?.(row) ?? true) };
+}

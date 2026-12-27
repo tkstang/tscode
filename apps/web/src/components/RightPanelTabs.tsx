@@ -1,3 +1,4 @@
+import { MetasIcon } from "./metas/MetasIcon"; // Custom (tkstang/metas-view)
 import { useMetasActions, type MetasRef } from "./metas/panels"; // Custom (tkstang/metas-panels)
 import { useAtomValue } from "@effect/atom-react";
 import { mSource, msg, T, useGT, useMessages } from "gt-react";
@@ -43,7 +44,6 @@ import { CSS } from "@dnd-kit/utilities";
 import {
   Bot,
   CircleDotIcon,
-  DiamondIcon, // Custom (tkstang/metas-panels)
   Smartphone,
   ChevronDown,
   ChevronLeft,
@@ -770,7 +770,7 @@ function SurfaceIcon({
       return <PreviewFavicon capturedUrl={previewCapturedUrl} url={previewUrl} />;
     // Custom (tkstang/metas-panels)
     case "meta-details":
-      return <DiamondIcon className="size-3 shrink-0" />;
+      return <MetasIcon className="size-3 shrink-0" />;
     case "meta-files":
       return <Files className="size-3 shrink-0" />;
     case "diff":

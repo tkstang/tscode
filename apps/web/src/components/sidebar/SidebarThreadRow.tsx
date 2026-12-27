@@ -991,6 +991,10 @@ type SidebarThreadRowProps = {
   nest?: ThreadNest<SidebarThreadSummary> | undefined;
   nestUnfolded?: boolean | undefined;
   onToggleNest?: ((threadKey: string) => void) | undefined;
+  /** Custom (tkstang/metas-view): in place of the arrow and the project's icon, and after the title. */
+  leading?: ReactNode;
+  icon?: ReactNode;
+  titleNote?: string | undefined;
   /** Their rows, drawn inside this one's item so a drag moves them along. */
   nestedRows?: ReactNode;
   /** A sample row in the layout editor: no live git, pull request or issue lookups, no hover card. */
@@ -1512,6 +1516,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       dir={textDirection(thread.title)}
     >
       {thread.title}
+      {props.titleNote ? (
+        <span className="text-xs font-normal text-sidebar-muted-foreground">
+          {` · ${props.titleNote}`}
+        </span>
+      ) : null}
       {isRegeneratingTitle ? (
         <ActivityShimmerOverlay className="truncate">{thread.title}</ActivityShimmerOverlay>
       ) : null}
@@ -1644,7 +1653,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   );
   // Components are created here rather than in itemNode, where the compiler cannot cache them:
   // a fresh element would re-render each one whenever the row does.
-  const projectFavicon = props.project ? (
+  const projectFavicon = props.icon ? (
+    props.icon
+  ) : props.project ? (
     <ProjectFavicon
       project={props.project}
       fallbackProjects={projectIconFallbacks}
@@ -1786,13 +1797,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   // custom: the arrow that shows the threads listed under this one (tkstang/thread-nesting)
   const onToggleNest = props.onToggleNest;
   const nestArrow =
-    props.nest && props.nest.nested.length > 0 && onToggleNest ? (
+    props.leading ??
+    (props.nest && props.nest.nested.length > 0 && onToggleNest ? (
       <ThreadNestArrow
         nest={props.nest}
         unfolded={props.nestUnfolded === true}
         onToggle={() => onToggleNest(threadKey)}
       />
-    ) : null;
+    ) : null);
   const itemNode = (token: SidebarRowToken): ReactNode => {
     switch (token.id) {
       case "projectIcon":
@@ -2147,13 +2159,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     DIMMED_PROJECT_ICON_CLASS_NAME,
                 )}
               >
-                {props.project ? (
-                  <ProjectFavicon
-                    project={props.project}
-                    fallbackProjects={projectIconFallbacks}
-                    className="size-4"
-                  />
-                ) : null}
+                {props.icon ??
+                  (props.project ? (
+                    <ProjectFavicon
+                      project={props.project}
+                      fallbackProjects={projectIconFallbacks}
+                      className="size-4"
+                    />
+                  ) : null)}
               </span>
             )}
             {outline && shows("projectIcon") ? projectFavicon : null}

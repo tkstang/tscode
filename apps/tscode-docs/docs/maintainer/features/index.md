@@ -39,6 +39,7 @@ to check after an update. Read the page before changing the feature, and change 
 - [Sorting and folding the sidebar](sidebar-sort.md) - Orders for the list, and folding every group at once.
 - [Nested threads](thread-nesting.md) - Threads listed under the thread that started them, and dragging them in and out.
 - [Captains](captains-list.md) - The hat in the footer that lists coordinating threads with their reports.
+- [Metas in the sidebar](metas-view.md) - Only the threads that belong to Metas, by Meta or in their groups.
 
 ### Act on threads
 
