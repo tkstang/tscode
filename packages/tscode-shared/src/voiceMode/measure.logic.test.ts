@@ -18,6 +18,7 @@ describe("a session's measurements", () => {
     measure.observe({ type: "model", model: "gpt-realtime-2.1" });
     measure.observe({ type: "turn", overAssistant: false });
     measure.observe({ type: "turn", overAssistant: true });
+    measure.observe({ type: "ignored" });
     for (const ms of [900, 300, 500, 700]) measure.observe({ type: "reply", ms, afterTool: false });
     measure.observe({ type: "reply", ms: 2_000, afterTool: true });
     measure.observe({ type: "tool", name: "take_action", ms: 40 });
@@ -42,6 +43,7 @@ describe("a session's measurements", () => {
       startMs: { key: 320 },
       turns: 2,
       turnsOverAssistant: 1,
+      turnsIgnored: 1,
       replyMs: {
         direct: { count: 4, medianMs: 500, p90Ms: 900, maxMs: 900 },
         afterTool: { count: 1, medianMs: 2_000, p90Ms: 2_000, maxMs: 2_000 },
@@ -64,6 +66,7 @@ describe("a session's measurements", () => {
     measure.observe({ type: "started" });
     expect(measure.observe(ENDED)).toMatchObject({
       turns: 0,
+      turnsIgnored: 0,
       responses: 0,
       tools: {},
       replyMs: {},

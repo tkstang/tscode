@@ -16,7 +16,7 @@ import {
   type RealtimeTransport,
   type ServerEvent,
 } from "./realtime.logic.ts";
-import { soundsLikeEcho } from "./echo.logic.ts";
+import { onlyFillers, soundsLikeEcho, wordsOverVoice } from "./echo.logic.ts";
 import { normalizeSpoken } from "./readback.logic.ts";
 import { redact } from "./redact.logic.ts";
 import { SpendMeter } from "./spend.logic.ts";
@@ -39,10 +39,33 @@ export const CONNECT_TIMEOUT_MS = 15_000;
 export const CAPPED_MAX_OUTPUT_TOKENS = 1_024;
 /** A turn starting this soon after the assistant's audio ended may be its echo. */
 const ASSISTANT_ECHO_GUARD_MS = 300;
+/**
+ * Sound beginning this soon after the assistant's audio ended still counts as over it: the room and
+ * the latency estimates give it a tail. People rarely answer sooner.
+ */
+const VOICE_TAIL_MS = 150;
 /** After a barge-in flush, the assistant counts as audible this much longer. */
 const FLUSH_MARGIN_MS = 500;
 /** A system note waits until nobody has been talking, and nothing is under way, for this long. */
 const NOTE_QUIET_MS = 1_500;
+/**
+ * Sound this long over voice is Thomas talking, and cuts it before his words arrive. Turn detection
+ * reports a stop only after its own silence, which is added to this.
+ */
+export const CUT_SOUND_MS = 800;
+/** A transcript this late after a turn's end counts as failed, so the turn isn't left waiting. */
+export const TRANSCRIPT_WAIT_MS = 1_500;
+/** The tool that ends a response with nothing said. */
+export const STAY_SILENT = "stay_silent";
+/** Voice speaks first, so Thomas hears that it is connected (2026-12-27). */
+const greeting = (about: string | undefined) =>
+  [
+    'You are the voice of T3 Code, and Thomas has just connected. Greet him in one short spoken English sentence, such as "Hi Thomas, I\'m here."',
+    ...(about === undefined
+      ? []
+      : [`This conversation is about his thread titled "${about}"; you may name it.`]),
+    "Say nothing else: no news, no offers and no list of what you can do.",
+  ].join(" ");
 /** A drained report this close to what was received counts as all played. */
 const PLAYED_TOLERANCE_MS = 50;
 
@@ -143,6 +166,8 @@ export interface VoiceTools {
   step?(name: string, argumentsJson: string): string | undefined;
   /** Whether a result carries thread text after which only a new turn may act. */
   carriesThreadText?(name: string, result: unknown): boolean;
+  /** The title of the one thread the session is about. */
+  readonly about?: string;
   /** The act gate, when the session may act. */
   readonly gate?: VoiceGate;
 }
@@ -177,6 +202,12 @@ export interface VoiceSessionOptions {
    * when its audio has arrived.
    */
   readonly playback?: "page" | "none";
+  /**
+   * Whether long sound over voice cuts it before any words arrive; true unless given. False where
+   * voice may hear itself (a phone's speaker): then only words cut it. Asked each time, since the
+   * route can change.
+   */
+  readonly cutOnSound?: () => boolean;
   /** What the session measures about itself: numbers and closed codes only. */
   readonly observe?: (event: VoiceMeasureEvent) => void;
   readonly idleMs?: number;
@@ -202,8 +233,13 @@ export function acceptsAudio(view: VoiceStateView): boolean {
   return AUDIO_STATES.has(view.state) && !view.muted;
 }
 
+/** What a response is for: Thomas's words, what follows a tool or a note, or the greeting. */
+type ResponseKind = "answer" | "continuation" | "greeting";
+
 interface ResponseTrack {
   readonly id: string;
+  /** Undefined when it was never seen created. */
+  kind?: ResponseKind | undefined;
   /** Ended (`response.done`), or cancelled by a barge-in. */
   done: boolean;
   /** Function calls of this response still running. */
@@ -219,13 +255,10 @@ interface ResponseTrack {
 }
 
 /**
- * The server refuses a `response.create` while another response is active.
- * The core asks for a response only to continue after its tools, so this
- * refusal is always of one of those; it is retried when that response ends.
+ * The server refuses a `response.create` while another response is active,
+ * such as one just cancelled; it is retried when that response ends.
  */
 const ACTIVE_RESPONSE = "conversation_already_has_active_response";
-/** A cancel that raced the response's end: harmless. */
-const CANCEL_NOT_ACTIVE = "response_cancel_not_active";
 
 interface OutputItem {
   readonly id: string;
@@ -237,6 +270,35 @@ interface OutputItem {
   audioDone: boolean;
   drained: boolean;
   finished: boolean;
+}
+
+/** One speech turn of Thomas's, or a sound taken for one. */
+interface Turn {
+  readonly id: string;
+  /** Its transcript once it completes ('' when it failed). */
+  text?: string;
+  /** It began while the assistant was audible, or too soon after: it may be its echo. */
+  readonly overAssistant: boolean;
+  /** A system note went to the model after it began. */
+  notedSince: boolean;
+  /** Thread text went to the model after it began (`carriesThreadText`). */
+  readSince: boolean;
+  /** Its capture-clock onset, when known. */
+  readonly onset?: number;
+  /** The audio items it could echo: those still playing as it began, else the last to end. */
+  readonly echoOf: readonly string[];
+  /** Its first word, not its padding, came while the assistant was audible. */
+  readonly during: boolean;
+  /** It began over the assistant or its tail, so it is judged as words over voice. */
+  readonly over: boolean;
+  /** Not yet `CUT_SOUND_MS` of sound. */
+  short: boolean;
+  /** It came before all of what voice was saying was known, so only "yes" is surely not an echo. */
+  early: boolean;
+  /** Runs until it is long, then until its transcript is overdue. */
+  timer?: ReturnType<typeof setTimeout>;
+  readonly settled: Promise<void>;
+  readonly settle: () => void;
 }
 
 /** One session's state, dropped whole when it ends. */
@@ -258,63 +320,50 @@ class Live {
   selectedKey: string | undefined;
   selectionVersion = 0;
   coverage: VoiceStateView["coverage"];
-  /** Speech stopped; the server's response hasn't started. */
-  awaitingTurn = false;
-  /** The core asked for a response; it hasn't started or been refused. */
-  awaitingCreate = false;
   /**
-   * Which turn of Thomas's each response answers, fixed at its `response.created` and kept apart
-   * from the waiting flags above: a response never seen created answers none, so it can't act.
+   * Turns not yet decided on, by item: nothing is asked of the model until their words, or the lack
+   * of any, say whether they get an answer.
+   */
+  readonly held = new Map<string, Turn>();
+  /** Turns that got no answer: only "um", or `dropped` too, as a sound or voice's own echo. */
+  readonly ignored = new Map<string, { readonly dropped: boolean }>();
+  /** Thomas's words wait for an answer, which goes once voice is quiet. */
+  owed = false;
+  /** The greeting is still to come; once he has said something, it no longer is. */
+  greet = false;
+  /**
+   * The one `response.create` not yet started or refused, with the turn it answers. Every response
+   * is one the page asked for, one at a time, so the next to start is this one's.
+   */
+  create:
+    | {
+        readonly eventId: string;
+        turn: string | undefined;
+        readonly kind: ResponseKind;
+        /** Thomas spoke before it began, so it is cancelled as it does. */
+        cancelled: boolean;
+      }
+    | undefined;
+  createSeq = 0;
+  /** The server refused a create because a response is still ending: wait for that end. */
+  refused = false;
+  /**
+   * Which turn of Thomas's each response answers, fixed at its `response.created`: a response never
+   * seen created answers none, so it can't act.
    */
   readonly responseTurns = new Map<string, string | undefined>();
-  /**
-   * The core's `response.create`s not yet started or refused, oldest first, each with the turn it
-   * was asked under (none when several are pending, since their responses can't be told apart).
-   */
-  readonly createsPending: { readonly eventId: string; turn: string | undefined }[] = [];
-  createSeq = 0;
-  /**
-   * A response was created without an ID: none acts until it has ended (an ID-less
-   * `response.done`) and Thomas then speaks with nothing pending.
-   */
-  provenanceLost = false;
-  lostOpen = false;
-  /**
-   * Thomas began a turn while page creates were pending: the next responses (those creates and his
-   * turn's own) can't be told apart by arrival order, so this many answer no turn.
-   */
-  mixedRemaining = 0;
   /** A continuation waits for the active response to end (§3). */
   deferred = false;
   /** The turn that continuation belongs to; none when several wait with different ones. */
   deferredTurn: string | undefined;
-  /** Thomas is speaking: server VAD's response to his turn will answer the call outputs already sent. */
+  /** Thomas is speaking. */
   userSpeaking = false;
   pendingCalls = 0;
   readonly responses = new Map<string, ResponseTrack>();
   readonly outputs = new Map<string, OutputItem>();
   readonly captions = new Map<string, { id: string; text: string; final: boolean }>();
-  /** Thomas's latest speech turn, and its transcript once it completes ('' when it failed). */
-  lastTurn:
-    | {
-        id: string;
-        text?: string;
-        /** It began while the assistant was audible, or too soon after: it may be its echo. */
-        overAssistant: boolean;
-        /** A system note went to the model after it began. */
-        notedSince: boolean;
-        /** Thread text went to the model after it began (`carriesThreadText`). */
-        readSince: boolean;
-        /** Its capture-clock onset, when known. */
-        onset?: number;
-        /** The audio items it could echo: those still playing as it began, else the last to end. */
-        echoOf: readonly string[];
-        /** Its first word, not its padding, came while the assistant was audible. */
-        during: boolean;
-        settled: Promise<void>;
-        settle: () => void;
-      }
-    | undefined;
+  /** Thomas's latest speech turn, dropped ones included. */
+  lastTurn: Turn | undefined;
   /** When the assistant's audio last finished playing. */
   assistantEndAt: number | undefined = undefined;
   /** The audio item that last finished playing, or was interrupted. */
@@ -585,15 +634,19 @@ export class VoiceSession {
         readonly id: string;
         readonly notedSince: boolean;
         readonly readSince?: true;
+        /** It was a sound, "um" or voice's echo, and gets no reply. */
+        readonly ignored?: true;
       }
     | undefined {
-    const turn = this.#live?.lastTurn;
+    const live = this.#live;
+    const turn = live?.lastTurn;
     return turn === undefined
       ? undefined
       : {
           id: turn.id,
           notedSince: turn.notedSince,
           ...(turn.readSince ? { readSince: true as const } : {}),
+          ...(live?.ignored.has(turn.id) === true ? { ignored: true as const } : {}),
         };
   }
 
@@ -622,23 +675,68 @@ export class VoiceSession {
       ]);
       clearTimeout(timer);
     }
-    if (turn.text === undefined || turn.text === "") return undefined;
+    if (turn.text === undefined || turn.text === "" || live?.ignored.has(turn.id) !== false)
+      return undefined;
     const said = normalizeSpoken(turn.text);
     // Read now, not as the turn began: a transcript can arrive after its audio.
-    const sources = turn.echoOf.map((item) => live?.captions.get(`assistant:${item}`));
-    const spoken = normalizeSpoken(sources.map((source) => source?.text ?? "").join(" "));
+    const { spoken, complete } = this.#spokenBefore(live, turn);
     const overAssistant =
       turn.overAssistant &&
       (turn.onset === undefined ||
         soundsLikeEcho(said, spoken, {
           during: turn.during,
-          complete: sources.length > 0 && sources.every((source) => source?.final === true),
+          complete: complete && !turn.early,
         }));
     return {
       id: turn.id,
       overAssistant,
       notedSince: turn.notedSince,
     };
+  }
+
+  /** What voice was saying as a turn began, or had just said, and whether that is all of it. */
+  #spokenBefore(live: Live, turn: Turn): { readonly spoken: string; readonly complete: boolean } {
+    const sources = turn.echoOf.map((item) => live.captions.get(`assistant:${item}`));
+    return {
+      spoken: normalizeSpoken(sources.map((source) => source?.text ?? "").join(" ")),
+      complete: sources.length > 0 && sources.every((source) => source?.final === true),
+    };
+  }
+
+  /**
+   * Whether a turn gets an answer, once its words are in: `text`, or undefined when its transcript
+   * failed or is overdue. Decided once.
+   */
+  #decide(live: Live, turn: Turn | undefined, text: string | undefined): void {
+    if (turn === undefined || !live.held.delete(turn.id)) return;
+    clearTimeout(turn.timer);
+    const said = text === undefined ? undefined : normalizeSpoken(text);
+    const { spoken, complete } = this.#spokenBefore(live, turn);
+    turn.early = turn.over && !complete;
+    let verdict: ReturnType<typeof wordsOverVoice> | "leave";
+    if (said === undefined) verdict = turn.over && turn.short ? "drop" : "answer";
+    else if (said === "") verdict = "drop";
+    else if (onlyFillers(said)) verdict = "leave";
+    else if (!turn.over) verdict = "answer";
+    else {
+      // Where voice may hear itself, a long sound shows nothing.
+      const short = turn.short || this.#options.cutOnSound?.() === false;
+      verdict = wordsOverVoice(said, spoken, short);
+    }
+    if (verdict === "drop" || verdict === "leave") {
+      const dropped = verdict === "drop";
+      live.ignored.set(turn.id, { dropped });
+      // Left in the conversation, the model would answer it with whatever comes next. "Um" stays,
+      // as the start of what he says next.
+      if (dropped) this.#send(live, { type: "conversation.item.delete", item_id: turn.id });
+      live.turnEndedAt = undefined;
+      this.#observe({ type: "ignored" });
+      turn.settle();
+      return;
+    }
+    if (verdict === "cut") this.#bargeIn(live);
+    live.owed = true;
+    live.greet = false;
   }
 
   #turnHeard(live: Live, itemId: string, text: string): void {
@@ -709,16 +807,21 @@ export class VoiceSession {
           onset === undefined ||
           (live.assistantEndAt !== undefined &&
             onset < live.assistantEndAt + ASSISTANT_ECHO_GUARD_MS);
-        live.lastTurn = {
+        // When the sound itself began, against the end of voice's; the report can come after it.
+        const sinceVoice =
+          onset === undefined || live.assistantEndAt === undefined
+            ? Infinity
+            : onset + SERVER_VAD.prefix_padding_ms - live.assistantEndAt;
+        const over = playing.length > 0 || sinceVoice < VOICE_TAIL_MS;
+        const turn: Turn = {
           id: event.item_id,
           ...(onset === undefined ? {} : { onset }),
           echoOf:
             playing.length > 0 ? playing : live.lastPlayed === undefined ? [] : [live.lastPlayed],
-          during:
-            playing.length > 0 ||
-            onset === undefined ||
-            (live.assistantEndAt !== undefined &&
-              onset + SERVER_VAD.prefix_padding_ms < live.assistantEndAt),
+          during: playing.length > 0 || onset === undefined || sinceVoice < 0,
+          over,
+          short: true,
+          early: false,
           overAssistant,
           // He may have begun before a note went out, and the server says so only afterwards.
           notedSince: live.notedAt !== undefined && (onset === undefined || onset <= live.notedAt),
@@ -726,72 +829,84 @@ export class VoiceSession {
           settled: settled.promise,
           settle: settled.resolve,
         };
-        // A fresh start: nothing in flight can be confused with what answers this turn.
-        const quiet =
-          live.createsPending.length === 0 &&
-          ![...live.responses.values()].some((track) => !track.done);
-        if (quiet) {
-          if (!live.lostOpen) live.provenanceLost = false;
-          live.mixedRemaining = 0;
-        } else if (live.createsPending.length > 0) {
-          // His turn's response and the pending creates' may arrive in any order.
-          live.mixedRemaining = live.createsPending.length + 1;
-        }
+        live.lastTurn = turn;
+        live.held.set(turn.id, turn);
         this.#observe({ type: "turn", overAssistant });
         live.turnEndedAt = undefined;
-        live.awaitingTurn = false;
         live.userSpeaking = true;
-        // His turn's own response answers what a continuation would.
-        live.deferred = false;
-        this.#bargeIn(live);
+        if (over) {
+          turn.timer = setTimeout(
+            () => this.#longSound(live, turn),
+            CUT_SOUND_MS + SERVER_VAD.silence_duration_ms,
+          );
+        } else {
+          // A reply he hasn't heard yet would start over his words. If this proves to be a sound,
+          // it is asked for again.
+          const unheard = live.create ?? [...live.responses.values()].find((track) => !track.done);
+          if (unheard !== undefined) {
+            this.#bargeIn(live);
+            if (unheard.kind === "greeting") live.greet = true;
+            else live.owed = true;
+          }
+        }
         break;
       }
-      case "input_audio_buffer.speech_stopped":
+      case "input_audio_buffer.speech_stopped": {
         this.#touch(live);
         live.userSpeaking = false;
-        live.awaitingTurn = true;
-        live.turnEndedAt = this.#now();
-        live.toolsSinceTurn = 0;
+        const turn = live.held.get(event.item_id);
+        if (turn === undefined) break;
+        clearTimeout(turn.timer);
+        if (!turn.over) {
+          live.turnEndedAt = this.#now();
+          live.toolsSinceTurn = 0;
+        }
+        turn.timer = setTimeout(() => {
+          this.#decide(live, turn, undefined);
+          this.#derive(live);
+        }, TRANSCRIPT_WAIT_MS);
         break;
+      }
       case "response.created": {
-        const id = event.response.id;
-        if (id === undefined || id === null) {
-          live.provenanceLost = true;
-          live.lostOpen = true;
-          break;
+        const id = event.response.id ?? undefined;
+        const { create } = live;
+        live.create = undefined;
+        if (create?.cancelled === true) {
+          this.#send(live, {
+            type: "response.cancel",
+            ...(id === undefined ? {} : { response_id: id }),
+          });
         }
-        if (!live.responseTurns.has(id)) {
-          // Ours continues the turn it was asked under; server VAD's answers his latest turn,
-          // unless he is speaking again already. With provenance lost, none answers a turn.
-          const outstanding = live.createsPending.shift();
-          const mixed = live.mixedRemaining > 0;
-          if (mixed) live.mixedRemaining -= 1;
-          live.responseTurns.set(
-            id,
-            live.provenanceLost || mixed
-              ? undefined
-              : outstanding !== undefined
-                ? outstanding.turn
-                : live.userSpeaking
-                  ? undefined
-                  : live.lastTurn?.id,
-          );
+        if (id === undefined) break;
+        if (!live.responseTurns.has(id)) live.responseTurns.set(id, create?.turn);
+        const track = this.#response(live, id);
+        track.kind = create?.kind;
+        if (create?.cancelled === true) {
+          track.done = true;
+          track.continued = true;
         }
-        this.#response(live, id);
         break;
       }
       case "conversation.item.input_audio_transcription.delta":
         this.#touch(live);
-        this.#caption(live, event.item_id, "user", event.delta, false, true);
+        // Over voice, words may prove to be its own.
+        if (live.held.get(event.item_id)?.over !== true && !live.ignored.has(event.item_id))
+          this.#caption(live, event.item_id, "user", event.delta, false, true);
         return;
       case "conversation.item.input_audio_transcription.completed":
         this.#touch(live);
         live.spend.addTranscription(event.usage ?? undefined);
-        this.#caption(live, event.item_id, "user", event.transcript, true);
+        this.#decide(live, live.held.get(event.item_id), event.transcript);
+        if (
+          normalizeSpoken(event.transcript) !== "" &&
+          live.ignored.get(event.item_id)?.dropped !== true
+        )
+          this.#caption(live, event.item_id, "user", event.transcript, true);
         this.#turnHeard(live, event.item_id, event.transcript);
         break;
       case "conversation.item.input_audio_transcription.failed":
         if (typeof event.item_id === "string") {
+          this.#decide(live, live.held.get(event.item_id), undefined);
           this.#turnHeard(live, event.item_id, "");
         }
         break;
@@ -828,6 +943,16 @@ export class VoiceSession {
       default:
         return;
     }
+    this.#derive(live);
+  }
+
+  /** Sound over voice has gone on too long to be a stray one. */
+  #longSound(live: Live, turn: Turn): void {
+    // Muted, it can't be known whether it went on.
+    if (this.#live !== live || live.muted) return;
+    turn.short = false;
+    if (this.#options.cutOnSound?.() === false) return;
+    this.#bargeIn(live);
     this.#derive(live);
   }
 
@@ -880,6 +1005,7 @@ export class VoiceSession {
       ),
     );
     this.#armIdle(live, this.#options.idleMs ?? IDLE_END_MS);
+    live.greet = true;
     this.#derive(live);
     live.settle?.();
   }
@@ -897,8 +1023,6 @@ export class VoiceSession {
         completed: false,
       };
       live.responses.set(id, track);
-      live.awaitingTurn = false;
-      live.awaitingCreate = false;
     }
     this.#touch(live);
     return track;
@@ -914,6 +1038,8 @@ export class VoiceSession {
     }
     let item = live.outputs.get(event.item_id);
     if (item === undefined) {
+      // Cancelled before it was heard; this was already on its way.
+      if (live.responses.get(event.response_id)?.done === true) return;
       live.outputSeq += 1;
       item = {
         id: `a${live.outputSeq}`,
@@ -976,6 +1102,7 @@ export class VoiceSession {
   #bargeIn(live: Live): void {
     const playing = [...live.outputs.values()].filter((item) => !item.finished);
     const building = [...live.responses.values()].filter((track) => !track.done);
+    if (live.create !== undefined) live.create.cancelled = true;
     if (building.length > 0) {
       this.#send(live, { type: "response.cancel" });
       // Cancelled, with or without audio yet: the reply is over, and a
@@ -1044,7 +1171,8 @@ export class VoiceSession {
   ): void {
     const track = this.#response(live, event.response_id);
     track.pending += 1;
-    track.calls += 1;
+    // Alone, silence is the whole answer; beside another call, that one still gets its follow-up.
+    if (event.name !== STAY_SILENT) track.calls += 1;
     live.pendingCalls += 1;
     let step: string | undefined;
     try {
@@ -1125,13 +1253,9 @@ export class VoiceSession {
       id === undefined || id === null
         ? [...live.responses.values()].filter((track) => !track.done)
         : [this.#response(live, id)];
-    // A response that ends without ever being seen created (with an ID) may be the ID-less one.
-    if (id === undefined || id === null || !live.responseTurns.has(id)) live.lostOpen = false;
-    if (id === undefined || id === null) {
-      // It may be the one a turn or a request was waiting for.
-      live.awaitingTurn = false;
-      live.awaitingCreate = false;
-    }
+    // It may be the one that was asked for.
+    if (id === undefined || id === null) live.create = undefined;
+    live.refused = false;
     for (const track of tracks) {
       // Cancelled by a barge-in stays not completed, whatever arrives.
       track.completed = event.response.status === "completed" && !track.done;
@@ -1144,17 +1268,13 @@ export class VoiceSession {
     this.#touch(live);
     live.spend.addResponse(event.response.usage ?? undefined);
     this.#observe({ type: "usage", usage: event.response.usage ?? undefined });
-    // The server may start the next response itself (server VAD), so a
-    // capped session stops once the next one could pass the cap.
+    // A capped session stops once the next response could pass the cap.
     if (this.#capReached(live)) {
       this.#end(live, { state: "idle", muted: false, ended: "spend-cap" });
       return;
     }
     for (const track of tracks) {
       this.#continue(live, track);
-    }
-    if (live.deferred && this.#live === live) {
-      this.#requestResponse(live, live.deferredTurn);
     }
   }
 
@@ -1169,69 +1289,82 @@ export class VoiceSession {
   }
 
   /**
-   * Asks for the next response, once. While another is active or about to start, the request waits
-   * for it to end, because the server would refuse it. While Thomas speaks it is dropped.
-   * `asked` is the turn of his it answers, which decides whether it may act.
+   * A response is wanted to continue after tools or to a note; `#proceed` asks for it. `asked` is the
+   * turn of his it answers, which decides whether it may act.
    */
   #requestResponse(live: Live, asked: string | undefined): void {
-    // One response answers a waiting continuation's outputs too, so it acts only for a turn they share.
-    const turn = !live.deferred || live.deferredTurn === asked ? asked : undefined;
-    if (live.userSpeaking) {
-      // Server VAD answers Thomas's turn with a response that sees the
-      // call outputs already sent, so asking now would talk over him.
-      live.deferred = false;
-      return;
-    }
-    if (live.awaitingTurn || [...live.responses.values()].some((track) => !track.done)) {
-      live.deferredTurn = turn;
-      live.deferred = true;
-      return;
-    }
-    live.deferred = false;
-    if (live.awaitingCreate) {
-      // As above, for the one already asked for.
-      for (const pending of live.createsPending) {
-        if (pending.turn !== turn) pending.turn = undefined;
-      }
+    // One response answers all that waits, so it acts only for a turn they share.
+    live.deferredTurn = !live.deferred || live.deferredTurn === asked ? asked : undefined;
+    live.deferred = true;
+  }
+
+  /**
+   * Asks for the next response once nothing stands in its way, one at a time: the server refuses a
+   * second, and Thomas's words decide first. An answer to him also waits for voice to finish what it
+   * is saying, and sees every tool result sent, so it replaces a waiting continuation.
+   */
+  #proceed(live: Live): void {
+    if (
+      (!live.owed && !live.deferred && !live.greet) ||
+      live.userSpeaking ||
+      live.held.size > 0 ||
+      live.create !== undefined ||
+      live.refused ||
+      [...live.responses.values()].some((track) => !track.done) ||
+      (live.owed && [...live.outputs.values()].some((item) => !item.finished))
+    ) {
       return;
     }
     if (this.#capReached(live)) {
       this.#end(live, { state: "idle", muted: false, ended: "spend-cap" });
       return;
     }
-    live.awaitingCreate = true;
-    live.createSeq += 1;
-    const eventId = `voice_create_${live.createSeq}`;
-    live.createsPending.push({ eventId, turn });
-    if (live.createsPending.length > 1) {
-      for (const pending of live.createsPending) pending.turn = undefined;
+    const kind = live.owed ? "answer" : live.deferred ? "continuation" : "greeting";
+    if (kind === "answer" && live.turnEndedAt === undefined) {
+      live.turnEndedAt = this.#now();
+      live.toolsSinceTurn = 0;
     }
-    this.#send(live, { type: "response.create", event_id: eventId });
+    live.createSeq += 1;
+    live.create = {
+      eventId: `voice_create_${live.createSeq}`,
+      // His latest turn, even a dropped one, which can't act: never an earlier one instead. The
+      // greeting has none.
+      turn:
+        kind === "answer"
+          ? live.lastTurn?.id
+          : kind === "continuation"
+            ? live.deferredTurn
+            : undefined,
+      kind,
+      cancelled: false,
+    };
+    live.owed = false;
+    live.deferred = false;
+    live.greet = false;
+    this.#send(live, {
+      type: "response.create",
+      event_id: live.create.eventId,
+      ...(kind === "greeting"
+        ? { response: { instructions: greeting(live.tools.about), tool_choice: "none" } }
+        : {}),
+    });
   }
 
   /**
-   * A server error after ready: a refused `response.create` waits for the
-   * active response to end; any other error answers what was awaited (an
-   * empty turn, a refused request), so nothing stays `thinking` for it.
+   * A server error after ready. Only one about the core's own create matters, and it carries that
+   * create's ID: refused because a response is still active, it is asked again when that one ends.
    */
   #serverError(live: Live, code: string | undefined, eventId: string | undefined): void {
-    // Only a refusal of the core's own create ends it; any other error leaves it outstanding.
-    const refused = live.createsPending.findIndex((pending) => pending.eventId === eventId);
-    let ended: (typeof live.createsPending)[number] | undefined;
-    if (refused >= 0) [ended] = live.createsPending.splice(refused, 1);
-    else if (code === ACTIVE_RESPONSE && eventId === undefined) ended = live.createsPending.shift();
-    if (code === CANCEL_NOT_ACTIVE) {
-      return;
-    }
-    if (code === ACTIVE_RESPONSE) {
-      live.awaitingCreate = false;
-      live.deferredTurn =
-        !live.deferred || live.deferredTurn === ended?.turn ? ended?.turn : undefined;
-      live.deferred = true;
-      return;
-    }
-    live.awaitingTurn = false;
-    live.awaitingCreate = false;
+    const { create } = live;
+    if (create === undefined) return;
+    if (eventId !== create.eventId && !(code === ACTIVE_RESPONSE && eventId === undefined)) return;
+    live.create = undefined;
+    if (code !== ACTIVE_RESPONSE) return;
+    live.refused = true;
+    if (create.cancelled) return;
+    if (create.kind === "answer") live.owed = true;
+    else if (create.kind === "greeting") live.greet = true;
+    else this.#requestResponse(live, create.turn);
   }
 
   #capReached(live: Live): boolean {
@@ -1239,16 +1372,18 @@ export class VoiceSession {
     return cap !== undefined && live.spend.wouldPass(cap, CAPPED_MAX_OUTPUT_TOKENS);
   }
 
-  /** Presentation from what is under way: playing, building, or neither. */
+  /** Asks for what is due, then shows what is under way: playing, building, or neither. */
   #derive(live: Live): void {
     if (this.#live !== live || !live.ready) {
       return;
     }
+    this.#proceed(live);
+    if (this.#live !== live) return;
     const speaking = [...live.outputs.values()].some((item) => !item.finished);
     const building =
       live.pendingCalls > 0 ||
-      live.awaitingTurn ||
-      live.awaitingCreate ||
+      live.create !== undefined ||
+      (!live.userSpeaking && (live.owed || live.held.size > 0)) ||
       [...live.responses.values()].some((track) => !track.done);
     const state: VoiceStateName = speaking ? "speaking" : building ? "thinking" : "listening";
     const selectedKey = live.selectedKey;
@@ -1344,6 +1479,7 @@ export class VoiceSession {
     }
     clearTimeout(live.idleTimer);
     clearTimeout(live.noteTimer);
+    for (const turn of live.held.values()) clearTimeout(turn.timer);
     live.transport?.close();
     live.transport = undefined;
     live.tools.cancel();

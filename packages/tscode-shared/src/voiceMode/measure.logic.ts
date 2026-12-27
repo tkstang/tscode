@@ -12,6 +12,8 @@ export type VoiceMeasureEvent =
   | { readonly type: "step"; readonly step: StartStep; readonly ms: number }
   | { readonly type: "model"; readonly model: string }
   | { readonly type: "turn"; readonly overAssistant: boolean }
+  /** A turn left unanswered: no words, only "um", or a stray sound or echo over voice. */
+  | { readonly type: "ignored" }
   /** From the server saying a turn ended to its first reply audio arriving. */
   | { readonly type: "reply"; readonly ms: number; readonly afterTool: boolean }
   /** `code`: the closed error code a tool returned, when it did. */
@@ -49,6 +51,8 @@ export interface SessionMeasures {
   readonly turns: number;
   /** Turns that couldn't act, because they began over (or just after) the assistant. */
   readonly turnsOverAssistant: number;
+  /** Turns left unanswered: sounds, "um", echo. Missing before 2026-12-27. */
+  readonly turnsIgnored?: number;
   readonly replyMs: { readonly direct?: MeasureStats; readonly afterTool?: MeasureStats };
   readonly tools: Readonly<
     Record<string, MeasureStats & { readonly errors?: Readonly<Record<string, number>> }>
@@ -100,6 +104,7 @@ export class SessionMeasure {
   #startMs: Partial<Record<StartStep, number>> = {};
   #turns = 0;
   #overAssistant = 0;
+  #ignored = 0;
   #direct: number[] = [];
   #afterTool: number[] = [];
   #tools = new Map<string, ToolSamples>();
@@ -119,6 +124,7 @@ export class SessionMeasure {
         this.#startMs = {};
         this.#turns = 0;
         this.#overAssistant = 0;
+        this.#ignored = 0;
         this.#direct = [];
         this.#afterTool = [];
         this.#tools = new Map();
@@ -135,6 +141,9 @@ export class SessionMeasure {
       case "turn":
         this.#turns += 1;
         if (event.overAssistant) this.#overAssistant += 1;
+        return undefined;
+      case "ignored":
+        this.#ignored += 1;
         return undefined;
       case "reply":
         (event.afterTool ? this.#afterTool : this.#direct).push(event.ms);
@@ -185,6 +194,7 @@ export class SessionMeasure {
       startMs: this.#startMs,
       turns: this.#turns,
       turnsOverAssistant: this.#overAssistant,
+      turnsIgnored: this.#ignored,
       replyMs: {
         ...(direct === undefined ? {} : { direct }),
         ...(afterTool === undefined ? {} : { afterTool }),

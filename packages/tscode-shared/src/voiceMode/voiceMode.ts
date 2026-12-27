@@ -115,6 +115,8 @@ export interface VoiceModePlatform {
   readonly onThreadsChanged: (listener: () => void) => () => void;
   readonly sender: ActSender;
   readonly launch: VoiceLaunchPlatform;
+  /** False when voice's own sound reaches the microphone, as on a phone's speaker. Default true. */
+  readonly cutOnSound?: () => boolean;
   readonly recordMeasures?: (measures: SessionMeasures) => void;
   /** Where feedback about voice goes, and is kept until it has. */
   readonly feedback?: VoiceFeedbackPlatform;
@@ -416,6 +418,7 @@ export function createVoiceMode(platform: VoiceModePlatform) {
     key: platform.key,
     tools,
     playback: "page",
+    ...(platform.cutOnSound === undefined ? {} : { cutOnSound: platform.cutOnSound }),
     askMicrophone: async () => {
       const controller = new AbortController();
       abort = controller;

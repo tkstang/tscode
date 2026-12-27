@@ -34,6 +34,8 @@ too, from their live tests. The rest carries over from Switchboard or is an agen
 - **End:** the End button, the same waveform, ⌘⇧Space or Esc. While a session
   runs, voice takes Esc before T3's own "stop the run"; an open dialog, menu or list, or Overview's
   answer box, keeps it (dec_f5p464jrlz4w).
+- **Voice speaks first** (Thomas, 2026-12-27): one short sentence as it connects, so he knows it is there. It uses no
+  tools, and if he speaks before it starts he is answered instead.
 - A session ends by itself after 2 minutes idle or 30 minutes in all. Only one runs at a time.
 
 ## What you can say
@@ -135,6 +137,24 @@ too, from their live tests. The rest carries over from Switchboard or is an agen
   an answer shows only its summary.
 - The panel sits above dialogs, so End and Mute stay in reach.
 - The transcript (the last 40 captions) stays after End, until the panel closes or a session starts.
+
+## What counts as talking to it
+
+On a real call voice took sounds for words ("Open.", "Beautiful."): each one cut its reply mid-sentence and got an answer.
+On the Mac it answered turns with no words at all. Since 2026-12-27 the page decides, not OpenAI:
+
+- **Nothing is answered before its words are known.** No words, no answer. "Um" and "hmm" get none either, but count as
+  the start of what he says next.
+- **Over voice, a stop word cuts it** (stop, wait, hold on, no, actually), and so do four or more words that aren't its
+  own. Long sound cuts it before the words are known, except where a client says voice may hear itself.
+- **A short answer over voice waits its turn.** After "yes", "okay", "sure", "go ahead" or a number, voice finishes what
+  it is saying, then answers.
+- **Any other short words over voice are dropped,** with no caption. They are more often voice's own sound, garbled, than
+  Thomas. That includes an option said by its name while voice is still talking.
+- **Voice can choose silence** (`stay_silent`) for words that clearly weren't meant for it, such as a television. Whether
+  they were is the model's judgment.
+
+A dropped sound still counts as the latest turn, so an act asked for just before it is refused, and voice asks once more.
 
 ## When voice may act
 
@@ -278,13 +298,8 @@ The short version. [voice-internals.md](voice-internals.md) has the detail.
   the assistant was audible. Echo cancellation, noise suppression and auto gain are requested.
 - **Timing errs strict.** Speech is dated by the audio clock less the microphone's latency, and playback
   counts as ending after the output latency, so errors make the echo guard stricter.
-- **Which turn a response answers** is fixed when the server reports it created. One the page asked for
-  keeps the turn it was asked under; each request carries an event ID, so a refusal is matched to it. One
-  the server starts takes Thomas's latest turn, unless they are speaking again.
-- **Responses that answer no turn:** one never seen created, one created without an ID and those after it until
-  things settle, one among several
-  pending requests, and those that follow a turn begun while a request was pending, since their order
-  can't be trusted.
+- **Which turn a response answers** is known, because the page asks for every response, one at a time. One never seen
+  created, or created without an ID, answers none.
 - **Reads.** Threads come from the page's sidebar data, less what Home's own filter leaves out, sorted by Home's waiting rules. A thread's detail
   is one `getThreadProjection` read, with no subscription. Message text comes from T3's search on each
   connected environment. `get_attention` returns failed and usage-limited threads in a field called
@@ -393,8 +408,7 @@ As of 2026-12-24:
 
 - Esc in the Captains view ends voice instead of closing Captains; Thomas hasn't chosen
   ([one-build.md](one-build.md)).
-- Needing a stronger signal before background noise counts as speech was offered to Thomas on 2026-12-22 and not
-  chosen yet.
+- Whether an act may go for his words when only a sound without words, or "um", came after them. Today voice asks again.
 
 ### Accepted limits
 

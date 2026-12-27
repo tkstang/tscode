@@ -73,18 +73,19 @@ A session keeps the instructions and tools it started with. A new build reaches 
 
 ### Session settings
 
-| Setting         | Value                                                                   |
-| --------------- | ----------------------------------------------------------------------- |
-| Model           | `gpt-realtime-2.1`, chosen by the key endpoint                          |
-| Voice           | `marin`, chosen by the key endpoint                                     |
-| Audio           | PCM16, little-endian, mono, 24 kHz, both ways                           |
-| Output          | Audio only; its transcript comes with it                                |
-| Transcription   | `gpt-transcribe`, English                                               |
-| Turn detection  | Server VAD: threshold 0.5, 300 ms prefix, 500 ms silence                |
-| On a turn's end | The server starts the reply itself                                      |
-| On speech       | The server interrupts the reply itself; the page also cancels and trims |
-| Tools           | `tool_choice: auto`                                                     |
-| Tracing         | Off                                                                     |
+| Setting         | Value                                                    |
+| --------------- | -------------------------------------------------------- |
+| Model           | `gpt-realtime-2.1`, chosen by the key endpoint           |
+| Voice           | `marin`, chosen by the key endpoint                      |
+| Audio           | PCM16, little-endian, mono, 24 kHz, both ways            |
+| Output          | Audio only; its transcript comes with it                 |
+| Transcription   | `gpt-transcribe`, English                                |
+| Noise reduction | `far_field`, OpenAI's own, before turn detection         |
+| Turn detection  | Server VAD: threshold 0.7, 300 ms prefix, 500 ms silence |
+| On a turn's end | Nothing by itself; the page asks for the reply           |
+| On speech       | Nothing by itself; the page cancels and trims            |
+| Tools           | `tool_choice: auto`                                      |
+| Tracing         | Off                                                      |
 
 No limit on reply length, reasoning setting or context truncation is sent, so OpenAI's defaults apply.
 
@@ -152,11 +153,10 @@ arrived. That moment is when the assistant "stopped talking".
 behaviors that matter more. A client that never reports an item as drained would stay in `speaking`, treat every
 turn as over the assistant, and never act.
 
-- **Interrupting.** When Thomas starts talking, the page cancels any response still being built, even one with no
-  audio yet. If audio is playing it also empties the queue and sends `conversation.item.truncate` with what had
-  played, so the model's memory matches what Thomas heard to within a report or so. A tool the cancelled response
-  had called still finishes and returns its result. It gets no follow-up and cannot switch threads or
-  change the coverage notice over a newer turn.
+- **Interrupting.** The page cancels any response still being built. If audio is playing it also empties the queue
+  and sends `conversation.item.truncate` with what had played, so the model's memory matches what Thomas heard to
+  within a report or so. A tool the cancelled response had called still finishes and returns its result. It gets no
+  follow-up and cannot switch threads or change the coverage notice over a newer turn.
 - **The echo guard.** Whether a turn began while the assistant was audible decides whether it may cause an act.
 
 ### Clocks
@@ -173,7 +173,35 @@ compares unrelated numbers.
 ## Turns, responses and which one an act belongs to
 
 This is the hardest part of voice, and where every serious review finding has been. An act is allowed only for the
-turn that the calling response answers. The API doesn't say which turn that is, so the session works it out.
+turn that the calling response answers.
+
+### Which turns get an answer
+
+OpenAI only reports when sound starts and stops. A turn is **held** until its transcript says what it was, and nothing
+is asked of the model while one is. `#decide` in `session.logic.ts` then settles it once; `wordsOverVoice` in
+`echo.logic.ts` reads the words of a turn that began while voice was audible.
+
+| Turn                            | Began in quiet                       | Began over voice                                           |
+| ------------------------------- | ------------------------------------ | ---------------------------------------------------------- |
+| No words                        | Dropped                              | Dropped                                                    |
+| Only "um", "hmm" and such       | No answer; stays in the conversation | The same                                                   |
+| Voice's own words               | Answered                             | Dropped, unless they are only "yes", "no" and such         |
+| A stop word, or four words      | Answered                             | Cuts voice, then answered                                  |
+| A short answer, or a number     | Answered                             | Answered once voice has finished                           |
+| Other short words               | Answered                             | Dropped, unless the sound went on long enough to cut voice |
+| Transcript failed or over 1.5 s | Answered                             | Dropped if the sound was short, else answered              |
+
+- **Over voice** goes by when the sound itself began, not when it was reported, and includes 150 ms after voice ended.
+- **Dropped** means the item is deleted from the conversation, since the model would answer it with whatever came next.
+- **`wordsOverVoice` never allows an act.** It only decides whether voice replies. `soundsLikeEcho` stays the act's own,
+  stricter check. If voice's own transcript was still incomplete when his words came, it counts as incomplete for good.
+- **800 ms of sound cuts voice before any words.** OpenAI reports a stop only after 500 ms of silence, so the timer
+  runs for both; at 800 ms alone, "perfect" would cut. A client whose microphone hears voice passes
+  a `cutOnSound` that says no, and then only words cut it.
+- **A reply not yet heard is cancelled as soon as he makes a sound,** or it would start over his words. If the sound
+  proves to be nothing, it is asked for again.
+- **A dropped turn is still the latest one.** An act for the words before it is refused as `not-heard`, so voice asks
+  again.
 
 ### What a turn records
 
@@ -190,7 +218,7 @@ turn that the calling response answers. The API doesn't say which turn that is, 
   since a transcript can arrive after its audio. While they are incomplete only a leading "yes" passes; unknown
   words or an unknown start stay refused.
 
-The transcript is added when it arrives, often after the model has already started to answer. `take_action` waits up to
+The transcript is added when it arrives, normally before the model is asked to answer. `take_action` waits up to
 2 s for it. A system note sent after the turn began marks the turn as noted, and
 a noted turn can't cause an act.
 
@@ -209,30 +237,27 @@ Thomas had just asked for.
 
 ### Who asked for a response
 
-Responses come from two places. OpenAI's turn detection starts one when Thomas stops talking. The page asks for one
-(`response.create`) after a tool result or a system note.
+The page asks for every response (`response.create`): to answer a turn, after a tool result or a system note, and once
+to greet as the session starts. It has at most one request outstanding, so the next response to be created is that
+one's, and its turn is known:
 
-Each response's turn is fixed when `response.created` arrives. When several rows fit, a "None" row wins:
-
-| Situation                                                  | Turn it answers                                                                                              |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| The page has a request outstanding                         | The turn that request was made for, which may be none                                                        |
-| None outstanding, and Thomas isn't talking                 | The latest turn                                                                                              |
-| None outstanding, but Thomas is talking again              | None                                                                                                         |
-| Several page requests outstanding                          | None                                                                                                         |
-| Thomas began a turn while N page requests were outstanding | None, for the next N + 1 responses, or until a turn begins with nothing under way                            |
-| It was never seen created                                  | None                                                                                                         |
-| Any response was created without an ID                     | None for it **and every later one**, until it has ended and Thomas then begins a turn with nothing under way |
+| Response                                     | Turn it answers                                                          |
+| -------------------------------------------- | ------------------------------------------------------------------------ |
+| An answer                                    | The latest turn, even a dropped one, which can't act                     |
+| After a tool result or a note                | The turn it was asked for; none when several joined with different turns |
+| The greeting                                 | None, and it may not use tools                                           |
+| Never seen created, or created without an ID | None                                                                     |
 
 A response that answers no turn can still talk and read, but `take_action` refuses it.
 
-The page asks for one response at a time:
+What waits, and for what:
 
-- **While another response is active,** or Thomas has just finished and the reply hasn't started, the request
-  waits. It is dropped if they start talking again. A request made while one is already on its way joins it.
-  Joined requests from different turns answer neither.
-- **While Thomas is talking,** the request is dropped, because the reply to that turn will see the tool results
-  anyway.
+- **While another response is active, one is on its way, or a turn is held,** nothing is asked. Waiting requests join;
+  those from different turns answer neither.
+- **An answer also waits until voice has finished playing,** and replaces a waiting follow-up, because it sees the tool
+  results anyway.
+- **When Thomas speaks before a requested response begins,** it is cancelled as it begins, and his own is asked for after
+  that.
 - **When OpenAI refuses it** because a response is already active, it is retried afterwards. Each request carries
   an
   `event_id`, so the refusal is matched to the right one.
@@ -254,6 +279,7 @@ never an exception.
 | `focus_thread`          | yes        | no         | Makes one thread the default for later status reads and earlier calls                                        |
 | `watch_thread`          | yes        | yes        | Says later when the work a thread has under way stops                                                        |
 | `get_past_conversation` | yes        | yes        | An earlier conversation on this device, this thread's own first; another is only named until Thomas says yes |
+| `stay_silent`           | yes        | yes        | Ends the response with nothing said and no follow-up, for words not meant for voice                          |
 | `submit_voice_feedback` | yes        | yes        | Files feedback about voice itself, with the transcript, outside the act gate                                 |
 | `take_action`           | yes        | yes        | The acts that session allows; [voice.md](voice.md#what-you-can-say) lists them                               |
 
@@ -410,13 +436,17 @@ prompt, never in a chat, a log or this repository.
 | ---------------------------------- | ------------------------------------- | ----------------------------------------------------------------------- |
 | Silence that ends a turn           | 500 ms                                | `SERVER_VAD`, `realtime.logic.ts`                                       |
 | Audio kept from before speech      | 300 ms                                | same                                                                    |
-| Speech threshold                   | 0.5                                   | same                                                                    |
+| Speech threshold                   | 0.7                                   | same                                                                    |
+| Sound over voice that cuts it      | 800 ms, plus the silence above        | `CUT_SOUND_MS`, `session.logic.ts`                                      |
+| Words over voice that cut it       | 4                                     | `LONG_UTTERANCE_WORDS`, `echo.logic.ts`                                 |
+| Voice's tail, still over it        | 150 ms                                | `VOICE_TAIL_MS`, same                                                   |
+| Transcript overdue                 | 1.5 s after the turn ends             | `TRANSCRIPT_WAIT_MS`, `session.logic.ts`                                |
 | Microphone frame                   | 40 ms; over 16 KB is silently dropped | `FRAME_MS`, `pcm.logic.ts`; `MAX_AUDIO_FRAME_BYTES`, `session.logic.ts` |
 | Played report                      | about 100 ms                          | `REPORT_EVERY_MS`, `playbackWorklet.ts`                                 |
 | Assumed microphone latency         | 150 ms                                | `voiceModeAudio.ts`                                                     |
 | Echo guard after the assistant     | 300 ms                                | `session.logic.ts`                                                      |
 | Extra after an interruption        | 500 ms                                | same                                                                    |
-| Wait for a transcript              | 2 s                                   | `latestUserTurn`, same                                                  |
+| An act's wait for a transcript     | 2 s                                   | `latestUserTurn`, same                                                  |
 | Quiet before system notes are sent | 1.5 s                                 | `NOTE_QUIET_MS`, same                                                   |
 | Idle end, session limit            | 2 min, 30 min                         | same                                                                    |
 | Key request, socket, configuration | 15 s, 10 s, 15 s                      | `keyEndpoint.logic.ts`, `realtimeSocket.ts`, `session.logic.ts`         |
@@ -439,14 +469,15 @@ Since 2026-12-24 each session records numbers about itself in this browser's sto
 `t3code:custom:voice-mode:measures:v1`. Settings › Custom T3 › Voice mode › Recent sessions shows the latest
 five, and copies or clears all 50.
 
-| Recorded                      | Means                                                                                                                                                                   |
-| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `startMs`                     | Each start step: microphone (the prompt included), key, socket, configuration                                                                                           |
-| `replyMs`                     | From OpenAI saying the turn ended to the first reply audio arriving: `direct`, or `afterTool`. Add the 500 ms of silence, and the output latency, for what Thomas feels |
-| `tools`                       | Per tool: how often, how long, and which error codes                                                                                                                    |
-| `turns`, `turnsOverAssistant` | How many turns, and how many couldn't act because of the echo guard                                                                                                     |
-| `tokens`, `responses`, `usd`  | What OpenAI reported, and its estimated cost                                                                                                                            |
-| `microphoneSeconds`           | Audio sent, silence included                                                                                                                                            |
+| Recorded                      | Means                                                                                                                                                                                                                 |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `startMs`                     | Each start step: microphone (the prompt included), key, socket, configuration                                                                                                                                         |
+| `replyMs`                     | From OpenAI saying the turn ended to the first reply audio arriving: `direct`, or `afterTool`. Over voice it starts once voice has finished. Add the 500 ms of silence, and the output latency, for what Thomas feels |
+| `tools`                       | Per tool: how often, how long, and which error codes                                                                                                                                                                  |
+| `turns`, `turnsOverAssistant` | How many turns, and how many couldn't act because of the echo guard                                                                                                                                                   |
+| `turnsIgnored`                | How many turns got no answer: no words, "um", or voice's own sound                                                                                                                                                    |
+| `tokens`, `responses`, `usd`  | What OpenAI reported, and its estimated cost                                                                                                                                                                          |
+| `microphoneSeconds`           | Audio sent, silence included                                                                                                                                                                                          |
 
 **Only numbers and closed codes.** `VoiceMeasureEvent` has no field for words, titles, arguments, results or IDs.
 A model or tool name voice doesn't know is counted as `unknown`, and an error that isn't a plain code as `other`.
@@ -554,7 +585,7 @@ zones.
 On the speaker, with the volume up, in a real room:
 
 1. Let the assistant read something long and stay silent. No turn should start, and nothing should be sent.
-2. Talk over it. It should stop at once, and know which part was heard.
+2. Say "wait" over it. It should stop within about a second, and know which part was heard.
 3. Ask for a new thread, then change one thing before saying yes. Only the changed one should start.
 4. Say "wait, no" while it is reading a thread. No act should follow.
 5. Answer a thread with several questions in one go.
@@ -596,8 +627,9 @@ dropped connection the Mac shows the acts but neither captions nor Copy; the pho
 | "That thread isn't asking for a reply"       | An `answer` that picked an option, or the model misread `not-asked`. After a request, see `request-gone`                                                                                                                                             | `no-pending-request` in `ERROR_HINTS`                   |
 | An answer is refused as changed              | The thread asked something new, someone else answered it, or reading it again failed                                                                                                                                                                 | `questionsRead`, `questionSignature`                    |
 | It gives a reason that isn't in the code     | The model made it up; the code is all it was given                                                                                                                                                                                                   | `ACTING_INSTRUCTIONS`                                   |
-| It interrupts itself                         | Its own audio is reaching the microphone                                                                                                                                                                                                             | Echo cancellation, speaker volume                       |
-| It answers noises                            | The speech threshold is too low for the room                                                                                                                                                                                                         | `SERVER_VAD`                                            |
+| It interrupts itself                         | Its own audio is reaching the microphone, for 800 ms or as four words it didn't say                                                                                                                                                                  | Echo cancellation, speaker volume                       |
+| It answers noises                            | They were transcribed as words. In quiet any word is answered, unless the model stays silent                                                                                                                                                         | `SERVER_VAD`, `#decide`                                 |
+| It ignores something he said over it         | A short phrase that neither stops nor answers it, or its transcript failed                                                                                                                                                                           | `wordsOverVoice`, `turnsIgnored`                        |
 | It picks the wrong thread                    | Word matching favored another title                                                                                                                                                                                                                  | `findThreads` scoring                                   |
 | It never leaves "Connecting…"                | An unanswered microphone prompt. The other three steps give up within 15 s each                                                                                                                                                                      | [Starting](#starting)                                   |
 | "Voice disconnected" partway through         | The socket dropped                                                                                                                                                                                                                                   | Start again; there is no resume                         |

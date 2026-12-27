@@ -434,6 +434,7 @@ describe("the tool host", () => {
       "get_thread_status",
       "get_activity",
       "get_past_conversation",
+      "stay_silent",
     ]);
     expect(host.instructions()).toContain('"Retry webhooks" (t1)');
     expect(await host.call("get_attention", "")).toEqual({ error: "tool-not-found" });

@@ -36,15 +36,20 @@ export interface ServerVad {
   readonly interrupt_response: boolean;
 }
 
-/** The note's server VAD defaults (§2). */
+/** The API's defaults, except where a reason is given. */
 export const SERVER_VAD: ServerVad = {
   type: "server_vad",
-  threshold: 0.5,
+  // The default 0.5 took a room's sounds, and voice's own, for speech.
+  threshold: 0.7,
   prefix_padding_ms: 300,
   silence_duration_ms: 500,
-  create_response: true,
-  interrupt_response: true,
+  // The page decides what to answer and when to stop voice (`session.logic.ts`).
+  create_response: false,
+  interrupt_response: false,
 };
+
+/** Filters the microphone before turn detection: `far_field` is for a laptop's or a phone's own. */
+export const NOISE_REDUCTION = { type: "far_field" } as const;
 
 export type ClientEvent =
   | {
@@ -78,7 +83,8 @@ export type ClientEvent =
       readonly event_id?: string;
       readonly response?: Readonly<Record<string, unknown>>;
     }
-  | { readonly type: "response.cancel" }
+  | { readonly type: "response.cancel"; readonly response_id?: string }
+  | { readonly type: "conversation.item.delete"; readonly item_id: string }
   | {
       readonly type: "conversation.item.truncate";
       readonly item_id: string;
@@ -114,6 +120,7 @@ export function sessionUpdate(settings: SessionSettings): ClientEvent {
         input: {
           format: { type: "audio/pcm", rate: AUDIO_RATE },
           transcription: { model: TRANSCRIBE_MODEL, language: "en" },
+          noise_reduction: NOISE_REDUCTION,
           turn_detection: settings.turnDetection,
         },
         output: {

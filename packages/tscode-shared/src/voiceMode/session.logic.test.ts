@@ -140,13 +140,28 @@ function harness(options: Partial<VoiceSessionOptions> = {}) {
     hosts,
     cancels: () => cancels,
     setRunning: (value: boolean) => (running = value),
-    /** Starts and answers the configuration, as the server does. */
-    async live(): Promise<void> {
+    /** Starts and answers the configuration, as the server does; the greeting comes and goes. */
+    async live(greeted = true): Promise<void> {
       const started = session.start();
       await vi.waitFor(() => expect(transport.of("session.update")).toHaveLength(1));
       transport.emit({ type: "session.created", session: {} });
       transport.emit({ type: "session.updated", session: {} });
       await started;
+      if (!greeted) return;
+      for (const type of ["response.created", "response.done"])
+        transport.emit({ type, response: { id: "greeting", status: "completed" } });
+      transport.sent.splice(transport.sent.findIndex(({ type }) => type === "response.create"));
+    },
+    /** A turn of Thomas's, and its transcript. */
+    speak(id: string, text = "Go on."): void {
+      transport.emit({ type: "input_audio_buffer.speech_started", item_id: id });
+      transport.emit({ type: "input_audio_buffer.speech_stopped", item_id: id });
+      this.transcribe(id, text);
+    },
+    /** A turn's transcript, or that it failed. */
+    transcribe(id: string, transcript: string | undefined): void {
+      const type = `conversation.item.input_audio_transcription.${transcript === undefined ? "failed" : "completed"}`;
+      transport.emit({ type, item_id: id, transcript });
     },
   };
 }
@@ -191,10 +206,16 @@ describe("the voice session (voice design §1, §3)", () => {
         type: "realtime",
         tools: [TOOL],
         tracing: null,
-        audio: { input: { turn_detection: { type: "server_vad" } } },
+        audio: {
+          input: {
+            noise_reduction: { type: "far_field" },
+            // The page decides what is answered and what stops voice.
+            turn_detection: { create_response: false, interrupt_response: false },
+          },
+        },
       });
       expect(update?.session).not.toHaveProperty("max_output_tokens");
-      expect(states(h.states)).toEqual(["connecting", "listening"]);
+      expect(states(h.states)).toEqual(["connecting", "thinking", "listening"]);
       expect(h.session.view()).toMatchObject({
         state: "listening",
         muted: false,
@@ -371,11 +392,8 @@ describe("the voice session (voice design §1, §3)", () => {
       await h.live();
       expect(h.session.audio(frame)).toEqual({ accepted: true });
 
-      h.transport.emit({
-        type: "input_audio_buffer.speech_stopped",
-        item_id: "item_1",
-        audio_end_ms: 900,
-      });
+      h.transport.emit({ type: "input_audio_buffer.speech_started", item_id: "item_1" });
+      h.transport.emit({ type: "input_audio_buffer.speech_stopped", item_id: "item_1" });
       expect(h.session.view().state).toBe("thinking");
       expect(h.session.audio(frame)).toEqual({ accepted: true });
 
@@ -436,6 +454,7 @@ describe("the voice session (voice design §1, §3)", () => {
       h.session.note("A skill finished.");
       await vi.advanceTimersByTimeAsync(5_000);
       speak("speech_stopped", "u1");
+      h.transcribe("u1", "Do it.");
       respond("response.created", "resp_1");
       h.transport.emit({
         type: "response.function_call_arguments.done",
@@ -460,6 +479,7 @@ describe("the voice session (voice design §1, §3)", () => {
       // Speaking again starts the wait over.
       speak("speech_started", "u2");
       speak("speech_stopped", "u2");
+      h.transcribe("u2", "Thanks.");
       respond("response.created", "resp_3");
       respond("response.done", "resp_3");
       await vi.advanceTimersByTimeAsync(1_499);
@@ -600,12 +620,7 @@ describe("the voice session (voice design §1, §3)", () => {
     it("tells each call which turn of Thomas's began its response, even if he speaks again", async () => {
       const h = harness();
       await h.live();
-      h.transport.emit({ type: "input_audio_buffer.speech_started", item_id: "u1" });
-      h.transport.emit({
-        type: "input_audio_buffer.speech_stopped",
-        item_id: "u1",
-        audio_end_ms: 0,
-      });
+      h.speak("u1");
       h.transport.emit({ type: "response.created", response: { id: "resp_1" } });
       const call = (id: string) =>
         h.transport.emit({
@@ -627,12 +642,7 @@ describe("the voice session (voice design §1, §3)", () => {
       const h = harness();
       await h.live();
       const lookup = (id: string) => {
-        h.transport.emit({ type: "input_audio_buffer.speech_started", item_id: id });
-        h.transport.emit({
-          type: "input_audio_buffer.speech_stopped",
-          item_id: id,
-          audio_end_ms: 0,
-        });
+        h.speak(id);
         h.transport.emit({ type: "response.created", response: { id: `resp_${id}` } });
         h.transport.emit({
           type: "response.function_call_arguments.done",
@@ -652,46 +662,39 @@ describe("the voice session (voice design §1, §3)", () => {
       expect(h.session.view()).toMatchObject({ selectedKey: "env:b", selectionVersion: 1 });
     });
 
-    it("binds a response the core asked for to the turn it was asked under, not one begun since", async () => {
+    it("binds each response to the turn it was asked for, though Thomas speaks before it begins", async () => {
       const h = harness();
       await h.live();
-      const call = (response: string, id: string) =>
+      const call = (response: string) =>
         h.transport.emit({
           type: "response.function_call_arguments.done",
           response_id: response,
-          item_id: `item_${id}`,
-          call_id: id,
+          call_id: `call_${response}`,
           name: "get_attention",
           arguments: "{}",
         });
-      h.transport.emit({ type: "input_audio_buffer.speech_started", item_id: "u1" });
-      h.transport.emit({
-        type: "input_audio_buffer.speech_stopped",
-        item_id: "u1",
-        audio_end_ms: 0,
-      });
+      h.speak("u1");
       h.transport.emit({ type: "response.created", response: { id: "resp_1" } });
       // u1's response calls a tool; once it answers, the core asks for a continuation.
-      call("resp_1", "call_1");
+      call("resp_1");
       h.transport.emit({ type: "response.done", response: { id: "resp_1", status: "completed" } });
       h.calls[0]?.resolve({});
-      await vi.waitFor(() => expect(h.transport.of("response.create")).toHaveLength(1));
-      // An unrelated error doesn't unbind it. Thomas starts again before it begins, so it and his
-      // turn's response could arrive in either order: it answers no turn.
-      h.transport.emit({ type: "error", error: { code: "unrelated" } });
-      h.transport.emit({ type: "input_audio_buffer.speech_started", item_id: "u2" });
+      await vi.waitFor(() => expect(h.transport.of("response.create")).toHaveLength(2));
+      // It hasn't begun when Thomas speaks again. His own answer waits its turn, so that the two
+      // can't be taken for each other, and the one before is cancelled as it begins.
+      h.speak("u2");
+      expect(h.transport.of("response.create")).toHaveLength(2);
       h.transport.emit({ type: "response.created", response: { id: "resp_2" } });
-      call("resp_2", "call_2");
-      // A response first seen while he is still speaking, or never seen created, answers none.
-      h.transport.emit({ type: "response.created", response: { id: "resp_3" } });
-      call("resp_3", "call_3");
-      call("resp_unseen", "call_4");
-      expect(h.calls.map((pending) => pending.turn)).toEqual([
-        "u1",
-        undefined,
-        undefined,
-        undefined,
+      expect(h.transport.of("response.cancel")).toEqual([
+        { type: "response.cancel", response_id: "resp_2" },
       ]);
+      expect(h.transport.of("response.create")).toHaveLength(3);
+      call("resp_2");
+      h.transport.emit({ type: "response.created", response: { id: "resp_3" } });
+      call("resp_3");
+      // One that was never seen created answers none.
+      call("resp_unseen");
+      expect(h.calls.map((pending) => pending.turn)).toEqual(["u1", "u1", "u2", undefined]);
     });
 
     it.each([
@@ -700,10 +703,6 @@ describe("the voice session (voice design §1, §3)", () => {
     ])("gives a late tool result's continuation to %s", async (_, newerCalls, turn) => {
       const h = harness();
       await h.live();
-      const speak = (id: string) => {
-        h.transport.emit({ type: "input_audio_buffer.speech_started", item_id: id });
-        h.transport.emit({ type: "input_audio_buffer.speech_stopped", item_id: id });
-      };
       const respond = (id: string, type: "response.created" | "response.done") =>
         h.transport.emit({ type, response: { id, status: "completed" } });
       const call = (response: string) =>
@@ -714,11 +713,11 @@ describe("the voice session (voice design §1, §3)", () => {
           name: "get_attention",
           arguments: "{}",
         });
-      speak("u1");
+      h.speak("u1");
       respond("resp_1", "response.created");
       call("resp_1");
       respond("resp_1", "response.done");
-      speak("u2");
+      h.speak("u2");
       respond("resp_2", "response.created");
       if (newerCalls) call("resp_2");
       for (const pending of h.calls) pending.resolve({});
@@ -726,106 +725,33 @@ describe("the voice session (voice design §1, §3)", () => {
         expect(h.transport.of("conversation.item.create")).toHaveLength(newerCalls ? 2 : 1),
       );
       respond("resp_2", "response.done");
-      expect(h.transport.of("response.create")).toHaveLength(1);
+      expect(h.transport.of("response.create")).toHaveLength(3);
       respond("resp_3", "response.created");
       call("resp_3");
       expect(h.calls.at(-1)?.turn).toBe(turn);
     });
 
-    it("answers no turn when Thomas's response and a pending continuation could arrive in either order", async () => {
+    it("answers no turn with a response created without an ID, and the next turn with its own", async () => {
       const h = harness();
       await h.live();
-      const call = (response: string, id: string) =>
+      const call = (response: string) =>
         h.transport.emit({
           type: "response.function_call_arguments.done",
           response_id: response,
-          item_id: `item_${id}`,
-          call_id: id,
+          call_id: `call_${response}`,
           name: "get_attention",
           arguments: "{}",
         });
-      h.transport.emit({ type: "input_audio_buffer.speech_started", item_id: "u1" });
-      h.transport.emit({
-        type: "input_audio_buffer.speech_stopped",
-        item_id: "u1",
-        audio_end_ms: 0,
-      });
-      h.transport.emit({ type: "response.created", response: { id: "resp_1" } });
-      call("resp_1", "call_1");
-      h.transport.emit({ type: "response.done", response: { id: "resp_1", status: "completed" } });
-      h.calls[0]?.resolve({});
-      await vi.waitFor(() => expect(h.transport.of("response.create")).toHaveLength(1));
-      // u2 begins and ends with the continuation still pending; then both responses arrive.
-      h.transport.emit({ type: "input_audio_buffer.speech_started", item_id: "u2" });
-      h.transport.emit({
-        type: "input_audio_buffer.speech_stopped",
-        item_id: "u2",
-        audio_end_ms: 0,
-      });
-      h.transport.emit({ type: "response.created", response: { id: "resp_vad" } });
-      h.transport.emit({ type: "response.created", response: { id: "resp_continued" } });
-      call("resp_vad", "call_2");
-      call("resp_continued", "call_3");
-      // Past the overlap, a fresh turn is attributed normally.
-      h.transport.emit({
-        type: "response.done",
-        response: { id: "resp_vad", status: "completed" },
-      });
-      h.transport.emit({
-        type: "response.done",
-        response: { id: "resp_continued", status: "completed" },
-      });
-      h.transport.emit({ type: "input_audio_buffer.speech_started", item_id: "u3" });
-      h.transport.emit({
-        type: "input_audio_buffer.speech_stopped",
-        item_id: "u3",
-        audio_end_ms: 0,
-      });
-      h.transport.emit({ type: "response.created", response: { id: "resp_4" } });
-      call("resp_4", "call_4");
-      expect(h.calls.map((pending) => pending.turn)).toEqual(["u1", undefined, undefined, "u3"]);
-    });
-
-    it("answers no turn after a response created without an ID, until Thomas speaks with nothing pending", async () => {
-      const h = harness();
-      await h.live();
+      h.speak("u1");
       h.transport.emit({ type: "response.created", response: {} });
-      h.transport.emit({ type: "input_audio_buffer.speech_started", item_id: "u1" });
-      h.transport.emit({
-        type: "input_audio_buffer.speech_stopped",
-        item_id: "u1",
-        audio_end_ms: 0,
-      });
-      h.transport.emit({ type: "response.created", response: { id: "resp_1" } });
-      h.transport.emit({
-        type: "response.function_call_arguments.done",
-        response_id: "resp_1",
-        item_id: "item_1",
-        call_id: "call_1",
-        name: "get_attention",
-        arguments: "{}",
-      });
-      h.transport.emit({ type: "response.done", response: { id: "resp_1", status: "cancelled" } });
-      // The ID-less response ends (its done names an ID never seen created); the next turn is clean.
+      call("resp_lost");
       h.transport.emit({
         type: "response.done",
         response: { id: "resp_lost", status: "completed" },
       });
-      h.transport.emit({ type: "input_audio_buffer.speech_started", item_id: "u2" });
-      h.transport.emit({
-        type: "input_audio_buffer.speech_stopped",
-        item_id: "u2",
-        audio_end_ms: 0,
-      });
+      h.speak("u2");
       h.transport.emit({ type: "response.created", response: { id: "resp_2" } });
-      h.transport.emit({
-        type: "response.function_call_arguments.done",
-        response_id: "resp_2",
-        item_id: "item_2",
-        call_id: "call_2",
-        name: "get_attention",
-        arguments: "{}",
-      });
+      call("resp_2");
       expect(h.calls.map((pending) => pending.turn)).toEqual([undefined, "u2"]);
     });
 
@@ -903,65 +829,53 @@ describe("the voice session (voice design §1, §3)", () => {
       h.transport.emit(created("resp_1"));
       h.transport.emit(call());
       h.transport.emit(done("resp_1"));
-      // Thomas speaks during the tool call; server VAD starts its own reply.
-      h.transport.emit({
-        type: "input_audio_buffer.speech_started",
-        item_id: "item_5",
-      });
-      h.transport.emit({
-        type: "input_audio_buffer.speech_stopped",
-        item_id: "item_5",
-      });
+      // Thomas speaks during the tool call, and gets his own reply.
+      h.speak("item_5");
       h.transport.emit(created("resp_2"));
       h.calls[0]?.resolve({ ok: true });
       await settle();
       expect(h.transport.of("conversation.item.create")).toHaveLength(1);
-      expect(h.transport.of("response.create")).toEqual([]);
-      h.transport.emit(done("resp_2"));
       expect(h.transport.of("response.create")).toHaveLength(1);
+      h.transport.emit(done("resp_2"));
+      expect(h.transport.of("response.create")).toHaveLength(2);
       expect(h.session.view().state).toBe("thinking");
       h.transport.emit(created("resp_3"));
       h.transport.emit(done("resp_3"));
       expect(h.session.view().state).toBe("listening");
-      expect(h.transport.of("response.create")).toHaveLength(1);
+      expect(h.transport.of("response.create")).toHaveLength(2);
     });
 
     it("asks again after a refused response.create, once the active response ends", async () => {
       const h = harness();
       await h.live();
-      h.transport.emit(call());
-      h.transport.emit(done("resp_1"));
-      h.calls[0]?.resolve({ ok: true });
-      await settle();
-      expect(h.transport.of("response.create")).toHaveLength(1);
-      // A VAD reply started first, so the server refuses the request.
-      h.transport.emit(created("resp_2"));
+      h.transport.emit(created("resp_1"));
+      h.transport.emit(audioDelta(200));
+      h.speak("u1", "Wait.");
+      const [create] = h.transport.of("response.create");
+      // The reply he cut hadn't quite ended, so the server refuses the request.
       h.transport.emit({
         type: "error",
-        error: {
-          type: "invalid_request_error",
-          code: "conversation_already_has_active_response",
-        },
+        error: { code: "conversation_already_has_active_response", event_id: create?.event_id },
       });
+      h.session.played({ id: "a1", ms: 40, drained: false });
       expect(h.transport.of("response.create")).toHaveLength(1);
-      h.transport.emit(done("resp_2"));
+      h.transport.emit(done("resp_1", "cancelled"));
       expect(h.transport.of("response.create")).toHaveLength(2);
+      h.transport.emit(created("resp_2"));
+      h.transport.emit(call("resp_2"));
+      expect(h.calls[0]?.turn).toBe("u1");
     });
 
-    it("stops thinking when an error answers the turn instead of a response", async () => {
+    it("stops thinking when its request is refused, but not for another event's error", async () => {
       const h = harness();
       await h.live();
-      h.transport.emit({
-        type: "input_audio_buffer.speech_stopped",
-        item_id: "item_5",
-      });
+      h.speak("item_5");
+      const [create] = h.transport.of("response.create");
+      h.transport.emit({ type: "error", error: { code: "item_not_found" } });
       expect(h.session.view().state).toBe("thinking");
       h.transport.emit({
         type: "error",
-        error: {
-          type: "invalid_request_error",
-          code: "input_audio_buffer_commit_empty",
-        },
+        error: { code: "invalid_value", event_id: create?.event_id },
       });
       expect(h.session.view().state).toBe("listening");
     });
@@ -978,10 +892,7 @@ describe("the voice session (voice design §1, §3)", () => {
     it("settles an awaited turn or request on a response.done with no ID (p11 r2 R1)", async () => {
       const turn = harness();
       await turn.live();
-      turn.transport.emit({
-        type: "input_audio_buffer.speech_stopped",
-        item_id: "item_5",
-      });
+      turn.speak("item_5");
       expect(turn.session.view().state).toBe("thinking");
       turn.transport.emit(done(null));
       expect(turn.session.view().state).toBe("listening");
@@ -1020,9 +931,10 @@ describe("the voice session (voice design §1, §3)", () => {
         type: "input_audio_buffer.speech_stopped",
         item_id: "item_6",
       });
+      h.transcribe("item_6", "Never mind.");
       h.transport.emit(created("resp_3"));
       h.transport.emit(done("resp_3"));
-      expect(h.transport.of("response.create")).toEqual([]);
+      expect(h.transport.of("response.create")).toHaveLength(1);
       expect(h.session.view().state).toBe("listening");
     });
 
@@ -1077,15 +989,15 @@ describe("the voice session (voice design §1, §3)", () => {
       await h.live();
       h.transport.emit(call());
       h.transport.emit(audioDelta(200));
-      h.transport.emit({
-        type: "input_audio_buffer.speech_started",
-        item_id: "item_5",
-      });
+      h.speak("item_5", "Wait.");
       expect(h.flushes).toEqual(["barge-in"]);
+      h.transport.emit(created("resp_2"));
+      h.transport.emit(done("resp_2"));
       h.calls[0]?.resolve({ ok: true });
       await settle();
       expect(h.transport.of("conversation.item.create")).toHaveLength(1);
-      expect(h.transport.of("response.create")).toEqual([]);
+      // Only his own answer.
+      expect(h.transport.of("response.create")).toHaveLength(1);
     });
   });
 
@@ -1116,16 +1028,12 @@ describe("the voice session (voice design §1, §3)", () => {
       expect(h.outputs.map((output) => output.bytes)).toEqual([16_384, 2_816]);
     });
 
-    it("on speech over a reply: flushes, cancels the response and truncates at the played position", async () => {
+    it("on a stop word over a reply: flushes, cancels the response and truncates at the played position", async () => {
       const h = harness();
       await h.live();
       h.transport.emit(audioDelta(300));
       h.session.played({ id: "a1", ms: 140.6, drained: false });
-      h.transport.emit({
-        type: "input_audio_buffer.speech_started",
-        item_id: "item_10",
-        audio_start_ms: 5_000,
-      });
+      h.speak("item_10", "Wait, stop.");
       expect(h.flushes).toEqual(["barge-in"]);
       expect(h.transport.of("response.cancel")).toHaveLength(1);
       expect(h.transport.of("conversation.item.truncate")).toEqual([
@@ -1136,7 +1044,8 @@ describe("the voice session (voice design §1, §3)", () => {
           audio_end_ms: 140,
         },
       ]);
-      expect(h.session.view().state).toBe("listening");
+      // And answers it at once.
+      expect(h.transport.of("response.create")).toHaveLength(1);
       // Audio still arriving for the flushed item isn't played.
       h.transport.emit(audioDelta(100));
       expect(h.outputs).toHaveLength(1);
@@ -1149,10 +1058,7 @@ describe("the voice session (voice design §1, §3)", () => {
       h.transport.emit({ type: "response.done", response: { id: "resp_1" } });
       // The page reports more than main ever received for the item.
       h.session.played({ id: "a1", ms: 900, drained: false });
-      h.transport.emit({
-        type: "input_audio_buffer.speech_started",
-        item_id: "item_10",
-      });
+      h.speak("item_10", "Stop.");
       expect(h.transport.of("response.cancel")).toEqual([]);
       expect(h.transport.of("conversation.item.truncate")).toEqual([
         {
@@ -1190,6 +1096,220 @@ describe("the voice session (voice design §1, §3)", () => {
     });
   });
 
+  describe("whether a turn is answered", () => {
+    /** Voice says something long, all of it generated and none of it played yet. */
+    const talk = (h: ReturnType<typeof harness>, words = "There is no open question.") => {
+      const item = { response_id: "resp_1", item_id: "item_9" };
+      h.transport.emit({ type: "response.created", response: { id: "resp_1" } });
+      h.transport.emit(audioDelta(5_000));
+      h.transport.emit({
+        type: "response.output_audio_transcript.done",
+        ...item,
+        transcript: words,
+      });
+      h.transport.emit({ type: "response.output_audio.done", ...item });
+      h.transport.emit({ type: "response.done", response: { id: "resp_1", status: "completed" } });
+      h.captions.length = 0;
+    };
+    const played = (h: ReturnType<typeof harness>) =>
+      h.session.played({ id: "a1", ms: 5_000, drained: true });
+    const asked = (h: ReturnType<typeof harness>) => h.transport.of("response.create").length;
+    const deleted = (h: ReturnType<typeof harness>) =>
+      h.transport.of("conversation.item.delete").map(({ item_id }) => item_id);
+
+    it.each([
+      ["a sound without words", ""],
+      ["a sound whose transcript failed", undefined],
+      ["its own words", "Open."],
+      ["its own sentence", "There is no open question."],
+      ["its own words garbled", "Beautiful."],
+      ["a stray phrase", "Good morning."],
+    ])("neither cuts voice for %s, nor answers or shows it", async (_, text) => {
+      const events: VoiceMeasureEvent[] = [];
+      const h = harness({ observe: (event) => events.push(event) });
+      await h.live();
+      talk(h);
+      h.transport.emit({ type: "input_audio_buffer.speech_started", item_id: "u1" });
+      h.transport.emit({ type: "input_audio_buffer.speech_stopped", item_id: "u1" });
+      h.transport.emit({
+        type: "conversation.item.input_audio_transcription.delta",
+        item_id: "u1",
+        delta: text ?? "",
+      });
+      h.transcribe("u1", text);
+      expect(h.flushes).toEqual([]);
+      expect(deleted(h)).toEqual(["u1"]);
+      played(h);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(asked(h)).toBe(0);
+      expect(h.captions).toEqual([]);
+      expect(h.session.view().state).toBe("listening");
+      expect(events.filter(({ type }) => type === "ignored")).toHaveLength(1);
+    });
+
+    it.each(["Yes.", "Okay.", "Go ahead.", "The second one."])(
+      "answers %s over voice once it has finished",
+      async (text) => {
+        const h = harness();
+        await h.live();
+        talk(h, "Yes or no: the first one, or the other?");
+        h.speak("u1", text);
+        expect(h.flushes).toEqual([]);
+        expect(asked(h)).toBe(0);
+        played(h);
+        expect(asked(h)).toBe(1);
+        expect(h.captions).toMatchObject([{ role: "user", text }]);
+      },
+    );
+
+    it("cuts voice for long sound before its words arrive, unless told that it may hear itself", async () => {
+      for (const cutOnSound of [undefined, false]) {
+        const h = harness(cutOnSound === undefined ? {} : { cutOnSound: () => cutOnSound });
+        await h.live();
+        talk(h);
+        h.transport.emit({ type: "input_audio_buffer.speech_started", item_id: "u1" });
+        // 800 ms of sound, and the 500 ms of silence before the server would report a stop.
+        await vi.advanceTimersByTimeAsync(1_299);
+        expect(h.flushes).toEqual([]);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(h.flushes).toEqual(cutOnSound === false ? [] : ["barge-in"]);
+        h.transport.emit({ type: "input_audio_buffer.speech_stopped", item_id: "u1" });
+        expect(asked(h)).toBe(0);
+        h.transcribe("u1", "Tell me about the laptop.");
+        expect(h.flushes).toEqual(["barge-in"]);
+        expect(asked(h)).toBe(1);
+      }
+    });
+
+    it("answers a turn begun in quiet once its words arrive, or fail, or are overdue", async () => {
+      const h = harness();
+      await h.live();
+      h.transport.emit({ type: "input_audio_buffer.speech_started", item_id: "u1" });
+      h.transport.emit({ type: "input_audio_buffer.speech_stopped", item_id: "u1" });
+      expect(asked(h)).toBe(0);
+      h.transcribe("u1", "Beautiful.");
+      expect(asked(h)).toBe(1);
+
+      const failed = harness();
+      await failed.live();
+      failed.transport.emit({ type: "input_audio_buffer.speech_started", item_id: "u1" });
+      failed.transport.emit({ type: "input_audio_buffer.speech_stopped", item_id: "u1" });
+      failed.transcribe("u1", undefined);
+      expect(asked(failed)).toBe(1);
+
+      const late = harness();
+      await late.live();
+      late.transport.emit({ type: "input_audio_buffer.speech_started", item_id: "u1" });
+      late.transport.emit({ type: "input_audio_buffer.speech_stopped", item_id: "u1" });
+      await vi.advanceTimersByTimeAsync(1_499);
+      expect(asked(late)).toBe(0);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(asked(late)).toBe(1);
+      // Answered already, so only its caption is left to show.
+      late.transcribe("u1", "Beautiful.");
+      expect(asked(late)).toBe(1);
+      expect(late.captions).toMatchObject([{ text: "Beautiful." }]);
+    });
+
+    it("gives a sound without words in quiet no answer, and asks again for the reply it stopped", async () => {
+      const h = harness();
+      await h.live();
+      h.speak("noise", "");
+      expect([asked(h), deleted(h), h.captions]).toEqual([0, ["noise"], []]);
+      expect(h.session.view().state).toBe("listening");
+
+      h.speak("u1", "What is waiting?");
+      h.transport.emit({ type: "response.created", response: { id: "resp_1" } });
+      h.speak("typing", "");
+      expect(h.transport.of("response.cancel")).toHaveLength(1);
+      expect(asked(h)).toBe(2);
+      // It isn't his words, but nor may an act go for the ones before it.
+      expect(h.session.currentTurn()).toMatchObject({ id: "typing", ignored: true });
+      expect(await h.session.latestUserTurn()).toBeUndefined();
+    });
+
+    it("leaves um and hmm unanswered in the conversation, but takes mm-hmm as a yes", async () => {
+      const h = harness();
+      await h.live();
+      h.speak("u1", "Um.");
+      expect([asked(h), deleted(h)]).toEqual([0, []]);
+      expect(h.captions).toMatchObject([{ text: "Um." }]);
+      talk(h);
+      h.speak("u2", "Uh, hmm.");
+      expect([h.flushes, deleted(h)]).toEqual([[], []]);
+      h.speak("u3", "Mm-hmm.");
+      expect(asked(h)).toBe(0);
+      played(h);
+      expect(asked(h)).toBe(1);
+    });
+
+    it("says nothing and asks for nothing more after stay_silent", async () => {
+      const h = harness();
+      await h.live();
+      h.speak("u1", "And now the weather.");
+      h.transport.emit({ type: "response.created", response: { id: "resp_1" } });
+      h.transport.emit({
+        type: "response.function_call_arguments.done",
+        response_id: "resp_1",
+        call_id: "call_1",
+        name: "stay_silent",
+        arguments: "{}",
+      });
+      h.transport.emit({ type: "response.done", response: { id: "resp_1", status: "completed" } });
+      h.calls[0]?.resolve({ silent: true });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.transport.of("conversation.item.create")).toHaveLength(1);
+      expect(asked(h)).toBe(1);
+      expect(h.outputs).toEqual([]);
+      expect(h.session.view().state).toBe("listening");
+    });
+
+    it("greets once as it connects, unasked and without tools", async () => {
+      const h = harness();
+      await h.live(false);
+      expect(h.transport.of("response.create")).toMatchObject([
+        { response: { tool_choice: "none", instructions: expect.stringContaining("Greet him") } },
+      ]);
+      talk(h, "Hi Thomas, I'm here.");
+      // No turn of his began it.
+      h.transport.emit({
+        type: "response.function_call_arguments.done",
+        response_id: "resp_1",
+        call_id: "call_1",
+        name: "get_attention",
+        arguments: "{}",
+      });
+      expect(h.calls[0]?.turn).toBeUndefined();
+      played(h);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(asked(h)).toBe(1);
+    });
+
+    it("takes his words over the greeting like words over any reply, and answers him instead before it", async () => {
+      const over = harness();
+      await over.live(false);
+      talk(over, "Hi Thomas, I'm here.");
+      over.speak("echo", "Thomas.");
+      expect([over.flushes, deleted(over)]).toEqual([[], ["echo"]]);
+      over.speak("u1", "Wait.");
+      expect(over.flushes).toEqual(["barge-in"]);
+      expect(over.transport.of("response.create")[1]).not.toHaveProperty("response");
+
+      for (const [text, greets] of [
+        ["What is waiting?", false],
+        ["", true],
+      ] as const) {
+        const h = harness();
+        await h.live(false);
+        h.speak("u1", text);
+        // The first is cancelled as it begins, unheard.
+        h.transport.emit({ type: "response.created", response: { id: "resp_0" } });
+        expect(asked(h)).toBe(2);
+        expect("response" in h.transport.of("response.create")[1]!).toBe(greets);
+      }
+    });
+  });
+
   describe("text turns (§10, the live-check harness)", () => {
     it("sends a text turn as a user message and asks for a response, only while listening", async () => {
       const h = harness({ playback: "none" });
@@ -1206,7 +1326,7 @@ describe("the voice session (voice design §1, §3)", () => {
             content: [{ type: "input_text", text: "What is waiting on me?" }],
           },
         },
-        { type: "response.create", event_id: "voice_create_1" },
+        { type: "response.create", event_id: "voice_create_2" },
       ]);
       expect(h.session.view().state).toBe("thinking");
       // Not again until the reply is over.

@@ -139,11 +139,12 @@ function setup(phone: Partial<VoiceModePlatform> = {}, reads: Partial<VoiceReads
       mode.start(thread);
       await vi.advanceTimersByTimeAsync(0);
       emit({ type: "session.updated", session: {} });
+      emit({ type: "response.created", response: { id: "greeting" } });
+      emit({ type: "response.done", response: { id: "greeting", status: "completed" } });
       await vi.advanceTimersByTimeAsync(1_000);
     },
     hear,
-    /** The user says something, and the response answering it begins as `r-<turn>`. */
-    say(turn: string, text: string, startedAt = hear()) {
+    speak(turn: string, text: string, startedAt = hear()) {
       emit({
         type: "input_audio_buffer.speech_started",
         item_id: turn,
@@ -155,8 +156,13 @@ function setup(phone: Partial<VoiceModePlatform> = {}, reads: Partial<VoiceReads
         item_id: turn,
         transcript: text,
       });
+    },
+    /** The user says something, and the response answering it begins as `r-<turn>`. */
+    say(turn: string, text: string, startedAt = hear()) {
+      this.speak(turn, text, startedAt);
       emit({ type: "response.created", response: { id: `r-${turn}` } });
     },
+    asked: () => wire.filter((event) => event.type === "response.create").length,
     /** The tool-calling response ends, and the one that speaks its results comes and goes. */
     finish(response: string) {
       emit({ type: "response.done", response: { id: response, status: "completed" } });
@@ -553,7 +559,7 @@ it("stays muted when Mute was tapped while it connected", async () => {
   await vi.advanceTimersByTimeAsync(0);
   h.emit({ type: "session.updated", session: {} });
   await vi.advanceTimersByTimeAsync(0);
-  expect(h.mode.view().state).toMatchObject({ state: "listening", muted: true });
+  expect(h.mode.view().state).toMatchObject({ state: "thinking", muted: true });
   expect(mutes).not.toContain(false);
 });
 
@@ -884,7 +890,10 @@ it("forgets conversations for good, whatever a running call still brings in", as
   });
 });
 
-/** Voice says `words` for a second, then Thomas speaks `gap` ms after its audio ends. */
+/**
+ * Voice says `words` for a second, then Thomas speaks `gap` ms after its audio ends, or over it when
+ * that is negative. Whether he gets an answer, which begins as `r-y<n>`.
+ */
 async function exchange(
   h: ReturnType<typeof phone>,
   n: number,
@@ -917,7 +926,12 @@ async function exchange(
   // As OpenAI reports it: with the 300 ms kept from before the first word.
   const start = Math.max(0, heard - 300);
   await listen(120);
-  h.say(`y${n}`, said, start);
+  const before = h.asked();
+  h.speak(`y${n}`, said, start);
+  if (gap < 0) h.audio()?.played({ id: `a${n}`, ms: 1_000, drained: true });
+  if (h.asked() === before) return false;
+  h.emit({ type: "response.created", response: { id: `r-y${n}` } });
+  return true;
 }
 
 it("takes a yes said right after voice asks, or over it, but not voice's own words back", async () => {
@@ -925,13 +939,16 @@ it("takes a yes said right after voice asks, or over it, but not voice's own wor
     [80, "Yes, send it.", { status: /sending/u }],
     [400, "Yeah, go ahead.", { status: /sending/u }],
     [-1, "Yes, send it.", { status: /sending/u }],
-    [80, "to the thread", { error: "maybe-echo" }],
-    [-1, "Should I send that", { error: "maybe-echo" }],
+    [80, "to the thread", undefined],
+    [240, "to the thread", { error: "maybe-echo" }],
+    [-1, "Should I send that", undefined],
     [-1, "No, send that to the thread", { error: "maybe-echo" }],
   ] as const) {
     const h = phone();
     await h.start(RELEASE);
-    await exchange(h, 1, "Should I send that to the thread?", gap, said);
+    const answered = await exchange(h, 1, "Should I send that to the thread?", gap, said);
+    expect(answered).toBe(expected !== undefined);
+    if (expected === undefined) continue;
     expect(await h.call("r-y1", "take_action", GO)).toMatchObject(expected);
   }
 });
@@ -948,7 +965,17 @@ it("waits for voice's own words before it trusts others said over them, and asks
     delta: Buffer.alloc(1_000 * 48).toString("base64"),
   });
   h.emit({ type: "response.output_audio_transcript.delta", ...item, delta: "Should I" });
-  h.say("y0", "Go ahead.");
+  h.speak("y0", "Go ahead.");
+  // Known only after his words came, the rest doesn't make them surer.
+  h.emit({
+    type: "response.output_audio_transcript.done",
+    ...item,
+    transcript: "Should I send it?",
+  });
+  h.emit({ type: "response.output_audio.done", ...item });
+  h.emit({ type: "response.done", response: { id: "ask", status: "completed" } });
+  h.audio()?.played({ id: "a1", ms: 1_000, drained: true });
+  h.emit({ type: "response.created", response: { id: "r-y0" } });
   expect(await h.call("r-y0", "take_action", GO)).toMatchObject({ error: "maybe-echo" });
   h.finish("r-y0");
   await vi.advanceTimersByTimeAsync(2_000);
@@ -957,6 +984,78 @@ it("waits for voice's own words before it trusts others said over them, and asks
   h.finish("r-y2");
   await exchange(h, 3, "Sorry, once more?", 80, "Yes");
   expect(await h.call("r-y3", "take_action", GO)).toMatchObject({ status: /sending/u });
+});
+
+it("drops its own sound coming back as words it never said, up to the tail of its reply", async () => {
+  const h = phone();
+  await h.start(RELEASE);
+  const item = { response_id: "long", item_id: "a1" };
+  h.emit({ type: "response.created", response: { id: "long" } });
+  h.emit({
+    type: "response.output_audio.delta",
+    ...item,
+    content_index: 0,
+    delta: Buffer.alloc(4_000 * 48).toString("base64"),
+  });
+  h.emit({ type: "response.output_audio_transcript.done", ...item, transcript: "All is quiet." });
+  h.emit({ type: "response.output_audio.done", ...item });
+  h.emit({ type: "response.done", response: { id: "long", status: "completed" } });
+  const before = h.wire.length;
+  let heard = 0;
+  const listen = async (ms: number) => {
+    for (let at = 0; at < ms; at += 40) {
+      await vi.advanceTimersByTimeAsync(40);
+      heard = h.hear() + 40;
+    }
+  };
+  // OpenAI reports a sound with the 300 ms before it.
+  const echoes = ["I'm.", "Wow.", "God.", "You're here.", "Oh, I'm going.", "한국."];
+  for (const [n, words] of echoes.entries()) {
+    await listen(480);
+    h.speak(`echo${n}`, words, heard - 300);
+  }
+  // Begun as the reply ends, and reported after it.
+  await listen(480);
+  const lastMoments = heard - 300;
+  await listen(120);
+  h.audio()?.played({ id: "a1", ms: 4_000, drained: true });
+  const tail = heard - 200;
+  await listen(400);
+  h.speak("echo6", "Beautiful.", lastMoments);
+  h.speak("echo7", "Good morning.", tail);
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(h.wire.slice(before).filter(({ type }) => type !== "input_audio_buffer.append")).toEqual(
+    [0, 1, 2, 3, 4, 5, 6, 7].map((n) => ({
+      type: "conversation.item.delete",
+      item_id: `echo${n}`,
+    })),
+  );
+  expect(h.mode.view().captions.filter(({ role }) => role === "user")).toEqual([]);
+  // The same word once voice has been quiet is his.
+  h.speak("u1", "Beautiful.");
+  expect(h.wire.at(-1)).toMatchObject({ type: "response.create" });
+});
+
+it("asks for his request again when a sound came between it and the act", async () => {
+  for (const act of [
+    GO,
+    { action: "launch", machine: "Studio", project: "Atlas", prompt: "Look into it." },
+  ]) {
+    const h = phone();
+    await h.start(act === GO ? RELEASE : undefined);
+    h.say("u1", "Do it.");
+    h.emit({
+      type: "response.output_audio.delta",
+      response_id: "r-u1",
+      item_id: "a1",
+      content_index: 0,
+      delta: Buffer.alloc(1_000 * 48).toString("base64"),
+    });
+    h.speak("noise", "");
+    // Its own reply would have taken his words up again, and it gets none.
+    expect(await h.call("r-u1", "take_action", act)).toMatchObject({ error: "not-heard" });
+    expect(h.sent).toEqual([]);
+  }
 });
 
 it.each(["phone", "Mac"])(
@@ -1202,6 +1301,7 @@ it("never puts a later conversation in the feedback on the one before", async ()
   // His words are still being transcribed when he ends voice and starts it about something else.
   h.emit({ type: "input_audio_buffer.speech_started", item_id: "u1", audio_start_ms: h.hear() });
   h.emit({ type: "input_audio_buffer.speech_stopped", item_id: "u1" });
+  await vi.advanceTimersByTimeAsync(1_500);
   h.emit({ type: "response.created", response: { id: "r-u1" } });
   h.ask("r-u1", "submit_voice_feedback", { text: "Voice is slow." });
   await vi.advanceTimersByTimeAsync(100);

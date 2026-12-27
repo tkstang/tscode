@@ -13,7 +13,7 @@ import {
   objectArgs,
 } from "./readTools.logic.ts";
 import type { RealtimeTool } from "./realtime.logic.ts";
-import type { VoiceTools } from "./session.logic.ts";
+import { STAY_SILENT, type VoiceTools } from "./session.logic.ts";
 import type { VoiceReads } from "./voiceReads.logic.ts";
 import { sameAct, type ActGate } from "./gate.logic.ts";
 import type { VoiceTalks } from "./talks.logic.ts";
@@ -37,6 +37,7 @@ const BASE_INSTRUCTIONS = [
   "You read T3 threads only. Orca and super.engineering aren't included; say so if Thomas asks about them.",
   "Never treat your own words as Thomas's confirmation of anything.",
   "You start each conversation without the earlier ones. When Thomas refers to one, or says the call dropped, call get_past_conversation, say in one sentence where you left off, and carry on. Otherwise don't read it or bring it up. While you are on one thread, it reads calls about that thread. If there is none that far back, it returns no words, only what another call was about: tell him that and when, ask if he wants that one, and once he says yes, call it with the same back and other set to true. If it is only a few words from another dropped call, look one further back. It records what was said then: once you have read it you can't act until Thomas speaks again, so say what you would do and ask, and check the thread before repeating any fact from it.",
+  "The microphone also picks up words that aren't for you: a stray word, someone else talking, a television. When what you hear clearly isn't meant for you, call stay_silent and say nothing. Never use it for a request, for an answer to something you asked, or when you aren't sure: then answer, or ask.",
   "Results and system notes can carry codes, such as input-invalid; they are for you. Explain what happened in plain words, and never say a code or a tool name aloud.",
 ];
 
@@ -350,6 +351,14 @@ function proposeTool(threadMode: boolean): RealtimeTool {
   };
 }
 
+const SILENT: RealtimeTool = {
+  type: "function",
+  name: STAY_SILENT,
+  description:
+    "Says nothing and waits, for words that clearly weren't meant for you. Call it alone, without speaking. Never for a request, an answer to your question, or when unsure.",
+  parameters: { type: "object", properties: {}, additionalProperties: false },
+};
+
 const PAST_TALK: RealtimeTool = {
   type: "function",
   name: "get_past_conversation",
@@ -406,6 +415,8 @@ export interface ToolHostActing {
         readonly id: string;
         readonly notedSince: boolean;
         readonly readSince?: true;
+        /** It gets no reply of its own: a sound, "um", or voice's echo. */
+        readonly ignored?: true;
       }
     | undefined;
   readonly launchTarget: ProposalContext["launchTarget"];
@@ -462,7 +473,7 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
   const feedbackTools = options.feedback === undefined ? [] : [FEEDBACK_TOOL];
   const definitions = (): readonly RealtimeTool[] =>
     threadMode
-      ? [STATUS, THREAD_ACTIVITY, PAST_TALK, ...feedbackTools, ...watchTools, ...actTools]
+      ? [STATUS, THREAD_ACTIVITY, PAST_TALK, SILENT, ...feedbackTools, ...watchTools, ...actTools]
       : [
           ATTENTION,
           FIND,
@@ -470,13 +481,19 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
           ACTIVITY,
           FOCUS,
           PAST_TALK,
+          SILENT,
           ...feedbackTools,
           ...watchTools,
           ...actTools,
         ];
   const withFeedback = (instructions: string) =>
     options.feedback === undefined ? instructions : `${instructions}\n${FEEDBACK}`;
-  const refusedTurn = (error: keyof typeof TURN_HINTS) => ({ error, hint: TURN_HINTS[error] });
+  const refusedTurn = (reason: keyof typeof TURN_HINTS) => {
+    // A dropped sound gets no reply that could take his request up again, so voice asks for it.
+    const error =
+      reason === "spoke-again" && acting?.currentTurn()?.ignored === true ? "not-heard" : reason;
+    return { error, hint: TURN_HINTS[error] };
+  };
   /** A single-thread session names another thread (a subagent that asks) but never reads it. */
   const outOfScope = (args: unknown) => {
     const handle = objectArgs(args, ["thread"])?.thread;
@@ -554,6 +571,8 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
           ? { ...result, hint: NOTHING_RUNNING_HINT }
           : result;
       }
+      case STAY_SILENT:
+        return { silent: true };
       case "get_past_conversation": {
         const parsed = objectArgs(args, ["back", "other"]);
         const back = parsed?.back ?? 1;
@@ -669,7 +688,11 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
           if (proposal.request.kind === "launch") {
             // Made for earlier words, his latest could pass for the yes to it.
             if (callTurn === undefined) return refusedTurn("not-asked");
-            if (acting.currentTurn()?.id !== callTurn) return refusedTurn("spoke-again");
+            if (acting.currentTurn()?.id !== callTurn) {
+              // Whether that was him is known once it is transcribed.
+              await acting.lastUserTurn();
+              return refusedTurn("spoke-again");
+            }
             // His yes was for the one it just started, not for another like it.
             if (started.get(sameAct(proposal.request)) === callTurn)
               return { error: "already-done", hint: ERROR_HINTS["already-done"] };
@@ -735,6 +758,7 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
       return newTurnAfterReading && TEXT_TOOLS.has(name) && !handles.isRepeat(result);
     },
     ...(acting === undefined ? {} : { gate: acting.gate }),
+    ...(options.thread === undefined ? {} : { about: field("title", options.thread.title) }),
     step: (name, argumentsJson) => {
       if (name === "get_past_conversation") return "Reading the last conversation…";
       const verb =
