@@ -231,6 +231,8 @@ export function createVoiceMode(platform: VoiceModePlatform) {
   /** The live session's acts owner; skill runs it launched are watched until they finish (V4). */
   let sessionOwner: object | undefined;
   /** As `sessionOwner`, but still the last session's once it has ended. */
+  let lastOwner: object | undefined;
+  /** As `lastOwner`, until he has the conversation forgotten. */
   let copyOwner: object | undefined;
   let sessionHandles: HandleTable | undefined;
   let skillWatches: SkillWatch[] = [];
@@ -306,6 +308,7 @@ export function createVoiceMode(platform: VoiceModePlatform) {
     const thread = startThread;
     const owner = {};
     sessionOwner = owner;
+    lastOwner = owner;
     copyOwner = owner;
     clearWatches();
     const watches = new DoneWatches({
@@ -355,7 +358,7 @@ export function createVoiceMode(platform: VoiceModePlatform) {
               // Its end is what he is talking about.
               const said = await talks.unforgotten();
               // Another conversation may have begun meanwhile, and that one isn't what he reported.
-              const still = copyOwner === owner;
+              const still = lastOwner === owner;
               const transcript = still ? said.join("\n").slice(-FEEDBACK_TRANSCRIPT_MAX) : "";
               return outbox.file(
                 {

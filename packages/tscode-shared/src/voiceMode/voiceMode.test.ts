@@ -377,6 +377,26 @@ describe("starting a thread or a skill", () => {
     ]);
   });
 
+  it("starts one thread when his yes brings the whole request again as well", async () => {
+    const h = setup();
+    await h.start();
+    h.say("u1", "Look into the flaky tests in Atlas.");
+    await h.call("r-u1", "take_action", LAUNCH);
+    h.finish("r-u1");
+    await vi.advanceTimersByTimeAsync(1_000);
+    h.say("u2", "Yes.");
+    const again = { ...LAUNCH, tell_when_done: false };
+    expect(await h.call("r-u2", "take_action", again)).toMatchObject({ offer: "s2" });
+    const start = (offer: string) => ({ action: "start", offer });
+    expect(await h.call("r-u2", "take_action", start("s1"))).toHaveProperty("done");
+    h.finish("r-u2");
+    // Past the time in which the same message counts as a repeat.
+    await vi.advanceTimersByTimeAsync(12_000);
+    h.say("u3", "Yes.");
+    expect(await h.call("r-u3", "take_action", start("s2"))).toMatchObject({ error: "ask-first" });
+    expect(h.sent).toHaveLength(1);
+  });
+
   it("starts the offer he said yes to, whatever else was offered", async () => {
     const h = setup();
     await h.start();
@@ -1118,6 +1138,18 @@ function feedbackTo(owner: { reachable: boolean; endpoint?: string }) {
     },
   };
 }
+
+it("still says what was refused after he has the conversation forgotten", async () => {
+  const feedback = feedbackTo({ reachable: true });
+  const h = setup({ feedback: feedback.platform });
+  await h.start(RELEASE);
+  h.say("u1", "Private words.");
+  await h.mode.forgetTalks();
+  await h.call("r-u0", "take_action", GO);
+  await h.call("r-u1", "submit_voice_feedback", { text: "Voice keeps refusing me." });
+  expect(feedback.filed).toMatchObject([{ refusals: ["not-asked"] }]);
+  expect(JSON.stringify(feedback.filed)).not.toContain("Private");
+});
 
 it("never puts a later conversation in the feedback on the one before", async () => {
   const feedback = feedbackTo({ reachable: true });

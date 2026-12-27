@@ -15,7 +15,7 @@ import {
 import type { RealtimeTool } from "./realtime.logic.ts";
 import type { VoiceTools } from "./session.logic.ts";
 import type { VoiceReads } from "./voiceReads.logic.ts";
-import type { ActGate } from "./gate.logic.ts";
+import { sameAct, type ActGate } from "./gate.logic.ts";
 import type { VoiceTalks } from "./talks.logic.ts";
 import type { VoiceActRequest } from "./intents.logic.ts";
 import {
@@ -691,7 +691,11 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
           },
           fresh,
         );
-        if (typeof offerId === "string" && !("error" in result)) starts.delete(offerId);
+        // The model may have sent the whole request again before it started this.
+        if (offer !== undefined && !("error" in result))
+          for (const [id, other] of starts)
+            if (sameAct(other.proposal.request) === sameAct(offer.proposal.request))
+              starts.delete(id);
         const hint =
           "error" in result
             ? ERROR_HINTS[result.error]
