@@ -70,7 +70,10 @@ export function wordsOverVoice(
   // one is still refused as a possible echo, and voice asks again.
   const plain = words.every(isPlain);
   // Voice read out the options, so choosing one repeats it.
-  const picks = selfHeard === undefined && words.some((word) => PICKS.has(word));
+  const picks =
+    selfHeard === undefined &&
+    words.length < LONG_UTTERANCE_WORDS &&
+    words.some((word) => PICKS.has(word));
   if (
     words.length === 0 ||
     (!plain && !picks && repeats(words, phrases(spoken), selfHeard !== undefined))
@@ -87,6 +90,17 @@ const isPlain = (word: string) => STOPS.has(word) || REPLIES.has(word);
 
 /** Nothing but a "yes", "okay" or "no", which a garbled echo can also turn into. Normalized text. */
 export const onlyPlainAnswer = (heard: string): boolean => phrases(heard).every(isPlain);
+
+/** Such an answer alone, or in front of what voice was saying. Both texts are normalized. */
+export function plainAnswerInEcho(heard: string, spoken: string): boolean {
+  const rest = phrases(heard).filter((word) => !isPlain(word));
+  const said = phrases(spoken);
+  // "Yes, send it" is his: two words of a question don't make an echo of it.
+  return (
+    rest.length === 0 ||
+    (rest.length > 2 && rest.filter((word) => said.includes(word)).length * 2 >= rest.length)
+  );
+}
 
 /** Thinking aloud: um, uh, uhm, er, hmm, mm. */
 const FILLER = /^(?:u+h*m+|u+h+|e+r+m*|h+m+|m+)$/u;

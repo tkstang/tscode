@@ -1179,6 +1179,8 @@ describe("the voice session (voice design §1, §3)", () => {
       // Voice may have read that option out.
       h.speak("u1", "Open one.");
       expect([h.flushes, deleted(h), asked(h)]).toEqual([[], [], 0]);
+      h.speak("echo", "Open one or open two.");
+      expect(deleted(h)).toEqual(["echo"]);
       played(h);
       expect(asked(h)).toBe(1);
     });

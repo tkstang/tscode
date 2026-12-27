@@ -1006,10 +1006,14 @@ it("asks again rather than act on a bare yes over its question, where it hears i
     [80, "Sure.", { error: "maybe-echo" }],
     [240, "Yes.", { status: /sending/u }],
     [-1, "Yes, send it.", { status: /sending/u }],
+    [-1, "Yes, should I send that?", { error: "maybe-echo" }],
   ] as const) {
-    const h = phone({}, undefined, { cutOnSound: () => false });
+    let speaker = true;
+    const h = phone({}, undefined, { cutOnSound: () => !speaker });
     await h.start(RELEASE);
     expect(await exchange(h, 1, "Should I send that to the thread?", gap, said)).toBe(true);
+    // Headphones connected since don't make it his.
+    speaker = false;
     expect(await h.call("r-y1", "take_action", GO)).toMatchObject(expected);
   }
 });

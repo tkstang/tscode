@@ -16,7 +16,13 @@ import {
   type RealtimeTransport,
   type ServerEvent,
 } from "./realtime.logic.ts";
-import { onlyFillers, onlyPlainAnswer, soundsLikeEcho, wordsOverVoice } from "./echo.logic.ts";
+import {
+  onlyFillers,
+  onlyPlainAnswer,
+  plainAnswerInEcho,
+  soundsLikeEcho,
+  wordsOverVoice,
+} from "./echo.logic.ts";
 import { normalizeSpoken } from "./readback.logic.ts";
 import { redact } from "./redact.logic.ts";
 import { SpendMeter } from "./spend.logic.ts";
@@ -293,6 +299,11 @@ interface Turn {
   readonly during: boolean;
   /** It began over the assistant or its tail, so it is judged as words over voice. */
   readonly over: boolean;
+  /**
+   * Voice's own sound could reach the microphone as it began, so sound and short words over it prove
+   * nothing. Kept from then: headphones connected since don't make it his.
+   */
+  readonly selfHeard: boolean;
   /** Not yet `CUT_SOUND_MS` of sound. */
   short: boolean;
   /** Its sound has ended; only its transcript is awaited. */
@@ -691,7 +702,8 @@ export class VoiceSession {
       (turn.onset === undefined ||
         // A garbled echo can be a "yes" that voice never said, and a "yes" over something that
         // asked nothing answers nothing: ask again rather than act on it.
-        (turn.over && (this.#hearsItself() || !asked) && onlyPlainAnswer(said)) ||
+        (turn.over && !asked && onlyPlainAnswer(said)) ||
+        (turn.over && turn.selfHeard && plainAnswerInEcho(said, spoken)) ||
         soundsLikeEcho(said, spoken, {
           during: turn.during,
           complete: complete && !turn.early,
@@ -711,7 +723,7 @@ export class VoiceSession {
     const sources = turn.echoOf.map((item) => live.captions.get(`assistant:${item}`));
     const text = sources.map((source) => source?.text ?? "").join(" ");
     const complete = sources.length > 0 && sources.every((source) => source?.final === true);
-    return { spoken: normalizeSpoken(text), complete, asked: !complete || text.includes("?") };
+    return { spoken: normalizeSpoken(text), complete, asked: text.includes("?") };
   }
 
   /**
@@ -730,7 +742,11 @@ export class VoiceSession {
     else if (onlyFillers(said)) verdict = "leave";
     else if (!turn.over) verdict = "answer";
     else {
-      verdict = wordsOverVoice(said, spoken, this.#hearsItself() ? { asked } : undefined);
+      verdict = wordsOverVoice(
+        said,
+        spoken,
+        turn.selfHeard ? { asked: asked || !complete } : undefined,
+      );
     }
     if (verdict === "drop" || verdict === "leave") {
       const dropped = verdict === "drop";
@@ -746,11 +762,6 @@ export class VoiceSession {
     if (verdict === "cut") this.#bargeIn(live);
     live.owed = true;
     live.greet = false;
-  }
-
-  /** Voice's own sound reaches the microphone, so sound and short words over it prove nothing. */
-  #hearsItself(): boolean {
-    return this.#options.cutOnSound?.() === false;
   }
 
   #turnHeard(live: Live, itemId: string, text: string): void {
@@ -834,6 +845,7 @@ export class VoiceSession {
             playing.length > 0 ? playing : live.lastPlayed === undefined ? [] : [live.lastPlayed],
           during: playing.length > 0 || onset === undefined || sinceVoice < 0,
           over,
+          selfHeard: this.#options.cutOnSound?.() === false,
           short: true,
           stopped: false,
           early: false,
@@ -977,7 +989,7 @@ export class VoiceSession {
     // Muted, it can't be known whether it went on.
     if (this.#live !== live || live.muted) return;
     turn.short = false;
-    if (this.#hearsItself()) return;
+    if (turn.selfHeard) return;
     this.#bargeIn(live);
     this.#derive(live);
   }
