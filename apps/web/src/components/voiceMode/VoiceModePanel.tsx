@@ -8,11 +8,8 @@ import { useEffect, useState } from "react";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
-import type { ActView } from "@t3tools/client-runtime/voice-mode/acts.logic";
-import type {
-  VoiceStateView,
-  VoiceUnavailableCode,
-} from "@t3tools/client-runtime/voice-mode/session.logic";
+import type { ActView } from "@tscode/shared/voice-mode/acts.logic";
+import type { VoiceStateView, VoiceUnavailableCode } from "@tscode/shared/voice-mode/session.logic";
 import { useVoiceMode, voiceActive, voiceMode } from "./voiceModeController";
 import { useVoiceModeDock } from "./useVoiceModeDock";
 

@@ -1,16 +1,7 @@
-import {
-  parseGroupLinks,
-  type GroupLinksDocument,
-} from "@t3tools/client-runtime/mobile-spaces/groupLinks";
-import {
-  parseSpaceSnapshot,
-  type SpaceSnapshot,
-} from "@t3tools/client-runtime/mobile-spaces/snapshot";
+import { parseGroupLinks, type GroupLinksDocument } from "@tscode/shared/mobile-spaces/groupLinks";
+import { parseSpaceSnapshot, type SpaceSnapshot } from "@tscode/shared/mobile-spaces/snapshot";
 
-import {
-  parseSuperpins,
-  type SuperpinsDocument,
-} from "@t3tools/client-runtime/mobile-spaces/superpins";
+import { parseSuperpins, type SuperpinsDocument } from "@tscode/shared/mobile-spaces/superpins";
 import { documentUrl, type SpaceDocument } from "./spacePublisher.logic";
 
 type Failure = "unavailable" | "rejected" | "damaged";

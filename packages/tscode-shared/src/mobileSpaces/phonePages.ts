@@ -3,11 +3,14 @@
 import * as DateTime from "effect/DateTime";
 import * as Atom from "effect/reactivity/Atom";
 
-import { deadlineStore } from "../clock.ts";
-import type { EnvironmentThreadShell } from "../state/models.ts";
-import { isThreadAwaitingUser, nextSnoozeWakeAfter } from "../state/threadList.ts";
-import { effectiveSnoozed } from "../state/threadSettled.ts";
-import type { MobileSpaceList } from "./listLayout.ts";
+import { deadlineStore } from "@t3tools/client-runtime/clock";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import {
+  isThreadAwaitingUser,
+  nextSnoozeWakeAfter,
+} from "@t3tools/client-runtime/state/thread-list";
+import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
+import type { MobileSpaceList } from "@t3tools/client-runtime/state/mobile-space-rows";
 
 const none: ReadonlySet<string> = new Set();
 

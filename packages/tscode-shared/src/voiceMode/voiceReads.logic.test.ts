@@ -1,8 +1,8 @@
-import type { EnvironmentThreadShell } from "../state/models.ts";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
-import { v2Projection } from "../state/orchestrationV2TestFixtures.ts";
+import { v2Projection } from "../../../client-runtime/src/state/orchestrationV2TestFixtures.ts";
 import {
   voiceListedItems,
   voiceListedShells,

@@ -11,10 +11,10 @@ adds. It is on the phone branch, and **no real phone or real voice service has r
 
 ## Where things are
 
-- **Shared:** `packages/client-runtime/src/voiceMode`. `createVoiceMode` in `voiceMode.ts` wires a session together, and
+- **Shared:** `packages/tscode-shared/src/voiceMode`. `createVoiceMode` in `voiceMode.ts` wires a session together, and
   each client passes in its audio, threads and commands. Never copy the gate or the session into an app.
 - **Phone:** `apps/mobile/src/features/voice-mode`, and the native module `apps/mobile/modules/t3-live-voice`.
-- **Hide rules:** `packages/client-runtime/src/mobileSpaces/voiceList.ts`.
+- **Hide rules:** `packages/tscode-shared/src/mobileSpaces/voiceList.ts`.
 
 ## The rules the phone adds
 

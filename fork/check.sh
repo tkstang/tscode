@@ -11,8 +11,8 @@ step() {
   if "$@" > "$logs/$name.log" 2>&1; then echo "ok    $name"; else echo "FAIL  $name"; failed=1; fi
   grep -E "^(error|Found)|^ +(Test Files|Tests) |^ FAIL" "$logs/$name.log"
 }
-checks() { PATH=$PWD/node_modules/.bin:$bin:$PATH effect-tsgo vp check apps/web packages/client-runtime; }
-runtime() { (cd packages/client-runtime && "$bin/vp" test run); }
+checks() { PATH=$PWD/node_modules/.bin:$bin:$PATH effect-tsgo vp check apps/web packages/client-runtime packages/tscode-shared; }
+runtime() { (cd packages/client-runtime && "$bin/vp" test run) && (cd packages/tscode-shared && "$bin/vp" test run); }
 web() { (cd apps/web && "$bin/vp" test run); }
 step check checks
 step runtime-tests runtime

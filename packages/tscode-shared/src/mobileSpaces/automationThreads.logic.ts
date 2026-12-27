@@ -6,7 +6,7 @@
 import {
   resolveThreadListRowStatus,
   type ThreadListRowStatusInput,
-} from "../state/threadStatus.ts";
+} from "@t3tools/client-runtime/state/thread-status";
 import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import { scheduledTaskThreadMode, type ScheduledTask } from "@t3tools/contracts/scheduledTask";

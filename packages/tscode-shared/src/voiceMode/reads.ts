@@ -6,10 +6,16 @@ import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2"
 import type * as Atom from "effect/reactivity/Atom";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
-import type { EnvironmentRegistry } from "../connection/registry.ts";
-import type { EnvironmentProject, EnvironmentThreadShell } from "../state/models.ts";
-import type { createOrchestrationEnvironmentAtoms } from "../state/orchestration.ts";
-import { createEnvironmentRpcQueryAtomFamily, executeAtomQuery } from "../state/runtime.ts";
+import type { EnvironmentRegistry } from "@t3tools/client-runtime/connection";
+import type {
+  EnvironmentProject,
+  EnvironmentThreadShell,
+} from "@t3tools/client-runtime/state/models";
+import type { createOrchestrationEnvironmentAtoms } from "@t3tools/client-runtime/state/orchestration";
+import {
+  createEnvironmentRpcQueryAtomFamily,
+  executeAtomQuery,
+} from "@t3tools/client-runtime/state/runtime";
 import {
   voiceListedItems,
   voiceThreadItems,
@@ -30,7 +36,7 @@ export interface VoiceListScope {
 
 export interface VoiceReadsPlatform<R, ER> {
   readonly registry: AtomRegistry.AtomRegistry;
-  readonly runtime: Atom.AtomRuntime<EnvironmentRegistry | R, ER>;
+  readonly runtime: Atom.AtomRuntime<EnvironmentRegistry.EnvironmentRegistry | R, ER>;
   readonly threadSearch: ReturnType<typeof createOrchestrationEnvironmentAtoms>["threadSearch"];
   readonly machines: () => readonly VoiceMachine[];
   readonly projects: () => readonly EnvironmentProject[];

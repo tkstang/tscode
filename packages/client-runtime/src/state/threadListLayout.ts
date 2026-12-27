@@ -32,7 +32,7 @@ import {
   mobileWaitEqual,
   type MobileSpaceList,
   type MobileWait,
-} from "../mobileSpaces/listLayout.ts";
+} from "./mobileSpaceRows.ts";
 import { formatCompactRelativeElapsed, relativeTimeElapsedMs } from "../relativeTime.ts";
 import { resolveThreadProviderStack, type EnvironmentThreadShell } from "./models.ts";
 import { createInboxReturnTracker } from "./threadInbox.ts";

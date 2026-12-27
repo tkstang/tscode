@@ -1,5 +1,5 @@
 import { copySnapshot } from "./copySnapshot";
-import { ANSWER_OR_NOTE, takesNote } from "@t3tools/client-runtime/answer-notes";
+import { ANSWER_OR_NOTE, takesNote } from "@tscode/shared/answer-notes";
 import { composerRequiresModifier } from "@t3tools/client-runtime/composer-shortcut-context";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
 import { recordingFile } from "../files/voiceWaveform";

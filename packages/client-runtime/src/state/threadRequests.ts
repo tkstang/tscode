@@ -14,7 +14,7 @@ import type {
   ProviderRequestKind,
 } from "@t3tools/contracts/providerPolicy";
 import * as Atom from "effect/reactivity/Atom";
-import { closedUnanswered } from "../answerNotes.ts";
+import { closedUnanswered } from "./closedQuestion.ts";
 import { parseThreadKey, threadKey } from "./entities.ts";
 import {
   getProjectionArrayReplacementIndex,

@@ -1,6 +1,9 @@
 // Custom (tkstang/mobile-voice): the threads everything-level voice may bring up on a phone, by the
 // same hide rules as the Mac's Home.
-import type { EnvironmentProject, EnvironmentThreadShell } from "../state/models.ts";
+import type {
+  EnvironmentProject,
+  EnvironmentThreadShell,
+} from "@t3tools/client-runtime/state/models";
 import {
   describeSidebarFilterRows,
   resolveSpacelessFilteredKeys,

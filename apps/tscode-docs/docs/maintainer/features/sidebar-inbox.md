@@ -36,7 +36,7 @@ previews, unread results and other sections. The regular sidebar keeps [Needs yo
 The heading wording, tooltip and keeping Inbox open across Home and Settings are Mac choices.
 The list and Captains share one view in `sidebarViewStore.ts`. The view resets on reload.
 A fixed Space window has neither button. The Inbox uses the all-Spaces partition in `Sidebar.tsx`,
-the phone's section and badge helpers extracted into `client-runtime/src/mobileSpaces/inboxSections.ts`,
+the phone's section and badge helpers extracted into `tscode-shared/src/mobileSpaces/inboxSections.ts`,
 and the regular thread row with dragging, nesting and the inline answer disabled. Keep the order
 for keyboard navigation and range selection tied to the rows actually shown.
 

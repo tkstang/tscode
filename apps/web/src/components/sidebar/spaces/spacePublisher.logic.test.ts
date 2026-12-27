@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vite-plus/test";
-import type { SpaceSnapshot } from "@t3tools/client-runtime/mobile-spaces/snapshot";
+import type { SpaceSnapshot } from "@tscode/shared/mobile-spaces/snapshot";
 import { DEFAULT_SIDEBAR_SPACES_STATE } from "./sidebarSpaces.logic";
 import {
   publisherEndpoint,

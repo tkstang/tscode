@@ -1,8 +1,8 @@
+import { closedUnanswered } from "@t3tools/client-runtime/state/closed-question";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
   buildPendingUserInputAnswers,
-  closedUnanswered,
   closingAnswers,
   isReplyInText,
   replyInTextAnswers,

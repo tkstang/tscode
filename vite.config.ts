@@ -25,6 +25,7 @@ const TEST_CONFIG_PACKAGES = [
   "apps/server",
   "apps/web",
   "packages/client-runtime",
+  "packages/tscode-shared", // custom
 ];
 
 // `vp test run <file>` from the repo root hands each file to its package's
@@ -308,6 +309,7 @@ export const untranslatedCopy = {
     "apps/mobile/src/**",
     "apps/mobile-nitro/src/**",
     "packages/client-runtime/src/**",
+    "packages/tscode-shared/src/**", // custom
   ],
   excludeFiles: [
     "**/*.{test,spec,story,bench}.{ts,tsx}",
@@ -639,7 +641,11 @@ export default defineConfig({
         rules: { "t3code/no-dom-test-environment": "error" },
       },
       {
-        files: ["packages/client-runtime/src/state/**", "apps/{web,mobile,desktop}/src/**"],
+        files: [
+          "packages/client-runtime/src/state/**",
+          "packages/tscode-shared/src/**", // custom
+          "apps/{web,mobile,desktop}/src/**",
+        ],
         rules: { "t3code/no-rpc-permission-bypass": ["error", { allowRawClientAccess: false }] },
       },
       {
@@ -917,6 +923,7 @@ export default defineConfig({
         files: [
           "apps/mobile/src/**",
           "packages/client-runtime/src/**",
+          "packages/tscode-shared/src/**", // custom
           "packages/contracts/src/**",
           "packages/shared/src/**",
         ],

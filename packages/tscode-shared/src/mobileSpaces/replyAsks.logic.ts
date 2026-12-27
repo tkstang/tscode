@@ -9,7 +9,7 @@ import {
 import * as DateTime from "effect/DateTime";
 
 import { isReplyInText } from "../answerNotes.ts";
-import type { EnvironmentThreadShell } from "../state/models.ts";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 
 /** What one finished run's last reply said. A newer run makes the record stale. */
 export interface ReplyAskRecord {

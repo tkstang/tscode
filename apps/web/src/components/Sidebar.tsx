@@ -399,7 +399,7 @@ import { useSidebarView } from "./sidebar/useSidebarView";
 import { InboxButton, SidebarInbox, undoInboxDismissal } from "./sidebar/inbox/SidebarInbox";
 import { InboxFilters } from "./sidebar/inbox/InboxFilters";
 import { useInbox } from "./sidebar/inbox/useInbox";
-import { countInboxRequests } from "@t3tools/client-runtime/mobile-spaces/inboxSections";
+import { countInboxRequests } from "@tscode/shared/mobile-spaces/inboxSections";
 import {
   SortableThreadRow,
   type SidebarProviderEntry,

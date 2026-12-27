@@ -1,6 +1,6 @@
 // Custom (tkstang/inbox): Inbox shares the thread list's Space and never widens that list.
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { inboxSections } from "@t3tools/client-runtime/mobile-spaces/inboxSections";
+import { inboxSections } from "@tscode/shared/mobile-spaces/inboxSections";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Schema from "effect/Schema";

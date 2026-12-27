@@ -34,7 +34,7 @@ Group links are sent once there has been one.
   content hash after success. If a response is lost, even an edit back to the previous value must be sent.
 - The write token stays encrypted in the browser profile using a key bound to that profile. Scripts running
   in the profile can still use it. Keep the endpoint and credentials out of logs and the repository.
-- The web client re-exports the Space model and membership rules from `packages/client-runtime/src/mobileSpaces/`.
+- The web client re-exports the Space model and membership rules from `packages/tscode-shared/src/mobileSpaces/`.
   Keep the snapshot parser compatible with installed readers and the running service. See [Phone builds](../phone-builds.md)
   before changing the format or merging a new nightly into the phone branch.
 

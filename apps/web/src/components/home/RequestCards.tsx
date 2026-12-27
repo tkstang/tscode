@@ -8,7 +8,7 @@ import {
   setPendingUserInputCustomAnswer,
   takesNote,
   togglePendingUserInputOptionSelection,
-} from "@t3tools/client-runtime/answer-notes";
+} from "@tscode/shared/answer-notes";
 import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import {
   type AtomCommandResult,

@@ -1,9 +1,9 @@
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 
-import type { EnvironmentThreadShell } from "../state/models.ts";
-import type { ThreadListItem } from "../state/threadListLayout.ts";
-import { effectiveSnoozed } from "../state/threadSettled.ts";
+import type { EnvironmentThreadShell } from "./models.ts";
+import type { ThreadListItem } from "./threadListLayout.ts";
+import { effectiveSnoozed } from "./threadSettled.ts";
 
 export interface ThreadListPendingTask extends ScopedProjectRef {
   readonly key: string;

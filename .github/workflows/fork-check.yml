@@ -31,11 +31,12 @@ jobs:
       matrix:
         include:
           - name: Lint and types
-            run: PATH=$PWD/node_modules/.bin:$PATH effect-tsgo vp check apps/web packages/client-runtime fork
+            run: PATH=$PWD/node_modules/.bin:$PATH effect-tsgo vp check apps/web packages/client-runtime packages/tscode-shared fork
           - name: Unit tests
             run: |
               node --test fork/mobile-sync/server.test.ts
               (cd packages/client-runtime && vp test run)
+              (cd packages/tscode-shared && vp test run)
               (cd apps/web && vp test run --project unit)
           - name: Browser tests 1
             browser: 1/4

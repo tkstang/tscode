@@ -7,7 +7,7 @@ import type { ScheduledTask } from "@t3tools/contracts/scheduledTask";
 import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import type { EnvironmentShellStatus } from "@t3tools/client-runtime/state/shell";
-import { compareIso, isLive, type HomeThread } from "@t3tools/client-runtime/state/waiting-for-you";
+import { compareIso, isLive, type HomeThread } from "@tscode/shared/waiting-for-you";
 import * as DateTime from "effect/DateTime";
 
 export {
@@ -17,7 +17,7 @@ export {
   type HomeThread,
   type WaitingItem,
   type WaitingReason,
-} from "@t3tools/client-runtime/state/waiting-for-you";
+} from "@tscode/shared/waiting-for-you";
 
 /**
  * Custom (tkstang/home-hidden): Home lists only the threads the sidebar's Filters list, across

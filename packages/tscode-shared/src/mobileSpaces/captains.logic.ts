@@ -1,8 +1,8 @@
 // Custom (tkstang/captains-list): which threads are captains, their order, and what their latest
 // reply shows. See fork/features/captains-list.md.
-import type { EnvironmentThreadShell } from "../state/models.ts";
-import { resolveThreadActivityTimestamp } from "../state/threadSort.ts";
-import { resolveThreadListRowStatus } from "../state/threadStatus.ts";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
+import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
 
 /** A captain coordinates other threads. Its title says so; nothing else does. */
 export const CAPTAIN_TITLE = /^\[capt(?:ain)?\]\s*/i;

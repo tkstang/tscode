@@ -1,6 +1,6 @@
 // Custom (tkstang/voice): where a launch by voice goes, from the web client's state. See
 // fork/features/voice.md.
-import type { VoiceLaunchPlatform } from "@t3tools/client-runtime/voice-mode/launchTarget";
+import type { VoiceLaunchPlatform } from "@tscode/shared/voice-mode/launchTarget";
 
 import { resolveProjectDefaultProviderModelSelection } from "../../providerInstances";
 import { readProjects } from "../../state/entities";

@@ -9,7 +9,7 @@ import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 
 import { machineLeadsClash, pickMachine, pickNamed, type LaunchTarget } from "./proposals.logic.ts";
-import type { EnvironmentProject } from "../state/models.ts";
+import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import type { VoiceMachine } from "./voiceReads.logic.ts";
 
 export interface VoiceLaunchPlatform {

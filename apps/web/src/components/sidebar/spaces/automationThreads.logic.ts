@@ -1,1 +1,1 @@
-export * from "@t3tools/client-runtime/mobile-spaces/automationThreads.logic";
+export * from "@tscode/shared/mobile-spaces/automationThreads.logic";

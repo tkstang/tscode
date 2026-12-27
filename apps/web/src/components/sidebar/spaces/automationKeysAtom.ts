@@ -1,1 +1,1 @@
-export * from "@t3tools/client-runtime/mobile-spaces/automationKeysAtom";
+export * from "@tscode/shared/mobile-spaces/automationKeysAtom";

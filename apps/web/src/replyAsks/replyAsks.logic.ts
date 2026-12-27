@@ -1,1 +1,1 @@
-export * from "@t3tools/client-runtime/mobile-spaces/replyAsks.logic";
+export * from "@tscode/shared/mobile-spaces/replyAsks.logic";

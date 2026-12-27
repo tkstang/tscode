@@ -1,15 +1,21 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import * as Schema from "effect/Schema";
-import type { EnvironmentProject, EnvironmentThreadShell as Thread } from "../state/models.ts";
-import { buildProjectGroups, pickableProjectGroups } from "../state/projectGrouping.ts";
-import { partitionThreadList } from "../state/threadList.ts";
+import type {
+  EnvironmentProject,
+  EnvironmentThreadShell as Thread,
+} from "@t3tools/client-runtime/state/models";
+import {
+  buildProjectGroups,
+  pickableProjectGroups,
+} from "@t3tools/client-runtime/state/project-grouping";
+import { partitionThreadList } from "@t3tools/client-runtime/state/thread-list";
 import {
   describeSidebarFilterRows,
   resolveSpacelessFilteredKeys,
 } from "./automationThreads.logic.ts";
 import { CAPTAIN_TITLE, resolveCaptains } from "./captains.logic.ts";
-import type { MobileSpaceList } from "./listLayout.ts";
+import type { MobileSpaceList } from "@t3tools/client-runtime/state/mobile-space-rows";
 import { sidebarProjectNamesOf } from "./projectNames.ts";
 import {
   ALL_SPACE_ID,
