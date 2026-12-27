@@ -1,6 +1,7 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 // Custom (tkstang/home-inbox, tkstang/inbox-list): what can be done to the Inbox's selected row,
 // shared by its buttons and its keys.
+import { Fragment } from "react";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
@@ -36,6 +37,7 @@ import { useEnvironmentScope } from "../../state/session";
 import { environmentThreadStateAtom } from "../../state/threads";
 import { threadTriagePermitted } from "../../state/use-orchestration-command";
 import { requestCustomSnooze } from "../customSnoozeDialogStore";
+import { customSnoozeNeedsSeparator, isLastCustomSnooze } from "../lastCustomSnooze";
 import { pickSnoozePreset, resolveSnoozePresets } from "../Sidebar.snooze";
 import { resolveReadToggle } from "../sidebar/calm/rowRead";
 import { useSuperpins } from "../sidebar/superpin/superpinStore";
@@ -277,24 +279,27 @@ export function InboxActions(props: {
               </MenuTrigger>
               <MenuPopup align="start">
                 {presets.map((preset) => (
-                  <MenuItem
-                    key={preset.id}
-                    onClick={() => {
-                      const choice = pickSnoozePreset(
-                        presets,
-                        preset.id,
-                        timestampFormat,
-                        props.environmentId,
-                        messages,
-                      );
-                      if (choice) actions.snooze(choice.snoozedUntil);
-                    }}
-                  >
-                    {preset.label}
-                    <MenuItemDetail>{preset.whenLabel}</MenuItemDetail>
-                  </MenuItem>
+                  <Fragment key={preset.id}>
+                    {/* custom: Last sits with Custom… (tkstang/snooze-last) */}
+                    {isLastCustomSnooze(preset) ? <MenuSeparator /> : null}
+                    <MenuItem
+                      onClick={() => {
+                        const choice = pickSnoozePreset(
+                          presets,
+                          preset.id,
+                          timestampFormat,
+                          props.environmentId,
+                          messages,
+                        );
+                        if (choice) actions.snooze(choice.snoozedUntil);
+                      }}
+                    >
+                      {preset.label}
+                      <MenuItemDetail>{preset.whenLabel}</MenuItemDetail>
+                    </MenuItem>
+                  </Fragment>
                 ))}
-                {presets.length ? <MenuSeparator /> : null}
+                {customSnoozeNeedsSeparator(presets) ? <MenuSeparator /> : null}
                 <MenuItem
                   onClick={async () => {
                     const choice = await requestCustomSnooze();

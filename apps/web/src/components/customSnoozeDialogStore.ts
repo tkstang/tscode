@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { rememberCustomSnooze } from "./lastCustomSnooze";
 
 export type SnoozeChoice = { readonly snoozedUntil: string };
 type Request = { readonly resolve: (choice: SnoozeChoice | null) => void };
@@ -15,5 +16,7 @@ export function requestCustomSnooze(): Promise<SnoozeChoice | null> {
 export function finishCustomSnooze(choice: SnoozeChoice | null) {
   const request = useCustomSnoozeRequest.getState().request;
   useCustomSnoozeRequest.setState({ request: null });
+  // custom: offered again as Last (tkstang/snooze-last)
+  if (choice) rememberCustomSnooze(choice.snoozedUntil);
   request?.resolve(choice);
 }

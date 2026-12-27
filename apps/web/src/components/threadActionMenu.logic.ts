@@ -5,6 +5,7 @@ import type { SnoozePreset } from "@t3tools/client-runtime/state/thread-settled"
 import { mSource, msg } from "gt-react";
 
 import type { MessageResolver } from "../i18n/messages";
+import { customSnoozeNeedsSeparator, isLastCustomSnooze } from "./lastCustomSnooze";
 
 export type ThreadActionMenuId =
   | "find"
@@ -286,11 +287,13 @@ function snoozeChildren(
       id: `snooze:${preset.id}` as const,
       label: preset.label,
       detail: preset.whenLabel,
+      // custom: Last sits with Custom… (tkstang/snooze-last)
+      separatorBefore: isLastCustomSnooze(preset),
     })),
     {
       id: "snooze:custom" as const,
       label: resolve(msg("Custom…")),
-      separatorBefore: presets.length > 0,
+      separatorBefore: customSnoozeNeedsSeparator(presets),
     },
   ];
 }

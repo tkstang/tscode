@@ -295,3 +295,37 @@ it("sends nothing Thomas hasn't seen while a key is held or he is typing", async
     ),
   ).toEqual([]);
 });
+
+it("starts a picked snooze date at 8 AM and offers that time again as Last", async () => {
+  setup();
+  localStorage.removeItem("tkstang:snooze:last");
+  const [one, two] = [threadWithHistory("one", 1), threadWithHistory("two", 1)];
+  using _environment = installFakeEnvironment([listed(one, 5), listed(two, 9)], {
+    acceptCommands: true,
+  });
+  const snoozes = () => dispatchedCommands().filter((command) => command.type === "thread.snooze");
+  await page.viewport(1400, 900);
+  await using _app = await openApp("/home/inbox");
+  await expect.element(page.getByRole("article", { name: "Thread one" })).toBeVisible();
+  await page.getByRole("button", { name: "Snooze Z" }).click();
+  await expect.element(page.getByRole("menuitem", { name: "Indefinitely" })).toBeVisible();
+  expect(page.getByRole("menuitem", { name: /^Last/ }).query()).toBeNull();
+  await page.getByRole("menuitem", { name: "Custom…" }).click();
+  await page.getByLabelText("Date", { exact: true }).click();
+  await page.getByRole("button", { name: /next month/i }).click();
+  await page.getByRole("gridcell").getByText("15", { exact: true }).click();
+  await expect.element(page.getByLabelText("Time", { exact: true })).toHaveValue("08:00");
+  await page.getByRole("button", { name: "Snooze", exact: true }).last().click();
+
+  await vi.waitFor(() => expect(snoozes()).toMatchObject([{ threadId: one.id }]));
+  const snoozedUntil = snoozes()[0]!.snoozedUntil as string;
+  const wake = new Date(snoozedUntil);
+  expect([wake.getDate(), wake.getHours(), wake.getMinutes()]).toEqual([15, 8, 0]);
+  await expect.element(page.getByRole("article", { name: "Thread two" })).toBeVisible();
+  await page.getByRole("button", { name: "Snooze Z" }).click();
+  await page.getByRole("menuitem", { name: /^Last/ }).click();
+  await vi.waitFor(() =>
+    expect(snoozes().at(-1)).toMatchObject({ threadId: two.id, snoozedUntil }),
+  );
+  localStorage.removeItem("tkstang:snooze:last");
+});

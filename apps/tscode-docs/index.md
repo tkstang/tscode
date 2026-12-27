@@ -48,6 +48,7 @@
     - [Answer from the sidebar](docs/maintainer/features/sidebar-answer.md) — Answering a question or approval from its mark in the sidebar.
     - [Notes beside an answer](docs/maintainer/features/answer-notes.md) — Text typed beside a picked option goes with it, and a question can be closed to reply in text.
     - [Bulk send and group selection](docs/maintainer/features/bulk-send.md) — One message to several threads, and acting on several groups together.
+    - [Snooze times](docs/maintainer/features/snooze-last.md) — Snoozing to the last custom time again, and custom dates that start at 8:00 AM.
     - [Split panes](docs/maintainer/features/splits.md) — Up to six threads side by side in a grid.
     - [Open as split](docs/maintainer/features/open-as-split.md) — Opening a selection, a group or a sidebar section as one split.
     - [New thread beside this one](docs/maintainer/features/new-beside.md) — The shortcut that opens a new thread next to the one on screen.

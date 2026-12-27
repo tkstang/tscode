@@ -9,6 +9,7 @@ import { formatWorktreePathForDisplay } from "../../worktreeCleanup";
 import { projectIconTintClassName } from "../../projectIconColors";
 import { contextMenuSourceOf } from "../../contextMenuSource";
 import { requestCustomSnooze } from "../customSnoozeDialogStore";
+import { customSnoozeNeedsSeparator, isLastCustomSnooze } from "../lastCustomSnooze";
 import { useSupportsMultiplePullRequests } from "~/hooks/useSupportsMultiplePullRequests";
 import { useDeadlinePassed } from "~/hooks/useDeadline";
 import { resolveThreadCurrentPullRequestLink } from "@t3tools/client-runtime/thread-pull-requests";
@@ -565,25 +566,28 @@ function SnoozeMenuButton(props: {
           </>
         ) : null}
         {presets.map((preset) => (
-          <MenuItem
-            key={preset.id}
-            onClick={(event) => {
-              event.stopPropagation();
-              const picked = pickSnoozePreset(
-                presets,
-                preset.id,
-                timestampFormat,
-                environmentId,
-                messages,
-              );
-              if (picked) onSnooze(picked);
-            }}
-          >
-            {preset.label}
-            <MenuItemDetail>{preset.whenLabel}</MenuItemDetail>
-          </MenuItem>
+          <Fragment key={preset.id}>
+            {/* custom: Last sits with Custom… (tkstang/snooze-last) */}
+            {isLastCustomSnooze(preset) ? <MenuSeparator /> : null}
+            <MenuItem
+              onClick={(event) => {
+                event.stopPropagation();
+                const picked = pickSnoozePreset(
+                  presets,
+                  preset.id,
+                  timestampFormat,
+                  environmentId,
+                  messages,
+                );
+                if (picked) onSnooze(picked);
+              }}
+            >
+              {preset.label}
+              <MenuItemDetail>{preset.whenLabel}</MenuItemDetail>
+            </MenuItem>
+          </Fragment>
         ))}
-        {presets.length > 0 ? <MenuSeparator /> : null}
+        {customSnoozeNeedsSeparator(presets) ? <MenuSeparator /> : null}
         <MenuItem
           onClick={async (event) => {
             event.stopPropagation();

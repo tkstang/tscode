@@ -31,13 +31,14 @@ import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import * as Schema from "effect/Schema";
-import { type ReactNode, useLayoutEffect, useState } from "react";
+import { Fragment, type ReactNode, useLayoutEffect, useState } from "react";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useDeadlinePassed } from "../../hooks/useDeadline";
 import { observeResize } from "~/lib/observeResize";
 import { useUiStateStore } from "../../uiStateStore";
 import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "../Sidebar.snooze";
 import { requestCustomSnooze } from "../customSnoozeDialogStore";
+import { customSnoozeNeedsSeparator, isLastCustomSnooze } from "../lastCustomSnooze";
 import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import type { ProjectIconColor } from "@t3tools/contracts/project";
@@ -683,24 +684,27 @@ export function SidebarThreadGroup(props: {
                 </MenuSubTrigger>
                 <MenuSubPopup>
                   {presets.map((preset) => (
-                    <MenuItem
-                      key={preset.id}
-                      onClick={() => {
-                        const choice = pickSnoozePreset(
-                          presets,
-                          preset.id,
-                          props.timestampFormat,
-                          environmentId,
-                          m,
-                        );
-                        if (choice) props.onSnooze(choice);
-                      }}
-                    >
-                      {preset.label}
-                      <MenuItemDetail>{preset.whenLabel}</MenuItemDetail>
-                    </MenuItem>
+                    <Fragment key={preset.id}>
+                      {/* custom: Last sits with Custom… (tkstang/snooze-last) */}
+                      {isLastCustomSnooze(preset) ? <MenuSeparator /> : null}
+                      <MenuItem
+                        onClick={() => {
+                          const choice = pickSnoozePreset(
+                            presets,
+                            preset.id,
+                            props.timestampFormat,
+                            environmentId,
+                            m,
+                          );
+                          if (choice) props.onSnooze(choice);
+                        }}
+                      >
+                        {preset.label}
+                        <MenuItemDetail>{preset.whenLabel}</MenuItemDetail>
+                      </MenuItem>
+                    </Fragment>
                   ))}
-                  {presets.length ? <MenuSeparator /> : null}
+                  {customSnoozeNeedsSeparator(presets) ? <MenuSeparator /> : null}
                   <MenuItem
                     onClick={async () => {
                       const choice = await requestCustomSnooze();

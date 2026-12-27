@@ -42,6 +42,17 @@ function startOfLocalDay(ms: number) {
   return day;
 }
 
+// custom: a date starts at 8:00 AM, or an hour from now when that has passed (tkstang/snooze-last)
+function startTimeOn(date: Date) {
+  const now = Date.now();
+  const morning = new Date(date);
+  morning.setHours(8, 0, 0, 0);
+  if (morning.getTime() > now) return localSnoozeTime(morning);
+  const inAnHour = new Date(now + 3_600_000);
+  // Past 11 PM an hour from now is tomorrow, whose time of day has already passed today.
+  return inAnHour.getDate() === date.getDate() ? localSnoozeTime(inAnHour) : "23:59";
+}
+
 export function CustomSnoozeDialog() {
   const gt = useGT();
   const locale = useFormattingLocale();
@@ -54,7 +65,8 @@ export function CustomSnoozeDialog() {
   const [mode, setMode] = useState<CustomSnoozeInput["mode"]>("date");
   const [date, setDate] = useState(initial);
   const [calendarOpen, setCalendarOpen] = useState(false);
-  const [time, setTime] = useState(localSnoozeTime(initial));
+  const [time, setTime] = useState(() => startTimeOn(initial));
+  const [timeEdited, setTimeEdited] = useState(false);
   const [amount, setAmount] = useState("2");
   const [unit, setUnit] = useState<"minutes" | "hours" | "days">("hours");
   const [error, setError] = useState<string | null>(null);
@@ -152,6 +164,7 @@ export function CustomSnoozeDialog() {
                             disabled={{ before: today }}
                             onSelect={(selected) => {
                               setDate(selected);
+                              if (!timeEdited) setTime(startTimeOn(selected));
                               setCalendarOpen(false);
                               setError(null);
                             }}
@@ -170,6 +183,7 @@ export function CustomSnoozeDialog() {
                         value={time}
                         onChange={(event) => {
                           setTime(event.target.value);
+                          setTimeEdited(true);
                           setError(null);
                         }}
                       />

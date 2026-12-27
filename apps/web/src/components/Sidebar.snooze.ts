@@ -13,6 +13,7 @@ import { getFormattingLocale } from "../i18n/runtime";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { serverEnvironment } from "../state/server";
 import { formatShortTimestamp } from "../timestampFormat";
+import { lastCustomSnooze } from "./lastCustomSnooze";
 import { toastManager } from "./ui/toast";
 
 export { snoozeWakeLabel, type SnoozePreset };
@@ -24,7 +25,11 @@ export function resolveSnoozePresets(
   environmentId: EnvironmentId,
   resolve: MessageResolver = mSource,
 ): ReadonlyArray<SnoozePreset> {
-  return resolveSharedSnoozePresets(now, snoozeOptions(timestampFormat, environmentId), resolve);
+  const options = snoozeOptions(timestampFormat, environmentId);
+  // custom: the last custom time, after the presets (tkstang/snooze-last)
+  const last = lastCustomSnooze(now, options.formatTime, options.locale);
+  const presets = resolveSharedSnoozePresets(now, options, resolve);
+  return last ? [...presets, last] : presets;
 }
 
 /** A shown menu choice as picked; see the shared `pickSnoozePreset`. */

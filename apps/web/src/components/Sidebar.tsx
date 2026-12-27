@@ -14,6 +14,7 @@ import {
 } from "./chat/threadContextDrag";
 import { discardComposerDraft } from "../lib/discardComposerDraft";
 import { requestCustomSnooze } from "./customSnoozeDialogStore";
+import { customSnoozeNeedsSeparator, isLastCustomSnooze } from "./lastCustomSnooze";
 import { useAtomValue } from "@effect/atom-react";
 import * as Option from "effect/Option";
 import * as Atom from "effect/reactivity/Atom";
@@ -4552,12 +4553,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           id: `snooze:${preset.id}`,
                           label: preset.label,
                           detail: preset.whenLabel,
+                          // custom: Last sits with Custom… (tkstang/snooze-last)
+                          separatorBefore: isLastCustomSnooze(preset),
                           disabled: !canOperateThreads(selectedThreads, true),
                         })),
                         {
                           id: "snooze:custom",
                           label: gt`Custom…`,
-                          separatorBefore: snoozePresets.length > 0,
+                          separatorBefore: customSnoozeNeedsSeparator(snoozePresets),
                           disabled: !canOperateThreads(selectedThreads, true),
                         },
                       ],

@@ -64,6 +64,10 @@ This is saved on this device, and [another Mac can follow it](spaces.md#use-the-
 
 To see hidden threads again, turn on **Show hidden projects** or **Show hidden threads** in **Filters**. They come back dimmed. A dot on the button means a filter isn't at its default. Use **Unhide thread** or **Unhide project** to undo a hide for good.
 
+## Snooze to the same time again
+
+After you snooze a thread with **Custom…**, every snooze menu also offers **Last**, with that day and time, until it has passed. In **Custom…**, a date you pick starts at 8:00 AM. A time you typed yourself stays when you change the date.
+
 ## Shorten machine names
 
 In **Settings → Custom T3 → Sidebar**, under **Sidebar environment names**, type a nickname beside a machine. Leave it blank to use the real name. Pickers and the rest of Settings keep the real name.
@@ -77,4 +81,4 @@ In **Settings → Custom T3 → Sidebar**, under **Sidebar environment names**, 
 - A hidden thread still lists when it needs you, or when it failed and you haven't seen it.
 - Looks, sorting, nesting, hiding and nicknames are saved on this device only.
 
-How it works: [Calm sidebar](../maintainer/features/sidebar-calm.md), [Sorting and folding](../maintainer/features/sidebar-sort.md), [Nested threads](../maintainer/features/thread-nesting.md), [Hidden threads and filters](../maintainer/features/sidebar-attention.md)
+How it works: [Calm sidebar](../maintainer/features/sidebar-calm.md), [Sorting and folding](../maintainer/features/sidebar-sort.md), [Nested threads](../maintainer/features/thread-nesting.md), [Hidden threads and filters](../maintainer/features/sidebar-attention.md), [Snooze times](../maintainer/features/snooze-last.md)
