@@ -1124,9 +1124,11 @@ describe("the voice session (voice design §1, §3)", () => {
       ["its own sentence", "There is no open question."],
       ["its own words garbled", "Beautiful."],
       ["a stray phrase", "Good morning."],
+      ["a yes to nothing it asked", "Sure."],
+      ["its own sentence garbled", "There is open a question now."],
     ])("neither cuts voice for %s, nor answers or shows it", async (_, text) => {
       const events: VoiceMeasureEvent[] = [];
-      const h = harness({ observe: (event) => events.push(event) });
+      const h = harness({ observe: (event) => events.push(event), cutOnSound: () => false });
       await h.live();
       talk(h);
       h.transport.emit({ type: "input_audio_buffer.speech_started", item_id: "u1" });
@@ -1161,6 +1163,25 @@ describe("the voice session (voice design §1, §3)", () => {
         expect(h.captions).toMatchObject([{ role: "user", text }]);
       },
     );
+
+    it("still takes a request made mostly of voice's words, where it hears itself", async () => {
+      const h = harness({ cutOnSound: () => false });
+      await h.live();
+      talk(h, "The billing thread waits for you to say yes.");
+      h.speak("u1", "Tell the billing thread to go ahead.");
+      expect([h.flushes, asked(h)]).toEqual([["barge-in"], 1]);
+    });
+
+    it("answers any short words over voice where it can't hear itself, once it has finished", async () => {
+      const h = harness();
+      await h.live();
+      talk(h, "Open one, or open two?");
+      // Voice may have read that option out.
+      h.speak("u1", "Open one.");
+      expect([h.flushes, deleted(h), asked(h)]).toEqual([[], [], 0]);
+      played(h);
+      expect(asked(h)).toBe(1);
+    });
 
     it("cuts voice for long sound before its words arrive, unless told that it may hear itself", async () => {
       for (const cutOnSound of [undefined, false]) {
@@ -1209,6 +1230,40 @@ describe("the voice session (voice design §1, §3)", () => {
       late.transcribe("u1", "Beautiful.");
       expect(asked(late)).toBe(1);
       expect(late.captions).toMatchObject([{ text: "Beautiful." }]);
+    });
+
+    it("isn't left silent by a turn whose stop never comes, or a refusal after the end it waits for", async () => {
+      const h = harness();
+      await h.live();
+      h.transport.emit({ type: "input_audio_buffer.speech_started", item_id: "lost" });
+      h.speak("u1", "What is waiting?");
+      expect(asked(h)).toBe(0);
+      await vi.advanceTimersByTimeAsync(1_500);
+      expect(asked(h)).toBe(1);
+
+      const { event_id } = h.transport.of("response.create")[0]!;
+      const code = "conversation_already_has_active_response";
+      h.transport.emit({ type: "error", error: { code, event_id } });
+      expect(asked(h)).toBe(1);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(asked(h)).toBe(2);
+    });
+
+    it("keeps a request apart from the next one when a response ends without its ID", async () => {
+      const h = harness();
+      await h.live();
+      h.speak("u1", "Send it.");
+      h.transport.emit({ type: "response.done", response: { status: "cancelled" } });
+      h.speak("u2", "Wait, don't send it.");
+      h.transport.emit({ type: "response.created", response: { id: "resp_1" } });
+      h.transport.emit({
+        type: "response.function_call_arguments.done",
+        response_id: "resp_1",
+        call_id: "call_1",
+        name: "take_action",
+        arguments: "{}",
+      });
+      expect(h.calls).toMatchObject([{ turn: undefined }]);
     });
 
     it("gives a sound without words in quiet no answer, and asks again for the reply it stopped", async () => {

@@ -182,9 +182,16 @@ function setup(phone: Partial<VoiceModePlatform> = {}, reads: Partial<VoiceReads
 
 const GO = { action: "reply", text: "Go ahead." };
 
-function phone(reads: Partial<VoiceReads> = {}, talks = talkStore()) {
+function phone(
+  reads: Partial<VoiceReads> = {},
+  talks = talkStore(),
+  platform: Partial<VoiceModePlatform> = {},
+) {
   const presence = { value: 1 as number | undefined };
-  const h = setup({ talks, newTurnAfterReading: true, presence: () => presence.value }, reads);
+  const h = setup(
+    { talks, newTurnAfterReading: true, presence: () => presence.value, ...platform },
+    reads,
+  );
   return { ...h, presence };
 }
 
@@ -986,8 +993,29 @@ it("waits for voice's own words before it trusts others said over them, and asks
   expect(await h.call("r-y3", "take_action", GO)).toMatchObject({ status: /sending/u });
 });
 
-it("drops its own sound coming back as words it never said, up to the tail of its reply", async () => {
+it("doesn't take a yes over something that asked nothing for his go-ahead", async () => {
   const h = phone();
+  await h.start(RELEASE);
+  expect(await exchange(h, 1, "Hi Thomas, I'm here.", 80, "Yeah.")).toBe(true);
+  expect(await h.call("r-y1", "take_action", GO)).toMatchObject({ error: "maybe-echo" });
+});
+
+it("asks again rather than act on a bare yes over its question, where it hears itself", async () => {
+  for (const [gap, said, expected] of [
+    [-1, "Yes.", { error: "maybe-echo" }],
+    [80, "Sure.", { error: "maybe-echo" }],
+    [240, "Yes.", { status: /sending/u }],
+    [-1, "Yes, send it.", { status: /sending/u }],
+  ] as const) {
+    const h = phone({}, undefined, { cutOnSound: () => false });
+    await h.start(RELEASE);
+    expect(await exchange(h, 1, "Should I send that to the thread?", gap, said)).toBe(true);
+    expect(await h.call("r-y1", "take_action", GO)).toMatchObject(expected);
+  }
+});
+
+it("drops its own sound coming back as words it never said, up to the tail of its reply", async () => {
+  const h = phone({}, undefined, { cutOnSound: () => false });
   await h.start(RELEASE);
   const item = { response_id: "long", item_id: "a1" };
   h.emit({ type: "response.created", response: { id: "long" } });

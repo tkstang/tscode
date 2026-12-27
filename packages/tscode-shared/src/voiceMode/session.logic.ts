@@ -16,7 +16,7 @@ import {
   type RealtimeTransport,
   type ServerEvent,
 } from "./realtime.logic.ts";
-import { onlyFillers, soundsLikeEcho, wordsOverVoice } from "./echo.logic.ts";
+import { onlyFillers, onlyPlainAnswer, soundsLikeEcho, wordsOverVoice } from "./echo.logic.ts";
 import { normalizeSpoken } from "./readback.logic.ts";
 import { redact } from "./redact.logic.ts";
 import { SpendMeter } from "./spend.logic.ts";
@@ -55,6 +55,8 @@ const NOTE_QUIET_MS = 1_500;
 export const CUT_SOUND_MS = 800;
 /** A transcript this late after a turn's end counts as failed, so the turn isn't left waiting. */
 export const TRANSCRIPT_WAIT_MS = 1_500;
+/** A refused request is made again after this, if no response has ended meanwhile. */
+const REFUSED_RETRY_MS = 1_000;
 /** The tool that ends a response with nothing said. */
 export const STAY_SILENT = "stay_silent";
 /** Voice speaks first, so Thomas hears that it is connected (2026-12-27). */
@@ -293,6 +295,8 @@ interface Turn {
   readonly over: boolean;
   /** Not yet `CUT_SOUND_MS` of sound. */
   short: boolean;
+  /** Its sound has ended; only its transcript is awaited. */
+  stopped: boolean;
   /** It came before all of what voice was saying was known, so only "yes" is surely not an echo. */
   early: boolean;
   /** Runs until it is long, then until its transcript is overdue. */
@@ -344,6 +348,8 @@ class Live {
         cancelled: boolean;
       }
     | undefined;
+  /** A response ended without its ID while one was asked for (OpenAI sends IDs). */
+  unattributed = false;
   createSeq = 0;
   /** The server refused a create because a response is still ending: wait for that end. */
   refused = false;
@@ -679,10 +685,13 @@ export class VoiceSession {
       return undefined;
     const said = normalizeSpoken(turn.text);
     // Read now, not as the turn began: a transcript can arrive after its audio.
-    const { spoken, complete } = this.#spokenBefore(live, turn);
+    const { spoken, complete, asked } = this.#spokenBefore(live, turn);
     const overAssistant =
       turn.overAssistant &&
       (turn.onset === undefined ||
+        // A garbled echo can be a "yes" that voice never said, and a "yes" over something that
+        // asked nothing answers nothing: ask again rather than act on it.
+        (turn.over && (this.#hearsItself() || !asked) && onlyPlainAnswer(said)) ||
         soundsLikeEcho(said, spoken, {
           during: turn.during,
           complete: complete && !turn.early,
@@ -695,12 +704,14 @@ export class VoiceSession {
   }
 
   /** What voice was saying as a turn began, or had just said, and whether that is all of it. */
-  #spokenBefore(live: Live, turn: Turn): { readonly spoken: string; readonly complete: boolean } {
+  #spokenBefore(
+    live: Live,
+    turn: Turn,
+  ): { readonly spoken: string; readonly complete: boolean; readonly asked: boolean } {
     const sources = turn.echoOf.map((item) => live.captions.get(`assistant:${item}`));
-    return {
-      spoken: normalizeSpoken(sources.map((source) => source?.text ?? "").join(" ")),
-      complete: sources.length > 0 && sources.every((source) => source?.final === true),
-    };
+    const text = sources.map((source) => source?.text ?? "").join(" ");
+    const complete = sources.length > 0 && sources.every((source) => source?.final === true);
+    return { spoken: normalizeSpoken(text), complete, asked: !complete || text.includes("?") };
   }
 
   /**
@@ -711,7 +722,7 @@ export class VoiceSession {
     if (turn === undefined || !live.held.delete(turn.id)) return;
     clearTimeout(turn.timer);
     const said = text === undefined ? undefined : normalizeSpoken(text);
-    const { spoken, complete } = this.#spokenBefore(live, turn);
+    const { spoken, complete, asked } = this.#spokenBefore(live, turn);
     turn.early = turn.over && !complete;
     let verdict: ReturnType<typeof wordsOverVoice> | "leave";
     if (said === undefined) verdict = turn.over && turn.short ? "drop" : "answer";
@@ -719,9 +730,7 @@ export class VoiceSession {
     else if (onlyFillers(said)) verdict = "leave";
     else if (!turn.over) verdict = "answer";
     else {
-      // Where voice may hear itself, a long sound shows nothing.
-      const short = turn.short || this.#options.cutOnSound?.() === false;
-      verdict = wordsOverVoice(said, spoken, short);
+      verdict = wordsOverVoice(said, spoken, this.#hearsItself() ? { asked } : undefined);
     }
     if (verdict === "drop" || verdict === "leave") {
       const dropped = verdict === "drop";
@@ -737,6 +746,11 @@ export class VoiceSession {
     if (verdict === "cut") this.#bargeIn(live);
     live.owed = true;
     live.greet = false;
+  }
+
+  /** Voice's own sound reaches the microphone, so sound and short words over it prove nothing. */
+  #hearsItself(): boolean {
+    return this.#options.cutOnSound?.() === false;
   }
 
   #turnHeard(live: Live, itemId: string, text: string): void {
@@ -821,6 +835,7 @@ export class VoiceSession {
           during: playing.length > 0 || onset === undefined || sinceVoice < 0,
           over,
           short: true,
+          stopped: false,
           early: false,
           overAssistant,
           // He may have begun before a note went out, and the server says so only afterwards.
@@ -829,6 +844,10 @@ export class VoiceSession {
           settled: settled.promise,
           settle: settled.resolve,
         };
+        // One whose stop never came would hold back every later answer.
+        for (const earlier of live.held.values()) {
+          if (!earlier.stopped) this.#awaitWords(live, earlier);
+        }
         live.lastTurn = turn;
         live.held.set(turn.id, turn);
         this.#observe({ type: "turn", overAssistant });
@@ -856,15 +875,11 @@ export class VoiceSession {
         live.userSpeaking = false;
         const turn = live.held.get(event.item_id);
         if (turn === undefined) break;
-        clearTimeout(turn.timer);
         if (!turn.over) {
           live.turnEndedAt = this.#now();
           live.toolsSinceTurn = 0;
         }
-        turn.timer = setTimeout(() => {
-          this.#decide(live, turn, undefined);
-          this.#derive(live);
-        }, TRANSCRIPT_WAIT_MS);
+        this.#awaitWords(live, turn);
         break;
       }
       case "response.created": {
@@ -878,7 +893,8 @@ export class VoiceSession {
           });
         }
         if (id === undefined) break;
-        if (!live.responseTurns.has(id)) live.responseTurns.set(id, create?.turn);
+        if (!live.responseTurns.has(id))
+          live.responseTurns.set(id, live.unattributed ? undefined : create?.turn);
         const track = this.#response(live, id);
         track.kind = create?.kind;
         if (create?.cancelled === true) {
@@ -946,12 +962,22 @@ export class VoiceSession {
     this.#derive(live);
   }
 
+  /** A turn's sound is over: its words decide, or their absence once they are overdue. */
+  #awaitWords(live: Live, turn: Turn): void {
+    clearTimeout(turn.timer);
+    turn.stopped = true;
+    turn.timer = setTimeout(() => {
+      this.#decide(live, turn, undefined);
+      this.#derive(live);
+    }, TRANSCRIPT_WAIT_MS);
+  }
+
   /** Sound over voice has gone on too long to be a stray one. */
   #longSound(live: Live, turn: Turn): void {
     // Muted, it can't be known whether it went on.
     if (this.#live !== live || live.muted) return;
     turn.short = false;
-    if (this.#options.cutOnSound?.() === false) return;
+    if (this.#hearsItself()) return;
     this.#bargeIn(live);
     this.#derive(live);
   }
@@ -1253,8 +1279,12 @@ export class VoiceSession {
       id === undefined || id === null
         ? [...live.responses.values()].filter((track) => !track.done)
         : [this.#response(live, id)];
-    // It may be the one that was asked for.
-    if (id === undefined || id === null) live.create = undefined;
+    // Without an ID it may be the one that was asked for, or another: nothing waits for it, and what
+    // starts from here on can't be told apart, so it can't act.
+    if ((id === undefined || id === null) && live.create !== undefined) {
+      live.create = undefined;
+      live.unattributed = true;
+    }
     live.refused = false;
     for (const track of tracks) {
       // Cancelled by a barge-in stays not completed, whatever arrives.
@@ -1361,6 +1391,14 @@ export class VoiceSession {
     live.create = undefined;
     if (code !== ACTIVE_RESPONSE) return;
     live.refused = true;
+    // That end may have come already.
+    live.timers.push(
+      setTimeout(() => {
+        if (!live.refused) return;
+        live.refused = false;
+        this.#derive(live);
+      }, REFUSED_RETRY_MS),
+    );
     if (create.cancelled) return;
     if (create.kind === "answer") live.owed = true;
     else if (create.kind === "greeting") live.greet = true;

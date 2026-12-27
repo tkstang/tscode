@@ -147,10 +147,13 @@ On the Mac it answered turns with no words at all. Since 2026-12-27 the page dec
   the start of what he says next.
 - **Over voice, a stop word cuts it** (stop, wait, hold on, no, actually), and so do four or more words that aren't its
   own. Long sound cuts it before the words are known, except where a client says voice may hear itself.
-- **A short answer over voice waits its turn.** After "yes", "okay", "sure", "go ahead" or a number, voice finishes what
-  it is saying, then answers.
-- **Any other short words over voice are dropped,** with no caption. They are more often voice's own sound, garbled, than
-  Thomas. That includes an option said by its name while voice is still talking.
+- **Short words over voice wait their turn:** voice finishes what it is saying, then answers.
+- **On a phone's speaker, short words over voice are dropped,** with no caption, because there they are more often voice's
+  own sound, garbled. Only "yes", "okay", "sure", "go ahead" or a number count, and only when voice asked something. An
+  option said by its name while voice is still talking is lost there. So is a longer sentence made mostly of the words
+  voice is saying. A stop word always gets through.
+- **A bare "yes" that overlaps voice isn't always enough to act on.** On a phone's speaker, or when voice asked nothing,
+  voice asks once more: against the real service, its own sound came back as "Yes." and "Sure.".
 - **Voice can choose silence** (`stay_silent`) for words that clearly weren't meant for it, such as a television. Whether
   they were is the model's judgment.
 

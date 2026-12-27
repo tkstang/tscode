@@ -181,23 +181,30 @@ OpenAI only reports when sound starts and stops. A turn is **held** until its tr
 is asked of the model while one is. `#decide` in `session.logic.ts` then settles it once; `wordsOverVoice` in
 `echo.logic.ts` reads the words of a turn that began while voice was audible.
 
-| Turn                            | Began in quiet                       | Began over voice                                           |
-| ------------------------------- | ------------------------------------ | ---------------------------------------------------------- |
-| No words                        | Dropped                              | Dropped                                                    |
-| Only "um", "hmm" and such       | No answer; stays in the conversation | The same                                                   |
-| Voice's own words               | Answered                             | Dropped, unless they are only "yes", "no" and such         |
-| A stop word, or four words      | Answered                             | Cuts voice, then answered                                  |
-| A short answer, or a number     | Answered                             | Answered once voice has finished                           |
-| Other short words               | Answered                             | Dropped, unless the sound went on long enough to cut voice |
-| Transcript failed or over 1.5 s | Answered                             | Dropped if the sound was short, else answered              |
+| Turn                            | Began in quiet                       | Began over voice                                   |
+| ------------------------------- | ------------------------------------ | -------------------------------------------------- |
+| No words                        | Dropped                              | Dropped                                            |
+| Only "um", "hmm" and such       | No answer; stays in the conversation | The same                                           |
+| Voice's own words               | Answered                             | Dropped, unless they are only "yes", "no" and such |
+| A stop word, or four words      | Answered                             | Cuts voice, then answered                          |
+| A short answer, or a number     | Answered                             | Answered once voice has finished (1)               |
+| Other short words               | Answered                             | The same, but dropped where voice hears itself     |
+| Transcript failed or over 1.5 s | Answered                             | Dropped if the sound was short, else answered      |
 
+(1) Where voice hears itself, only if it asked something; otherwise dropped.
+
+- **Where voice hears itself** is a client whose `cutOnSound` says no: the phone, on its speaker. Its echo there is mostly
+  words voice never said, so comparing them with its own can't find them, and they include "Yes." and "Sure.". An act on
+  such a bare answer over voice is refused as `maybe-echo`. So is one over something that asked nothing, on any client.
+- **`semantic_vad` was tried and rejected** (real service, 2026-12-27). It keeps a sentence with a pause whole, but holds
+  a quick "yes" or "stop" for 3 to 4 seconds. A pause mostly doesn't matter now: if he goes on before the answer is
+  heard, it is dropped and all of it is answered.
 - **Over voice** goes by when the sound itself began, not when it was reported, and includes 150 ms after voice ended.
 - **Dropped** means the item is deleted from the conversation, since the model would answer it with whatever came next.
 - **`wordsOverVoice` never allows an act.** It only decides whether voice replies. `soundsLikeEcho` stays the act's own,
   stricter check. If voice's own transcript was still incomplete when his words came, it counts as incomplete for good.
 - **800 ms of sound cuts voice before any words.** OpenAI reports a stop only after 500 ms of silence, so the timer
-  runs for both; at 800 ms alone, "perfect" would cut. A client whose microphone hears voice passes
-  a `cutOnSound` that says no, and then only words cut it.
+  runs for both; at 800 ms alone, "perfect" would cut. Where voice hears itself, only words cut it.
 - **A reply not yet heard is cancelled as soon as he makes a sound,** or it would start over his words. If the sound
   proves to be nothing, it is asked for again.
 - **A dropped turn is still the latest one.** An act for the words before it is refused as `not-heard`, so voice asks
@@ -441,6 +448,7 @@ prompt, never in a chat, a log or this repository.
 | Words over voice that cut it       | 4                                     | `LONG_UTTERANCE_WORDS`, `echo.logic.ts`                                 |
 | Voice's tail, still over it        | 150 ms                                | `VOICE_TAIL_MS`, same                                                   |
 | Transcript overdue                 | 1.5 s after the turn ends             | `TRANSCRIPT_WAIT_MS`, `session.logic.ts`                                |
+| Refused request made again         | 1 s, or when a response ends          | `REFUSED_RETRY_MS`, same                                                |
 | Microphone frame                   | 40 ms; over 16 KB is silently dropped | `FRAME_MS`, `pcm.logic.ts`; `MAX_AUDIO_FRAME_BYTES`, `session.logic.ts` |
 | Played report                      | about 100 ms                          | `REPORT_EVERY_MS`, `playbackWorklet.ts`                                 |
 | Assumed microphone latency         | 150 ms                                | `voiceModeAudio.ts`                                                     |
