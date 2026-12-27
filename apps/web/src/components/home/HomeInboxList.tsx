@@ -245,8 +245,19 @@ function InboxRowItem(props: {
         <span className="sr-only">{status.label}. </span>
         <InboxMark status={status} />
         <span className={cn("min-w-0 flex-1", dimmed && "text-muted-foreground")}>
-          <span className="block truncate text-sm font-medium" dir={textDirection(row.title)}>
-            {row.title}
+          {/* The tag takes room from the title alone, so the lines below run the full width. */}
+          <span className="flex items-baseline gap-2">
+            <span
+              className="min-w-0 flex-1 truncate text-sm font-medium"
+              dir={textDirection(row.title)}
+            >
+              {row.title}
+            </span>
+            {status.tag === null ? null : (
+              <span aria-hidden className={cn("shrink-0 text-xs font-medium", status.className)}>
+                {status.tag}
+              </span>
+            )}
           </span>
           {line === undefined ? null : (
             <span
@@ -263,11 +274,6 @@ function InboxRowItem(props: {
           )}
           <span className="block truncate text-xs text-muted-foreground">{props.meta}</span>
         </span>
-        {status.tag === null ? null : (
-          <span aria-hidden className={cn("shrink-0 pt-0.5 text-xs font-medium", status.className)}>
-            {status.tag}
-          </span>
-        )}
       </button>
     </li>
   );
