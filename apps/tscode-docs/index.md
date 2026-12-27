@@ -53,6 +53,7 @@
     - [New thread beside this one](docs/maintainer/features/new-beside.md) — The shortcut that opens a new thread next to the one on screen.
     - [Voice mode](docs/maintainer/features/voice.md) — Asking what is waiting, hearing a thread, and answering or starting one by speaking.
     - [Voice mode: how it works inside](docs/maintainer/features/voice-internals.md) — Voice's session, audio, tools, timings, cost and data use, where to improve it, and what a port to another client must keep.
+    - [Voice on the phone](docs/maintainer/features/mobile-voice.md) — How live voice runs in the iPhone app, the rules it adds to the desktop's, and what only a real phone can prove.
     - [Home Inbox](docs/maintainer/features/home-inbox.md) — Home's tabs: a chosen thread's report, threads to act on, pull requests and automations.
     - [Home pull requests](docs/maintainer/features/home-pull-requests.md) — Home's Pull requests page: groups by who has the next step, and one new thread for several pull requests.
     - [Overview Send](docs/maintainer/features/overview-send.md) — Answering the report on Overview, or messaging any thread it mentions.
