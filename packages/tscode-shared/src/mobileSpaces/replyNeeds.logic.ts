@@ -1,5 +1,4 @@
-// Custom (tkstang/needs-kinds): what a finished reply needs from the user, how long that takes and
-// which need comes first. Agents end such a reply with two lines per need:
+// Custom (tkstang/needs-kinds): what a finished reply needs from the user, from the lines it ends with:
 //   Needs you: Review + Decide · 10+ minutes · no rush
 //   D1, pick a layout (reply "D1 A" or "D1 B")
 // Older sessions put the second line's words at the end of the first.
