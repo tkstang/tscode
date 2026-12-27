@@ -1,6 +1,6 @@
 ---
 title: "Voice mode"
-description: "Set up voice mode, ask what needs you, answer or start threads by speaking, undo a message and see what a session costs."
+description: "Set up voice mode, ask what needs you, answer or start threads by speaking, and see what a session costs."
 ---
 
 # Voice mode
@@ -41,15 +41,16 @@ A session about everything can also tell you what is waiting, find a thread from
 thread in a project you name, run one of your allowed skills, and mark threads read or unread. When you talk about one thread, it opens in the main window, or comes forward if it has a window of its own.
 
 A session about one thread can also steer it, which adds your words to the work already running. A normal message
-waits for that work to finish.
+joins that work too, unless the agent is waiting for you or can't take one yet.
 
-## Send a message, or take it back
+## Send a message, or start a thread
 
-There is no confirm step. Once you ask, a message, an answer, a new thread or words added to running work wait 2 seconds, then go. The panel
-counts down and shows what it will send.
+Once you ask, a message or an answer goes at once, and so do settling, snoozing and marking read or unread. There is no
+confirm step, and a sent message can't be taken back. If something was wrong, say so, and voice sends the correction.
+To reverse a settle, a snooze or a read mark, ask for the opposite.
 
-To stop it, click **Undo** in the panel or say "undo that". After the 2 seconds it can't be taken back. Settling,
-snoozing and marking read or unread happen at once, and you can undo the last one afterwards.
+Before it starts a thread or runs a skill, voice tells you what it will do and where, and waits for your yes. If you
+change something, it asks again.
 
 ## Ask to be told when it's done
 
@@ -66,8 +67,6 @@ thread itself.
 Click **End**, press Esc or ⌘⇧Space, or click the waveform again. A session also ends after 2 minutes of silence,
 or 30 minutes in all. The transcript stays in the panel, with **Copy transcript** and **Start again**, until you
 close it.
-
-Ending doesn't cancel a message that is still counting down. Use **Undo** for that.
 
 ## Check the time and cost
 
@@ -88,9 +87,7 @@ codes are kept, on this device. What you said, thread names and messages are nev
 - Voice waits for a short pause before it brings up something you didn't just ask about, such as a message that
   couldn't be sent. If you keep talking, it keeps waiting. If the session ends first, you won't hear it, so check the
   panel.
-- Voice can misunderstand you, and it acts on what it heard. Watch the panel while it counts down.
-- "Undo" said while voice is talking may be ignored, in case it is an echo. The **Undo** button always works
-  during the countdown.
+- Voice can misunderstand you, and it acts on what it heard. The panel shows what it sent.
 - It can't approve permission requests or see screenshots. Do those in the thread.
 - Threads you hide in the sidebar, by a rule or one at a time, stay out of what's waiting, searches, counts and
   recaps, as they do on Home. So do automations, unless you show them or pin them. A hidden thread still comes up while it needs

@@ -12,7 +12,6 @@ const STEPS: Readonly<Record<string, string>> = {
   focus_thread: "Opening the thread…",
   watch_thread: "Watching the thread…",
   take_action: "Doing it…",
-  cancel_last_action: "Undoing…",
 };
 
 export function toolStep(name: string): string {

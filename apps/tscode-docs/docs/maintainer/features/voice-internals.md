@@ -10,7 +10,7 @@ the decision behind each choice, and the limits Thomas accepted. This page expla
 what, the order things happen in, every timing and limit, and what a port to another client has to keep.
 
 Checked against `tkstang/custom-6683` at 43818c19d0 (2026-12-24), then updated for measurements, held notices and
-"tell me when it's done", added the same day. A change to voice that makes something here
+"tell me when it's done", added the same day, and for acts that go at once (2026-12-26). A change to voice that makes something here
 wrong updates this page in the same commit. The shared files are in `packages/client-runtime/src/voiceMode/`, and the web
 client's own (`voiceMode*.ts`, the worklets, the panel) in `apps/web/src/components/voiceMode/`.
 
@@ -32,7 +32,7 @@ flowchart LR
   Session -->|tool calls| Tools[Tool host]
   Tools -->|reads| Reads[T3 state and queries]
   Tools -->|take_action| Gate[ActGate]
-  Gate --> Acts[VoiceActs, 2 s undo]
+  Gate --> Acts[VoiceActs]
   Acts --> Sender[sender]
   Sender -->|T3 commands| Server[The thread's T3 server]
   Server --> Agent[The thread's agent]
@@ -42,14 +42,13 @@ Four things follow from that shape:
 
 - **The voice model does no coding.** It reads short excerpts, talks, and asks for acts. Work is done by the
   thread's own agent, which sees an ordinary message, answer or new thread.
-- **Voice doesn't hear back by itself.** `take_action` returns once a message is waiting to be sent, not when the
-  agent has answered. Voice is told later only when a held act was refused, its outcome is unknown or an answer cannot be watched,
-  when the panel's Undo worked or had an unknown outcome, when a skill it launched stops, or when work
+- **Voice doesn't hear back by itself.** `take_action` returns as a message leaves, not when T3 has confirmed it or the
+  agent has answered. Voice is told later only when a message was refused, its outcome is unknown or an answer cannot be watched,
+  when a skill it launched stops, or when work
   Thomas asked to hear about is done ([Watching for the end](#watching-for-the-end)). For anything else Thomas has to ask.
 - **There is no MCP and no server tool** in the path. An agent can't drive voice, and voice can't call an agent's
   tools.
-- **Everything ends with the page.** Closing or reloading it drops the session, its captions and any act still in
-  its 2 s delay.
+- **Everything ends with the page.** Closing or reloading it drops the session and its captions.
 
 ## A session from start to end
 
@@ -115,7 +114,7 @@ call is heard. Muting stops them.
   begins a new conversation that remembers nothing.
 
 Ending closes the socket and the microphone, and drops queued audio and every handle. Acts belong to the page, not
-the session, so one still in its delay is sent anyway.
+the session, so one already on its way still goes.
 
 ## Audio
 
@@ -189,22 +188,21 @@ turn that the calling response answers. The API doesn't say which turn that is, 
   Most answers are that quick, so `echo.logic.ts` then compares the words: with all of what was playing if the first word came while it was audible, else only
   with the end of what played last, as only that can still echo. The assistant's words are read at the decision,
   since a transcript can arrive after its audio. While they are incomplete only a leading "yes" passes; unknown
-  words or an unknown start stay refused;
-- the assistant's latest words, and when its audio last ended, for the undo check.
+  words or an unknown start stay refused.
 
-The transcript is added when it arrives, often after the model has already started to answer. `take_action` and
-`cancel_last_action` wait up to 2 s for it. A system note sent after the turn began marks the turn as noted, and
+The transcript is added when it arrives, often after the model has already started to answer. `take_action` waits up to
+2 s for it. A system note sent after the turn began marks the turn as noted, and
 a noted turn can't cause an act.
 
 ### System notes
 
-The page tells the model things Thomas didn't say: a held act failed, the panel's Undo was pressed, a skill or
+The page tells the model things Thomas didn't say: a message wasn't sent, a skill or
 watched work stopped. A note could prompt the model to act, so once one is sent, the turn before it can no longer
 cause an act.
 
 Notes therefore **wait for quiet**: 1.5 s in `listening` with nobody talking, no response or tool under way, and
 nothing playing. Any activity starts the wait again. All waiting notes go out together, with one response. Notes
-still waiting when the session ends are dropped, and a held act's failure is told only to the session that asked
+still waiting when the session ends are dropped, and a message's failure is told only to the session that asked
 for it. OpenAI reports speech slightly late, so a turn also counts as noted when its speech began before the last
 note went out. Before 2026-12-24 a note went out at once, and one that landed mid-conversation blocked the act
 Thomas had just asked for.
@@ -226,10 +224,7 @@ Each response's turn is fixed when `response.created` arrives. When several rows
 | It was never seen created                                  | None                                                                                                         |
 | Any response was created without an ID                     | None for it **and every later one**, until it has ended and Thomas then begins a turn with nothing under way |
 
-A response that answers no turn can still talk and read, but `take_action` refuses it. Undo is different:
-an undo phrase
-counts whichever response calls `cancel_last_action`. A turn in any other words counts only for the response that
-answers it, and then cancels only what hasn't gone out, unless it is his yes to being asked.
+A response that answers no turn can still talk and read, but `take_action` refuses it.
 
 The page asks for one response at a time:
 
@@ -261,7 +256,6 @@ never an exception.
 | `get_past_conversation` | yes        | yes        | An earlier conversation on this device, this thread's own first; another is only named until Thomas says yes |
 | `submit_voice_feedback` | yes        | yes        | Files feedback about voice itself, with the transcript, outside the act gate                                 |
 | `take_action`           | yes        | yes        | The acts that session allows; [voice.md](voice.md#what-you-can-say) lists them                               |
-| `cancel_last_action`    | yes        | yes        | Undo                                                                                                         |
 
 A single-thread session's tools leave out the `thread` argument for acts, and an act on any other thread is refused
 even if one is named. `focus_thread` only changes a default: a focused session can still act on other threads.
@@ -323,6 +317,9 @@ For "tell the release thread to go ahead":
 2. **Build** (`proposals.logic.ts`). The arguments are checked, the handle is resolved, and the text is refused
    if it
    is over 2,000 characters or looks like a credential. The result is the exact request plus a one-line summary.
+   A launch or skill run stops here the first time: the tool host keeps the request and returns the summary to ask
+   Thomas about. A later `start` with that offer takes the kept request to step 3, and has to answer a later turn than
+   the offer.
 3. **Check the turn** (`toolHost.logic.ts`). The calling response must answer Thomas's latest turn, and the turn
    must
    have a transcript.
@@ -331,10 +328,10 @@ For "tell the release thread to go ahead":
    submitted, and fewer than 3 acts for it have passed the gate, counting ones refused afterwards. For an answer,
    the question is read again.
 5. **Check once more,** immediately before handing over: still live, still the latest turn, still no note.
-6. **Hold** (`acts.logic.ts`). The page's permission on that environment is checked. An answer, reply, steer or
-   launch
-   waits 2 s; anything else is sent now.
-7. The model is told `done`, with "reply, sending in 2 seconds", and says what it did.
+6. **Hand over** (`acts.logic.ts`). The page's permission on that environment is checked, and that the same message
+   didn't go in the last 10 s. An answer, reply, steer or launch then goes without waiting for T3's word, which can
+   take a minute on a bad connection and would keep voice silent and refuse other acts. The rest wait for it.
+7. The model is told `done`, with "reply, sending now", and says what it did. If it then fails, a system note says so.
 8. **Send** (`sender.ts`), with T3's own command:
 
 | Act                                | Command                                                                                                                                                                                          |
@@ -409,30 +406,29 @@ prompt, never in a chat, a log or this repository.
 
 ## Every timing and limit
 
-| What                                             | Value                                 | Where                                                                   |
-| ------------------------------------------------ | ------------------------------------- | ----------------------------------------------------------------------- |
-| Silence that ends a turn                         | 500 ms                                | `SERVER_VAD`, `realtime.logic.ts`                                       |
-| Audio kept from before speech                    | 300 ms                                | same                                                                    |
-| Speech threshold                                 | 0.5                                   | same                                                                    |
-| Microphone frame                                 | 40 ms; over 16 KB is silently dropped | `FRAME_MS`, `pcm.logic.ts`; `MAX_AUDIO_FRAME_BYTES`, `session.logic.ts` |
-| Played report                                    | about 100 ms                          | `REPORT_EVERY_MS`, `playbackWorklet.ts`                                 |
-| Assumed microphone latency                       | 150 ms                                | `voiceModeAudio.ts`                                                     |
-| Echo guard after the assistant                   | 300 ms                                | `session.logic.ts`                                                      |
-| Extra after an interruption                      | 500 ms                                | same                                                                    |
-| Undo guard after the assistant says an undo word | 3 s                                   | same                                                                    |
-| Wait for a transcript                            | 2 s                                   | `latestUserTurn`, same                                                  |
-| Quiet before system notes are sent               | 1.5 s                                 | `NOTE_QUIET_MS`, same                                                   |
-| Idle end, session limit                          | 2 min, 30 min                         | same                                                                    |
-| Key request, socket, configuration               | 15 s, 10 s, 15 s                      | `keyEndpoint.logic.ts`, `realtimeSocket.ts`, `session.logic.ts`         |
-| Undo delay                                       | 2 s                                   | `UNDO_DELAY_MS`, `acts.logic.ts`                                        |
-| Acts per turn                                    | 3                                     | `ACTS_PER_TURN`, `gate.logic.ts`                                        |
-| Message, prompt or answer text                   | 2,000 characters                      | `VOICE_TEXT_MAX`, `intents.logic.ts`                                    |
-| Acts shown                                       | last 3, plus any waiting              | `KEPT`, `acts.logic.ts`                                                 |
-| Captions shown                                   | 40                                    | `voiceMode.ts`                                                          |
-| Captions copied or kept                          | 200                                   | `KEPT_LINES`, `talks.logic.ts`                                          |
-| Sessions measured                                | last 50                               | `voiceModeMeasures.ts`                                                  |
+| What                               | Value                                 | Where                                                                   |
+| ---------------------------------- | ------------------------------------- | ----------------------------------------------------------------------- |
+| Silence that ends a turn           | 500 ms                                | `SERVER_VAD`, `realtime.logic.ts`                                       |
+| Audio kept from before speech      | 300 ms                                | same                                                                    |
+| Speech threshold                   | 0.5                                   | same                                                                    |
+| Microphone frame                   | 40 ms; over 16 KB is silently dropped | `FRAME_MS`, `pcm.logic.ts`; `MAX_AUDIO_FRAME_BYTES`, `session.logic.ts` |
+| Played report                      | about 100 ms                          | `REPORT_EVERY_MS`, `playbackWorklet.ts`                                 |
+| Assumed microphone latency         | 150 ms                                | `voiceModeAudio.ts`                                                     |
+| Echo guard after the assistant     | 300 ms                                | `session.logic.ts`                                                      |
+| Extra after an interruption        | 500 ms                                | same                                                                    |
+| Wait for a transcript              | 2 s                                   | `latestUserTurn`, same                                                  |
+| Quiet before system notes are sent | 1.5 s                                 | `NOTE_QUIET_MS`, same                                                   |
+| Idle end, session limit            | 2 min, 30 min                         | same                                                                    |
+| Key request, socket, configuration | 15 s, 10 s, 15 s                      | `keyEndpoint.logic.ts`, `realtimeSocket.ts`, `session.logic.ts`         |
+| The same message again is a repeat | 10 s                                  | `SAME_AGAIN_MS`, `acts.logic.ts`                                        |
+| Acts per turn                      | 3                                     | `ACTS_PER_TURN`, `gate.logic.ts`                                        |
+| Message, prompt or answer text     | 2,000 characters                      | `VOICE_TEXT_MAX`, `intents.logic.ts`                                    |
+| Acts shown                         | last 3; the repeat check keeps more   | `KEPT`, `acts.logic.ts`                                                 |
+| Captions shown                     | 40                                    | `voiceMode.ts`                                                          |
+| Captions copied or kept            | 200                                   | `KEPT_LINES`, `talks.logic.ts`                                          |
+| Sessions measured                  | last 50                               | `voiceModeMeasures.ts`                                                  |
 
-The prefix, the echo guard, the extra after an interruption, the undo guard, the acts per turn and the undo delay
+The prefix, the echo guard, the extra after an interruption and the acts per turn
 are safety limits. Changing one needs Thomas and a review by a different model.
 
 ## Cost, delay and data use
@@ -484,8 +480,8 @@ needs
 a tool: the first response, the tool's own reads, and a second response before they hear the result. Starting a
 session waits for the microphone, key, socket and configuration in turn.
 
-An answer reads the thread three times: when it is built, before it is held, and after the 2 s. The last two
-protect against answering a question that changed, so they are not waste.
+An answer reads the thread three times: when it is built, before it is handed over, and as it leaves. The last two
+protect against answering a question that changed.
 
 ### Data use
 
@@ -508,7 +504,6 @@ measuring sessions were on this list, and were built on 2026-12-24.
 | Try the mini model                                     | Cost: about a third for new audio, three quarters for cached | Tool use and judgment about whether Thomas asked; test before switching                           |
 | Fetch the key while the microphone opens               | Start time                                                   | A refused microphone would then use up a key                                                      |
 | Keep the session open while something is watched       | Results that take over 2 minutes are lost                    | An open session keeps streaming the microphone, and changes a limit Thomas set                    |
-| Record when a held act was really sent                 | Knowing how long sending takes after the 2 s                 | It can happen after the session ends                                                              |
 | Ask `getThreadProjection` for only the needed `fields` | Delay on long threads, and data on a phone                   | The slices skip the bounded snapshot; check their size and that recaps still know what is missing |
 
 Choose from measured sessions, not from this table alone.
@@ -527,7 +522,7 @@ own safety review, so a third client should pass its pieces to `createVoiceMode`
 | `voiceModeSettings.ts`                                          | Secure storage for the token, not plain preferences                                       |
 | `voiceModeReads.ts`, `voiceModeSender.ts`, `voiceModeLaunch.ts` | The client's own thread state, hide rules and commands, passed to the shared modules      |
 | `voiceModeController.ts`                                        | One session for the app, tied to its lifecycle                                            |
-| `VoiceModePanel.tsx` and the entry points                       | State, captions, cost, and an Undo that is always reachable during the 2 s                |
+| `VoiceModePanel.tsx` and the entry points                       | State, captions, cost, and the acts with how they ended                                   |
 
 ### Audio on a phone
 
@@ -544,7 +539,7 @@ own safety review, so a third client should pass its pieces to `createVoiceMode`
 
 ### Decide before building
 
-Leaving the app during the 2 s, calls and Siri, changing networks (the socket drops, and there is no resume), locking the
+Leaving the app as something is sent, calls and Siri, changing networks (the socket drops, and there is no resume), locking the
 screen, and cellular data. [What the phone chose](mobile-voice.md#the-rules-the-phone-adds).
 
 ### Check in the runtime
@@ -560,7 +555,7 @@ On the speaker, with the volume up, in a real room:
 
 1. Let the assistant read something long and stay silent. No turn should start, and nothing should be sent.
 2. Talk over it. It should stop at once, and know which part was heard.
-3. Dictate a message and say "undo" within 2 s of it finishing. Nothing should arrive.
+3. Ask for a new thread, then change one thing before saying yes. Only the changed one should start.
 4. Say "wait, no" while it is reading a thread. No act should follow.
 5. Answer a thread with several questions in one go.
 6. Repeat 1 and 2 on Bluetooth, and after switching route during the session.
@@ -579,7 +574,7 @@ vp run check apps/web/src/components/voiceMode   # from the repository root: for
   reordered responses, interruptions, refused requests and late tool results. A bug in which turn a response
   answers
   should get a case there first.
-- **`gate`, `acts` and `proposals`** cover when an act is allowed, held, undone and refused.
+- **`gate`, `acts` and `proposals`** cover when an act is allowed, sent and refused.
 - **The browser test** covers the panel staying reachable above a dialog.
 - **Nothing tests** real audio, OpenAI, how the model follows its instructions, or the worklets inside a browser.
   Those

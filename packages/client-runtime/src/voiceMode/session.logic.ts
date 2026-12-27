@@ -41,9 +41,6 @@ export const CAPPED_MAX_OUTPUT_TOKENS = 1_024;
 const ASSISTANT_ECHO_GUARD_MS = 300;
 /** After a barge-in flush, the assistant counts as audible this much longer. */
 const FLUSH_MARGIN_MS = 500;
-/** After assistant words with an undo word, a turn this soon may echo them. */
-const ASSISTANT_UNDO_ECHO_MS = 3_000;
-const UNDO_WORDS = /\b(?:undo|cancel|revert|take|stop|send)\b/u;
 /** A system note waits until nobody has been talking, and nothing is under way, for this long. */
 const NOTE_QUIET_MS = 1_500;
 /** A drained report this close to what was received counts as all played. */
@@ -301,8 +298,6 @@ class Live {
   lastTurn:
     | {
         id: string;
-        /** The turn before it. */
-        after?: string;
         text?: string;
         /** It began while the assistant was audible, or too soon after: it may be its echo. */
         overAssistant: boolean;
@@ -312,14 +307,10 @@ class Live {
         readSince: boolean;
         /** Its capture-clock onset, when known. */
         onset?: number;
-        /** The assistant's words when it began, so a later caption can't erase them. */
-        assistantWords: string;
         /** The audio items it could echo: those still playing as it began, else the last to end. */
         echoOf: readonly string[];
         /** Its first word, not its padding, came while the assistant was audible. */
         during: boolean;
-        /** When the assistant's audio had last ended, as of its start. */
-        assistantEndAt?: number;
         settled: Promise<void>;
         settle: () => void;
       }
@@ -328,8 +319,6 @@ class Live {
   assistantEndAt: number | undefined = undefined;
   /** The audio item that last finished playing, or was interrupted. */
   lastPlayed: string | undefined;
-  /** The assistant's latest words, to tell its echo from Thomas. */
-  assistantText = "";
   outputSeq = 0;
   captionSeq = 0;
   /** When system notes last went to the model. */
@@ -566,24 +555,15 @@ export class VoiceSession {
   }
 
   /**
-   * A note from the page's acts to the model (an act sent after its undo delay failed, or its
-   * outcome is unknown). It waits for quiet: a note sent while Thomas talks, or before his request
-   * is answered, would stop the act he just asked for. Dropped when no session is live.
+   * A note from the page to the model (a message didn't go, or its outcome is unknown). It waits
+   * for quiet: a note sent while Thomas talks, or before his request is answered, would stop the act
+   * he just asked for. Dropped when no session is live.
    */
   note(text: string): void {
     const live = this.#live;
     if (live?.ready !== true) return;
     live.notes.push(text);
     this.#holdNotes(live);
-  }
-
-  /**
-   * Thomas pressed Undo: only a new turn of his can prompt an act again. At once, because the model
-   * hears of the Undo later and may still be repeating what he undid.
-   */
-  undone(): void {
-    const turn = this.#live?.lastTurn;
-    if (turn !== undefined) turn.notedSince = true;
   }
 
   /** Sends the waiting notes together once it has been quiet long enough; any activity restarts it. */
@@ -599,15 +579,10 @@ export class VoiceSession {
     }, NOTE_QUIET_MS);
   }
 
-  /**
-   * What Thomas said in his latest speech turn, waiting up to `waitMs` for its transcription,
-   * which can finish after the model has already answered the turn. Undefined when unknown.
-   */
   /** Thomas's latest turn now, in this live session, and whether a note or text has followed it. */
   currentTurn():
     | {
         readonly id: string;
-        readonly after?: string;
         readonly notedSince: boolean;
         readonly readSince?: true;
       }
@@ -617,18 +592,18 @@ export class VoiceSession {
       ? undefined
       : {
           id: turn.id,
-          ...(turn.after === undefined ? {} : { after: turn.after }),
           notedSince: turn.notedSince,
           ...(turn.readSince ? { readSince: true as const } : {}),
         };
   }
 
+  /**
+   * Thomas's latest speech turn, waiting up to `waitMs` for its transcription, which can finish
+   * after the model has already answered it. Undefined when it wasn't heard.
+   */
   async latestUserTurn(waitMs = 2_000): Promise<
     | {
         readonly id: string;
-        readonly text: string;
-        /** As `overAssistant`, or its words are the assistant's: stricter, for an undo. */
-        readonly mayBeEcho: boolean;
         /** So close to the assistant's audio, and so like its words, that it may be its echo. */
         readonly overAssistant: boolean;
         /** A system note has gone to the model since it began. */
@@ -652,14 +627,6 @@ export class VoiceSession {
     // Read now, not as the turn began: a transcript can arrive after its audio.
     const sources = turn.echoOf.map((item) => live?.captions.get(`assistant:${item}`));
     const spoken = normalizeSpoken(sources.map((source) => source?.text ?? "").join(" "));
-    // Judged by what the assistant had said when the turn began. An undo word it had just said can
-    // come back near-verbatim ("undo it" as "undo that"), so a turn soon after may be its echo.
-    const assistant = ` ${turn.assistantWords} ${spoken} `;
-    const saidUndo = UNDO_WORDS.test(assistant);
-    const soonAfter =
-      turn.assistantEndAt === undefined ||
-      turn.onset === undefined ||
-      turn.onset < turn.assistantEndAt + ASSISTANT_UNDO_ECHO_MS;
     const overAssistant =
       turn.overAssistant &&
       (turn.onset === undefined ||
@@ -669,8 +636,6 @@ export class VoiceSession {
         }));
     return {
       id: turn.id,
-      text: turn.text,
-      mayBeEcho: overAssistant || assistant.includes(` ${said} `) || (saidUndo && soonAfter),
       overAssistant,
       notedSince: turn.notedSince,
     };
@@ -746,9 +711,7 @@ export class VoiceSession {
             onset < live.assistantEndAt + ASSISTANT_ECHO_GUARD_MS);
         live.lastTurn = {
           id: event.item_id,
-          ...(live.lastTurn === undefined ? {} : { after: live.lastTurn.id }),
           ...(onset === undefined ? {} : { onset }),
-          assistantWords: normalizeSpoken(live.assistantText),
           echoOf:
             playing.length > 0 ? playing : live.lastPlayed === undefined ? [] : [live.lastPlayed],
           during:
@@ -756,7 +719,6 @@ export class VoiceSession {
             onset === undefined ||
             (live.assistantEndAt !== undefined &&
               onset + SERVER_VAD.prefix_padding_ms < live.assistantEndAt),
-          ...(live.assistantEndAt === undefined ? {} : { assistantEndAt: live.assistantEndAt }),
           overAssistant,
           // He may have begun before a note went out, and the server says so only afterwards.
           notedSince: live.notedAt !== undefined && (onset === undefined || onset <= live.notedAt),
@@ -1066,7 +1028,6 @@ export class VoiceSession {
     // display limit is masked before clipping. No unbounded transcript.
     caption.text = (delta ? caption.text + text : text).slice(0, 8000);
     caption.final ||= final;
-    if (role === "assistant") live.assistantText = caption.text;
     if (live.captions.size > 12) live.captions.delete(live.captions.keys().next().value!);
     this.#options.sink.caption({
       id: caption.id,

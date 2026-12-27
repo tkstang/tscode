@@ -26,14 +26,10 @@ const LABELS: Record<VoiceStateView["state"], string> = {
 };
 
 const ACT_STATES: Record<ActView["state"], string> = {
-  waiting: "waiting",
   sending: "sending…",
   sent: "sent",
-  cancelled: "undone, never sent",
   refused: "not sent",
   unknown: "unknown whether T3 got it; check T3",
-  undone: "undone",
-  "undo-unknown": "undo unconfirmed, check T3",
 };
 
 const SETTINGS_HINT = "Check Settings › Voice mode.";
@@ -103,7 +99,7 @@ function cost(usd: number | undefined): string | undefined {
 export function VoiceModePanel() {
   const { state, captions, audioFailed, open, endedAfterSeconds, about, acts } = useVoiceMode();
   const active = voiceActive(state);
-  const now = useNow(active || acts.some((act) => act.state === "waiting"));
+  const now = useNow(active);
   const dock = useVoiceModeDock(useOwnerWindow(), open);
   const [copied, setCopied] = useState(false);
   if (!open) return null;
@@ -158,7 +154,7 @@ export function VoiceModePanel() {
       data-voice-mode-panel=""
       data-docked={dock === null ? undefined : ""}
       // Under a thread's side panel when one shows; otherwise bottom-right, clear of the composer.
-      // Above dialogs (z-50, media z-60): a waiting message sends itself, so Undo stays in reach.
+      // Above dialogs (z-50, media z-60), so End and Mute stay in reach.
       style={dock ?? undefined}
       className="pointer-events-auto fixed right-4 bottom-36 z-[70] flex max-h-[min(32rem,calc(100dvh-11rem))] w-[min(24rem,calc(100vw-2rem))] flex-col gap-2 rounded-xl border border-border bg-popover p-3 text-popover-foreground text-sm shadow-lg/5"
       onMouseDown={(event) => {
@@ -297,26 +293,16 @@ export function VoiceModePanel() {
           ) : null}
         </>
       )}
-      {/* Outside the notice: a dropped connection does not stop a message still in its delay. */}
+      {/* Outside the notice: what was sent matters after a dropped connection too. */}
       {acts.map((act, index) => (
         <div
           key={act.id}
           className="flex shrink-0 flex-col gap-1 rounded-lg bg-muted/50 px-2 py-1 text-xs"
         >
-          <div className="flex min-w-0 items-center gap-2">
-            {/* Never clipped: titles alike up to their ends must stay told apart. */}
-            <span className="min-w-0 flex-1 break-words">
-              {act.label} ·{" "}
-              {act.state === "waiting" && act.sendsAt !== undefined
-                ? `sending in ${Math.max(0, Math.ceil((act.sendsAt - now) / 1000))} s`
-                : ACT_STATES[act.state]}
-            </span>
-            {act.undoable ? (
-              <Button size="compact" variant="outline" onClick={() => void voiceMode.undo(act.id)}>
-                Undo
-              </Button>
-            ) : null}
-          </div>
+          {/* Never clipped: titles alike up to their ends must stay told apart. */}
+          <span className="break-words">
+            {act.label} · {ACT_STATES[act.state]}
+          </span>
           {/* The latest act shows what it sends, as written. */}
           {act.body === undefined || index !== acts.length - 1 ? null : (
             <p className="line-clamp-4 whitespace-pre-wrap break-words border-border border-l-2 pl-2 text-muted-foreground">

@@ -290,57 +290,14 @@ describe("the voice session (voice design §1, §3)", () => {
       h.transport.emit({
         type: "conversation.item.input_audio_transcription.completed",
         item_id: "u1",
-        transcript: "Undo that.",
+        transcript: "Go ahead.",
       });
       // Its onset is unknown (no audio was appended), so it may be the assistant's echo.
       expect(await pending).toEqual({
         id: "u1",
-        text: "Undo that.",
-        mayBeEcho: true,
         overAssistant: true,
         notedSince: false,
       });
-    });
-
-    it("treats a turn soon after a barge-in, or after the assistant said an undo word, as possible echo", async () => {
-      let now = 10_000;
-      const h = harness({ playback: "page", now: () => now });
-      await h.live();
-      h.transport.emit(audioDelta(500));
-      h.transport.emit({
-        type: "response.output_audio_transcript.done",
-        response_id: "resp_1",
-        item_id: "item_9",
-        transcript: "Settled. You can undo it.",
-      });
-      expect(h.session.audio(Buffer.alloc(40 * 48), now).accepted).toBe(true);
-      // Thomas barges in; the flush marks the assistant audible a little longer.
-      h.transport.emit({
-        type: "input_audio_buffer.speech_started",
-        item_id: "u1",
-        audio_start_ms: 0,
-      });
-      // Past the flush margin and guard (10 000 + 500 + 300), inside the 3 s undo-word window.
-      now = 11_100;
-      expect(h.session.audio(Buffer.alloc(40 * 48), now).accepted).toBe(true);
-      h.transport.emit({
-        type: "input_audio_buffer.speech_started",
-        item_id: "u2",
-        audio_start_ms: 40,
-      });
-      // A newer caption before the tool runs can't erase what the assistant had said.
-      h.transport.emit({
-        type: "response.output_audio_transcript.done",
-        response_id: "resp_2",
-        item_id: "item_10",
-        transcript: "One moment.",
-      });
-      h.transport.emit({
-        type: "conversation.item.input_audio_transcription.completed",
-        item_id: "u2",
-        transcript: "Undo that.",
-      });
-      expect(await h.session.latestUserTurn()).toMatchObject({ id: "u2", mayBeEcho: true });
     });
 
     it("dates a frame by its capture time, so speech just after the assistant can't look later", async () => {
@@ -512,7 +469,7 @@ describe("the voice session (voice design §1, §3)", () => {
       expect(notes()).toEqual(["A skill finished.", "A message wasn't sent."]);
       expect(h.transport.of("response.create")).toHaveLength(asked + 1);
       // Once the model has a note, Thomas's earlier turn can't cause an act.
-      expect(h.session.currentTurn()).toEqual({ id: "u2", after: "u1", notedSince: true });
+      expect(h.session.currentTurn()).toEqual({ id: "u2", notedSince: true });
       h.session.stop("button");
     });
 
@@ -541,7 +498,7 @@ describe("the voice session (voice design §1, §3)", () => {
         item_id: "u2",
         audio_start_ms: 40,
       });
-      expect(h.session.currentTurn()).toEqual({ id: "u2", after: "u1", notedSince: false });
+      expect(h.session.currentTurn()).toEqual({ id: "u2", notedSince: false });
       h.session.stop("button");
     });
 
@@ -663,7 +620,7 @@ describe("the voice session (voice design §1, §3)", () => {
       h.transport.emit({ type: "input_audio_buffer.speech_started", item_id: "u2" });
       call("call_2");
       expect(h.calls.map((pending) => pending.turn)).toEqual(["u1", "u1"]);
-      expect(h.session.currentTurn()).toEqual({ id: "u2", after: "u1", notedSince: false });
+      expect(h.session.currentTurn()).toEqual({ id: "u2", notedSince: false });
     });
 
     it("returns interrupted lookups without reopening their thread over a newer turn", async () => {

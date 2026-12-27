@@ -21,7 +21,7 @@ function setup(result: "sent" | "unknown" | "refused" = "sent") {
     submitConfirmed: async (request) => {
       submitted.push(request);
       return result === "sent"
-        ? { ok: true, kind: "reply, sending in 2 seconds" }
+        ? { ok: true, kind: "reply, sending now" }
         : result === "unknown"
           ? { ok: "unknown", kind: "reply" }
           : { ok: false, code: "thread-busy" };
@@ -35,7 +35,7 @@ describe("ActGate", () => {
     const { gate, submitted } = setup();
     expect(await gate.act(REPLY, ASKED)).toEqual({
       done: "Reply to Retry webhooks, on Mini: 'Ship it'.",
-      status: "reply, sending in 2 seconds",
+      status: "reply, sending now",
     });
     expect(submitted).toEqual([REPLY.request]);
   });
@@ -66,7 +66,7 @@ describe("ActGate", () => {
     expect(submitted).toHaveLength(ACTS_PER_TURN + 1);
   });
 
-  it("does one act at a time, and the turn that caused it can't also undo it", async () => {
+  it("does one act at a time", async () => {
     const release = Promise.withResolvers<void>();
     const gate = new ActGate<OperationRequest>({
       submitConfirmed: async () => {
@@ -75,12 +75,9 @@ describe("ActGate", () => {
       },
     });
     const first = gate.act(REPLY, ASKED);
-    expect(gate.undoRefusal(undefined)).toBe("act-pending");
     expect(await gate.act(REPLY, ASKED)).toEqual({ error: "act-pending" });
     release.resolve();
-    await first;
-    expect(gate.undoRefusal("u1")).toBe("proposal-turn");
-    expect(gate.undoRefusal("u2")).toBeUndefined();
+    expect(await first).toHaveProperty("done");
   });
 
   it("stops an act when End, a newer turn or a note comes during its last read", async () => {

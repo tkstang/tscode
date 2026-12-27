@@ -64,7 +64,7 @@ export interface VoiceModeView {
   readonly everything?: boolean;
   /** The thread the session is about: a single-thread session, or one voice narrowed to. */
   readonly about?: { readonly key: string; readonly title: string };
-  /** Recent confirmed acts: waiting in their undo delay, sent, or how they ended. */
+  /** Recent acts: on their way, sent, or how they ended. */
   readonly acts: readonly ActView[];
 }
 
@@ -124,10 +124,6 @@ export interface VoiceModePlatform {
   readonly newTurnAfterReading?: boolean;
   /** Changes whenever the app stops being in front of the user; undefined while it isn't. */
   readonly presence?: () => number | undefined;
-  /** A send's undo delay starts only once the panel reports its card (`shown`). */
-  readonly actsNeedShown?: boolean;
-  /** Asked as that delay ends: whether the act's card can be seen at that moment. */
-  readonly actStillShown?: (id: number) => Promise<boolean>;
 }
 
 const ACT_WORDS: Record<Exclude<VoiceActRequest["kind"], "launch">, string> = {
@@ -210,7 +206,7 @@ export function createVoiceMode(platform: VoiceModePlatform) {
     return [item?.machine, item?.project].filter(Boolean).join(" · ");
   }
 
-  // One for the page: an act in its undo delay still sends after End unless undone.
+  // One for the page: an act on its way still goes after End.
   const acts = new VoiceActs(platform.sender, actLabel, {
     note: (text, owner) => {
       if (owner === sessionOwner) session.note(text);
@@ -230,8 +226,6 @@ export function createVoiceMode(platform: VoiceModePlatform) {
       checkWatches();
     },
     ...(platform.presence === undefined ? {} : { presence: platform.presence }),
-    ...(platform.actsNeedShown === undefined ? {} : { needsShown: platform.actsNeedShown }),
-    ...(platform.actStillShown === undefined ? {} : { stillShown: platform.actStillShown }),
   });
 
   /** The live session's acts owner; skill runs it launched are watched until they finish (V4). */
@@ -239,7 +233,6 @@ export function createVoiceMode(platform: VoiceModePlatform) {
   /** As `sessionOwner`, but still the last session's once it has ended. */
   let copyOwner: object | undefined;
   let sessionHandles: HandleTable | undefined;
-  let sessionGate: ActGate<VoiceActRequest> | undefined;
   let skillWatches: SkillWatch[] = [];
   let stopWatching: (() => void) | undefined;
   /** The live session's own, so a late read from an ended one can't speak into the next. */
@@ -311,7 +304,6 @@ export function createVoiceMode(platform: VoiceModePlatform) {
 
   function tools(handles: HandleTable): VoiceTools {
     const thread = startThread;
-    // This session's acts: the only ones its voice undo can reach.
     const owner = {};
     sessionOwner = owner;
     copyOwner = owner;
@@ -325,15 +317,11 @@ export function createVoiceMode(platform: VoiceModePlatform) {
       },
     });
     sessionHandles = handles;
-    const gate = new ActGate<VoiceActRequest>(acts.forSession(owner));
-    sessionGate = gate;
     doneWatches = watches;
     return createToolHost({
       acting: {
-        gate,
-        undo: () => acts.undo(owner),
-        waiting: () => acts.views(owner).some((act) => act.state === "waiting"),
-        lastUserTurn: (waitMs) => session.latestUserTurn(waitMs),
+        gate: new ActGate<VoiceActRequest>(acts.forSession(owner)),
+        lastUserTurn: () => session.latestUserTurn(),
         currentTurn: () => session.currentTurn(),
         launchTarget: (machine, project) =>
           resolveLaunchTarget(platform.launch, voiceModeReads.machines(), machine, project),
@@ -365,9 +353,10 @@ export function createVoiceMode(platform: VoiceModePlatform) {
             feedback: async (text) => {
               const since = outbox.forgotten();
               // Its end is what he is talking about.
-              const transcript = (await talks.unforgotten())
-                .join("\n")
-                .slice(-FEEDBACK_TRANSCRIPT_MAX);
+              const said = await talks.unforgotten();
+              // Another conversation may have begun meanwhile, and that one isn't what he reported.
+              const still = copyOwner === owner;
+              const transcript = still ? said.join("\n").slice(-FEEDBACK_TRANSCRIPT_MAX) : "";
               return outbox.file(
                 {
                   text: redact(text, FEEDBACK_TEXT_MAX),
@@ -379,7 +368,7 @@ export function createVoiceMode(platform: VoiceModePlatform) {
                           ? {}
                           : { about: field("title", view.about.title) }),
                       }),
-                  refusals: refusals.slice(-50),
+                  refusals: still ? refusals.slice(-50) : [],
                 },
                 since,
               );
@@ -524,9 +513,6 @@ export function createVoiceMode(platform: VoiceModePlatform) {
       };
     },
     stop(reason: VoiceEndReason = "button"): void {
-      // The phone's End is next to a message about to go, so it stops that too.
-      if (reason === "button" && platform.actsNeedShown === true)
-        acts.cancelWaiting("Thomas ended voice");
       session.stop(reason);
     },
     toggle(): void {
@@ -538,10 +524,6 @@ export function createVoiceMode(platform: VoiceModePlatform) {
       // Close the page's frame gate at once, before the session publishes its state.
       audio?.mute(next);
       session.mute(next);
-    },
-    /** An act's card is on screen (`actsNeedShown`). */
-    shown(id: number): void {
-      acts.shown(id);
     },
     /** The conversation to copy, with what was sent and why anything was refused. */
     transcript(): string {
@@ -573,34 +555,10 @@ export function createVoiceMode(platform: VoiceModePlatform) {
     forgetFinishedActs(): void {
       acts.forgetFinished();
     },
-    /** An act's card is off the screen or covered: it doesn't go. */
-    notShown(id: number): void {
-      acts.notShown(id);
-    },
-    /** The panel can't be seen now: nothing unsent goes. `end`: the app was left. */
-    leave(end: boolean): void {
-      acts.cancelWaiting("Thomas left the app");
-      if (end) session.stop("left-app");
-    },
     /** Hides the panel after a session, dropping its kept transcript. */
     dismiss(): void {
-      if (voiceModeRunning() || view.acts.some((act) => act.state === "waiting")) return;
+      if (voiceModeRunning()) return;
       replace({ ...CLOSED, acts: view.acts });
-    },
-    /** The panel's Undo: the last act, cancelled in its delay or reversed. */
-    async undo(id?: number): Promise<void> {
-      const undone = acts.request(id);
-      if (undone !== undefined && sessionGate?.undone(undone, session.currentTurn()?.id) === true)
-        session.undone();
-      const result = await acts.undo(undefined, id);
-      if ("undone" in result)
-        session.note(
-          `Thomas undid the ${result.undone} with the Undo button${result.sent ? "; it was reversed" : "; it was never sent"}. Acknowledge briefly.`,
-        );
-      else if (result.error === "undo-unknown")
-        session.note(
-          "Thomas pressed Undo. T3 hasn’t confirmed the reversal. Tell him to check in T3 after reconnecting. Do not repeat it.",
-        );
     },
   };
   return mode;

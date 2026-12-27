@@ -45,8 +45,8 @@ type Settled = Parameters<typeof isAtomCommandOutcomeUnknown>[0];
 /** Sent, refused, or unknown: a lost connection, or a message T3 never confirmed. */
 function outcome(result: Settled): SendResult {
   if (result._tag === "Success") {
-    // Offline replay can discard the change when newer work arrives.
-    if (ThreadUndo.queuedOnDevice(result.value)) return { outcome: "unknown", queued: true };
+    // Saved on this device: its replay can still be discarded when newer work arrives.
+    if (ThreadUndo.queuedOnDevice(result.value)) return { outcome: "unknown" };
     return { outcome: "sent" };
   }
   if (isAtomCommandOutcomeUnknown(result)) return { outcome: "unknown" };
@@ -204,11 +204,11 @@ export const createVoiceSender = (platform: VoiceSenderPlatform): ActSender => (
     const threadId = request.target.threadId as ThreadId;
     switch (request.kind) {
       case "answer": {
-        // Read once more after the undo delay: a changed question is refused, never answered.
+        // Read once more as it leaves: a changed question is refused, never answered.
         const now = await platform.read(environmentId, threadId);
         if (typeof now === "string" || questionSignature(now) !== request.signature)
           return { outcome: "refused", code: "question-changed" };
-        // He may have begun typing during the undo delay.
+        // He may have begun typing during that read.
         if (discards(platform, request)) return { outcome: "refused", code: "typed-answer-unsent" };
         if (!mayGo()) return { outcome: "refused", code: "app-not-open" };
         const requestId = request.requestId as RuntimeRequestId;

@@ -2,7 +2,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import * as runtime from "../state/runtime.ts";
-import { VoiceActs, UNDO_DELAY_MS } from "./acts.logic.ts";
+import { VoiceActs } from "./acts.logic.ts";
 import { DoneWatches } from "./doneWatch.logic.ts";
 import { createVoiceSender, type VoiceSenderPlatform } from "./sender.ts";
 import {
@@ -148,7 +148,7 @@ describe("telling Thomas when work is done", () => {
         answers: { color: "Blue" },
         tellWhenDone: true,
       });
-      await vi.advanceTimersByTimeAsync(UNDO_DELAY_MS);
+      await vi.advanceTimersByTimeAsync(0);
     } finally {
       vi.useRealTimers();
     }

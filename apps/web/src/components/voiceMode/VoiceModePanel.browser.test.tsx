@@ -9,8 +9,8 @@ import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
 import { voiceMode } from "./voiceModeController";
 import { VoiceModePanel } from "./VoiceModePanel";
 
-// A waiting message sends itself in about two seconds, so the panel's Undo must take the first
-// click. Chat file links open in a dialog since 6683, and a dialog used to cover the panel.
+// The microphone stays open behind a dialog, so the panel must take the first click. Chat file links
+// open in a dialog since 6683, and a dialog used to cover the panel.
 it("takes a click while a dialog is open, leaving the dialog open", async () => {
   const onOpenChange = vi.fn();
   await using _screen = await render(

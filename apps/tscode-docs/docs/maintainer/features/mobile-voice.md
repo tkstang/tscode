@@ -20,26 +20,21 @@ adds. It is on the phone branch, and **no real phone or real voice service has r
 
 They are options that the web client leaves off.
 
-- **Leaving the app cancels anything unsent and ends the session.** React Native runs due timers once more on the way
-  out, before JavaScript hears that the app has left. So a send asks the native module (`presence`) and not `AppState`. It asks
+- **An act goes only while the app is in front, and leaving ends the session.** JavaScript hears late that the app was
+  left, so a send asks the native module (`presence`) and not `AppState`. It asks when the act is requested and
   again as the request leaves, because a command first waits for the thread's earlier ones.
 - **After voice reads a thread's messages or question, it can't act until a new turn begins.** Titles, projects and
   machine names don't count, because every search returns them. An answer's result leaves out the question's words, so
   they don't reach the model that way. A status that says exactly what the last one for that thread did
   doesn't count: voice often checks a question again before answering, and that used to take back his yes every time.
   On every client, a question that changed since it was read, even only in an option's value, needs a new turn.
-- **The 2 seconds start when the message is on screen.** The card measures the row, its Undo and the first lines
-  of the message against the screen and the keyboard. A message that can't be seen, or stops being visible, is not sent. A sheet opened later sits above
-  the card, so while a message waits the card also asks the native window whether a touch would still reach that row.
-  It asks once more as the 2 seconds end, and no answer within half a second counts as hidden.
-- **End stops a waiting message too.** On the Mac it still goes unless he presses Undo.
 - **Snooze and settle need the thread's machine.** The app would otherwise keep them and send them after voice ended.
 - **A lost message is reported as unknown, never sent again.** Voice doesn't use the phone's outbox, which would
   deliver it later.
 - **The key endpoint must be HTTPS,** except on the device itself.
 - **A call, dictation, or connecting or removing headphones ends the session.**
 - **Voice doesn't answer a question he has typed for.** Resolving it would delete his unsent text or photos, so voice
-  tells him to send or clear them first. It checks again as the 2 seconds end.
+  tells him to send or clear them first. It checks again as the answer leaves.
 
 ## The card and its small button
 
@@ -74,6 +69,6 @@ answer about all threads says it is partial, and the phone asks for the rules ag
 
 ## Try it without OpenAI
 
-`fork/pretend-voice` plays both sides in the simulator. It proves the conversation, sends, Undo, hiding and the screens.
+`fork/pretend-voice` plays both sides in the simulator. It proves the conversation, sends, hiding and the screens.
 It can't prove hearing, echo, a real interruption, Bluetooth, cost, or how the real model behaves. For those, use the
 list under [Prove it on a device](voice-internals.md#prove-it-on-a-device).

@@ -5,7 +5,8 @@
 /**
  * `take_action` is done at once, but only for the turn of Thomas's that began the calling response:
  * begun with the assistant quiet (not its echo), still his latest, no system note since. Whether his
- * words asked for it, and not text read from a thread, is the model's judgment.
+ * words asked for it, and not text read from a thread, is the model's judgment. Starting a thread or
+ * a skill gets here only as his yes to an offer (`toolHost.logic.ts`).
  */
 
 /** Acts one turn of Thomas's can cause ("reply to A and settle B"); more need him again. */
@@ -58,40 +59,15 @@ export type ActResult =
 
 export class ActGate<R> {
   readonly #submitter: GateSubmitter<R>;
-  #sequence = 0;
   /** The turn whose acts were last done, and how many. */
   #actedTurn: string | undefined;
   #actedCount = 0;
   /** What that turn already did, exactly. */
   readonly #done = new Set<string>();
-  /** What he undid while a later turn of his was already under way: that turn can't bring it back. */
-  #undone: { readonly turn: string; readonly acts: Set<string> } | undefined;
   #submitting: Promise<ActResult> | undefined;
 
   constructor(submitter: GateSubmitter<R>) {
     this.#submitter = submitter;
-  }
-
-  /** How many acts have been attempted: an undo waiting for words checks none came meanwhile. */
-  proposalCount(): number {
-    return this.#sequence;
-  }
-
-  /** Undo cannot race an act's submission, or reinterpret the turn that caused it. */
-  undoRefusal(latestTurn: string | undefined): "act-pending" | "proposal-turn" | undefined {
-    if (this.#submitting !== undefined) return "act-pending";
-    return latestTurn !== undefined && latestTurn === this.#actedTurn ? "proposal-turn" : undefined;
-  }
-
-  /**
-   * Thomas pressed Undo for `request` while `turn` was his latest. True when that turn asked for the
-   * last act, so nothing more of it may go; a later one may be his correction, already being spoken.
-   */
-  undone(request: R, turn: string | undefined): boolean {
-    if (turn === undefined) return false;
-    if (this.#undone?.turn !== turn) this.#undone = { turn, acts: new Set() };
-    this.#undone.acts.add(sameAct(request));
-    return turn === this.#actedTurn;
   }
 
   /** An act still being submitted (tests and shutdown wait on it). */
@@ -114,12 +90,10 @@ export class ActGate<R> {
     if (this.#submitting !== undefined) return Promise.resolve({ error: "act-pending" });
     if (turn.id !== this.#actedTurn) this.#done.clear();
     const act = sameAct(proposal.request);
-    if (this.#done.has(act) || (this.#undone?.turn === turn.id && this.#undone.acts.has(act)))
-      return Promise.resolve({ error: "already-done" });
+    if (this.#done.has(act)) return Promise.resolve({ error: "already-done" });
     if (turn.id === this.#actedTurn && this.#actedCount >= ACTS_PER_TURN) {
       return Promise.resolve({ error: "too-many-acts" });
     }
-    this.#sequence += 1;
     this.#actedCount = turn.id === this.#actedTurn ? this.#actedCount + 1 : 1;
     this.#actedTurn = turn.id;
     // Installed before any submitter code runs, so nothing can race it.

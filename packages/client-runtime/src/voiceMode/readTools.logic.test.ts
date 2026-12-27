@@ -448,21 +448,8 @@ describe("the tool host", () => {
     });
   });
 
-  it("acts at once when Thomas's own latest turn asked, and undoes only when his words ask", async () => {
-    let turn:
-      | {
-          id: string;
-          text: string;
-          mayBeEcho?: boolean;
-          overAssistant?: boolean;
-          notedSince?: boolean;
-        }
-      | undefined = {
-      id: "u1",
-      text: "settle the webhook one",
-      overAssistant: false,
-      notedSince: false,
-    };
+  it("acts at once when Thomas's own latest turn asked", async () => {
+    const turn = { id: "u1", overAssistant: false, notedSince: false };
     const submitted: VoiceActRequest[] = [];
     const gate = new ActGate<VoiceActRequest>({
       submitConfirmed: async (request) => {
@@ -476,8 +463,6 @@ describe("the tool host", () => {
       timeZone: () => LA,
       acting: {
         gate,
-        undo: async () => ({ undone: "settle", sent: true }),
-        waiting: () => false,
         lastUserTurn: async () => turn,
         currentTurn: () => (turn === undefined ? undefined : { id: turn.id, notedSince: false }),
         launchTarget: async () => ({ code: "machine-not-found" }),
@@ -494,17 +479,6 @@ describe("the tool host", () => {
       }),
     ).toEqual({ done: "Settle Retry webhooks, on Studio.", status: "settle, done" });
     expect(submitted).toHaveLength(1);
-    // The turn that asked for the act can't also undo it, even if it said "cancel".
-    turn = { ...turn, text: "cancel that" };
-    expect(await host.call("cancel_last_action", "")).toEqual({ error: "proposal-turn" });
-    turn = { id: "u2", text: "Don't undo that." };
-    expect(await host.call("cancel_last_action", "")).toMatchObject({ error: "undo-not-asked" });
-    turn = { id: "u4", text: "Undo that.", mayBeEcho: true };
-    expect(await host.call("cancel_last_action", "")).toEqual({ error: "undo-not-asked" });
-    turn = { id: "u3", text: "Actually, undo that, please." };
-    expect(await host.call("cancel_last_action", "")).toEqual({ undone: "settle", sent: true });
-    // One turn undoes once.
-    expect(await host.call("cancel_last_action", "")).toEqual({ error: "undo-not-asked" });
   });
 
   it("won't act on the model's call alone: no turn, one over the assistant, or one before a note", async () => {
@@ -520,8 +494,6 @@ describe("the tool host", () => {
         gate: new ActGate<VoiceActRequest>({
           submitConfirmed: async (request) => (submitted.push(request), { ok: true, kind: "x" }),
         }),
-        undo: async () => ({ error: "nothing-to-undo" }),
-        waiting: () => false,
         lastUserTurn: async () => turn,
         currentTurn: () => (turn === undefined ? undefined : { id: turn.id, notedSince: false }),
         launchTarget: async () => ({ code: "machine-not-found" }),
@@ -567,8 +539,6 @@ describe("the tool host", () => {
         gate: new ActGate<VoiceActRequest>({
           submitConfirmed: async (request) => (submitted.push(request), { ok: true, kind: "x" }),
         }),
-        undo: async () => ({ error: "nothing-to-undo" }),
-        waiting: () => false,
         lastUserTurn: async () => ({
           id: "u1",
           text: "let that thread know",
@@ -612,8 +582,6 @@ describe("the tool host", () => {
         gate: new ActGate<VoiceActRequest>({
           submitConfirmed: async () => ({ ok: true, kind: "x" }),
         }),
-        undo: async () => ({ error: "nothing-to-undo" }),
-        waiting: () => false,
         // By the time the act is built, "wait, no" (u2) is the latest turn.
         lastUserTurn: async () =>
           latest === undefined ? undefined : { ...latest, text: "wait, no", overAssistant: false },

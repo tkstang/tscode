@@ -144,7 +144,7 @@ it.effect.each(Object.keys(REQUESTS))(
     }),
 );
 
-it.effect("never answers over what Thomas typed for the question, even during the undo delay", () =>
+it.effect("never answers over what Thomas typed for the question, even as it leaves", () =>
   Effect.gen(function* () {
     let typed = true;
     const { sent, sender, queue } = yield* setup(undefined, { hasUnsentAnswer: () => typed });

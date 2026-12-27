@@ -50,7 +50,9 @@ export const THREAD_MODE_ACTIONS: readonly ProposeAction[] = [
   "reply",
   "steer",
   "snooze",
+  "unsnooze",
   "settle",
+  "unsettle",
 ];
 /** A full session doesn't steer; a single-thread session does. */
 export const EVERYTHING_ACTIONS: readonly ProposeAction[] = PROPOSE_ACTIONS.filter(
@@ -110,7 +112,7 @@ const SENT_WORDS: Partial<Record<ProposeAction, (typeof WORD_FIELDS)[number]>> =
   launch: "prompt",
   "run-skill": "arguments",
 };
-const isBlank = (value: unknown) =>
+export const isBlank = (value: unknown) =>
   value == null ||
   (typeof value === "string" && value.trim() === "") ||
   (Array.isArray(value) && value.length === 0);
@@ -132,6 +134,7 @@ export async function buildProposal(
     "skill",
     "arguments",
     "tell_when_done",
+    "offer",
   ]);
   const action = args?.action;
   if (

@@ -1,6 +1,8 @@
 // Custom (tkstang/mobile-voice): the wiring no single part's tests see: which session an act and
-// its notes belong to, and the phone's rules about reading, showing and leaving.
+// its notes belong to, and the phone's rules about reading and leaving.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 
 import type { SendResult } from "./acts.logic.ts";
 import type { VoiceActRequest } from "./intents.logic.ts";
@@ -43,6 +45,7 @@ function setup(phone: Partial<VoiceModePlatform> = {}, reads: Partial<VoiceReads
   let frames = 0;
   const wire: ClientEvent[] = [];
   const sent: VoiceActRequest[] = [];
+  const leaving: Promise<void>[] = [];
   const results: Promise<SendResult>[] = [];
   const mode = createVoiceMode({
     now: Date.now,
@@ -51,7 +54,7 @@ function setup(phone: Partial<VoiceModePlatform> = {}, reads: Partial<VoiceReads
       return { ok: true, transport: { send: (event) => wire.push(event), close: () => {} } };
     },
     key: async () => ({ ok: true, key: "ek_test", model: "gpt-realtime-2.1", voice: "marin" }),
-    skills: () => [],
+    skills: () => ["debrief"],
     startAudio: async (options) => {
       audio = options;
       frames = 0;
@@ -71,17 +74,19 @@ function setup(phone: Partial<VoiceModePlatform> = {}, reads: Partial<VoiceReads
     onThreadsChanged: () => () => {},
     sender: {
       refusal: () => undefined,
-      send: async (request) => {
+      send: async (request, mayGo) => {
+        await leaving.shift();
+        if (!mayGo()) return { outcome: "refused", code: "app-not-open" };
         sent.push(request);
         return (await results.shift()) ?? { outcome: "sent" };
       },
     },
     launch: {
-      allMachineLabels: () => [],
-      projects: () => [],
-      settings: () => undefined,
-      providers: () => [],
-      projectDefaultModel: () => null,
+      allMachineLabels: () => [{ environmentId: "studio", label: "Studio" }],
+      projects: () => [{ environmentId: "studio", id: "atlas", title: "Atlas" }] as never,
+      settings: () => DEFAULT_SERVER_SETTINGS,
+      providers: () => [{ instanceId: "claude", driver: "claudeAgent" }] as never,
+      projectDefaultModel: () => ({ instanceId: "claude", model: "opus" }) as never,
     },
     talks: talkStore(),
     ...phone,
@@ -125,6 +130,7 @@ function setup(phone: Partial<VoiceModePlatform> = {}, reads: Partial<VoiceReads
     mode,
     wire,
     sent,
+    leaving,
     results,
     emit,
     call,
@@ -170,23 +176,10 @@ function setup(phone: Partial<VoiceModePlatform> = {}, reads: Partial<VoiceReads
 
 const GO = { action: "reply", text: "Go ahead." };
 
-function phone(
-  reads: Partial<VoiceReads> = {},
-  actStillShown = async () => true,
-  talks = talkStore(),
-) {
+function phone(reads: Partial<VoiceReads> = {}, talks = talkStore()) {
   const presence = { value: 1 as number | undefined };
-  const h = setup(
-    {
-      talks,
-      newTurnAfterReading: true,
-      actsNeedShown: true,
-      actStillShown,
-      presence: () => presence.value,
-    },
-    reads,
-  );
-  return { ...h, presence, show: () => h.mode.shown(h.mode.view().acts.at(-1)?.id ?? 0) };
+  const h = setup({ talks, newTurnAfterReading: true, presence: () => presence.value }, reads);
+  return { ...h, presence };
 }
 
 beforeEach(() => {
@@ -272,360 +265,55 @@ it("counts speech that began before the text arrived as the turn that read it", 
   expect(h.mode.view().acts).toEqual([]);
 });
 
-it("starts the undo delay when the card shows, and sends to the thread the session began on", async () => {
-  const h = phone();
-  await h.start(RELEASE);
-  h.mode.start(DOCS);
-  h.say("u1", "Tell it to go ahead.");
-  await h.call("r-u1", "take_action", GO);
-  await vi.advanceTimersByTimeAsync(2_500);
-  expect(h.sent).toEqual([]);
-  h.show();
-  await vi.advanceTimersByTimeAsync(1_999);
-  expect(h.sent).toEqual([]);
-  await vi.advanceTimersByTimeAsync(1);
-  expect(h.sent).toMatchObject([{ kind: "reply", target: { threadId: "release" } }]);
-});
-
-it("never sends what was not shown", async () => {
-  const h = phone();
-  await h.start(RELEASE);
-  h.say("u1", "Tell it to go ahead.");
-  await h.call("r-u1", "take_action", GO);
-  await vi.advanceTimersByTimeAsync(10_000);
-  expect(h.sent).toEqual([]);
-  expect(h.mode.view().acts).toMatchObject([{ state: "cancelled" }]);
-});
-
-it("sends only if the card can still be seen, and nothing stopped it, as the delay ends", async () => {
-  const covered = [
-    async () => false,
-    () => Promise.reject(new Error("no window")),
-    () => new Promise<boolean>(() => {}),
-  ];
-  for (const stillShown of covered) {
-    const h = phone({}, stillShown);
-    await h.start(RELEASE);
-    h.say("u1", "Tell it to go ahead.");
-    await h.call("r-u1", "take_action", GO);
-    h.show();
-    await vi.advanceTimersByTimeAsync(10_000);
-    expect(h.sent).toEqual([]);
-    expect(h.mode.view().acts).toMatchObject([{ state: "cancelled" }]);
-    h.mode.stop();
-  }
-
-  // Undo still works while the question is out.
-  const answer = Promise.withResolvers<boolean>();
-  const h = phone({}, () => answer.promise);
-  await h.start(RELEASE);
-  h.say("u1", "Tell it to go ahead.");
-  await h.call("r-u1", "take_action", GO);
-  h.show();
-  await vi.advanceTimersByTimeAsync(2_100);
-  await h.mode.undo(h.mode.view().acts[0]?.id ?? 0);
-  answer.resolve(true);
-  await vi.advanceTimersByTimeAsync(10_000);
-  expect(h.sent).toEqual([]);
-});
-
-it("never sends the same thing twice for one request, and nothing after Undo until he speaks", async () => {
-  const h = phone();
-  await h.start(RELEASE);
-  h.say("u1", "Tell it to go ahead.");
-  await h.call("r-u1", "take_action", GO);
-  h.show();
-  await h.mode.undo(h.mode.view().acts[0]?.id);
-  // The model goes on with the same request before it hears of the Undo.
-  h.finish("r-u1");
-  expect(await h.call("r-u1b", "take_action", GO)).toHaveProperty("error");
-  expect(
-    await h.call("r-u1b", "take_action", { action: "reply", text: "Please go ahead." }),
-  ).toHaveProperty("error");
-  await vi.advanceTimersByTimeAsync(10_000);
-  expect(h.sent).toEqual([]);
-
-  // The same when he says it.
-  const spoken = phone();
-  await spoken.start(RELEASE);
-  spoken.say("u1", "Tell it to go ahead.");
-  await spoken.call("r-u1", "take_action", GO);
-  spoken.show();
-  spoken.finish("r-u1");
-  await vi.advanceTimersByTimeAsync(700);
-  spoken.say("u2", "Undo that.");
-  expect(await spoken.call("r-u2", "cancel_last_action", {})).toMatchObject({ sent: false });
-  spoken.emit({ type: "response.done", response: { id: "r-u2", status: "completed" } });
-  spoken.emit({ type: "response.created", response: { id: "r-u2b" } });
-  expect(await spoken.call("r-u2b", "take_action", GO)).toMatchObject({ error: "undone" });
-  await vi.advanceTimersByTimeAsync(10_000);
-  expect(spoken.sent).toEqual([]);
-
-  // Too late to undo: still no reason to send it again.
-  const late = phone();
-  await late.start(RELEASE);
-  late.say("u1", "Tell it to go ahead.");
-  await late.call("r-u1", "take_action", GO);
-  late.show();
-  late.finish("r-u1");
-  await vi.advanceTimersByTimeAsync(15_000);
-  late.say("u2", "Undo that.");
-  expect(await late.call("r-u2", "cancel_last_action", {})).toHaveProperty("error");
-  expect(await late.call("r-u2", "take_action", GO)).toMatchObject({ error: "undo-failed" });
-  await vi.advanceTimersByTimeAsync(10_000);
-  expect(late.sent).toHaveLength(1);
-
-  const again = phone();
-  await again.start(RELEASE);
-  again.say("u1", "Tell it to go ahead.");
-  await again.call("r-u1", "take_action", GO);
-  again.show();
-  again.emit({ type: "response.done", response: { id: "r-u1", status: "completed" } });
-  again.emit({ type: "response.created", response: { id: "r-u1b" } });
-  expect(await again.call("r-u1b", "take_action", { ...GO, tell_when_done: true })).toMatchObject({
-    error: "already-done",
-  });
-  await vi.advanceTimersByTimeAsync(10_000);
-  expect(again.sent).toHaveLength(1);
-});
-
-it.each([
-  ["cancel_last_action", "take_action"],
-  ["take_action", "cancel_last_action"],
-])("undoes, and sends nothing again, when %s and %s wait for the same words", async (...tools) => {
-  /** "Undo that", with both tools called before it is transcribed. */
-  const undo = async (h: ReturnType<typeof setup>, turn: string) => {
-    h.emit({
-      type: "input_audio_buffer.speech_started",
-      item_id: turn,
-      audio_start_ms: h.hear(),
-    });
-    h.emit({ type: "input_audio_buffer.speech_stopped", item_id: turn });
-    h.emit({ type: "response.created", response: { id: `r-${turn}` } });
-    for (const tool of tools) h.ask(`r-${turn}`, tool, tool === "take_action" ? GO : {});
-    await vi.advanceTimersByTimeAsync(100);
-    h.emit({
-      type: "conversation.item.input_audio_transcription.completed",
-      item_id: turn,
-      transcript: "Undo that.",
-    });
-    await vi.advanceTimersByTimeAsync(0);
-    expect(h.result(`r-${turn}`, "take_action")).toHaveProperty("error");
-    h.finish(`r-${turn}`);
-    await vi.advanceTimersByTimeAsync(3_000);
-    return h.result(`r-${turn}`, "cancel_last_action");
-  };
-  const ordered = async () => {
-    const h = setup();
-    await h.start(RELEASE);
-    h.say("u1", "Tell it to go ahead.");
-    await h.call("r-u1", "take_action", GO);
-    h.finish("r-u1");
-    await vi.advanceTimersByTimeAsync(700);
-    return h;
-  };
-  const h = await ordered();
-  expect(await undo(h, "undo1")).toEqual({ undone: "reply", sent: false });
-  // Said again, there is nothing left to undo, and still nothing to send.
-  expect(await undo(h, "undo2")).toMatchObject({ error: "nothing-to-undo" });
-  expect(h.sent).toEqual([]);
-
-  const late = await ordered();
-  await vi.advanceTimersByTimeAsync(15_000);
-  expect(await undo(late, "undo1")).toMatchObject({ error: "already-sent" });
-  expect(late.sent).toHaveLength(1);
-});
-
-it.each(["Stop.", "Please undo that.", "Can you cancel it?"])(
-  "never sends for %s alone, whatever it undid before, and sends it as a message on his yes",
-  async (words) => {
-    const h = setup();
-    const message = { action: "reply", text: words };
-    await h.start(RELEASE);
-    h.say("u1", `Send it this: ${words}`);
-    expect(await h.call("r-u1", "take_action", message)).toMatchObject({ status: /sending/u });
-    h.finish("r-u1");
-    await vi.advanceTimersByTimeAsync(700);
-    for (const [turn, undone] of [
-      ["u2", { undone: "reply", sent: false }],
-      ["u3", { error: "nothing-to-undo" }],
-    ] as const) {
-      h.say(turn, words);
-      expect(await h.call(`r-${turn}`, "take_action", message)).toMatchObject({
-        error: "undo-asked",
-      });
-      expect(await h.call(`r-${turn}`, "cancel_last_action", {})).toMatchObject(undone);
-      h.finish(`r-${turn}`);
-      await vi.advanceTimersByTimeAsync(3_000);
-    }
-    expect(h.sent).toEqual([]);
-    h.say("u4", "Yes, send it.");
-    expect(await h.call("r-u4", "take_action", message)).toMatchObject({ status: /sending/u });
-    await vi.advanceTimersByTimeAsync(3_000);
-    expect(h.sent).toMatchObject([{ text: words }]);
-  },
-);
-
-it.each([
-  "Okay, undo that.",
-  "Undo that, thanks.",
-  "Never mind.",
-  "Wait, don't send it yet.",
-  "Don't send that message.",
-  "Cancel the message.",
-  "Please do not send that.",
-])("cancels what hasn't gone yet for %s, and sends nothing more in that turn", async (words) => {
-  for (const cancelFirst of [true, false]) {
-    const h = setup();
-    await h.start(RELEASE);
-    h.say("u1", "Tell it to go ahead.");
-    await h.call("r-u1", "take_action", GO);
-    h.finish("r-u1");
-    await vi.advanceTimersByTimeAsync(700);
-    h.say("u2", words);
-    if (!cancelFirst) await h.call("r-u2", "take_action", GO);
-    expect(await h.call("r-u2", "cancel_last_action", {})).toEqual({
-      undone: "reply",
-      sent: false,
-    });
-    for (const act of [GO, { action: "reply", text: "Hold on." }])
-      expect(await h.call("r-u2", "take_action", act)).toHaveProperty("error");
-    await vi.advanceTimersByTimeAsync(3_000);
-    expect(h.sent).toEqual([]);
-  }
-});
-
-it.each([
-  ["take_action", "cancel_last_action"],
-  ["cancel_last_action", "take_action"],
-])("sends no answer he took back as it was being prepared (%s, then %s)", async (...tools) => {
-  const question = { id: "q", header: "", text: "Go on?", options: [], multiSelect: false };
-  const state = {
+it("sends a message and an answer at once, once, to the thread the session began on", async () => {
+  const asking: VoiceThreadState = {
     ...SAID,
     pending: {
-      kind: "question" as const,
+      kind: "question",
       requestId: "req-1",
       answerable: true,
-      questions: [{ ...question, allowFreeText: true, required: true }],
+      questions: [
+        {
+          id: "q",
+          header: "",
+          text: "Ship it?",
+          options: [],
+          multiSelect: false,
+          allowFreeText: true,
+          required: true,
+        },
+      ],
     },
   };
-  const { promise, resolve } = Promise.withResolvers<void>();
-  const h = setup({}, { read: () => promise.then(() => state) });
-  await h.start(RELEASE);
-  h.say("u1", "Answer go on. Actually, never mind.");
-  for (const tool of tools)
-    h.ask(
-      "r-u1",
-      tool,
-      tool === "take_action" ? { action: "answer", answers: [{ text: "Go on." }] } : {},
-    );
-  await vi.advanceTimersByTimeAsync(100);
-  resolve();
-  await vi.advanceTimersByTimeAsync(3_000);
-  expect(h.result("r-u1", "cancel_last_action")).toMatchObject({ sent: false });
-  expect(h.result("r-u1", "take_action")).toHaveProperty("error");
-  expect(h.sent).toEqual([]);
-});
-
-it("does nothing he asked for in words that also took it back, until his yes", async () => {
-  const h = setup();
-  await h.start(RELEASE);
-  h.say("u1", "Tell it to go ahead. Actually, never mind.");
-  // Each call comes and is answered on its own, the cancel first.
-  expect(await h.call("r-u1", "cancel_last_action", {})).toMatchObject({ error: "undo-not-asked" });
-  expect(await h.call("r-u1", "take_action", GO)).toMatchObject({ error: "undo-failed" });
-  h.finish("r-u1");
-  await vi.advanceTimersByTimeAsync(3_000);
-  expect(h.sent).toEqual([]);
-  h.say("u2", "Yes, send it.");
-  expect(await h.call("r-u2", "take_action", GO)).toMatchObject({ status: /sending/u });
-});
-
-it("undoes one thing when cancel is called twice for the same words", async () => {
-  const h = setup();
-  await h.start(RELEASE);
-  h.say("u1", "Tell it thanks, and settle it.");
-  await h.call("r-u1", "take_action", { action: "reply", text: "Thanks." });
-  await h.call("r-u1", "take_action", { action: "settle" });
-  h.finish("r-u1");
-  await vi.advanceTimersByTimeAsync(700);
-  h.say("u2", "Can you cancel it?");
-  h.ask("r-u2", "cancel_last_action", {});
-  h.ask("r-u2", "cancel_last_action", {});
-  await vi.advanceTimersByTimeAsync(3_000);
-  expect(h.sent).toMatchObject([{ kind: "settle" }]);
-});
-
-it("reverses the last change on his yes to being asked, only in his next words", async () => {
-  for (const between of [undefined, "No, leave it settled."]) {
-    const h = setup();
+  const answer = { action: "answer", answers: [{ text: "Go ahead." }] };
+  for (const [act, sent] of [
+    // The schema's unused fields can come back empty.
+    [
+      { ...GO, offer: "" },
+      { kind: "reply", text: "Go ahead." },
+    ],
+    [answer, { kind: "answer", answers: { q: "Go ahead." } }],
+  ] as const) {
+    const h = phone({ read: async () => asking });
     await h.start(RELEASE);
-    h.say("u1", "Settle it.");
-    await h.call("r-u1", "take_action", { action: "settle" });
+    h.mode.start(DOCS);
+    h.say("u1", "Tell it to go ahead.");
+    expect(await h.call("r-u1", "take_action", act)).toMatchObject({ status: /sending now/u });
+    expect(h.sent).toMatchObject([{ ...sent, target: { threadId: "release" } }]);
+    // The model repeating itself.
+    const again = { ...act, tell_when_done: true };
+    expect(await h.call("r-u1", "take_action", again)).toMatchObject({ error: "already-done" });
     h.finish("r-u1");
-    await vi.advanceTimersByTimeAsync(1_000);
-    h.say("u2", "Never mind.");
-    // Asking is what comes next: the same words can't count as the yes.
-    for (let times = 0; times < 2; times += 1)
-      expect(await h.call("r-u2", "cancel_last_action", {})).toMatchObject({
-        error: "undo-not-asked",
-      });
-    h.finish("r-u2");
-    await vi.advanceTimersByTimeAsync(1_000);
-    if (between !== undefined) {
-      h.say("u3", between);
-      h.finish("r-u3");
-      await vi.advanceTimersByTimeAsync(1_000);
-    }
-    h.say("u4", "Yes.");
-    expect(await h.call("r-u4", "cancel_last_action", {})).toMatchObject(
-      between === undefined ? { undone: "settle", sent: true } : { error: "undo-not-asked" },
-    );
+    await vi.advanceTimersByTimeAsync(700);
+    // "Yeah" just after it went agrees with it.
+    h.say("u2", "Yeah.");
+    expect(await h.call("r-u2", "take_action", act)).toMatchObject({ error: "already-done" });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(h.sent).toHaveLength(1);
   }
 });
 
-it.each([
-  ["submit_voice_feedback", "cancel_last_action"],
-  ["cancel_last_action", "submit_voice_feedback"],
-])("files no feedback beside a cancel (%s, then %s)", async (...tools) => {
-  const feedback = feedbackTo({ reachable: true });
-  const h = setup({ feedback: feedback.platform });
-  await h.start(RELEASE);
-  h.say("u1", "Tell it to go ahead.");
-  await h.call("r-u1", "take_action", GO);
-  h.finish("r-u1");
-  await vi.advanceTimersByTimeAsync(700);
-  h.say("u2", "Never mind.");
-  for (const tool of tools)
-    h.ask("r-u2", tool, tool === "cancel_last_action" ? {} : { text: "Slow." });
-  await vi.advanceTimersByTimeAsync(3_000);
-  expect(h.result("r-u2", "cancel_last_action")).toEqual({ undone: "reply", sent: false });
-  expect(feedback.filed).toEqual([]);
-  expect(h.sent).toEqual([]);
-});
-
-it("files no feedback for words that only take something back", async () => {
-  const feedback = feedbackTo({ reachable: true });
-  const h = setup({ feedback: feedback.platform });
-  await h.start(RELEASE);
-  h.say("u1", "Tell it to go ahead.");
-  await h.call("r-u1", "take_action", GO);
-  h.finish("r-u1");
-  await vi.advanceTimersByTimeAsync(700);
-  const file = { text: "It sent too early." };
-  h.say("u2", "Please undo that.");
-  await h.call("r-u2", "cancel_last_action", {});
-  expect(await h.call("r-u2", "submit_voice_feedback", file)).toMatchObject({ error: "undone" });
-  h.finish("r-u2");
-  await vi.advanceTimersByTimeAsync(1_000);
-  h.say("u3", "Undo that.");
-  expect(await h.call("r-u3", "submit_voice_feedback", file)).toMatchObject({
-    error: "undo-asked",
-  });
-  expect(feedback.filed).toEqual([]);
-});
-
-it("takes a steer with a reply's words as the same message, undone or on its way", async () => {
+it("takes a steer with a reply's words as the same message, and a correction as another", async () => {
   const steer = { ...GO, action: "steer" };
   const h = setup();
   await h.start(RELEASE);
@@ -635,10 +323,87 @@ it("takes a steer with a reply's words as the same message, undone or on its way
   h.finish("r-u1");
   await vi.advanceTimersByTimeAsync(700);
   h.say("u2", "No, tell it to wait for the tests.");
-  await h.mode.undo(h.mode.view().acts[0]?.id);
   expect(await h.call("r-u2", "take_action", steer)).toMatchObject({ error: "already-done" });
-  await vi.advanceTimersByTimeAsync(3_000);
-  expect(h.sent).toEqual([]);
+  await h.call("r-u2", "take_action", { action: "reply", text: "Wait for the tests instead." });
+  expect(h.sent).toMatchObject([{ text: "Go ahead." }, { text: "Wait for the tests instead." }]);
+});
+
+describe("starting a thread or a skill", () => {
+  const LAUNCH = {
+    action: "launch",
+    machine: "Studio",
+    project: "Atlas",
+    prompt: "Look into the flaky tests.",
+    tell_when_done: true,
+  };
+
+  it("starts exactly what was offered, once, and only on a later yes", async () => {
+    const h = setup();
+    await h.start();
+    h.say("u1", "Look into the flaky tests in Atlas, and tell me when it's done.");
+    // The schema's other fields can come back empty.
+    const yes = { action: "start", offer: "s1", prompt: "", answers: [] };
+    expect(await h.call("r-u1", "take_action", yes)).toMatchObject({ error: "ask-first" });
+    expect(await h.call("r-u1", "take_action", LAUNCH)).toMatchObject({
+      offer: "s1",
+      starts: /on Studio in Atlas.*Look into the flaky tests/u,
+      hint: /Ask Thomas/u,
+    });
+    expect(await h.call("r-u1", "take_action", yes)).toMatchObject({ error: "ask-first" });
+    h.finish("r-u1");
+    await vi.advanceTimersByTimeAsync(12_000);
+    expect(h.sent).toEqual([]);
+    h.say("u2", "Yes.");
+    // Nor can a call from before his yes use it.
+    expect(await h.call("r-u1b", "take_action", yes)).toMatchObject({ error: "spoke-again" });
+    // Nor does anything he added get lost, and the first request beside its offer is asked about.
+    for (const added of [
+      { text: "Only on a copy." },
+      { machine: "Laptop" },
+      { tell_when_done: "after the tests" },
+      LAUNCH,
+    ])
+      expect(await h.call("r-u2", "take_action", { ...yes, ...added })).toMatchObject({
+        error: "input-invalid",
+        hint: /with only action start and that offer/u,
+      });
+    expect(h.sent).toEqual([]);
+    expect(await h.call("r-u2", "take_action", yes)).toMatchObject({
+      status: /^launch, sending now; a system note will come/u,
+    });
+    expect(await h.call("r-u2", "take_action", yes)).toMatchObject({ error: "ask-first" });
+    expect(h.sent).toMatchObject([
+      { kind: "launch", projectId: "atlas", prompt: LAUNCH.prompt, tellWhenDone: true },
+    ]);
+  });
+
+  it("starts the offer he said yes to, whatever else was offered", async () => {
+    const h = setup();
+    await h.start();
+    h.say("u1", "Look into the flaky tests in Atlas.");
+    await h.call("r-u1", "take_action", LAUNCH);
+    h.finish("r-u1");
+    await vi.advanceTimersByTimeAsync(1_000);
+    h.say("u2", "Or run the debrief there.");
+    const debrief = { action: "run-skill", machine: "Studio", project: "Atlas", skill: "debrief" };
+    expect(await h.call("r-u2", "take_action", debrief)).toMatchObject({
+      offer: "s2",
+      starts: /debrief/u,
+    });
+    // A call for his earlier words that took longer.
+    expect(await h.call("r-u1b", "take_action", LAUNCH)).toMatchObject({ error: "spoke-again" });
+    h.finish("r-u2");
+    await vi.advanceTimersByTimeAsync(1_000);
+    h.say("u3", "The tests one first. Actually, both.");
+    for (const offer of ["s1", "s2"])
+      expect(await h.call("r-u3", "take_action", { action: "start", offer })).toHaveProperty(
+        "done",
+      );
+    expect(h.sent).toMatchObject([
+      { kind: "launch", prompt: LAUNCH.prompt },
+      { kind: "launch", prompt: "/debrief", skill: "debrief" },
+    ]);
+  });
 });
 
 it.each(["replaced", "gone"])(
@@ -667,8 +432,10 @@ it.each(["replaced", "gone"])(
     const h = setup({}, { read: async () => now });
     await h.start(RELEASE);
     const answer = { action: "answer", answers: [{ text: "Stop." }] };
-    h.say("u1", "Stop.");
-    expect(await h.call("r-u1", "take_action", answer)).toMatchObject({ error: "undo-asked" });
+    h.say("u1", "The first one.");
+    expect(
+      await h.call("r-u1", "take_action", { action: "answer", answers: [{ options: [1] }] }),
+    ).toMatchObject({ error: "unknown-option" });
     h.finish("r-u1");
     await vi.advanceTimersByTimeAsync(1_000);
     now = then === "gone" ? SAID : asking("req-2", "Stop production?");
@@ -680,78 +447,6 @@ it.each(["replaced", "gone"])(
     expect(h.sent).toEqual([]);
   },
 );
-
-it("needs plain words to reverse what is done, and his own turn to cancel what waits", async () => {
-  const h = setup();
-  await h.start(RELEASE);
-  h.say("u1", "Settle it.");
-  await h.call("r-u1", "take_action", { action: "settle" });
-  h.finish("r-u1");
-  await vi.advanceTimersByTimeAsync(1_000);
-  h.say("u2", "Never mind.");
-  expect(await h.call("r-u2", "cancel_last_action", {})).toMatchObject({ error: "undo-not-asked" });
-  h.finish("r-u2");
-  await vi.advanceTimersByTimeAsync(1_000);
-  h.say("u3", "Tell it to go ahead.");
-  await h.call("r-u3", "take_action", GO);
-  h.finish("r-u3");
-  await vi.advanceTimersByTimeAsync(700);
-  // A call that answers his earlier words can't take these as asking for it.
-  h.say("u4", "And what else is waiting?");
-  expect(await h.call("r-u3", "cancel_last_action", {})).toMatchObject({ error: "undo-not-asked" });
-  await vi.advanceTimersByTimeAsync(3_000);
-  expect(h.sent).toMatchObject([{ kind: "settle" }, { kind: "reply" }]);
-});
-
-it("lets his next words correct what he undid, but never bring it back or send it twice", async () => {
-  const start = async (words: string) => {
-    const h = phone();
-    await h.start(RELEASE);
-    h.say("u1", "Tell it to go ahead.");
-    await h.call("r-u1", "take_action", GO);
-    h.show();
-    h.finish("r-u1");
-    await vi.advanceTimersByTimeAsync(700);
-    h.say("u2", words);
-    return h;
-  };
-  // "Yeah" while it counts down agrees with it.
-  const agreed = await start("Yeah.");
-  expect(await agreed.call("r-u2", "take_action", GO)).toMatchObject({ error: "already-done" });
-  await vi.advanceTimersByTimeAsync(2_000);
-  expect(agreed.sent).toHaveLength(1);
-  // Nor just after it went.
-  expect(await agreed.call("r-u2", "take_action", GO)).toMatchObject({ error: "already-done" });
-  await vi.advanceTimersByTimeAsync(10_000);
-  expect(agreed.sent).toHaveLength(1);
-
-  const h = await start("No, tell it to wait for the tests.");
-  await h.mode.undo(h.mode.view().acts[0]?.id);
-  expect(await h.call("r-u2", "take_action", GO)).toMatchObject({ error: "already-done" });
-  expect(
-    await h.call("r-u2", "take_action", { action: "reply", text: "Wait for the tests." }),
-  ).toMatchObject({ status: /sending/u });
-  h.show();
-  await vi.advanceTimersByTimeAsync(10_000);
-  expect(h.sent).toMatchObject([{ text: "Wait for the tests." }]);
-
-  // Both cards, undone one after the other.
-  const both = phone();
-  await both.start(RELEASE);
-  both.say("u1", "Tell it to go ahead, and to write it down.");
-  await both.call("r-u1", "take_action", GO);
-  const NOTE = { action: "reply", text: "Write it down." };
-  await both.call("r-u1", "take_action", NOTE);
-  for (const act of both.mode.view().acts) both.mode.shown(act.id);
-  both.finish("r-u1");
-  await vi.advanceTimersByTimeAsync(700);
-  both.say("u2", "No, wait.");
-  for (const act of both.mode.view().acts) await both.mode.undo(act.id);
-  for (const act of [GO, NOTE])
-    expect(await both.call("r-u2", "take_action", act)).toMatchObject({ error: "already-done" });
-  await vi.advanceTimersByTimeAsync(10_000);
-  expect(both.sent).toEqual([]);
-});
 
 it("copies nothing of a conversation he had forgotten", async () => {
   const h = phone();
@@ -765,62 +460,30 @@ it("copies nothing of a conversation he had forgotten", async () => {
   expect(h.mode.view().captions).toEqual([]);
 });
 
-it("cancels what is unsent on leaving, even when the timer runs before the app is told", async () => {
+it("sends only while the phone app is in front, asked again as the message leaves", async () => {
   const h = phone();
   await h.start(RELEASE);
-  h.say("u1", "Tell it to go ahead.");
-  await h.call("r-u1", "take_action", GO);
-  h.show();
-  // React Native fires due timers as the app leaves, before JavaScript hears of it.
   h.presence.value = undefined;
-  await vi.advanceTimersByTimeAsync(2_000);
+  h.say("u1", "Tell it to go ahead.");
+  expect(await h.call("r-u1", "take_action", GO)).toMatchObject({ error: "app-not-open" });
+  expect(h.mode.view().acts).toEqual([]);
   h.presence.value = 2;
-  await vi.advanceTimersByTimeAsync(10_000);
-  expect(h.sent).toEqual([]);
-
   h.finish("r-u1");
-  await vi.advanceTimersByTimeAsync(5_000);
-  // Voice says that it wasn't sent.
-  expect(h.notes()).toEqual([expect.stringMatching(/^Not sent: the reply/u)]);
-  h.finish("r-note");
+  await vi.advanceTimersByTimeAsync(1_000);
   h.say("u2", "Tell it to go ahead.");
-  expect(await h.call("r-u2", "take_action", GO)).toMatchObject({ status: /sending/u });
-  h.show();
-  h.mode.leave(true);
-  await vi.advanceTimersByTimeAsync(10_000);
+  // It waits behind the thread's earlier command, and the app was left and opened again.
+  const earlier = Promise.withResolvers<void>();
+  h.leaving.push(earlier.promise);
+  expect(await h.call("r-u2", "take_action", GO)).toMatchObject({ status: /sending now/u });
+  h.finish("r-u2");
+  h.presence.value = 3;
+  earlier.resolve();
+  await vi.advanceTimersByTimeAsync(5_000);
   expect(h.sent).toEqual([]);
-  expect(h.mode.view().state).toMatchObject({ state: "idle", ended: "left-app" });
-});
-
-it("stops a waiting message with the phone's End, but not with the Mac's", async () => {
-  const h = phone();
-  await h.start(RELEASE);
-  h.say("u1", "Tell it to go ahead.");
-  await h.call("r-u1", "take_action", GO);
-  h.show();
-  h.mode.stop();
-  await vi.advanceTimersByTimeAsync(10_000);
-  expect(h.sent).toEqual([]);
-  expect(h.mode.view().acts).toMatchObject([{ state: "cancelled" }]);
-
-  const mac = setup();
-  await mac.start(RELEASE);
-  mac.say("u1", "Tell it to go ahead.");
-  await mac.call("r-u1", "take_action", GO);
-  mac.mode.stop();
-  await vi.advanceTimersByTimeAsync(10_000);
-  expect(mac.sent).toMatchObject([{ kind: "reply" }]);
-});
-
-it("does not send a message whose delay ran out while the app was suspended", async () => {
-  const h = phone();
-  await h.start(RELEASE);
-  h.say("u1", "Tell it to go ahead.");
-  await h.call("r-u1", "take_action", GO);
-  h.show();
-  vi.setSystemTime((vi.getMockedSystemTime()?.getTime() ?? 0) + 60_000);
-  await vi.advanceTimersByTimeAsync(2_000);
-  expect(h.sent).toEqual([]);
+  expect(h.mode.view().acts).toMatchObject([{ state: "refused" }]);
+  expect(h.notes()).toEqual([
+    expect.stringMatching(/^Not sent: Reply to Release notes \(Studio.*\) was refused/u),
+  ]);
 });
 
 it("keeps a late result of one session's act out of the next session", async () => {
@@ -830,8 +493,6 @@ it("keeps a late result of one session's act out of the next session", async () 
   await h.start(RELEASE);
   h.say("u1", "Tell it to go ahead.");
   await h.call("r-u1", "take_action", GO);
-  h.show();
-  await vi.advanceTimersByTimeAsync(2_000);
   h.mode.stop();
   await h.start(DOCS);
   h.wire.length = 0;
@@ -882,19 +543,19 @@ it("ends when the phone takes the audio away, but not for an ended session's aud
 
 it("picks up a dropped conversation when asked, even after the app closed or another call dropped", async () => {
   const talks = talkStore();
-  const first = phone({}, undefined, talks);
+  const first = phone({}, talks);
   await first.start(RELEASE);
   first.say("u1", "The release notes need a shorter intro.");
   first.finish("r-u1");
   await vi.advanceTimersByTimeAsync(0);
-  first.mode.leave(true);
+  first.mode.stop("left-app");
 
   // The app was closed, and this call drops too.
-  const second = phone({}, undefined, talks);
+  const second = phone({}, talks);
   await second.start();
   second.say("u1", "Hello?");
   await vi.advanceTimersByTimeAsync(0);
-  second.mode.leave(true);
+  second.mode.stop("left-app");
   await second.start();
   second.say("u2", "We got cut off. Send what I said to the thread.");
   expect(await second.call("r-u2", "get_past_conversation", {})).toMatchObject({
@@ -923,7 +584,7 @@ it("forgets a conversation after a week, and ignores a damaged one", async () =>
   };
   vi.setSystemTime("2026-12-09T10:00:00Z");
   const talks = talkStore({ talks: [{ v: 1, lines: "?" }, old] });
-  const h = phone({}, undefined, talks);
+  const h = phone({}, talks);
   await h.start();
   h.say("u1", "What were we saying?");
   expect(await h.call("r-u1", "get_past_conversation", {})).toEqual({
@@ -1306,7 +967,6 @@ it.each(["phone", "Mac"])(
     expect(await h.call("r-u2", "take_action", answer)).toMatchObject({ status: /sending/u });
     h.finish("r-u2");
     await vi.advanceTimersByTimeAsync(1_000);
-    if (client === "phone") h.mode.shown(h.mode.view().acts.at(-1)?.id ?? 0);
     await vi.advanceTimersByTimeAsync(3_000);
     expect(h.sent).toHaveLength(1);
     // Between them the thread asked nothing, which doesn't make the next question the one he heard.
@@ -1364,14 +1024,12 @@ it.each(["phone", "Mac"])(
       reachable: () => [{ ...item(RELEASE), kind: "input" }, item(DOCS)],
     };
     const h = client === "phone" ? phone(reads) : setup({}, reads);
-    const show = (id: number | undefined) => client === "phone" && h.mode.shown(id ?? 0);
     await h.start(RELEASE);
     h.say("u1", "Tell it the laptop is back.");
     expect(
       await h.call("r-u1", "take_action", { action: "reply", text: "The laptop is back." }),
     ).toMatchObject({ status: /sending/u, hint: expect.stringContaining("close-question") });
     h.finish("r-u1");
-    show(h.mode.view().acts.at(-1)?.id);
     await vi.advanceTimersByTimeAsync(3_000);
     h.say("u2", "Yes, close it.");
     // His yes is for the question voice offered to close.
@@ -1390,10 +1048,10 @@ it.each(["phone", "Mac"])(
     expect(await h.call("r-u3", "take_action", { action: "close-question" })).toMatchObject({
       status: /sending/u,
     });
-    const card = h.mode.view().acts.at(-1);
-    // The phone sends only an act whose text it can see.
-    expect(card).toMatchObject({ label: /^Close the question on/u, body: /./u });
-    show(card?.id);
+    expect(h.mode.view().acts.at(-1)).toMatchObject({
+      label: /^Close the question on/u,
+      body: /./u,
+    });
     await vi.advanceTimersByTimeAsync(3_000);
     expect(h.sent).toMatchObject([{ kind: "reply" }, { kind: "answer", requestId: "req-2" }]);
   },
@@ -1460,6 +1118,24 @@ function feedbackTo(owner: { reachable: boolean; endpoint?: string }) {
     },
   };
 }
+
+it("never puts a later conversation in the feedback on the one before", async () => {
+  const feedback = feedbackTo({ reachable: true });
+  const h = setup({ feedback: feedback.platform });
+  await h.start(RELEASE);
+  // His words are still being transcribed when he ends voice and starts it about something else.
+  h.emit({ type: "input_audio_buffer.speech_started", item_id: "u1", audio_start_ms: h.hear() });
+  h.emit({ type: "input_audio_buffer.speech_stopped", item_id: "u1" });
+  h.emit({ type: "response.created", response: { id: "r-u1" } });
+  h.ask("r-u1", "submit_voice_feedback", { text: "Voice is slow." });
+  await vi.advanceTimersByTimeAsync(100);
+  h.mode.stop();
+  await h.start(DOCS);
+  h.say("u2", "Private words.");
+  await vi.advanceTimersByTimeAsync(3_000);
+  expect(feedback.filed).toMatchObject([{ text: "Voice is slow." }]);
+  expect(JSON.stringify(feedback.filed)).not.toMatch(/Private|Docs/u);
+});
 
 it("files feedback with the transcript and refusals though no act could go, and keeps it until it's sent", async () => {
   const owner = { reachable: false, endpoint: "https://owner" };
