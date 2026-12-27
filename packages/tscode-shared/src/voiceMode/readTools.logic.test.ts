@@ -5,9 +5,11 @@ import { getActivity, holdsWindow } from "./activity.logic.ts";
 import { ActGate } from "./gate.logic.ts";
 import type { VoiceActRequest } from "./intents.logic.ts";
 import { HandleTable } from "./handles.logic.ts";
+import { readThread } from "./documents.logic.ts";
 import { findThreads, getAttention, getThreadStatus } from "./readTools.logic.ts";
 import { createToolHost } from "./toolHost.logic.ts";
 import type {
+  VoiceFileRead,
   VoiceMachine,
   VoiceReads,
   VoiceThreadItem,
@@ -49,11 +51,24 @@ function fakeReads(
     readonly search?: Record<string, readonly string[] | "unavailable">;
     /** Threads Thomas hides. */
     readonly hidden?: readonly VoiceThreadItem[];
+    /** What is on the machine, by path or attachment ID. */
+    readonly files?: Record<string, VoiceFileRead>;
   } = {},
-): VoiceReads & { readonly searched: string[] } {
+): VoiceReads & { readonly searched: string[]; readonly opened: string[] } {
   const searched: string[] = [];
+  const opened: string[] = [];
+  const open = async (name: string): Promise<VoiceFileRead> => {
+    opened.push(name);
+    return options.files?.[name] ?? { error: "file-missing" };
+  };
   return {
     searched,
+    opened,
+    files: {
+      folder: () => "/Users/me/app",
+      read: (_environmentId, _folder, path) => open(path),
+      attachment: (_environmentId, { id }) => open(id),
+    },
     items: () => items,
     reachable: () => [...items, ...(options.hidden ?? [])],
     machines: () => machines,
@@ -155,10 +170,15 @@ describe("get_thread_status", () => {
   const question: VoiceThreadState = {
     ...EMPTY_STATE,
     messages: [
-      { role: "user", at: "2026-12-18T10:00:00Z", text: "first" },
-      { role: "assistant", at: "2026-12-18T10:01:00Z", text: "second" },
-      { role: "user", at: "2026-12-18T10:02:00Z", text: "third" },
-      { role: "assistant", at: "2026-12-18T10:03:00Z", text: "Use token=abc123secret here" },
+      { id: "msg-1", role: "user", at: "2026-12-18T10:00:00Z", text: "first" },
+      { id: "msg-2", role: "assistant", at: "2026-12-18T10:01:00Z", text: "second" },
+      { id: "msg-3", role: "user", at: "2026-12-18T10:02:00Z", text: "third" },
+      {
+        id: "msg-4",
+        role: "assistant",
+        at: "2026-12-18T10:03:00Z",
+        text: "Use token=abc123secret here",
+      },
     ],
     pending: {
       kind: "question",
@@ -219,12 +239,151 @@ describe("get_thread_status", () => {
   });
 });
 
+describe("read_thread", () => {
+  /** What the model gets, as it gets it. */
+  interface Read {
+    readonly error?: string;
+    readonly item: string;
+    readonly part: number;
+    readonly parts: number;
+    readonly text: string;
+    readonly files?: readonly { readonly item: string; readonly name: string }[];
+    readonly older: readonly { readonly item: string; readonly begins: string }[];
+  }
+  const at = "2026-12-18T10:00:00Z";
+  const thread = item("a", { title: "Interview prep", kind: "quiet" });
+  function reader(
+    texts: readonly (string | VoiceThreadState["messages"][number])[],
+    files: Record<string, VoiceFileRead> = {},
+    of = thread,
+  ) {
+    const messages = texts.map((text, index) =>
+      typeof text === "string" ? { id: `m-${index}`, role: "user" as const, at, text } : text,
+    );
+    const reads = fakeReads([of], { states: { a: { ...EMPTY_STATE, messages } }, files });
+    const handles = new HandleTable();
+    const focus = handles.handle(of.key);
+    return {
+      reads,
+      handles,
+      read: async (args: object = {}) =>
+        (await readThread(args, reads, handles, { focus })) as unknown as Read,
+    };
+  }
+
+  it("reads a long message in parts with nothing lost, and no secret shown across an edge", async () => {
+    const secret = "synthetic-value-0123456789";
+    const filler = "x".repeat(3_990);
+    const text = `${filler} token=${secret} ${"Question. ".repeat(900)}🎤${"y".repeat(9_001)}`;
+    const { read } = reader([text]);
+    const first = await read();
+    let all = first.text;
+    for (let part = 2; part <= first.parts; part += 1) {
+      const next = await read({ item: first.item, part });
+      expect(next).toMatchObject({ part, parts: first.parts });
+      all += next.text;
+    }
+    expect(first.parts).toBeGreaterThan(4);
+    expect(all).toBe(text.replace(secret, "•••"));
+    expect(await read({ item: first.item, part: first.parts + 1 })).toMatchObject({
+      error: "part-not-found",
+    });
+    // The newest message may be another by then, so going on needs the item.
+    expect(await read({ part: 2 })).toMatchObject({ error: "item-not-found" });
+  });
+
+  it("goes back to an older message, from a reading or from a cut excerpt", async () => {
+    const long = `Interview document. ${"Tell me more. ".repeat(100)}`;
+    const { read, reads, handles } = reader([long, "Here it is again", "Thanks"]);
+    const newest = await read();
+    expect(newest).toMatchObject({ text: "Thanks", older: [{ begins: "Here it is again" }, {}] });
+    expect(await read({ item: newest.older[1]?.item })).toMatchObject({ text: long });
+    const status = await getThreadStatus({ thread: "t1" }, reads, handles);
+    expect(status).toMatchObject({
+      excerpts: [{ cut: true, item: newest.older[1]?.item }, {}, { item: newest.item }],
+    });
+  });
+
+  it("opens what a message links to, names or carries, and nothing the model names itself", async () => {
+    const attachments = [
+      { type: "file", id: "paste", name: "pasted-text.txt", mimeType: "text/plain", sizeBytes: 9 },
+      { type: "image", id: "shot", name: "shot.png", mimeType: "image/png", sizeBytes: 9 },
+    ];
+    const text =
+      "See [the doc](docs/interview.md:12), `/Users/me/app/notes/a.txt`, ../other/b.md. Not https://github.com/me/app/blob/main/c.md";
+    const { read, reads } = reader([{ id: "m", role: "assistant", at, text, attachments }], {
+      "docs/interview.md": { text: "First question?", truncated: false },
+      "notes/a.txt": { text: "password=hunter2", truncated: true },
+      "/Users/me/other/b.md": { error: "file-not-text" },
+      paste: { text: "Pasted", truncated: false },
+    });
+    const { files = [], ...message } = await read();
+    expect(message).toMatchObject({ imagesYouCannotSee: 1 });
+    expect(files.map((file) => file.name)).toEqual([
+      "pasted-text.txt",
+      "docs/interview.md",
+      "/Users/me/app/notes/a.txt",
+      "../other/b.md",
+    ]);
+    const opened = [];
+    for (const file of files) opened.push(await read({ item: file.item }));
+    expect(opened).toMatchObject([
+      { text: "Pasted" },
+      { text: "First question?", part: 1, parts: 1 },
+      { text: "password=•••", cutOff: expect.any(String) },
+      { error: "file-not-text", hint: expect.any(String) },
+    ]);
+    const before = reads.opened.length;
+    for (const args of [
+      { item: "docs/interview.md" },
+      { item: "/Users/me/app/README.md" },
+      { item: "f99" },
+      { path: "docs/interview.md" },
+    ])
+      expect(await read(args)).toHaveProperty("error");
+    expect(reads.opened).toHaveLength(before);
+  });
+
+  it.each([
+    ".env",
+    "config/.env.local",
+    "deploy/prod.env",
+    "~/.ssh/config",
+    "~/.SSH/notes.md",
+    "docs/../../.aws/notes.txt",
+    "~/.config/gh/hosts.yml",
+    "certs/server.pem",
+    "certs/server.key",
+    "keys/id_ed25519.txt",
+    "config/clientSecret.json",
+    "~/.netrc",
+    "/etc/hosts.conf",
+  ])("never opens %s, though a message links to it", async (path) => {
+    const { read, reads } = reader([`Read [this](${path})`]);
+    const { files } = await read();
+    expect(await read({ item: files?.[0]?.item })).toMatchObject({ error: "file-refused" });
+    expect(reads.opened).toEqual([]);
+  });
+
+  it("says when the thread's machine is away", async () => {
+    const { read } = reader(["Hello"], {}, { ...thread, environmentId: "dev" });
+    expect(await read()).toMatchObject({ error: "machine-away" });
+  });
+});
+
 describe("threads Thomas hides", () => {
   const hidden = item("h", { title: "Payroll webhook", kind: "finished" });
   const listed = item("a", { title: "Webhook docs", kind: "finished" });
   const said: VoiceThreadState = {
     ...EMPTY_STATE,
-    messages: [{ role: "assistant", at: new Date(NOW - 60_000).toISOString(), text: "All done" }],
+    messages: [
+      {
+        id: "msg-5",
+        role: "assistant",
+        at: new Date(NOW - 60_000).toISOString(),
+        text: "All done",
+      },
+    ],
   };
   const reads = fakeReads([listed], {
     hidden: [hidden],
@@ -302,8 +461,8 @@ describe("threads Thomas hides", () => {
 describe("get_activity", () => {
   const busy: VoiceThreadState = {
     messages: [
-      { role: "user", at: "2026-12-18T01:00:00Z", text: "old prompt" },
-      { role: "assistant", at: "2026-12-18T05:00:00Z", text: "Overnight answer" },
+      { id: "msg-6", role: "user", at: "2026-12-18T01:00:00Z", text: "old prompt" },
+      { id: "msg-7", role: "assistant", at: "2026-12-18T05:00:00Z", text: "Overnight answer" },
     ],
     runs: [
       {
@@ -415,7 +574,9 @@ describe("the tool host", () => {
     const handles = new HandleTable();
     const answered = {
       ...EMPTY_STATE,
-      messages: [{ role: "assistant" as const, at: "2026-12-18T15:00:00Z", text: "Done" }],
+      messages: [
+        { id: "msg-8", role: "assistant" as const, at: "2026-12-18T15:00:00Z", text: "Done" },
+      ],
     };
     const host = createToolHost({
       reads: fakeReads(
@@ -432,6 +593,7 @@ describe("the tool host", () => {
     });
     expect(host.definitions().map((tool) => tool.name)).toEqual([
       "get_thread_status",
+      "read_thread",
       "get_activity",
       "get_past_conversation",
       "stay_silent",

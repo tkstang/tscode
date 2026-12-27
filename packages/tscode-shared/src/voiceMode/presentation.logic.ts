@@ -8,6 +8,7 @@ const STEPS: Readonly<Record<string, string>> = {
   get_attention: "Checking what's waiting…",
   find_threads: "Looking for the thread…",
   get_thread_status: "Reading the thread…",
+  read_thread: "Reading the thread…",
   get_activity: "Gathering recent activity…",
   focus_thread: "Opening the thread…",
   watch_thread: "Watching the thread…",
@@ -40,7 +41,7 @@ export function toolPresentation(
       const thread = record(result.candidates[0]);
       if (typeof thread.handle === "string") selectedKey = handles.itemKey(thread.handle);
     }
-  } else if (name === "get_thread_status" || name === "focus_thread") {
+  } else if (name === "get_thread_status" || name === "read_thread" || name === "focus_thread") {
     const thread = record(name === "focus_thread" ? result.focused : result.thread);
     if (typeof thread.handle === "string") selectedKey = handles.itemKey(thread.handle);
   }

@@ -33,6 +33,7 @@ const MASK_CORPUS: ReadonlyArray<readonly [input: string, output: string]> = [
   ["Authorization: Bearer abc.def-123", "Authorization: •••"],
   // fork: OpenAI session keys, labelled or not.
   ["key ek_68af2c1b9e0d4f here", "key ek_••• here"],
+  ["use ghp_synthetic0synthetic0 or sk-synthetic-synthetic-1", "use ghp_••• or sk-•••"],
   ["Authorization: Basic dXNlcjpwdw==", "Authorization: •••"],
   ['curl -H "Authorization: Token tk-synthetic"', 'curl -H "Authorization: •••"'],
   ["use Bearer abcdef123456 here", "use Bearer ••• here"],
@@ -64,6 +65,12 @@ const MASK_CORPUS: ReadonlyArray<readonly [input: string, output: string]> = [
   [JSON.stringify({ password: 'synthetic "quoted suffix"', x: 1 }), '{"password":"•••","x":1}'],
   // An escaped backslash before the quote does end it.
   ['--password="synthetic\\\\" next', '--password="•••" next'],
+  // fork: a whole message or file can hold a key block; an unclosed one runs to the end.
+  [
+    "a\n-----BEGIN OPENSSH PRIVATE KEY-----\nsynthetic\n-----END OPENSSH PRIVATE KEY-----\nb",
+    "a\n•••\nb",
+  ],
+  ["-----BEGIN PRIVATE KEY-----\nsynthetic", "•••"],
   // Prose that must stay as written.
   ["the token is rotated daily", "the token is rotated daily"],
   ["the key is rotated daily", "the key is rotated daily"],

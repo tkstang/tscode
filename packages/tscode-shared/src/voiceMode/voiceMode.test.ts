@@ -23,7 +23,7 @@ const item = (thread: typeof RELEASE): VoiceThreadItem => ({
   updatedAt: "2026-12-24T11:00:00Z",
 });
 const SAID: VoiceThreadState = {
-  messages: [{ role: "assistant", at: "2026-12-24T11:00:00Z", text: "Ready. Ship it?" }],
+  messages: [{ id: "m", role: "assistant", at: "2026-12-24T11:00:00Z", text: "Ready. Ship it?" }],
   runs: [],
   questions: [],
   items: [],
@@ -69,6 +69,11 @@ function setup(phone: Partial<VoiceModePlatform> = {}, reads: Partial<VoiceReads
       reachable: () => [item(RELEASE), item(DOCS)],
       read: async () => SAID,
       search: async () => [],
+      files: {
+        folder: () => undefined,
+        read: async () => ({ error: "file-missing" }),
+        attachment: async () => ({ error: "file-missing" }),
+      },
       ...reads,
     }),
     onThreadsChanged: () => () => {},
@@ -218,6 +223,20 @@ it("acts in the turn that read a thread on the Mac, but only after a new turn on
   await vi.advanceTimersByTimeAsync(1_000);
   h.say("u2", "Yes, go ahead.");
   expect(await h.call("r-u2", "take_action", GO)).toMatchObject({ status: /sending/u });
+});
+
+it("goes through a document: his answer goes to the thread, but not in the turn that read it", async () => {
+  for (const h of [setup(), phone()]) {
+    await h.start(RELEASE);
+    h.say("u1", "Read it and tell it to go ahead.");
+    expect(await h.call("r-u1", "read_thread", {})).toMatchObject({ text: "Ready. Ship it?" });
+    expect(await h.call("r-u1", "take_action", GO)).toMatchObject({ error: "read-since-asked" });
+    h.finish("r-u1");
+    await vi.advanceTimersByTimeAsync(1_000);
+    h.say("u2", "Go ahead. Then read me the next one.");
+    expect(await h.call("r-u2", "take_action", GO)).toMatchObject({ status: /sending/u });
+    expect(h.sent).toMatchObject([{ kind: "reply", target: { threadId: "release" } }]);
+  }
 });
 
 it("answers without giving the model the question's words, so a second act may follow", async () => {

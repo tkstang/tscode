@@ -10,8 +10,9 @@ import {
 
 /**
  * The field allowlist: the only text a voice tool result may carry, each field bounded and
- * redacted. No tool output, commands, diffs, attachments, request contents, IDs, URLs or tokens;
- * threads are named by per-session handles.
+ * redacted. No tool output, commands, diffs, images, request contents, IDs, URLs or tokens;
+ * threads are named by per-session handles. Only `read_thread` gives a whole message or text file,
+ * a part at a time.
  */
 
 /** One text field's bounds, in characters. */
@@ -37,6 +38,14 @@ export const FIELDS = {
   optionDescription: { limit: 400 },
   /** A launched skill's final message, read aloud when its thread finishes. */
   skillAnswer: { limit: 2_000, read: 8_000 },
+  /**
+   * `read_thread`: one part, about 1,000 tokens. That costs $0.004 to read and $0.0004 in each later
+   * reply, and takes over four minutes to say, so a longer part would be paid for unheard.
+   */
+  documentPart: { limit: 4_000 },
+  /** `read_thread`: a file's path as the message has it, and how an older message begins. */
+  fileName: { limit: 200 },
+  messageStart: { limit: 80 },
   /** `get_thread_status`: the last 3 user or assistant messages. */
   statusExcerpt: { limit: 400, perThread: 3, total: 1_200 },
   /** `get_activity`: the last 2 assistant messages per thread, per call. */
@@ -115,6 +124,10 @@ export interface ExcerptView {
   readonly role: "user" | "assistant";
   readonly at: string;
   readonly text: string;
+  /** What `read_thread` takes to read the whole message, in a status. */
+  readonly item?: string;
+  /** There is more of it than `text` holds. */
+  readonly cut?: true;
 }
 
 export interface ExcerptSource {

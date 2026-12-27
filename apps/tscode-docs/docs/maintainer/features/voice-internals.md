@@ -281,7 +281,8 @@ never an exception.
 | ----------------------- | ---------- | ---------- | ------------------------------------------------------------------------------------------------------------ |
 | `get_attention`         | yes        | no         | What's waiting: 10 threads unless asked, 20 at most, with counts                                             |
 | `find_threads`          | yes        | no         | Up to 5 matches for a spoken description                                                                     |
-| `get_thread_status`     | yes        | yes        | Status, open question, last 3 messages                                                                       |
+| `get_thread_status`     | yes        | yes        | Status, open question, how the last 3 messages begin                                                         |
+| `read_thread`           | yes        | yes        | A recent message in full, or a text file one names, a part at a time                                         |
 | `get_activity`          | yes        | yes        | A recap of a time window, up to 48 hours                                                                     |
 | `focus_thread`          | yes        | no         | Makes one thread the default for later status reads and earlier calls                                        |
 | `watch_thread`          | yes        | yes        | Says later when the work a thread has under way stops                                                        |
@@ -306,6 +307,11 @@ even if one is named. `focus_thread` only changes a default: a focused session c
   than any title word.
 - **`get_thread_status`** makes one `getThreadProjection` request. It returns a bounded snapshot of the thread,
   which the page cuts down.
+- **`read_thread`** makes the same request for a message. Handles (`m1`, `f2`) belong to the session, and `documents.logic.ts`
+  finds a message's files with T3's own link rules. A file comes from `projects.readFile` in the thread's folder, on
+  whichever machine that is; a pasted or attached one is downloaded by a signed URL. Both stop at 1 MB. The text is masked whole and then
+  cut, so a secret can't show across an edge. The page keeps the parts, so going on never skips or repeats
+  text that changed meanwhile. Asking for part 1 reads it again.
 - **`get_activity`** makes one such request per thread active in the window: the 40 most recent, 4 at a time on
   each
   machine, with 5 s for each. What it couldn't cover is returned as a sentence the model is told to say.
@@ -314,23 +320,28 @@ even if one is named. `focus_thread` only changes a default: a focused session c
 
 `fields.logic.ts` is the list of text that may leave the page. It is masked for credentials, then cut:
 
-| Field                           | Limit in characters                            |
-| ------------------------------- | ---------------------------------------------- |
-| Title, project, machine         | 200 each                                       |
-| Question                        | 1,000                                          |
-| Option label, description       | 200, 400                                       |
-| Status messages                 | Last 3, 400 each                               |
-| Recap messages                  | Last 2 per thread, 300 each, 6,000 in all      |
-| A launched skill's result       | 2,000                                          |
-| A saved call (`talks.logic.ts`) | 1,000 a line, 8,000 in all, newest lines first |
+| Field                            | Limit in characters                            |
+| -------------------------------- | ---------------------------------------------- |
+| Title, project, machine          | 200 each                                       |
+| Question                         | 1,000                                          |
+| Option label, description        | 200, 400                                       |
+| Status messages                  | Last 3, 400 each                               |
+| A whole message or file          | 4,000 a part                                   |
+| File name, older message's start | 200, 80                                        |
+| Recap messages                   | Last 2 per thread, 300 each, 6,000 in all      |
+| A launched skill's result        | 2,000                                          |
+| A saved call (`talks.logic.ts`)  | 1,000 a line, 8,000 in all, newest lines first |
 
-Tool output, commands, diffs, attachments and approval contents are never sent. Threads are named `t1`, `t2` and so
+A part is about 1,000 tokens: $0.004 to read, then $0.0004 in each later reply once cached. It takes over four minutes to
+say, so a longer one would mostly be paid for unheard.
+
+Tool output, commands, diffs, images and approval contents are never sent. Threads are named `t1`, `t2` and so
 on for the session, so voice never adds T3's IDs or links. Any written in a title or message do pass through. The
 microphone audio and Thomas's transcript do go to OpenAI.
 
-Masking recognizes labelled secrets and a few known token shapes, including OpenAI session keys and the
-Switchboard server's tokens. It doesn't recognize every bare token. The real protection is the short list of
-fields.
+Masking recognizes labelled secrets, private key blocks and a few known token shapes, including OpenAI session keys and
+the Switchboard server's tokens. It doesn't recognize every bare token. For the short fields the real protection is the
+list. For `read_thread` it is which files may be opened: a bare token in a message or an ordinary file does reach OpenAI.
 
 ### Errors and hints
 
@@ -555,13 +566,13 @@ own safety review, so a third client should pass its pieces to `createVoiceMode`
 
 ### Replace
 
-| Web file                                                        | What the replacement must provide                                                         |
-| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `voiceModeAudio.ts` and the worklets                            | 24 kHz PCM16 frames with capture times; playback by item with played reports; flush; mute |
-| `voiceModeSettings.ts`                                          | Secure storage for the token, not plain preferences                                       |
-| `voiceModeReads.ts`, `voiceModeSender.ts`, `voiceModeLaunch.ts` | The client's own thread state, hide rules and commands, passed to the shared modules      |
-| `voiceModeController.ts`                                        | One session for the app, tied to its lifecycle                                            |
-| `VoiceModePanel.tsx` and the entry points                       | State, captions, cost, and the acts with how they ended                                   |
+| Web file                                                        | What the replacement must provide                                                                                                                      |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `voiceModeAudio.ts` and the worklets                            | 24 kHz PCM16 frames with capture times; playback by item with played reports; flush; mute                                                              |
+| `voiceModeSettings.ts`                                          | Secure storage for the token, not plain preferences                                                                                                    |
+| `voiceModeReads.ts`, `voiceModeSender.ts`, `voiceModeLaunch.ts` | The client's own thread state, hide rules and commands, passed to the shared modules. On React Native also `fetch` from `expo/fetch`, for pasted files |
+| `voiceModeController.ts`                                        | One session for the app, tied to its lifecycle                                                                                                         |
+| `VoiceModePanel.tsx` and the entry points                       | State, captions, cost, and the acts with how they ended                                                                                                |
 
 ### Audio on a phone
 
@@ -613,6 +624,8 @@ vp run check apps/web/src/components/voiceMode   # from the repository root: for
   reordered responses, interruptions, refused requests and late tool results. A bug in which turn a response
   answers
   should get a case there first.
+- **`readTools.logic.test.ts`** covers what `read_thread` gives and refuses, on fake files. The requests in `reads.ts` have
+  no test.
 - **`gate`, `acts` and `proposals`** cover when an act is allowed, sent and refused.
 - **The browser test** covers the panel staying reachable above a dialog.
 - **Nothing tests** real audio, OpenAI, how the model follows its instructions, or the worklets inside a browser.

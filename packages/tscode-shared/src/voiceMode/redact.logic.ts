@@ -29,11 +29,15 @@ export function redact(text: string, limit: number): string {
 /**
  * Masks values that look like credentials: bearer and basic tokens, `Authorization:` headers,
  * `token=`/`secret=`/`password=`/`key=`-style values (quoted ones to their closing quote), URL
- * passwords, Switchboard client tokens and OpenAI session keys. Pinned by `MASK_CORPUS`.
+ * passwords, private key blocks, and tokens known by their prefix. Pinned by `MASK_CORPUS`.
  */
 export function maskSecrets(text: string): string {
   return (
     text
+      .replaceAll(
+        /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----|$)/g,
+        "•••",
+      )
       .replaceAll(
         /\b(Authorization\s*[:=]\s*)("?)(?:(?:Bearer|Basic|Token)\s+)?[^\s"']+/gi,
         "$1$2•••",
@@ -60,6 +64,9 @@ export function maskSecrets(text: string): string {
       // appear, labelled or not: the prefix exists so they are recognised.
       .replaceAll(/\bsbo_(app|mcp|voice|reader)_[\w-]{16,}/g, "sbo_$1_•••")
       .replaceAll(/\bek_[\w-]{8,}/g, "ek_•••")
+      // Tokens whose own prefix gives them away: GitHub, GitLab, OpenAI and alike, Slack, 1Password, AWS.
+      .replaceAll(/\b(gh[oprsu]_|github_pat_|glpat-|sk-|xox[a-z]-|ops_)[\w-]{16,}/g, "$1•••")
+      .replaceAll(/\b(AKIA|ASIA)[A-Z0-9]{16}\b/g, "$1•••")
   );
 }
 

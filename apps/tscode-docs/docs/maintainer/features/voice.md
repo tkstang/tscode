@@ -45,6 +45,7 @@ too, from their live tests. The rest carries over from Switchboard or is an agen
 | What's waiting on me                  | yes        | no                  | read only                                   |
 | Find a thread, or talk about just one | yes        | no                  | read only                                   |
 | A thread's status and last messages   | yes        | yes                 | read only                                   |
+| A whole message, or a file it names   | yes        | yes                 | read only                                   |
 | A recap of a time window              | yes        | yes, of that thread | read only                                   |
 | Answer a thread's open question       | yes        | yes                 | at once                                     |
 | Close a question, and say why instead | yes        | yes                 | at once                                     |
@@ -60,6 +61,11 @@ too, from their live tests. The rest carries over from Switchboard or is an agen
   **Blocked** on a question in its reply ([reply-asks.md](reply-asks.md)) counts as finished.
 - **Describing a thread is enough.** Voice offers its best guess ("Voice in T3, right?") or names the
   close matches, and never asks for an exact title (2026-12-21: it had made Thomas recite one).
+- **Voice reads whole messages and linked files** (`read_thread`, Thomas, 2026-12-27). A status gives only how the last 3 messages begin. This gives any of a thread's recent
+  messages in full, newest first, and the text files a message links to, names by path or carries, a part at a time.
+  A long paste is such a file: the composer sends 32 KB or more as `pasted-text.txt`. So voice can take him through a
+  document question by question and send his answers. It is told to look before saying it can't see something, and
+  never to ask him to paste into voice.
 - **A message can go to any thread,** asking or not; an answer needs an open question. Told to answer a
   thread with no question, voice sends a message instead, without asking again (2026-12-21). Since
   2026-12-25 the code does this itself when the answer is plain words. If voice had said that thread, or a
@@ -122,7 +128,7 @@ too, from their live tests. The rest carries over from Switchboard or is an agen
   a message, answer, steer or launch, or about a thread already working, voice says when that work finishes,
   fails, is stopped or needs Thomas. It only does this when asked, and only while the session is open, so not
   after 2 quiet minutes.
-- It can't approve permission requests, or see screenshots and other attachments.
+- It can't approve permission requests, open web links, or see images and files that aren't text.
 
 ## The panel
 
@@ -193,6 +199,18 @@ The model asks for an act with `take_action`. The page does it only when all of 
   refused, so "yes, but only on a copy" can't start the original. Several offers can wait, and one that was sent is gone.
 
 If the page can't tell which turn a response answers, that response can't act. The cost is saying it again.
+
+### What voice may read
+
+- **Only files a message names.** The model picks a file by a handle the page issued (`f1`) and has no way to give a path,
+  so text it read can't send it to another file. A file named only inside another file can't be opened.
+- **Nothing that looks like it holds credentials,** since an agent's message could name one: `.env` files, key files,
+  anything in folders such as `.ssh`, and names with words like "secret" or "password". It refuses too much on purpose.
+  The rules are `mayHoldCredentials` in `documents.logic.ts`.
+- **No link that leads out of the thread's folder.** T3 reports that only for paths inside the folder. A link at an
+  absolute path elsewhere is followed, and only the name in the message is judged.
+- **Then his next words.** After `read_thread` gives any text, no act goes until he speaks again, on every client. A
+  status on the Mac doesn't need that.
 
 ### What voice is only told
 
@@ -307,7 +325,8 @@ The short version. [voice-internals.md](voice-internals.md) has the detail.
   is one `getThreadProjection` read, with no subscription. Message text comes from T3's search on each
   connected environment. `get_attention` returns failed and usage-limited threads in a field called
   `blocked`, which is not the fork's Blocked.
-- **What the model sees** is an allowlist of short, masked fields (`fields.logic.ts`). Threads go by
+- **What the model sees** is an allowlist of short, masked fields (`fields.logic.ts`), and masked whole text when it asks
+  with `read_thread`. Threads go by
   handles such as `t1`, never IDs. A skill's final message arrives as a JSON string, so it can't end its
   own quote.
 - **Refusals carry a hint** when the model can fix the call itself.
@@ -329,6 +348,7 @@ The short version. [voice-internals.md](voice-internals.md) has the detail.
 | `doneWatch.logic.ts`                           | Saying when asked-about work is done                 |
 | `measure.logic.ts`, `voiceModeMeasures.ts`     | What each session measures, and where it is kept     |
 | `readTools.logic.ts`, `activity.logic.ts`      | Waiting, find, status; recaps                        |
+| `documents.logic.ts`                           | Reading whole messages and files; what is refused    |
 | `voiceReads.logic.ts`, `reads.ts`              | Thread data from the client                          |
 | `voiceMode.ts`, `voiceModeAudio.ts`            | The one session; microphone, playback, worklets      |
 | `realtime.logic.ts`, `realtimeSocket.ts`       | OpenAI's protocol and socket                         |
@@ -422,9 +442,11 @@ Each of these needs Thomas's say before it changes:
 - **A misheard or misread request acts.** Whether Thomas's words asked for something is the model's
   reading. The page checks only that they spoke, freshly and not over the assistant. Only
   a launch or skill run is asked about first; after anything else, a correction is the way back.
-- **Thread text could prompt an act.** What voice reads on Thomas's turn reaches the model as a tool
-  result. An instruction inside it could lead to an act on that turn, and the only guard is that the model
+- **Thread text could prompt an act on the Mac.** What a status or recap reads on Thomas's turn reaches the model as a
+  tool result. An instruction inside it could lead to an act on that turn, and the only guard is that the model
   is told not to follow it.
+- **Only a thread's recent messages are in reach,** about his last 10 turns, because that is what T3 returns. Voice says
+  so when he wants an older one.
 - **Anyone in the room can ask voice to act.** The microphone can't tell who spoke.
 - **A request that repeats voice's own words over it is refused,** since it may be echo: "go ahead" over "should I go
   ahead?". Voice asks once more. Starting with "yes" is enough, unless voice had just said "yes" itself. Other words wait for voice's full transcript. An echo

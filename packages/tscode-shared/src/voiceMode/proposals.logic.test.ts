@@ -84,6 +84,11 @@ function context(
     machines: () => [],
     read: async () => options.state?.() ?? QUESTION,
     search: async () => [],
+    files: {
+      folder: () => undefined,
+      read: async () => ({ error: "file-missing" }),
+      attachment: async () => ({ error: "file-missing" }),
+    },
   };
   return {
     reads,

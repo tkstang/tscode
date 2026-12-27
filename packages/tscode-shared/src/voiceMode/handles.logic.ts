@@ -1,4 +1,17 @@
 // Custom (tkstang/voice): ported from Switchboard src/core/voice/handles.ts at 782442c.
+import type { VoiceFile } from "./voiceReads.logic.ts";
+
+/** Something `read_thread` can open: a message, or a file a message names. */
+export type ReadableItem = {
+  /** The thread it is in. */
+  readonly itemKey: string;
+  /** Its masked text as last read from the start, so later parts carry on in the same text. */
+  parts?: readonly string[];
+} & (
+  | { readonly kind: "message"; readonly messageId: string }
+  | { readonly kind: "file"; readonly file: VoiceFile; cutOff?: boolean }
+);
+
 /**
  * Per-session thread handles (voice design §4): the model names a thread
  * `t1`, `t2`, …, never by a T3 ID, environment ID or URL. One table per
@@ -59,6 +72,32 @@ export class HandleTable {
       this.#byHandle.set(handle, itemKey);
     }
     return handle;
+  }
+
+  readonly #readables = new Map<string, ReadableItem>();
+  readonly #readableHandles = new Map<string, string>();
+
+  /** The handle of something `read_thread` can open (`m1`, `f1`), issued on first sight. */
+  readableHandle(item: ReadableItem): string {
+    const what =
+      item.kind === "message"
+        ? item.messageId
+        : "path" in item.file
+          ? item.file.path
+          : item.file.id;
+    const key = JSON.stringify([item.itemKey, item.kind, what]);
+    let handle = this.#readableHandles.get(key);
+    if (handle === undefined) {
+      handle = `${item.kind === "message" ? "m" : "f"}${this.#readables.size + 1}`;
+      this.#readableHandles.set(key, handle);
+      this.#readables.set(handle, item);
+    }
+    return handle;
+  }
+
+  /** What such a handle names, if this session issued it. */
+  readable(handle: string): ReadableItem | undefined {
+    return this.#readables.get(handle);
   }
 
   /** The item key a handle names, if this session issued it. */

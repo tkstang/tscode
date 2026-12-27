@@ -28,6 +28,7 @@ const item = (change: Partial<VoiceThreadItem> = {}): VoiceThreadItem => ({
 });
 const state = (texts: readonly string[]): VoiceThreadState => ({
   messages: texts.map((text, at) => ({
+    id: `m${at}`,
     role: at === 0 ? "user" : "assistant",
     at: `2026-12-19T09:0${at}:00.000Z`,
     text,

@@ -16,6 +16,7 @@ import {
   NEEDS_YOU,
   questionSignature,
   type VoiceMachine,
+  type VoiceMessage,
   type VoiceReads,
   type VoiceThreadItem,
   type VoiceThreadKind,
@@ -357,13 +358,31 @@ export async function getThreadStatus(
                 }
               : pending,
         }),
-    excerpts: excerpts("statusExcerpt", state.messages, excerptBudget("statusExcerpt")),
+    excerpts: statusExcerpts(item.key, state.messages, handles),
   };
   handles.statusGiven(item.key, result, {
     ...(pending?.kind === "question" ? { question: JSON.stringify(pending) } : {}),
     all: JSON.stringify([pending, state.messages.slice(-FIELDS.statusExcerpt.perThread)]),
   });
   return result;
+}
+
+/** The last messages' beginnings, each with what `read_thread` takes to read it whole. */
+function statusExcerpts(
+  itemKey: string,
+  messages: readonly VoiceMessage[],
+  handles: HandleTable,
+): ExcerptView[] {
+  const shown = excerpts("statusExcerpt", messages, excerptBudget("statusExcerpt"));
+  const from = messages.slice(messages.length - shown.length);
+  return shown.map((excerpt, at) => {
+    const { id, text } = from[at]!;
+    return {
+      ...excerpt,
+      item: handles.readableHandle({ kind: "message", itemKey, messageId: id }),
+      ...(text.length > FIELDS.statusExcerpt.limit ? { cut: true as const } : {}),
+    };
+  });
 }
 
 /** An object with only the named keys (or nothing at all), else undefined. */

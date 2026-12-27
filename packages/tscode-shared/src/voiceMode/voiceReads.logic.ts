@@ -91,9 +91,44 @@ export interface VoiceQuestion {
 }
 
 export interface VoiceMessage {
+  readonly id: string;
   readonly role: "user" | "assistant";
   readonly at: string;
   readonly text: string;
+  readonly attachments?: readonly VoiceAttachment[];
+}
+
+/** A long paste is one too: the composer sends it as a text file. */
+export interface VoiceAttachment {
+  /** `image`, `file`, or one this client doesn't know. */
+  readonly type: string;
+  readonly id: string;
+  readonly name: string;
+  readonly mimeType: string;
+  readonly sizeBytes: number;
+}
+
+/** A file a message links to or names, by its path as written, or one attached to it. */
+export type VoiceFile = VoiceAttachment | { readonly path: string };
+
+export type VoiceFileFailure =
+  | "file-refused"
+  | "file-outside"
+  | "file-missing"
+  | "file-not-text"
+  | "file-no-access"
+  | "file-unreadable";
+
+export type VoiceFileRead =
+  | { readonly text: string; readonly truncated: boolean }
+  | { readonly error: VoiceFileFailure };
+
+/** Opens files without judging them: only `documents.logic.ts` may call it. */
+export interface VoiceFiles {
+  /** The folder a thread works in. */
+  folder(environmentId: string, threadId: string): string | undefined;
+  read(environmentId: string, folder: string, path: string): Promise<VoiceFileRead>;
+  attachment(environmentId: string, attachment: VoiceAttachment): Promise<VoiceFileRead>;
 }
 
 /** One thread's projection, reduced to what the read tools use. */
@@ -155,6 +190,7 @@ export interface VoiceReads {
   limited?(): boolean;
   /** One `getThreadProjection` read: no subscription, no visit. */
   read(environmentId: string, threadId: string): Promise<VoiceThreadState | VoiceReadFailure>;
+  readonly files: VoiceFiles;
   /** T3's message search on one environment. */
   search(
     environmentId: string,
@@ -338,9 +374,11 @@ export function voiceThreadState(projection: OrchestrationV2ThreadProjection): V
         message.text.trim() !== "",
     )
     .map((message) => ({
+      id: message.id,
       role: message.role as "user" | "assistant",
       at: DateTime.formatIso(message.createdAt),
       text: message.text,
+      ...(message.attachments.length === 0 ? {} : { attachments: message.attachments }),
     }))
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   const pending = derivePendingThreadRequests(projection);
