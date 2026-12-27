@@ -297,7 +297,7 @@ The short version. [voice-internals.md](voice-internals.md) has the detail.
 ### Key files
 
 `voiceMode.ts`, `sender.ts`, `reads.ts`, `launchTarget.ts`, `realtimeSocket.ts` and every `.logic.ts` file except
-`pcm` are in `packages/client-runtime/src/voiceMode/`, shared with [the phone](mobile-voice.md). The rest is in
+`pcm` are in `packages/tscode-shared/src/voiceMode/`, shared with [the phone](mobile-voice.md). The rest is in
 `apps/web/src/components/voiceMode/`. Ported from Switchboard at 782442c:
 
 | File                                           | Holds                                                |

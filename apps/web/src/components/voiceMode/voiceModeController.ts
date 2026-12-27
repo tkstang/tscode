@@ -2,12 +2,9 @@
 // See fork/features/voice.md.
 import { useSyncExternalStore } from "react";
 
-import {
-  fetchSessionKey,
-  sendVoiceFeedback,
-} from "@t3tools/client-runtime/voice-mode/keyEndpoint.logic";
-import { browserRealtime } from "@t3tools/client-runtime/voice-mode/realtimeSocket";
-import { createVoiceMode, type VoiceModeView } from "@t3tools/client-runtime/voice-mode/voiceMode";
+import { fetchSessionKey, sendVoiceFeedback } from "@tscode/shared/voice-mode/keyEndpoint.logic";
+import { browserRealtime } from "@tscode/shared/voice-mode/realtimeSocket";
+import { createVoiceMode, type VoiceModeView } from "@tscode/shared/voice-mode/voiceMode";
 import { randomUUID } from "../../lib/utils";
 import { voiceClock } from "./voiceClock";
 import { startVoiceAudio } from "./voiceModeAudio";
@@ -18,7 +15,7 @@ import { voiceModeSender } from "./voiceModeSender";
 import { voiceFeedbackStore, voiceTalkStore } from "./voiceTalkStore";
 import { readVoiceModeSettings } from "./voiceModeSettings";
 
-export { voiceActive } from "@t3tools/client-runtime/voice-mode/voiceMode";
+export { voiceActive } from "@tscode/shared/voice-mode/voiceMode";
 
 export const voiceMode = createVoiceMode({
   now: voiceClock,

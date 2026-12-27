@@ -11,7 +11,14 @@ import {
   resolvePendingUserInputAnswer as resolveOne,
   setPendingUserInputCustomAnswer as setText,
   togglePendingUserInputOptionSelection as toggleOption,
-} from "./state/pendingUserInput.ts";
+} from "@t3tools/client-runtime/state/pending-user-input";
+import {
+  CLOSED,
+  REPLY_IN_TEXT,
+  REPLY_INSTEAD,
+} from "@t3tools/client-runtime/state/closed-question";
+
+export { isReplyInText } from "@t3tools/client-runtime/state/closed-question";
 
 type NoteQuestion = PendingUserInputQuestion & { readonly question?: string | undefined };
 type Draft = PendingUserInputDraftAnswer | undefined;
@@ -108,11 +115,6 @@ export function buildPendingUserInputAnswers(
   return Object.fromEntries(entries);
 }
 
-const CLOSED = "I closed this question without choosing.";
-const REPLY_INSTEAD = `${CLOSED} My reply instead: `;
-const REPLY_IN_TEXT =
-  "I closed this question without choosing. I'll reply in my own words in my next message. Don't guess an answer or ask again: end your turn now and wait for that message.";
-
 /**
  * What closing a live question answers, since T3 refuses to dismiss one. Null when a program could
  * read any of the answers, such as a form an MCP server sent.
@@ -143,26 +145,5 @@ export function closingAnswers(
           ? `${REPLY_INSTEAD}${words}`
           : `${CLOSED} My reply is in the answer to another question here.`,
     ]),
-  );
-}
-
-/** Closed without choosing, here or by voice: what the user had typed for it was never sent. */
-export function closedUnanswered(answers: unknown): boolean {
-  return (
-    isReplyInText(answers) ||
-    (typeof answers === "object" &&
-      answers !== null &&
-      Object.values(answers).some(
-        (answer) => typeof answer === "string" && answer.startsWith(REPLY_INSTEAD),
-      ))
-  );
-}
-
-/** Such an answer carries nothing the user typed, so their text goes back to the message box. */
-export function isReplyInText(answers: unknown): boolean {
-  return (
-    typeof answers === "object" &&
-    answers !== null &&
-    Object.values(answers).some((answer) => answer === REPLY_IN_TEXT)
   );
 }

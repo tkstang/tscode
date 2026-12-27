@@ -16,7 +16,7 @@ import { flushSync } from "react-dom";
 import { BackgroundThreadContext } from "./backgroundThread";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { type PendingUserInput } from "../../session-logic";
-import { replyInTextAnswers, takesNote } from "@t3tools/client-runtime/answer-notes";
+import { replyInTextAnswers, takesNote } from "@tscode/shared/answer-notes";
 import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import { derivePendingUserInputProgress } from "../../pendingUserInput";
 import { CheckboxMark } from "../ui/checkbox";

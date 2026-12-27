@@ -4,7 +4,7 @@ import { useEffect } from "react";
 
 import { useHomeThreadFilter } from "../sidebar/spaces/useSidebarInboxThreads";
 import { useVoiceMode, voiceActive, voiceMode } from "./voiceModeController";
-import { threadItemKey } from "@t3tools/client-runtime/voice-mode/voiceReads.logic";
+import { threadItemKey } from "@tscode/shared/voice-mode/voiceReads.logic";
 
 /** Mounted once for the page; the rules run here only while voice does. */
 export function VoiceModeThreadFilter() {

@@ -1,11 +1,8 @@
-import {
-  parseSpaceSnapshot,
-  type SpaceSnapshot,
-} from "@t3tools/client-runtime/mobile-spaces/snapshot";
-import type { SuperpinsDocument } from "@t3tools/client-runtime/mobile-spaces/superpins";
-import type { GroupLinksDocument } from "@t3tools/client-runtime/mobile-spaces/groupLinks";
+import { parseSpaceSnapshot, type SpaceSnapshot } from "@tscode/shared/mobile-spaces/snapshot";
+import type { SuperpinsDocument } from "@tscode/shared/mobile-spaces/superpins";
+import type { GroupLinksDocument } from "@tscode/shared/mobile-spaces/groupLinks";
 import type { ProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
-import { publisherEndpoint } from "@t3tools/client-runtime/mobile-spaces/endpoint";
+import { publisherEndpoint } from "@tscode/shared/mobile-spaces/endpoint";
 import * as Hex from "effect/encoding/Hex";
 import * as Equal from "effect/Equal";
 import type { SidebarSpace, SidebarSpacesState } from "./sidebarSpaces.logic";

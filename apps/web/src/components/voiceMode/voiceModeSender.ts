@@ -1,5 +1,5 @@
 // Custom (tkstang/voice): the web client's commands for voice's acts. See fork/features/voice.md.
-import { createVoiceSender } from "@t3tools/client-runtime/voice-mode/sender";
+import { createVoiceSender } from "@tscode/shared/voice-mode/sender";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 
 import { newMessageId, newThreadId } from "../../lib/utils";

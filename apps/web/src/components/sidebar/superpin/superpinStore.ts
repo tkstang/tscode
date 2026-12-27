@@ -1,5 +1,5 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
-import { MAX_SUPERPINS, parseSuperpins } from "@t3tools/client-runtime/mobile-spaces/superpins";
+import { MAX_SUPERPINS, parseSuperpins } from "@tscode/shared/mobile-spaces/superpins";
 import * as Equal from "effect/Equal";
 import { create } from "zustand";
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";

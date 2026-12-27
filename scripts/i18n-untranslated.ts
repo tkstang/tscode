@@ -9,6 +9,7 @@ const ROOTS = [
   "apps/mobile/src",
   "apps/mobile-nitro/src",
   "packages/client-runtime/src",
+  "packages/tscode-shared/src",
 ];
 const RULE = "no-untranslated-copy";
 // Split these one level deeper; they hold most of each app.

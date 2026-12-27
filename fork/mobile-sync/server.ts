@@ -4,9 +4,9 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
 import * as NodePath from "node:path";
-import { parseGroupLinks } from "../../packages/client-runtime/src/mobileSpaces/groupLinks.ts";
-import { parseSpaceSnapshot } from "../../packages/client-runtime/src/mobileSpaces/snapshot.ts";
-import { parseSuperpins } from "../../packages/client-runtime/src/mobileSpaces/superpins.ts";
+import { parseGroupLinks } from "../../packages/tscode-shared/src/mobileSpaces/groupLinks.ts";
+import { parseSpaceSnapshot } from "../../packages/tscode-shared/src/mobileSpaces/snapshot.ts";
+import { parseSuperpins } from "../../packages/tscode-shared/src/mobileSpaces/superpins.ts";
 
 const maxBytes = 1024 * 1024;
 

@@ -6,14 +6,14 @@ import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { expect, it, vi } from "vite-plus/test";
 
-import { previewThreads } from "../threadRowPreviewThreads.ts";
+import { previewThreads } from "@t3tools/client-runtime/thread-row-preview-threads";
 import {
   buildThreadListItems,
   buildThreadListRowItems,
   threadListRowsAreEqual,
-} from "../state/threadList.ts";
-import { createPendingThreadOrder } from "../state/threadOrder.ts";
-import type { MobileSpaceList } from "./listLayout.ts";
+} from "@t3tools/client-runtime/state/thread-list";
+import { createPendingThreadOrder } from "@t3tools/client-runtime/state/thread-order";
+import type { MobileSpaceList } from "@t3tools/client-runtime/state/mobile-space-rows";
 import {
   chatsPageList,
   countInboxRequests,

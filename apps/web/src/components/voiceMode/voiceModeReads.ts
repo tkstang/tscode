@@ -1,6 +1,6 @@
 // Custom (tkstang/voice): the web client's T3 state for voice's reads. See fork/features/voice.md.
-import { createVoiceReads } from "@t3tools/client-runtime/voice-mode/reads";
-import type { VoiceMachine } from "@t3tools/client-runtime/voice-mode/voiceReads.logic";
+import { createVoiceReads } from "@tscode/shared/voice-mode/reads";
+import type { VoiceMachine } from "@tscode/shared/voice-mode/voiceReads.logic";
 
 import { connectionAtomRuntime } from "../../connection/runtime";
 import { appAtomRegistry } from "../../rpc/atomRegistry";

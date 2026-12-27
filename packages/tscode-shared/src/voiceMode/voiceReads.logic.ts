@@ -1,15 +1,15 @@
 // Custom (tkstang/voice): what voice's read tools read, as plain data built from T3's shells and
 // thread projections. See fork/features/voice.md.
 import { takesNote } from "../answerNotes.ts";
-import type { EnvironmentThreadShell } from "../state/models.ts";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
   pendingSubagentRequestsByThread,
   rolledUpRequest,
   subagentRequest,
   type RolledUpRequest,
-} from "../state/threadShell.ts";
-import { resolveThreadListRowStatus } from "../state/threadStatus.ts";
-import { derivePendingThreadRequests } from "../state/threadRequests.ts";
+} from "@t3tools/client-runtime/state/thread-shell";
+import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
+import { derivePendingThreadRequests } from "@t3tools/client-runtime/state/thread-requests";
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import type {
   OrchestrationV2RunStatus,
@@ -18,7 +18,7 @@ import type {
 import type { ProviderRequestKind } from "@t3tools/contracts/providerPolicy";
 import * as DateTime from "effect/DateTime";
 
-import { deriveWaitingForYou } from "../state/waitingForYou.ts";
+import { deriveWaitingForYou } from "../waitingForYou.ts";
 import { automationThreadNeedsUser } from "../mobileSpaces/automationThreads.logic.ts";
 
 /** Home's waiting reasons, then working and quiet. */

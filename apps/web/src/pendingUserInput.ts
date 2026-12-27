@@ -14,7 +14,7 @@ import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import {
   buildPendingUserInputAnswers,
   resolvePendingUserInputAnswer,
-} from "@t3tools/client-runtime/answer-notes";
+} from "@tscode/shared/answer-notes";
 import {
   normalizeSelectedOptionValues,
   type PendingUserInputAnswer,

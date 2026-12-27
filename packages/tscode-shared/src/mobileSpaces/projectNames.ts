@@ -1,5 +1,5 @@
-import type { EnvironmentProject } from "../state/models.ts";
-import { isSubfolderOfRepositoryGroup } from "../state/projectGrouping.ts";
+import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
+import { isSubfolderOfRepositoryGroup } from "@t3tools/client-runtime/state/project-grouping";
 
 /**
  * Custom (tkstang/home-hidden): the names the sidebar shows a project under, which project hide

@@ -1,0 +1,21 @@
+{
+  "name": "@tscode/shared",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./answer-notes": "./src/answerNotes.ts",
+    "./waiting-for-you": "./src/waitingForYou.ts",
+    "./mobile-spaces/*": "./src/mobileSpaces/*.ts",
+    "./voice-mode/*": "./src/voiceMode/*.ts"
+  },
+  "dependencies": {
+    "@t3tools/client-runtime": "workspace:*",
+    "@t3tools/contracts": "workspace:*",
+    "@t3tools/shared": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

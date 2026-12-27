@@ -17,7 +17,7 @@ The publisher, snapshot service and shared Space definitions live on `main`. The
 | -------------------------------------------------------- | --------------------------------------------------------------------------- |
 | `apps/mobile/fork-config/ts-code/`                       | The app's identity: Expo config, icon, their tests and the build README     |
 | `apps/mobile/src/features/mobileSpaces/`                 | The Space bar, filters, Space sync form, Captains screen and Blocked checks |
-| `packages/client-runtime/src/mobileSpaces/`              | The rules and types that the web and phone share                            |
+| `packages/tscode-shared/src/mobileSpaces/`              | The rules and types that the web and phone share                            |
 | `apps/web/src/components/sidebar/spaces/spacePublisher*` | The Mac side: **Publish Spaces** in the Spaces settings                     |
 | `fork/mobile-sync/`                                      | The optional snapshot service, with its own README                          |
 | [Publish Spaces](features/mobile-spaces.md)              | Snapshot format, publisher behavior and checks                              |
@@ -56,7 +56,7 @@ config stops if it finds an EAS build.
 ## Take care with the shared parts
 
 - **The sidebar shares its Space definitions.** Both branches use the same `sidebarSpaces.logic.ts` in
-  `packages/client-runtime/src/mobileSpaces`. The phone branch also moves automation, project naming,
+  `packages/tscode-shared/src/mobileSpaces`. The phone branch also moves automation, project naming,
   captain and Blocked rules there. When merging, carry any changes to those rules from their web paths
   into their shared copies.
 - **`packages/client-runtime/src/state/threadListLayout.ts` is upstream's.** The fork adds an optional `mobileSpaces`

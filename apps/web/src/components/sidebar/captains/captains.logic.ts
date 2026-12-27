@@ -4,7 +4,7 @@ export {
   captainName,
   resolveCaptains,
   type Captains,
-} from "@t3tools/client-runtime/mobile-spaces/captains.logic";
+} from "@tscode/shared/mobile-spaces/captains.logic";
 
 const PREVIEW_LINES = 2;
 // Headings, a bold line alone, rules, table rows and HTML say what follows, not what happened.

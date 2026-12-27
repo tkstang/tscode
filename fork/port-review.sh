@@ -12,7 +12,7 @@ git rev-parse -q --verify "$new^{commit}" > /dev/null &&
 git merge-base --is-ancestor "$new" "$branch" &&
   { echo "$branch already has $new; give the fork as it was before the merge"; exit 2; }
 paths=(${@:3})
-(( ${#paths} )) || paths=(apps/web packages/client-runtime)
+(( ${#paths} )) || paths=(apps/web packages/client-runtime packages/tscode-shared)
 from=$(git describe --tags --abbrev=0 --match 'v*nightly*' "$branch") ||
   { echo "no nightly in $branch"; exit 2; }
 tests=(':(glob)**/*.test.ts' ':(glob)**/*.test.tsx')

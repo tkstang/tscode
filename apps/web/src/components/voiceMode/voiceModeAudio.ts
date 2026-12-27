@@ -3,7 +3,7 @@
 import { chooseRecordingMicrophone } from "../../speech/browserMicrophones";
 import { requestMicrophone } from "../../speech/requestMicrophone";
 import captureUrl from "./captureWorklet.ts?worker&url";
-import type { VoiceAudio, VoiceAudioOptions } from "@t3tools/client-runtime/voice-mode/voiceMode";
+import type { VoiceAudio, VoiceAudioOptions } from "@tscode/shared/voice-mode/voiceMode";
 import type { PlayedReport } from "./pcm.logic";
 import playbackUrl from "./playbackWorklet.ts?worker&url";
 import { voiceClock } from "./voiceClock";

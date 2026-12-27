@@ -16,7 +16,7 @@ import { useMessages } from "gt-react";
 
 import { orderItemsByPreferredIds } from "../components/Sidebar.logic";
 import { buildSidebarProjectSnapshots } from "../sidebarProjectGrouping";
-import { sidebarProjectNamesOf } from "@t3tools/client-runtime/mobile-spaces/projectNames";
+import { sidebarProjectNamesOf } from "@tscode/shared/mobile-spaces/projectNames";
 import { resolveEnvironmentNickname } from "../components/sidebar/spaces/sidebarSpaces.logic";
 import { useSidebarSpacesStore } from "../components/sidebar/spaces/sidebarSpacesStore";
 import { useEnvironmentIdentities, usePrimaryEnvironmentId } from "../state/environments";

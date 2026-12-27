@@ -11,7 +11,7 @@ what, the order things happen in, every timing and limit, and what a port to ano
 
 Checked against `tkstang/custom-6683` at 43818c19d0 (2026-12-24), then updated for measurements, held notices and
 "tell me when it's done", added the same day, and for acts that go at once (2026-12-26). A change to voice that makes something here
-wrong updates this page in the same commit. The shared files are in `packages/client-runtime/src/voiceMode/`, and the web
+wrong updates this page in the same commit. The shared files are in `packages/tscode-shared/src/voiceMode/`, and the web
 client's own (`voiceMode*.ts`, the worklets, the panel) in `apps/web/src/components/voiceMode/`.
 
 ## The shape of it
@@ -511,7 +511,7 @@ Choose from measured sessions, not from this table alone.
 ## Porting to another client
 
 Voice runs in the web client, and in the iPhone app on the phone branch ([Voice on the phone](mobile-voice.md)). The phone
-shares everything in `packages/client-runtime/src/voiceMode`. Two copies of the gate would drift, and each would need its
+shares everything in `packages/tscode-shared/src/voiceMode`. Two copies of the gate would drift, and each would need its
 own safety review, so a third client should pass its pieces to `createVoiceMode` too.
 
 ### Replace

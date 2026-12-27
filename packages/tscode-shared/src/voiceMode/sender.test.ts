@@ -15,18 +15,18 @@ import * as Option from "effect/Option";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
-import * as EnvironmentSupervisor from "../connection/supervisor.ts";
+import * as EnvironmentSupervisor from "../../../client-runtime/src/connection/supervisor.ts";
 import {
   dismissThreadUserInput,
   respondToThreadUserInput,
   startThreadTurn,
-} from "../operations/commands.ts";
-import type { RpcSession } from "../rpc/session.ts";
-import type { AtomCommand } from "../state/runtime.ts";
+} from "../../../client-runtime/src/operations/commands.ts";
+import type { RpcSession } from "../../../client-runtime/src/rpc/session.ts";
+import type { AtomCommand } from "@t3tools/client-runtime/state/runtime";
 import {
   makeThreadRequestsResolvedAnnouncer,
   onThreadRequestsResolved,
-} from "../state/threadRequests.ts";
+} from "@t3tools/client-runtime/state/thread-requests";
 import type { VoiceActRequest } from "./intents.logic.ts";
 import { closingAnswers } from "../answerNotes.ts";
 import { createVoiceSender, type VoiceSenderPlatform } from "./sender.ts";

@@ -3,13 +3,16 @@
 import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as DateTime from "effect/DateTime";
 
-import type { EnvironmentThreadShell } from "./models.ts";
-import { effectiveSnoozed, type ThreadSnoozeShell } from "./threadSettled.ts";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import {
+  effectiveSnoozed,
+  type ThreadSnoozeShell,
+} from "@t3tools/client-runtime/state/thread-settled";
 import {
   hasUnseenCompletion,
   resolveThreadListRowStatus,
   type ThreadListStatus,
-} from "./threadStatus.ts";
+} from "@t3tools/client-runtime/state/thread-status";
 
 export type HomeThread = Pick<
   EnvironmentThreadShell,

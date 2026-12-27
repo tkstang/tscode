@@ -35,7 +35,7 @@ options such as an MCP server's form fields, get no new ✕.
 
 ## How it works
 
-- `packages/client-runtime/src/answerNotes.ts` holds the rules. Its functions have the names of the ones they
+- `packages/tscode-shared/src/answerNotes.ts` holds the rules. Its functions have the names of the ones they
   replace in `state/pendingUserInput.ts`, so upstream files change only what they import.
 - `state/threadRequests.ts` treats a closing answer as unanswered. Upstream's own recovery, which also runs after
   Stop, then moves the typed text and attachments to the message box.

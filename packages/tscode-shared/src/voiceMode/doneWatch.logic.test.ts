@@ -1,7 +1,7 @@
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import * as runtime from "../state/runtime.ts";
+import * as runtime from "@t3tools/client-runtime/state/runtime";
 import { VoiceActs } from "./acts.logic.ts";
 import { DoneWatches } from "./doneWatch.logic.ts";
 import { createVoiceSender, type VoiceSenderPlatform } from "./sender.ts";

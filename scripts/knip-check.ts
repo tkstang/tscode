@@ -24,6 +24,7 @@ const EXPORT_WORKSPACES = [
   "apps/desktop",
   "apps/web",
   "packages/client-runtime",
+  "packages/tscode-shared",
   "packages/contracts",
   "packages/effect-acp",
   "packages/effect-codex-app-server",

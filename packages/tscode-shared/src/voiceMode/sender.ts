@@ -6,12 +6,12 @@ import {
   runAtomCommand,
   squashAtomCommandFailure,
   type AtomCommand,
-} from "../state/runtime.ts";
-import { withCommandDispatch } from "../operations/commands.ts";
-import type { createThreadEnvironmentAtoms } from "../state/threads.ts";
-import { sendingVoiceAnswer } from "../state/threadRequests.ts";
-import * as ThreadUndo from "../state/threadUndo.ts";
-import type { EnvironmentThreadShell } from "../state/models.ts";
+} from "@t3tools/client-runtime/state/runtime";
+import { withCommandDispatch } from "@t3tools/client-runtime/operations";
+import type { createThreadEnvironmentAtoms } from "@t3tools/client-runtime/state/threads";
+import { sendingVoiceAnswer } from "@t3tools/client-runtime/state/thread-requests";
+import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type {
   EnvironmentId,
   MessageId,

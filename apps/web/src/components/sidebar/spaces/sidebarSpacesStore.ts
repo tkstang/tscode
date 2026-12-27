@@ -2,7 +2,7 @@ import { randomUUID } from "~/lib/utils";
 import { useUiStateStore } from "~/uiStateStore";
 import * as Equal from "effect/Equal";
 import { create, type StateCreator } from "zustand";
-import type { SpaceSnapshot } from "@t3tools/client-runtime/mobile-spaces/snapshot";
+import type { SpaceSnapshot } from "@tscode/shared/mobile-spaces/snapshot";
 
 import {
   AUTOMATIONS_SPACE_ID,

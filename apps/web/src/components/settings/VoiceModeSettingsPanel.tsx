@@ -3,7 +3,7 @@
 import { PlusIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 
-import { sessionKeyUrl } from "@t3tools/client-runtime/voice-mode/keyEndpoint.logic";
+import { sessionKeyUrl } from "@tscode/shared/voice-mode/keyEndpoint.logic";
 import {
   DEFAULT_VOICE_SKILLS,
   useVoiceModeSettings,

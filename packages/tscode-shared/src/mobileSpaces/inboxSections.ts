@@ -1,7 +1,7 @@
 // Custom (tkstang/inbox): extracted from the phone branch’s mobileSpaces/phonePages.ts.
-import type { EnvironmentThreadShell } from "../state/models.ts";
-import { isThreadAwaitingUser } from "../state/threadList.ts";
-import { effectiveSnoozed } from "../state/threadSettled.ts";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { isThreadAwaitingUser } from "@t3tools/client-runtime/state/thread-list";
+import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 
 /** Questions and approvals in every Space, for the Inbox tab. Blocked is a guess, so it isn't counted. */
 export function countInboxRequests(
