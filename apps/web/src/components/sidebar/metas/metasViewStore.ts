@@ -41,6 +41,11 @@ function read(): MetasViewState {
 
 export const useMetasViewStore = create<MetasViewState>(read);
 
+/** Whether the thread list shows Metas in place of groups right now, for what must not wait for a render. */
+export const readMetasStandIn = () =>
+  useSidebarViewStore.getState().view === "metas" &&
+  useMetasViewStore.getState().arrangement === "by-meta";
+
 // Also when another window changes them: selected rows must not stay selected out of sight.
 useMetasViewStore.subscribe((next, last) => {
   if (next.arrangement === last.arrangement && next.showStarted === last.showStarted) return;

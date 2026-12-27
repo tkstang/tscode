@@ -25,6 +25,7 @@ import { useHeldSpace } from "../spaces/useHeldSpace";
 import type { SpaceRouteReveal } from "../spaces/useSpaceRouteReveal";
 import { useMetasViewStore } from "./metasViewStore";
 
+const WORDS = /[\p{L}\p{N}]+/gu;
 const NO_PLACES: ReadonlyMap<string, MetaPlace> = new Map();
 type ThreadRow = Pick<SpaceRow, "environmentId" | "id">;
 /** As scopedThreadKey, for the rows a Space's rule reads too. */
@@ -156,8 +157,13 @@ function metasAsGroups(
       if (thread.group == null) return title.includes(name.toLowerCase()) ? undefined : name;
       if (thread.group.id === metaGroupId(place.metaId)) return undefined;
       // Under another Meta's heading, one word they share is enough to know it by.
-      const words = name.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [name.toLowerCase()];
-      return words.some((word) => title.includes(word)) ? undefined : name;
+      const titleWords = new Set(title.match(WORDS));
+      return name
+        .toLowerCase()
+        .match(WORDS)
+        ?.some((word) => word.length > 3 && titleWords.has(word))
+        ? undefined
+        : name;
     },
   };
 }

@@ -413,7 +413,7 @@ import {
   useMetasView,
 } from "./sidebar/metas/useMetasView";
 import type { MetaKind } from "@tscode/shared/metas-view";
-import { useMetasViewStore } from "./sidebar/metas/metasViewStore";
+import { readMetasStandIn, useMetasViewStore } from "./sidebar/metas/metasViewStore";
 import { useSidebarView } from "./sidebar/useSidebarView";
 import { InboxButton, SidebarInbox, undoInboxDismissal } from "./sidebar/inbox/SidebarInbox";
 import { InboxFilters } from "./sidebar/inbox/InboxFilters";
@@ -3277,10 +3277,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const dropThreadContextDrag = (point: { x: number; y: number }) => {
     // custom: (tkstang/thread-nesting)
     const nestTarget =
-      // custom: a drag that began before another window changed the view (tkstang/metas-view)
-      metaGroups !== null ||
-      searchResultsListRef.current !== null ||
-      pointerOutsideThreadList(point)
+      // custom: a drag keeps the callback it began with, and another window can change the view
+      // before it ends (tkstang/metas-view)
+      readMetasStandIn() || searchResultsListRef.current !== null || pointerOutsideThreadList(point)
         ? null
         : nestDrop.release(point);
     // Never a place in the order instead, which the lit row said it isn't.
