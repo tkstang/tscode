@@ -8,7 +8,6 @@ import { attachedThreads, type MetaPlace, placeMetaThreads } from "@tscode/share
 import { useEffect } from "react";
 
 import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
-import { MetasIcon } from "../../metas/MetasIcon";
 import { useMetasIndex } from "../../metas/useMetas";
 import { mayHaveLaunchLink, requestLaunchLinks, useLaunchLinksStore } from "../nesting/launchLinks";
 import { useThreadNestingStore } from "../nesting/threadNestingStore";
@@ -17,8 +16,6 @@ import { useHeldSpace } from "../spaces/useHeldSpace";
 import type { SpaceRouteReveal } from "../spaces/useSpaceRouteReveal";
 import { useMetasViewStore } from "./metasViewStore";
 
-// One element, so it never renders a row again.
-const LEAD_ICON = <MetasIcon className="size-4 shrink-0" />;
 const NO_PLACES: ReadonlyMap<string, MetaPlace> = new Map();
 type ThreadRow = Pick<SpaceRow, "environmentId" | "id">;
 /** As scopedThreadKey, for the rows a Space's rule reads too. */
@@ -84,10 +81,6 @@ export function useMetasView(input: {
           const role = places.get(keyOf(thread))?.role;
           return role !== undefined && (showStarted || role !== "started");
         }
-      : null,
-    /** There, a thread that leads a Meta shows the icon of Metas in place of its project's. */
-    iconOf: groups
-      ? (key: string) => (places.get(key)?.role === "lead" ? LEAD_ICON : undefined)
       : null,
   };
 }

@@ -21,7 +21,7 @@ A dot on the button means a thread of a Meta is waiting on you. Point at the but
 
 ## See them in your groups
 
-Choose **Groups** for your usual thread list with only these threads in it. Threads that lead a Meta have the boxes icon.
+Choose **Groups** for your usual thread list with only these threads in it. 
 
 ## Hide what they started
 

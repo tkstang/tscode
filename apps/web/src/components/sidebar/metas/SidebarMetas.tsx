@@ -291,7 +291,6 @@ function MetaRow({
       thread={{ ...lead, title: meta.name }}
       context={context}
       leading={arrow}
-      icon={<MetasIcon className="size-4 shrink-0" />}
       titleNote={note}
       nestedRows={rows}
     />

@@ -5852,7 +5852,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               ? groupIconColor(outline?.group.icon)
                               : undefined
                           }
-                          icon={metasView.iconOf?.(threadKey)}
                           layout={rowLayout}
                           calmMode={calm.mode}
                           section={section}

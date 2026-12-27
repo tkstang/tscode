@@ -991,9 +991,8 @@ type SidebarThreadRowProps = {
   nest?: ThreadNest<SidebarThreadSummary> | undefined;
   nestUnfolded?: boolean | undefined;
   onToggleNest?: ((threadKey: string) => void) | undefined;
-  /** Custom (tkstang/metas-view): in place of the arrow and the project's icon, and after the title. */
+  /** Custom (tkstang/metas-view): in place of the arrow, and after the title. */
   leading?: ReactNode;
-  icon?: ReactNode;
   titleNote?: string | undefined;
   /** Their rows, drawn inside this one's item so a drag moves them along. */
   nestedRows?: ReactNode;
@@ -1653,9 +1652,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   );
   // Components are created here rather than in itemNode, where the compiler cannot cache them:
   // a fresh element would re-render each one whenever the row does.
-  const projectFavicon = props.icon ? (
-    props.icon
-  ) : props.project ? (
+  const projectFavicon = props.project ? (
     <ProjectFavicon
       project={props.project}
       fallbackProjects={projectIconFallbacks}
@@ -2159,14 +2156,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     DIMMED_PROJECT_ICON_CLASS_NAME,
                 )}
               >
-                {props.icon ??
-                  (props.project ? (
-                    <ProjectFavicon
-                      project={props.project}
-                      fallbackProjects={projectIconFallbacks}
-                      className="size-4"
-                    />
-                  ) : null)}
+                {props.project ? (
+                  <ProjectFavicon
+                    project={props.project}
+                    fallbackProjects={projectIconFallbacks}
+                    className="size-4"
+                  />
+                ) : null}
               </span>
             )}
             {outline && shows("projectIcon") ? projectFavicon : null}

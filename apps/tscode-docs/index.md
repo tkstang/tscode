@@ -12,11 +12,11 @@
   - [Split panes](docs/consumer/split-panes.md) — Open up to six threads side by side, arrange and resize them, and get back to one thread.
   - [Acting on many threads](docs/consumer/many-threads.md) — Select several threads or groups, send them all one message, and settle or mark them together.
   - [Captains](docs/consumer/captains.md) — Keep the threads that coordinate other threads in one list, with their latest report and what it links to.
+  - [Metas](docs/consumer/metas.md) — See only the threads that belong to your Metas, by area and project or in your own groups.
   - [Voice mode](docs/consumer/voice.md) — Set up voice mode, ask what needs you, answer or start threads by speaking, and see what a session costs.
   - [The phone app](docs/consumer/phone.md) — What the personal iPhone app adds to T3's own: Spaces, Needs you, Blocked threads and Captains, and what it needs to work.
   - [Tools and services](docs/consumer/tools.md) — The outside services this app can read, what each one adds, what happens without it, and where its address and token go.
   - [Shortcuts and settings](docs/consumer/shortcuts.md) — Every shortcut this version of T3 Code adds, which ones you can change, and its own settings pages.
-  - [Metas](docs/consumer/metas.md) — See only the threads that belong to your Metas, by area and project or in your own groups. [unlisted in Contents]
 - Maintaining TS Code
   - [Maintaining TS Code](docs/maintainer/index.md) — How the fork is changed, tested, installed and kept up to date with T3, with a page for every feature.
   - [How the fork works](docs/maintainer/how-the-fork-works.md) — Why this is a web-only fork, and the rules for changing it.

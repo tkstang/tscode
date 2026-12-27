@@ -61,7 +61,7 @@ export function CompactThreadRow({
 }: {
   readonly thread: EnvironmentThreadShell;
   readonly context: CompactRowContext;
-} & Pick<RowProps, "leading" | "icon" | "titleNote" | "nestedRows">) {
+} & Pick<RowProps, "leading" | "titleNote" | "nestedRows">) {
   const { actions } = context;
   const superpins = useSuperpins((state) => state.keys);
   const storedLayout = useClientSettings((settings) => settings.sidebarRowLayout);
