@@ -24,6 +24,7 @@ const isTime = (value: unknown): value is NeedTime => NEED_TIMES.some((time) => 
 
 // Not in a quote, which is someone else's or an example.
 const NEEDS_LINE = /^[^\p{L}>]*needs you[ \t*_]*:[ \t*_]*(.+)$/iu;
+const QUOTED = /^\s*>/;
 // A time in the agent's own words says too little to sort by, and is no description either.
 const OTHER_TIME = /^[^·]{0,30}\b(?:seconds?|minutes?|mins?|hours?|days?)$/i;
 // It has no kind or time of its own, and reading the page is what comes first.
@@ -64,12 +65,13 @@ function lastBlock(message: string): string[] {
   return block;
 }
 
+/** A line without marks that make it bold from end to end. */
+const plainLine = (text: string) => /^\s*\*\*((?:(?!\*\*).)+)\*\*\s*$/.exec(text)?.[1] ?? text;
+
 function readNeeds(message: string): SaidNeed[] {
   const lines = lastBlock(message);
   return lines.flatMap((text, at): SaidNeed[] => {
-    // A line that is bold from end to end.
-    const whole = /^\s*\*\*((?:(?!\*\*).)+)\*\*\s*$/.exec(text)?.[1] ?? text;
-    const line = NEEDS_LINE.exec(whole)?.[1];
+    const line = NEEDS_LINE.exec(plainLine(text))?.[1];
     if (line === undefined) return [];
     if (ON_A_PAGE.test(line)) {
       const what = "Answer on the page";
@@ -87,7 +89,7 @@ function readNeeds(message: string): SaidNeed[] {
     const noRush = /^no rush\b/i.test(plain(rest[0]));
     if (noRush) rest.shift();
     const below = lines[at + 1] ?? "";
-    const isOther = NEEDS_LINE.test(below) || /^\s*>/.test(below);
+    const isOther = NEEDS_LINE.test(below) || QUOTED.test(below);
     const words = rest.length > 0 ? rest.join(" · ") : isOther ? "" : below;
     const label = LABEL.exec(words)?.[1] ?? null;
     return [{ kinds, time, noRush, what: bareWhat(words), label }];
@@ -97,6 +99,17 @@ function readNeeds(message: string): SaidNeed[] {
 /** The needs a message closes with, in its order. A line of another form names none. */
 export const parseNeeds = (message: string): ThreadNeed[] =>
   readNeeds(message).map(({ label: _label, ...need }) => need);
+
+/** Whether a message says nothing but its needs, as one a stop check made an agent repeat does. */
+export function isOnlyNeeds(message: string): boolean {
+  const lines = message.trim().split(/\r\n?|\n/);
+  return lines.every((line, at) => {
+    if (NEEDS_LINE.test(plainLine(line))) return true;
+    if (line.trim() === "") return at > 0;
+    // Its words, when the line above is a need that has none of its own.
+    return parseNeeds(lines[at - 1] ?? "")[0]?.what === "" && !QUOTED.test(line);
+  });
+}
 
 const urgency = ({ kinds, noRush }: ThreadNeed) =>
   // The first kind is what the user does first.

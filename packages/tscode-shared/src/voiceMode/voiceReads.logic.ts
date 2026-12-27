@@ -95,6 +95,7 @@ export interface VoiceMessage {
   readonly role: "user" | "assistant";
   readonly at: string;
   readonly text: string;
+  readonly runId?: string;
   readonly attachments?: readonly VoiceAttachment[];
 }
 
@@ -378,6 +379,7 @@ export function voiceThreadState(projection: OrchestrationV2ThreadProjection): V
       role: message.role as "user" | "assistant",
       at: DateTime.formatIso(message.createdAt),
       text: message.text,
+      ...(message.runId === null ? {} : { runId: message.runId }),
       ...(message.attachments.length === 0 ? {} : { attachments: message.attachments }),
     }))
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));

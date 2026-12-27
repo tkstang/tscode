@@ -355,6 +355,7 @@ export function createVoiceMode(platform: VoiceModePlatform) {
       ...(outbox === undefined
         ? {}
         : {
+            turns: () => session.turns(),
             feedback: async (text) => {
               const since = outbox.forgotten();
               // Its end is what he is talking about.

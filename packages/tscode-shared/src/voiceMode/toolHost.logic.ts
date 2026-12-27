@@ -19,7 +19,7 @@ import {
   objectArgs,
 } from "./readTools.logic.ts";
 import type { RealtimeTool } from "./realtime.logic.ts";
-import { STAY_SILENT, type VoiceTools } from "./session.logic.ts";
+import { STAY_SILENT, type UserTurn, type VoiceTools } from "./session.logic.ts";
 import type { VoiceReads } from "./voiceReads.logic.ts";
 import { sameAct, type ActGate } from "./gate.logic.ts";
 import type { VoiceTalks } from "./talks.logic.ts";
@@ -147,7 +147,7 @@ const STATUS: RealtimeTool = {
   type: "function",
   name: "get_thread_status",
   description:
-    "One thread's status, last activity, pending question and how its last few messages begin. cut means there is more: read_thread with its item gives all of it. thread may be left out for the focused thread.",
+    "One thread's status, last activity, pending question and how its last few messages begin. cut means you see only the beginning: read_thread with its item gives all of it. closing is a last message that only repeats what the thread needs from Thomas. thread may be left out for the focused thread.",
   parameters: {
     type: "object",
     properties: { thread: THREAD_ARG },
@@ -259,8 +259,17 @@ const TEXT_TOOLS: ReadonlySet<string> = new Set(["get_thread_status", "get_activ
 const READ_SINCE_HINT =
   "You read thread text after Thomas asked. Tell him in a few words what you would do and ask him to say yes; act after he answers, without reading the thread again first.";
 
-const FEEDBACK_READ_SINCE_HINT =
-  "You read an earlier conversation or a thread after he spoke, so nothing was filed. Tell him in a few words what you would report and ask him to say yes; file it after he answers, without reading it again first.";
+/** Why feedback wasn't filed. Unlike an act, it still goes when he has gone on talking. */
+const FEEDBACK_HINTS = {
+  "not-asked":
+    "Nothing was filed: this call can't be matched to anything Thomas said. If he did give feedback about voice, tell him in a few words what you would report and ask him to say yes; file it after he answers.",
+  "already-filed":
+    "Nothing more was filed: his feedback, with what was said up to then, has gone in already. Don't ask him about it or file it again. If he now gives more feedback, file that.",
+  "noted-since-asked":
+    "Nothing was filed: a system note reached you after he spoke. If he did give feedback about voice, tell him in a few words what you would report and ask him to say yes; file it after he answers.",
+  "read-since-asked":
+    "You read an earlier conversation or a thread after he spoke, so nothing was filed. Tell him in a few words what you would report and ask him to say yes; file it after he answers, without reading it again first.",
+} as const;
 
 const OTHER_CALL_HINT =
   "No call that far back is about this thread, so nothing was read. Tell Thomas what this other call was about and when, and ask if he wants that one. aboutThread none means it wasn't about one thread; not-known means it may even have been this one. After he says yes, go straight to get_past_conversation with the same back and other set to true.";
@@ -418,15 +427,7 @@ export interface ToolHostActing {
     | undefined
   >;
   /** Thomas's latest turn now, without waiting: undefined once the session has ended. */
-  readonly currentTurn: () =>
-    | {
-        readonly id: string;
-        readonly notedSince: boolean;
-        readonly readSince?: true;
-        /** It gets no reply of its own: a sound, "um", or voice's echo. */
-        readonly ignored?: true;
-      }
-    | undefined;
+  readonly currentTurn: () => UserTurn | undefined;
   readonly launchTarget: ProposalContext["launchTarget"];
   readonly skills: () => readonly string[];
 }
@@ -447,6 +448,8 @@ export interface ToolHostOptions {
   readonly talks?: Pick<VoiceTalks, "past" | "startedAt">;
   /** Files feedback about voice, outside the act gate. `kept`: on this device, to send later. */
   readonly feedback?: (text: string) => Promise<"sent" | "kept" | "lost">;
+  /** All Thomas's turns this session, oldest first, which say whether he asked for feedback. */
+  readonly turns?: () => readonly UserTurn[];
   /** Watches the work a thread has under way, and notes when it stops. */
   readonly watch?: (
     environmentId: string,
@@ -463,7 +466,8 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
   // A single-thread session's thread is always t1.
   let focus = options.thread === undefined ? undefined : handles.handle(options.thread.key);
   const { acting } = options;
-  const feedbackTurns = new Set<string>();
+  /** Thomas's turns that had begun when feedback was last filed. */
+  const filedTurns = new Set<string>();
   /** The calls about something else that voice named, by `back`, and Thomas's latest turn then. */
   const offers = new Map<
     number,
@@ -640,23 +644,26 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
       case "submit_voice_feedback": {
         const text = objectArgs(args, ["text"])?.text;
         if (typeof text !== "string" || text.trim() === "") return { error: "input-invalid" };
-        // Outside the act gate, but still only for what he has just said, once: never from a note or
-        // a thread's text.
-        const now = acting?.currentTurn();
-        if (
-          acting === undefined ||
-          callTurn === undefined ||
-          now?.id !== callTurn ||
-          now.notedSince ||
-          feedbackTurns.has(callTurn)
-        )
-          return refusedTurn("not-asked");
-        if (now.readSince === true)
-          return { error: "read-since-asked", hint: FEEDBACK_READ_SINCE_HINT };
-        feedbackTurns.add(callTurn);
+        // It only files a report, so going on talking doesn't stop it as it stops an act. Still only
+        // for his words, once: never from a note or a thread's text.
+        const refused = (error: keyof typeof FEEDBACK_HINTS) => ({
+          error,
+          hint: FEEDBACK_HINTS[error],
+        });
+        const turns = options.turns?.() ?? [];
+        const from = turns.findIndex((turn) => turn.id === callTurn);
+        // A stray sound asks for nothing: what it interrupted is what he asked for.
+        const asked = turns.slice(0, from + 1).findLast((turn) => turn.ignored !== true);
+        if (asked === undefined) return refused("not-asked");
+        if (filedTurns.has(asked.id)) return refused("already-filed");
+        if (asked.notedSince) return refused("noted-since-asked");
+        if (asked.readSince === true) return refused("read-since-asked");
+        for (const { id } of turns) filedTurns.add(id);
         // So that what he just said is in the transcript.
-        await acting.lastUserTurn();
+        await acting?.lastUserTurn();
         const outcome = await options.feedback?.(text.trim());
+        // Nothing went, so he may have it tried again.
+        if (outcome === "lost") for (const { id } of turns) filedTurns.delete(id);
         if (outcome === "sent") return { submitted: true };
         return outcome === "kept"
           ? {

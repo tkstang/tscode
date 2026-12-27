@@ -281,7 +281,7 @@ never an exception.
 | ----------------------- | ---------- | ---------- | ------------------------------------------------------------------------------------------------------------ |
 | `get_attention`         | yes        | no         | What's waiting: 10 threads unless asked, 20 at most, with counts                                             |
 | `find_threads`          | yes        | no         | Up to 5 matches for a spoken description                                                                     |
-| `get_thread_status`     | yes        | yes        | Status, open question, how the last 3 messages begin                                                         |
+| `get_thread_status`     | yes        | yes        | Status, open question, how the last 3 messages begin, up to the last reply                                   |
 | `read_thread`           | yes        | yes        | A recent message in full, or a text file one names, a part at a time                                         |
 | `get_activity`          | yes        | yes        | A recap of a time window, up to 48 hours                                                                     |
 | `focus_thread`          | yes        | no         | Makes one thread the default for later status reads and earlier calls                                        |
@@ -306,7 +306,10 @@ even if one is named. `focus_thread` only changes a default: a focused session c
   letters or more, it also runs T3's message search on every connected environment. A message match counts for less
   than any title word.
 - **`get_thread_status`** makes one `getThreadProjection` request. It returns a bounded snapshot of the thread,
-  which the page cuts down.
+  which the page cuts down. An excerpt that was clipped says `cut`, here and in a recap.
+- **The last reply** (`lastReply`) is the newest message, unless that holds only `Needs you:` lines as `replyNeeds.logic.ts` reads them.
+  Then it is the newest message before it that says more, in the same run and with no words of Thomas's between, and the
+  repeat goes along as `closing`. `read_thread` without an item starts there, and a status ends there.
 - **`read_thread`** makes the same request for a message. Handles (`m1`, `f2`) belong to the session, and `documents.logic.ts`
   finds a message's files with T3's own link rules. A file comes from `projects.readFile` in the thread's folder, on
   whichever machine that is; a pasted or attached one is downloaded by a signed URL. Both stop at 1 MB. The text is masked whole and then
@@ -326,6 +329,7 @@ even if one is named. `focus_thread` only changes a default: a focused session c
 | Question                         | 1,000                                          |
 | Option label, description        | 200, 400                                       |
 | Status messages                  | Last 3, 400 each                               |
+| Repeated needs (`closing`)       | 1,000                                          |
 | A whole message or file          | 4,000 a part                                   |
 | File name, older message's start | 200, 80                                        |
 | Recap messages                   | Last 2 per thread, 300 each, 6,000 in all      |
@@ -351,7 +355,10 @@ model is told to follow a hint that needs nothing new from Thomas, and never to 
 reason.
 Add a hint in `ERROR_HINTS` when a live test shows the model stuck on a code; it goes with that code from a
 proposal or the gate. The turn checks (`not-asked`, `not-heard`, `spoke-again`, `maybe-echo`, `read-since-asked`)
-have their own, in `TURN_HINTS` and `READ_SINCE_HINT`. Codes in neither, such as `too-many-acts`, carry none.
+have their own, in `TURN_HINTS` and `READ_SINCE_HINT`. Feedback has its own checks and hints (`FEEDBACK_HINTS`): `already-filed`,
+`noted-since-asked`, `read-since-asked`, and `not-asked` when no words of his match the call. It is judged by the turn its
+response answers, or the last one before that with words, not by the latest. For that, `turns()` keeps every turn, and a note
+or thread text marks them all. Codes in neither, such as `too-many-acts`, carry none.
 
 ## An act, step by step
 

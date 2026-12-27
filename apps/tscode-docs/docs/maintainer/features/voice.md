@@ -67,6 +67,11 @@ too, from their live tests. The rest carries over from Switchboard or is an agen
   A long paste is such a file: the composer sends 32 KB or more as `pasted-text.txt`. So voice can take him through a
   document question by question and send his answers. It is told to look before saying it can't see something, and
   never to ask him to paste into voice.
+- **"The last reply" is the one that says something** (2026-12-27). A stop check can make an agent end a run with a second message
+  that only repeats its `Needs you:` lines ([reply-asks.md](reply-asks.md)). Voice then reads the reply before it, from the same
+  run, and gets the repeat beside it. A short last reply such as "Done." is still the last. Voice is told that a status
+  or recap shows only beginnings, and to read a reply before saying what isn't in it: it had told him that steps he
+  was looking at weren't there.
 - **A message can go to any thread,** asking or not; an answer needs an open question. Told to answer a
   thread with no question, voice sends a message instead, without asking again (2026-12-21). Since
   2026-12-25 the code does this itself when the answer is plain words. If voice had said that thread, or a
@@ -105,7 +110,9 @@ too, from their live tests. The rest carries over from Switchboard or is an agen
   in another window first. A session about everything that hasn't narrowed reads the latest. A call that moved between
   threads counts as about the last one.
 - **Voice can file feedback about itself** (`submit_voice_feedback`, Thomas, 2026-12-26) with the transcript and the codes
-  of what it refused. After reading an earlier conversation, or a thread on the phone, it needs his next words first, as
+  of what it refused. It only files a report, so unlike an act it still goes when he has gone on talking or a sound came after. It
+  goes once until he speaks again, and never because of a system note or a thread's text: after a note, after reading a
+  whole message, a file or an earlier conversation, or after reading a thread's status on the phone, it needs his next words first, as
   acts do. It goes to the Switchboard owner's `/voice/feedback` with the voice token, never through the act gate, so
   it works when sending doesn't. Unsent feedback stays on the
   device for up to 30 days and goes when voice next starts, only to the endpoint it was meant for. Forget removes

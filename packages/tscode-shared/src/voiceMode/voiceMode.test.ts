@@ -1375,7 +1375,9 @@ it("files feedback with the transcript and refusals though no act could go, and 
   const file = { text: "Voice keeps refusing sends. token=example123" };
   expect(await h.call("r-u1", "submit_voice_feedback", file)).toHaveProperty("kept");
   // Once for what he said, and never without him, such as after a system note.
-  expect(await h.call("r-u1", "submit_voice_feedback", file)).toMatchObject({ error: "not-asked" });
+  expect(await h.call("r-u1", "submit_voice_feedback", file)).toMatchObject({
+    error: "already-filed",
+  });
   expect(await h.call("r-u0", "submit_voice_feedback", file)).toMatchObject({ error: "not-asked" });
   expect(feedback.stored()).not.toContain("example123");
   expect(h.mode.transcript()).toContain("Refused by voice: not-asked");
@@ -1398,6 +1400,51 @@ it("files feedback with the transcript and refusals though no act could go, and 
     },
   ]);
   expect(feedback.stored()).toBe("[]");
+});
+
+it("files feedback he asked for though he went on talking, once, and never for a note or a thread's text", async () => {
+  const feedback = feedbackTo({ reachable: true });
+  const file = { text: "Voice said the steps weren't there." };
+  const h = setup({ feedback: feedback.platform });
+  await h.start(RELEASE);
+  h.say("u1", "Report that voice missed the steps.");
+  h.say("u2", "But what I want is");
+  expect(await h.call("r-u1", "submit_voice_feedback", file)).toEqual({ submitted: true });
+  // The answer to the rest of what he said, which the report holds.
+  expect(await h.call("r-u2", "submit_voice_feedback", file)).toMatchObject({
+    error: "already-filed",
+  });
+  expect(feedback.filed).toMatchObject([{ transcript: expect.stringContaining("But what I") }]);
+  h.finish("r-u2");
+
+  // A sound doesn't make what was read since he spoke his request.
+  await vi.advanceTimersByTimeAsync(1_000);
+  h.say("u3", "Read it to me.");
+  h.speak("cough", "");
+  await h.call("r-u3", "read_thread", {});
+  expect(await h.call("r-u3", "submit_voice_feedback", file)).toMatchObject({
+    error: "read-since-asked",
+  });
+  h.emit({ type: "response.done", response: { id: "r-u3", status: "cancelled" } });
+  h.emit({ type: "response.created", response: { id: "r-cough" } });
+  expect(await h.call("r-cough", "submit_voice_feedback", file)).toMatchObject({
+    error: "read-since-asked",
+  });
+  h.finish("r-cough");
+
+  // Nor does his going on once a note has come.
+  await vi.advanceTimersByTimeAsync(1_000);
+  h.say("u4", "Tell it to go ahead.");
+  h.results.push(Promise.resolve({ outcome: "refused", code: "app-not-open" }));
+  await h.call("r-u4", "take_action", GO);
+  h.finish("r-u4");
+  await vi.advanceTimersByTimeAsync(3_000);
+  expect(h.notes()).toHaveLength(1);
+  h.say("u5", "Okay.");
+  expect(await h.call("r-u4", "submit_voice_feedback", file)).toMatchObject({
+    error: "noted-since-asked",
+  });
+  expect(feedback.filed).toHaveLength(1);
 });
 
 it("keeps a forgotten conversation out of feedback, kept or new", async () => {

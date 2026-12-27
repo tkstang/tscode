@@ -14,7 +14,13 @@ import { isNetworkPath, workspaceRelativeFilePath } from "@t3tools/shared/path";
 import { field, FIELDS } from "./fields.logic.ts";
 import type { HandleTable, ReadableItem } from "./handles.logic.ts";
 import { isBlank } from "./proposals.logic.ts";
-import { isToolError, itemOfHandle, objectArgs } from "./readTools.logic.ts";
+import {
+  closingView,
+  isToolError,
+  itemOfHandle,
+  lastReply,
+  objectArgs,
+} from "./readTools.logic.ts";
 import type { RealtimeTool } from "./realtime.logic.ts";
 import { maskSecrets } from "./redact.logic.ts";
 import {
@@ -29,7 +35,7 @@ export const READ_THREAD: RealtimeTool = {
   type: "function",
   name: "read_thread",
   description:
-    "Reads a message of a thread in full, or a document (Markdown, text, HTML or CSV) a message links to or names. Without item: the thread's newest message. The result lists the message's files and the messages before it, each with an item: pass one to read it. Long text comes in parts: pass the same item and the next part to go on. It can't open web links, such as GitHub ones, or see images.",
+    "Reads a message of a thread in full, or a document (Markdown, text, HTML or CSV) a message links to or names. Without item: the thread's last message, or, when that only repeats what Thomas must do, the reply before it, with the repeat in closing. The result lists the message's files and the messages before it, each with an item: pass one to read it. Long text comes in parts: pass the same item and the next part to go on. It can't open web links, such as GitHub ones, or see images.",
   parameters: {
     type: "object",
     properties: {
@@ -46,6 +52,7 @@ export const READ_THREAD: RealtimeTool = {
 
 export const READING_INSTRUCTIONS = [
   "You can read any recent message of a thread in full, and the documents a message links to or names, with read_thread. Do that before you say you can't see something. Thomas can't paste or type into this conversation, so never ask him to: what he pasted or linked in a thread is there for you to read. You can't open web links or see images and screenshots; the thread's own agent can.",
+  "A status, a recap and older messages show how a message begins: cut, or begins, means there is more that you haven't seen. Before you say what a reply does or doesn't contain, or that something isn't in a thread, read the reply with read_thread, every part of it. If it can't be read, say that you see only how it begins.",
   "When he wants to go through a document, read it, then take him through it one question or point at a time, in short spoken sentences, and wait for his answer. Read the next part when you reach it, not before.",
 ];
 export const READING_THEN_ACTING =
@@ -137,10 +144,10 @@ export async function readThread(
   if (typeof state === "string") return refused(state);
   const { messages } = state;
   const wantedId = wanted?.messageId;
-  const at =
+  const { at, closing } =
     wantedId === undefined
-      ? messages.length - 1
-      : messages.findIndex((message) => message.id === wantedId);
+      ? lastReply(messages)
+      : { at: messages.findIndex((message) => message.id === wantedId), closing: undefined };
   const message = messages[at];
   if (message === undefined)
     return refused(wantedId === undefined ? "no-messages" : "item-not-found");
@@ -155,6 +162,7 @@ export async function readThread(
     ...result,
     role: message.role,
     at: message.at,
+    ...(closing === undefined ? {} : { closing: closingView(thread.key, closing, handles) }),
     ...(files.length === 0
       ? {}
       : {

@@ -316,6 +316,17 @@ interface Turn {
   readonly settle: () => void;
 }
 
+/** A turn of Thomas's as the tools judge it. */
+export interface UserTurn {
+  readonly id: string;
+  /** A system note has gone to the model since it began. */
+  readonly notedSince: boolean;
+  /** Thread text that asks for a new turn has. */
+  readonly readSince?: true;
+  /** It gets no reply of its own: a sound, "um", or voice's echo. */
+  readonly ignored?: true;
+}
+
 /** One session's state, dropped whole when it ends. */
 class Live {
   transport: RealtimeTransport | undefined;
@@ -381,6 +392,8 @@ class Live {
   readonly captions = new Map<string, { id: string; text: string; final: boolean }>();
   /** Thomas's latest speech turn, dropped ones included. */
   lastTurn: Turn | undefined;
+  /** Every one of them, oldest first. */
+  readonly turns: Turn[] = [];
   /** When the assistant's audio last finished playing. */
   assistantEndAt: number | undefined = undefined;
   /** The audio item that last finished playing, or was interrupted. */
@@ -646,25 +659,20 @@ export class VoiceSession {
   }
 
   /** Thomas's latest turn now, in this live session, and whether a note or text has followed it. */
-  currentTurn():
-    | {
-        readonly id: string;
-        readonly notedSince: boolean;
-        readonly readSince?: true;
-        /** It was a sound, "um" or voice's echo, and gets no reply. */
-        readonly ignored?: true;
-      }
-    | undefined {
+  currentTurn(): UserTurn | undefined {
+    return this.turns().at(-1);
+  }
+
+  /** All his turns in this live session, oldest first, as `currentTurn` gives the latest. */
+  turns(): readonly UserTurn[] {
     const live = this.#live;
-    const turn = live?.lastTurn;
-    return turn === undefined
-      ? undefined
-      : {
-          id: turn.id,
-          notedSince: turn.notedSince,
-          ...(turn.readSince ? { readSince: true as const } : {}),
-          ...(live?.ignored.has(turn.id) === true ? { ignored: true as const } : {}),
-        };
+    if (live === undefined) return [];
+    return live.turns.map((turn) => ({
+      id: turn.id,
+      notedSince: turn.notedSince,
+      ...(turn.readSince ? { readSince: true as const } : {}),
+      ...(live.ignored.has(turn.id) ? { ignored: true as const } : {}),
+    }));
   }
 
   /**
@@ -861,6 +869,7 @@ export class VoiceSession {
           if (!earlier.stopped) this.#awaitWords(live, earlier);
         }
         live.lastTurn = turn;
+        live.turns.push(turn);
         live.held.set(turn.id, turn);
         this.#observe({ type: "turn", overAssistant });
         live.turnEndedAt = undefined;
@@ -1009,7 +1018,7 @@ export class VoiceSession {
       return;
     }
     // The model may act on what a note says; only a new turn of Thomas's can prompt an act again.
-    if (live.lastTurn !== undefined) live.lastTurn.notedSince = true;
+    for (const turn of live.turns) turn.notedSince = true;
     live.notedAt = this.#now();
     // What follows answers the notes, so it isn't a slow reply to an earlier turn.
     live.turnEndedAt = undefined;
@@ -1263,7 +1272,7 @@ export class VoiceSession {
     this.#touch(live);
     if (live.tools.carriesThreadText?.(name, result) === true) {
       live.readAt = this.#now();
-      if (live.lastTurn !== undefined) live.lastTurn.readSince = true;
+      for (const turn of live.turns) turn.readSince = true;
     }
     this.#send(live, {
       type: "conversation.item.create",

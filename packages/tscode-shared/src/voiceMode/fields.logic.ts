@@ -1,6 +1,6 @@
 // Custom (tkstang/voice): ported from Switchboard src/core/voice/fields.ts at 782442c.
 import type { HandleTable } from "./handles.logic.ts";
-import { redact } from "./redact.logic.ts";
+import { redact, redactClip } from "./redact.logic.ts";
 import {
   NEEDS_YOU,
   type VoiceQuestion,
@@ -46,6 +46,8 @@ export const FIELDS = {
   /** `read_thread`: a file's path as the message has it, and how an older message begins. */
   fileName: { limit: 200 },
   messageStart: { limit: 80 },
+  /** What a thread says it needs in a last message of its own (`lastReply`). */
+  closing: { limit: 1_000 },
   /** `get_thread_status`: the last 3 user or assistant messages. */
   statusExcerpt: { limit: 400, perThread: 3, total: 1_200 },
   /** `get_activity`: the last 2 assistant messages per thread, per call. */
@@ -126,7 +128,7 @@ export interface ExcerptView {
   readonly text: string;
   /** What `read_thread` takes to read the whole message, in a status. */
   readonly item?: string;
-  /** There is more of it than `text` holds. */
+  /** `text` is only its beginning. */
   readonly cut?: true;
 }
 
@@ -154,9 +156,14 @@ export function excerpts(
     if (budget.remaining <= 0) {
       break;
     }
-    const text = redact(message.text, Math.min(bound.limit, budget.remaining));
+    const { text, clipped } = redactClip(message.text, Math.min(bound.limit, budget.remaining));
     budget.remaining -= text.length;
-    out.push({ role: message.role, at: message.at, text });
+    out.push({
+      role: message.role,
+      at: message.at,
+      text,
+      ...(clipped ? { cut: true as const } : {}),
+    });
   }
   return out.reverse();
 }

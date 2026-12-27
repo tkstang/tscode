@@ -304,6 +304,43 @@ describe("read_thread", () => {
     });
   });
 
+  it("reads the reply before one that only repeats what the thread needs, with that repeat", async () => {
+    const said = (id: string, text: string, runId = "run-2") => ({
+      id,
+      role: "assistant" as const,
+      at,
+      text,
+      runId,
+    });
+    const steps = `${"Voice can now read a whole reply. ".repeat(20)}\n\n1. Start voice.\n2. Ask about this thread.\n\nNeeds you: Do · a few minutes\nTest voice in build 13`;
+    const asked = { id: "ask", role: "user" as const, at, text: "What should I test?" };
+    const full = said("full", steps);
+    const repeat = said("repeat", "Needs you: Do · a few minutes\nTest build 13");
+    const closing = { text: repeat.text };
+
+    // Two stop checks: the last one says what is needed now.
+    const twice = [asked, full, said("first", "**Needs you:** Do · a few minutes"), repeat];
+    const { read, reads, handles } = reader(twice);
+    const reply = await read();
+    expect(reply).toMatchObject({ text: steps, closing, older: [{ begins: asked.text }] });
+    expect(await getThreadStatus({ thread: "t1" }, reads, handles)).toMatchObject({
+      excerpts: [{ text: asked.text }, { cut: true, item: reply.item }],
+      closing,
+    });
+
+    // A short reply is a reply, and an earlier run's isn't this one's.
+    for (const last of [
+      said("done", "Done."),
+      said("more", "Needs you: Do · a few minutes\nTest build 13\nThe tests pass."),
+      { ...repeat, runId: "run-3" },
+    ]) {
+      const { text, ...rest } = await reader([asked, full, last]).read();
+      expect(text).toBe(last.text);
+      expect(rest).not.toHaveProperty("closing");
+    }
+    expect(await reader([full, asked, repeat]).read()).toMatchObject({ text: repeat.text });
+  });
+
   it("opens what a message links to, names or carries, and nothing the model names itself", async () => {
     const attachments = [
       { type: "file", id: "paste", name: "pasted-text.txt", mimeType: "text/plain", sizeBytes: 9 },

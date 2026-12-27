@@ -1,5 +1,6 @@
 // Custom (tkstang/voice): voice's read tools, ported from Switchboard src/core/voice/tools.ts at
 // 782442c onto the page's reads. See fork/features/voice.md.
+import { isOnlyNeeds } from "../mobileSpaces/replyNeeds.logic.ts";
 import {
   FIELDS,
   excerptBudget,
@@ -12,6 +13,7 @@ import {
   type ThreadView,
 } from "./fields.logic.ts";
 import type { HandleTable } from "./handles.logic.ts";
+import { redactClip } from "./redact.logic.ts";
 import {
   NEEDS_YOU,
   questionSignature,
@@ -292,8 +294,9 @@ export interface ThreadStatusResult {
   readonly pending?:
     | { readonly kind: "question"; readonly questions: readonly QuestionView[] }
     | Extract<VoiceThreadState["pending"], { readonly kind: "needs-you-in-app" }>;
-  /** The last 3 user or assistant messages, bounded and redacted. */
+  /** The last 3 user or assistant messages up to the last reply, bounded and redacted. */
   readonly excerpts: readonly ExcerptView[];
+  readonly closing?: ClosingView;
   readonly excerptsUnavailable?: "thread-unavailable";
 }
 
@@ -343,6 +346,8 @@ export async function getThreadStatus(
   // Kept when nothing is open: a late answer to it must still not reach the next question.
   if (signature !== undefined) handles.questionsRead.set(item.key, signature);
   if (pending !== undefined) handles.asked.add(item.key);
+  const { at, closing } = lastReply(state.messages);
+  const messages = state.messages.slice(0, at + 1).slice(-FIELDS.statusExcerpt.perThread);
   const result: ThreadStatusResult = {
     ...base,
     ...(pending === undefined
@@ -358,13 +363,57 @@ export async function getThreadStatus(
                 }
               : pending,
         }),
-    excerpts: statusExcerpts(item.key, state.messages, handles),
+    excerpts: statusExcerpts(item.key, messages, handles),
+    ...(closing === undefined ? {} : { closing: closingView(item.key, closing, handles) }),
   };
   handles.statusGiven(item.key, result, {
     ...(pending?.kind === "question" ? { question: JSON.stringify(pending) } : {}),
-    all: JSON.stringify([pending, state.messages.slice(-FIELDS.statusExcerpt.perThread)]),
+    all: JSON.stringify([pending, messages, closing]),
   });
   return result;
+}
+
+/** The message after a thread's last reply that only repeats what it needs. */
+export interface ClosingView {
+  readonly item: string;
+  readonly at: string;
+  readonly text: string;
+  readonly cut?: true;
+}
+
+export function closingView(
+  itemKey: string,
+  { id, at, text: whole }: VoiceMessage,
+  handles: HandleTable,
+): ClosingView {
+  const { text, clipped } = redactClip(whole, FIELDS.closing.limit);
+  return {
+    item: handles.readableHandle({ kind: "message", itemKey, messageId: id }),
+    at,
+    text,
+    ...(clipped ? { cut: true as const } : {}),
+  };
+}
+
+/**
+ * Where the reply is that a person would call the thread's last. A stop check can make an agent end
+ * a run with a message that only repeats what it needs: the reply is then the one before it that
+ * says more, in the same run and with no words of the user's between, and `closing` the repeat.
+ */
+export function lastReply(messages: readonly VoiceMessage[]): {
+  readonly at: number;
+  readonly closing?: VoiceMessage;
+} {
+  const last = messages.length - 1;
+  const closing = messages[last];
+  if (closing?.role === "assistant" && isOnlyNeeds(closing.text)) {
+    for (let at = last - 1; at >= 0; at -= 1) {
+      const { role, runId, text } = messages[at]!;
+      if (role !== "assistant" || runId !== closing.runId) break;
+      if (!isOnlyNeeds(text)) return { at, closing };
+    }
+  }
+  return { at: last };
 }
 
 /** The last messages' beginnings, each with what `read_thread` takes to read it whole. */
@@ -376,11 +425,10 @@ function statusExcerpts(
   const shown = excerpts("statusExcerpt", messages, excerptBudget("statusExcerpt"));
   const from = messages.slice(messages.length - shown.length);
   return shown.map((excerpt, at) => {
-    const { id, text } = from[at]!;
+    const { id } = from[at]!;
     return {
       ...excerpt,
       item: handles.readableHandle({ kind: "message", itemKey, messageId: id }),
-      ...(text.length > FIELDS.statusExcerpt.limit ? { cut: true as const } : {}),
     };
   });
 }
