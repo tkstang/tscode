@@ -112,7 +112,8 @@ export function startReplyAskReads(registry: AtomRegistry.AtomRegistry): () => v
   const unsubscribes = [
     registry.subscribe(quietThreadShellsAtom, update),
     useReplyAsksStore.subscribe((state, previous) => {
-      if (state.shown && !previous.shown) update();
+      // Records change when one is read, and when one goes so that it is read again.
+      if (state.shown && (!previous.shown || state.records !== previous.records)) update();
     }),
     registry.subscribe(liveShellEnvironmentIdsAtom, () => {
       // A reconnect gives runs that ran out of attempts another go.

@@ -8,7 +8,7 @@ import { useSpaceFollow } from "../spaces/spaceFollow";
 import { toastManager } from "../../ui/toast";
 import { NEED_NAMES, needName } from "@tscode/shared/mobile-spaces/replyNeeds.logic";
 import { ArrowDownUpIcon, InboxIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 
 import { clearSidebarSelection } from "~/groupSelectionStore";
 import { cn } from "~/lib/utils";
@@ -162,7 +162,9 @@ export function InboxNeedLine(props: {
   readonly showTime: boolean;
   /** The row's title starts after its project icon. */
   readonly oneLine: boolean;
-  readonly onOpen: () => void;
+  /** As a press on the row, so selecting and its menu work here too. */
+  readonly onClick: (event: MouseEvent) => void;
+  readonly onContextMenu: (event: MouseEvent) => void;
 }) {
   const [need, ...others] = props.needs ?? [];
   if (need === undefined) return null;
@@ -177,7 +179,8 @@ export function InboxNeedLine(props: {
   return (
     // The row above is the button for this thread. This only widens where a pointer can press.
     <div
-      onClick={props.onOpen}
+      onClick={props.onClick}
+      onContextMenu={props.onContextMenu}
       className={cn(
         "-mt-1 mb-1 cursor-pointer pe-2.5 text-xs text-sidebar-muted-foreground",
         props.oneLine ? "ps-9" : "ps-2.5",

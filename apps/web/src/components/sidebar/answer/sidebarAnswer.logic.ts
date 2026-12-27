@@ -8,6 +8,7 @@ import type {
   ThreadPendingUserInput,
 } from "@t3tools/client-runtime/state/thread-requests";
 import type { ThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
+import { needName } from "@tscode/shared/mobile-spaces/replyNeeds.logic";
 import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 
 /** What a waiting row's mark does. `requestId` is null when only the thread itself can answer. */
@@ -21,12 +22,13 @@ export interface SidebarRowWait {
  * secret or link card, a step outside the thread and a guest's message have no question here.
  */
 export function resolveSidebarRowWait(
-  thread: Pick<EnvironmentThreadShell, "replyAsks"> & {
+  thread: Pick<EnvironmentThreadShell, "replyAsks" | "replyNeeds"> & {
     readonly source: Pick<EnvironmentThreadShell["source"], "pendingRuntimeRequest">;
   },
   status: ThreadListStatus,
 ): SidebarRowWait | null {
   const request = thread.source.pendingRuntimeRequest;
+  const need = thread.replyNeeds?.[0];
   switch (status) {
     case "approval":
       return request &&
@@ -43,7 +45,7 @@ export function resolveSidebarRowWait(
       return {
         requestId: null,
         hint: thread.replyAsks
-          ? "Blocked on your reply. Opens the thread"
+          ? `${need ? needName(need) : "Blocked on your reply"}. Opens the thread`
           : "Needs you to do something. Opens the thread",
       };
     case "request":

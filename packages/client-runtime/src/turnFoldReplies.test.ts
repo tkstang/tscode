@@ -86,6 +86,13 @@ describe("turnFoldReplies", () => {
       expect(needs.length).toBeGreaterThan(260);
       expect(kept(needs)).toEqual(["answer"]);
       expect(kept(`${needs}\n\n${answer.text}`)).toEqual([]);
+      expect([
+        ...selectRetainedTurnFoldAssistantIds([
+          long,
+          { kind: "assistant", id: "repeat", text: needs },
+          { kind: "assistant", id: "final", text: needs },
+        ]),
+      ]).toEqual(["answer"]);
       expect(kept(needs.replaceAll("minute\n", "minute · ").replaceAll("\n\n", "\n"))).toEqual([
         "answer",
       ]);

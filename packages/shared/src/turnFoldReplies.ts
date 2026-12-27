@@ -251,12 +251,18 @@ export function selectRetainedTurnFoldAssistantIds(
   if (terminal?.kind !== "assistant") return retained;
   const terminalText = terminal.text.trim();
   if (!isThinReply(terminalText)) return retained;
+  const repeatsNeeds = isOnlyNeeds(terminalText);
   let housekeepingTools = 0;
   let workItems = 0;
   const reply = replyBefore(entries, terminalIndex, (skipped) => {
     if (skipped.kind === "wake") return true;
     if (skipped.kind === "assistant") {
-      return isAsyncAssistantReply(skipped) || skipped.text.trim().length < MIN_ANSWER_LENGTH;
+      return (
+        isAsyncAssistantReply(skipped) ||
+        skipped.text.trim().length < MIN_ANSWER_LENGTH ||
+        // The stop check can ask twice.
+        (repeatsNeeds && isOnlyNeeds(skipped.text.trim()))
+      );
     }
     if (toolMatches(skipped, HOUSEKEEPING_TOOL_RE, onUnread)) {
       housekeepingTools += 1;
@@ -270,7 +276,7 @@ export function selectRetainedTurnFoldAssistantIds(
   const text = reply.text.trim();
   if (workItems > 0 && text.length < TURN_FOLD_CLASSIFICATION_TEXT_MAX_CHARS) return retained;
   // The answer holds the lines that such a repeat has, so it is longer by what it says itself.
-  const ratio = isOnlyNeeds(terminalText) ? 1 : 1.5;
+  const ratio = repeatsNeeds ? 1 : 1.5;
   if (text.length >= terminalText.length * ratio && !isShortInterimNarration(text)) {
     retained.add(reply.id);
   }

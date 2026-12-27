@@ -18,6 +18,8 @@ export interface ReplyAskRecord {
   readonly asks: boolean;
   /** What it asks for, most urgent first, when its closing lines say. */
   readonly needs?: readonly ThreadNeed[] | undefined;
+  /** From before needs were kept. It is read again if it is ever to show. */
+  readonly unread?: boolean;
   /** Thomas said this reply isn't waiting on him. */
   readonly dismissed?: boolean;
 }

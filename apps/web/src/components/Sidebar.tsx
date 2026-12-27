@@ -151,6 +151,7 @@ import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useProjectPin } from "../hooks/useProjectGroupUpdate";
 import { sidebarProjectNamesOf, useSidebarProjectGroups } from "../hooks/useSidebarProjectGroups";
 import { isCommandPaletteOpen, openCommandPalette } from "../commandPaletteBus";
+import { contextMenuSourceOf } from "../contextMenuSource";
 import { registerAdvanceToNextThread } from "../advanceToNextThread";
 import { registerSettleAndAdvance, registerSnoozeAndAdvance } from "../settleAndAdvance";
 import { resolveThreadActionProjectRef, startNewThreadFromContext } from "../lib/chatThreadActions";
@@ -5861,9 +5862,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 needs={thread.replyNeeds}
                                 showTime={inbox.newestFirst}
                                 oneLine={calm.mode === "calm" || calm.mode === "zen"}
-                                onOpen={() =>
-                                  activateThreadRow(scopeThreadRef(thread.environmentId, thread.id))
+                                onClick={(event) =>
+                                  handleThreadClickStable(
+                                    event,
+                                    scopeThreadRef(thread.environmentId, thread.id),
+                                  )
                                 }
+                                onContextMenu={(event) => {
+                                  event.preventDefault();
+                                  handleThreadContextMenu(
+                                    scopeThreadRef(thread.environmentId, thread.id),
+                                    { x: event.clientX, y: event.clientY },
+                                    contextMenuSourceOf(event),
+                                  );
+                                }}
                               />
                             ) : nestedKeys?.length ? (
                               <NestedRows

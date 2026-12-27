@@ -86,13 +86,18 @@ D1, pick a layout (reply "D1 A" or "D1 B")
 - **A line of another form** leaves the thread plain Blocked. "Answer on the page" counts as Review + Decide without a
   time. The kinds never decide whether a thread is blocked: the wording rules above do.
 - **The last message decides which needs there are.** A stop check can make an agent repeat its lines there without
-  their descriptions, so those come from the fuller lines earlier in the same run.
+  their descriptions, so those come from the fuller lines earlier in the same run. A need takes only words that are
+  certainly its own: by its label (D1), or because just one earlier need has the same kinds, time and "no rush".
+  Otherwise the Inbox shows no words, never another request's.
+- **Only the closing block counts.** Any other text after a block ends it, so an earlier request that is settled, an
+  example in a code block and a quoted line don't add needs.
 - **That repeat must not hide the answer.** A collapsed turn keeps the answer above a short sign-off. A last message
   of nothing but these lines now counts as one, however long. T3's server applies its own rule to older pages of a
   thread, which this build can't change, so agents keep the repeat within 260 characters.
 
 `replyNeeds.logic.ts` in `packages/tscode-shared/src/mobileSpaces/` reads and orders them. The records moved to
-`tkstang:reply-asks:v3`, so replies already read as asking are read once more. The order and filter of the
+`tkstang:reply-asks:v3`, so replies already read as asking are read once more. One Thomas had dismissed stays
+dismissed, and is read again only if he brings it back. The order and filter of the
 [sidebar Inbox](sidebar-inbox.md) use the same needs. Home's Inbox shows the label and icon and keeps its own order.
 
 ## How it works

@@ -22,7 +22,6 @@ it("reads a need from its two lines, up to a blank line or the next need", () =>
         "",
         "Needs you: Do · five minutes",
         "",
-        "Not part of it.",
         "Needs you: Do · a few minutes",
         "Needs you: Approve · under a minute",
         "D3",
@@ -70,6 +69,25 @@ it.each([
   expect(parseNeeds(text)).toEqual([]);
 });
 
+it("reads the closing block alone, not a quote, an example or an earlier one", () => {
+  const closing = "Needs you: Do · a few minutes\r\nSign in";
+  const need = { kinds: ["do"], time: "a few minutes", noRush: false, what: "Sign in" };
+  expect(
+    parseNeeds(
+      `Needs you: Approve · under a minute\r\nmerge it\r\n\r\nThat is done since.\r\n${closing}`,
+    ),
+  ).toEqual([need]);
+  expect(parseNeeds(`${closing}\r\n\r\n> Needs you: Approve · under a minute`)).toEqual([need]);
+});
+
+it("takes away formatting and leaves names as they are", () => {
+  const what = (text: string) => parseNeeds(`Needs you: Do · a few minutes\n${text}`)[0]?.what;
+  expect(what("D1, run `npm run db_migrate` on **both** Macs")).toBe(
+    "run npm run db_migrate on both Macs",
+  );
+  expect(what("open snake_case_name and *other_name")).toBe("open snake_case_name and *other_name");
+});
+
 it("puts what work waits on first, then approve, decide, do and review by their first step", () => {
   const needs = needsOfRun(
     said(
@@ -99,6 +117,16 @@ it("takes the needs from the last message and the words from the fuller lines be
     "run",
   );
   expect(needs.map(({ what }) => what)).toEqual(["merge the docs fix", "merge the icons"]);
+
+  // Only D2 is left, or nothing says which of the two is.
+  const before = [
+    "Needs you: Approve · under a minute · D1, merge the release",
+    "Needs you: Approve · under a minute · D2, send the email",
+  ].join("\n");
+  const left = (last: string) => needsOfRun(said(before, last), "run").map(({ what }) => what);
+  expect(left("Needs you: Approve · under a minute\nD2")).toEqual(["send the email"]);
+  expect(left("Needs you: Approve · under a minute\nsend it")).toEqual(["send it"]);
+  expect(left("Needs you: Approve · under a minute")).toEqual([""]);
   expect(
     needsOfRun(said("Needs you: Do · a few minutes · x", "Needs you: nothing"), "run"),
   ).toEqual([]);

@@ -29,7 +29,10 @@ function read(): ReplyAskRecords {
         if (typeof record?.runId !== "string" || typeof record.asks !== "boolean") return [];
         // v2 didn't keep what a reply asks for, so its asks are read again.
         if (saved === null && record.asks && record.dismissed !== true) return [];
-        return [[key, { ...record, needs: decodeNeeds(record.needs) }]];
+        const unread = record.unread === true || (saved === null && record.asks);
+        return [
+          [key, { ...record, needs: decodeNeeds(record.needs), ...(unread ? { unread } : {}) }],
+        ];
       }),
     );
   } catch {
@@ -89,11 +92,13 @@ function latestRecords(): ReplyAskRecords {
   return lastWriteFailed ? { ...read(), ...records } : { ...records, ...read() };
 }
 
-function save(threadKey: string, record: ReplyAskRecord): void {
+function save(threadKey: string, record: ReplyAskRecord | null): void {
   // Re-inserted last, so the cap drops the threads read longest ago.
   const { [threadKey]: _previous, ...others } = latestRecords();
   const records = Object.fromEntries(
-    [...Object.entries(others), [threadKey, record] as const].slice(-MAX_RECORDS),
+    [...Object.entries(others), ...(record ? [[threadKey, record] as const] : [])].slice(
+      -MAX_RECORDS,
+    ),
   );
   useReplyAsksStore.setState({ records });
   try {
@@ -155,7 +160,9 @@ export function replyAskActions(thread: EnvironmentThreadShell) {
         return false;
       }
       if (latestRecords()[key]?.runId !== record.runId) return true;
-      save(key, { ...record, dismissed: id === "reply-ask-dismiss" });
+      const dismissed = id === "reply-ask-dismiss";
+      // Without a record, the reader takes this reply up again.
+      save(key, !dismissed && record.unread ? null : { ...record, dismissed });
       return true;
     },
   };
