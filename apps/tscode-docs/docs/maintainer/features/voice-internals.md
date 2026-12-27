@@ -277,20 +277,20 @@ What waits, and for what:
 `toolHost.logic.ts` defines the tools and the model's instructions. The model gets a JSON result or an error code,
 never an exception.
 
-| Tool                    | Everything | One thread | Does                                                                                                                 |
-| ----------------------- | ---------- | ---------- | -------------------------------------------------------------------------------------------------------------------- |
-| `get_attention`         | yes        | no         | What's waiting, and what finished threads say they need: 10 threads unless asked, 20 at most, with counts            |
-| `find_threads`          | yes        | no         | Up to 5 matches for a spoken description                                                                             |
-| `get_open_thread`       | yes        | no         | The thread open on screen: its handle, title, project, machine and status. Only where the client passes `openThread` |
-| `get_thread_status`     | yes        | yes        | Status, open question, how the last 3 messages begin, up to the last reply                                           |
-| `read_thread`           | yes        | yes        | A recent message in full, or a text file one names, a part at a time                                                 |
-| `get_activity`          | yes        | yes        | A recap of a time window, up to 48 hours                                                                             |
-| `focus_thread`          | yes        | no         | Makes one thread the default for later status reads and earlier calls                                                |
-| `watch_thread`          | yes        | yes        | Says later when the work a thread has under way stops                                                                |
-| `get_past_conversation` | yes        | yes        | An earlier conversation on this device, this thread's own first; another is only named until Thomas says yes         |
-| `stay_silent`           | yes        | yes        | Ends the response with nothing said and no follow-up, for words not meant for voice                                  |
-| `submit_voice_feedback` | yes        | yes        | Files feedback about voice itself, with the transcript, outside the act gate                                         |
-| `take_action`           | yes        | yes        | The acts that session allows; [voice.md](voice.md#what-you-can-say) lists them                                       |
+| Tool                    | Everything | One thread | Does                                                                                                                            |
+| ----------------------- | ---------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `get_attention`         | yes        | no         | What's waiting, and what finished threads say they need: 10 threads unless asked, 20 at most, with counts                       |
+| `find_threads`          | yes        | no         | Up to 5 matches for a spoken description                                                                                        |
+| `get_open_thread`       | yes        | no         | The thread open as he began to speak: its handle, title, project, machine and status. Only where the client passes `openThread` |
+| `get_thread_status`     | yes        | yes        | Status, open question, how the last 3 messages begin, up to the last reply                                                      |
+| `read_thread`           | yes        | yes        | A recent message in full, or a text file one names, a part at a time                                                            |
+| `get_activity`          | yes        | yes        | A recap of a time window, up to 48 hours                                                                                        |
+| `focus_thread`          | yes        | no         | Makes one thread the default for later status reads and earlier calls                                                           |
+| `watch_thread`          | yes        | yes        | Says later when the work a thread has under way stops                                                                           |
+| `get_past_conversation` | yes        | yes        | An earlier conversation on this device, this thread's own first; another is only named until Thomas says yes                    |
+| `stay_silent`           | yes        | yes        | Ends the response with nothing said and no follow-up, for words not meant for voice                                             |
+| `submit_voice_feedback` | yes        | yes        | Files feedback about voice itself, with the transcript, outside the act gate                                                    |
+| `take_action`           | yes        | yes        | The acts that session allows; [voice.md](voice.md#what-you-can-say) lists them                                                  |
 
 A single-thread session's tools leave out the `thread` argument for acts, and an act on any other thread is refused
 even if one is named. `focus_thread` only changes a default: a focused session can still act on other threads.
@@ -298,17 +298,21 @@ even if one is named. `focus_thread` only changes a default: a focused session c
 ### Where reads come from
 
 - **The list of threads** is the page's live sidebar data, already loaded. `get_attention` makes no request.
-- **Stated needs** come from the marks the client puts on its threads (`markReplyAsk`, from replies it has read already).
-  `voiceThreadItems` drops a mark without `replyNeeds`, which is only a guess, and passes the others on as `needs` of a
-  finished thread. Only `get_attention` gives them to the model, as `statedNeeds`, the most urgent first. A mark alone never
-  brings up a thread the client's list leaves out.
+- **Stated needs** come from replies the client has read already. Its `replies` gives the threads marked by `markReplyAsk`,
+  apart from the unmarked ones every other read uses, and those not read yet. `voiceStatedNeeds` keeps the marks with
+  `replyNeeds`, unless he has written since the run ended. Only `get_attention` asks for them, and gives them to the model as
+  `statedNeeds`, the most urgent first, for threads in `items()`. Unread replies on a connected machine make the coverage partial.
 - **Hidden threads** are left out by the same hook Home uses, `useHomeThreadFilter`. `VoiceModeThreadFilter` runs it
   while voice does and hands over the threads Home lists. A thread the rules haven't judged yet is left out, unless it waits on Thomas. Searches and recaps check the list again after their reads, so hiding a thread takes effect at once.
 - **`items()` and `reachable()`** are the two lists in `VoiceReads`. Anything that brings threads up uses `items()`.
   `reachable()` includes hidden ones, and is only for a handle the session already gave out, its own thread, a watch, a launched skill, and telling one thread's name from another's. A thread the session launched counts as listed, whatever hides it. A new tool that lists threads must use `items()`.
-- **`get_open_thread`** calls the client's `openThread` when the model asks, and at no other time. The web client reads the main
-  window's route, or the Inbox's selected row (`voiceModeOpenThread.ts`). The thread has to be in `items()`; otherwise the
-  model gets `open-thread-unavailable` and no title. Without `openThread`, neither the tool nor its instruction exists.
+- **`get_open_thread`** answers from a note, never from the screen as it is when the tool runs. As a turn begins, the session
+  keeps what the client's `openThread` says: on the web, the main window's route or the Inbox's selected row
+  (`voiceModeOpenThread.ts`). The call gets the note of the turn its response answers, or of the last one before with words. A
+  turn that began before voice had said anything to the one before it `joins` it, since one answer covers both; if their notes
+  differ, the model gets `open-thread-changed` and has to ask. That goes too for turns voice met with silence. With no turn it
+  gets `open-thread-unknown`. The thread has to be in `items()` at that moment; otherwise it gets `open-thread-unavailable` and
+  no title. Without `openThread`, neither the tool nor its instruction exists.
 - **`find_threads`** scores words shared with the title, project and machine. If the description has a word of
   three
   letters or more, it also runs T3's message search on every connected environment. A message match counts for less
@@ -584,14 +588,14 @@ own safety review, so a third client should pass its pieces to `createVoiceMode`
 
 ### Replace
 
-| Web file                                                        | What the replacement must provide                                                                                                                      |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `voiceModeAudio.ts` and the worklets                            | 24 kHz PCM16 frames with capture times; playback by item with played reports; flush; mute                                                              |
-| `voiceModeSettings.ts`                                          | Secure storage for the token, not plain preferences                                                                                                    |
-| `voiceModeReads.ts`, `voiceModeSender.ts`, `voiceModeLaunch.ts` | The client's own thread state, hide rules and commands, passed to the shared modules. On React Native also `fetch` from `expo/fetch`, for pasted files |
-| `voiceModeOpenThread.ts`                                        | Optional, as `openThread`: the T3 thread on screen, `"nothing"`, or `"not-t3"` for another app's session                                               |
-| `voiceModeController.ts`                                        | One session for the app, tied to its lifecycle                                                                                                         |
-| `VoiceModePanel.tsx` and the entry points                       | State, captions, cost, and the acts with how they ended                                                                                                |
+| Web file                                                        | What the replacement must provide                                                                                                                                                             |
+| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `voiceModeAudio.ts` and the worklets                            | 24 kHz PCM16 frames with capture times; playback by item with played reports; flush; mute                                                                                                     |
+| `voiceModeSettings.ts`                                          | Secure storage for the token, not plain preferences                                                                                                                                           |
+| `voiceModeReads.ts`, `voiceModeSender.ts`, `voiceModeLaunch.ts` | The client's own thread state, hide rules and commands, passed to the shared modules. On React Native also `fetch` from `expo/fetch`, for pasted files. Optional: `replies`, for stated needs |
+| `voiceModeOpenThread.ts`                                        | Optional, as `openThread`: the T3 thread on screen now, `"nothing"`, or `"not-t3"` for another app's session                                                                                  |
+| `voiceModeController.ts`                                        | One session for the app, tied to its lifecycle                                                                                                                                                |
+| `VoiceModePanel.tsx` and the entry points                       | State, captions, cost, and the acts with how they ended                                                                                                                                       |
 
 ### Audio on a phone
 

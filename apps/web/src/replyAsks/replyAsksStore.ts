@@ -10,6 +10,7 @@ import { readLocalApi } from "../localApi";
 import {
   isCurrentRecord,
   markReplyAsk,
+  needsReplyRead,
   type ReplyAskRecord,
   type ReplyAskRecords,
 } from "./replyAsks.logic";
@@ -129,14 +130,14 @@ export function useThreadsWithReplyAsks(
   return marked.some((thread, index) => thread !== threads[index]) ? marked : threads;
 }
 
-/** As `useThreadsWithReplyAsks`, read once, for voice (tkstang/voice). */
-export function markReplyAsks(
-  threads: ReadonlyArray<EnvironmentThreadShell>,
-): ReadonlyArray<EnvironmentThreadShell> {
+/** The threads marked, read once, and those still to be read, for voice (tkstang/voice). */
+export function readReplyAsks(threads: ReadonlyArray<EnvironmentThreadShell>) {
   const { records, shown } = useReplyAsksStore.getState();
-  return shown
-    ? threads.map((thread) => markReplyAsk(thread, records[replyAskKey(thread)]))
-    : threads;
+  if (!shown) return { marked: [], unread: [] };
+  return {
+    marked: threads.map((thread) => markReplyAsk(thread, records[replyAskKey(thread)])),
+    unread: threads.filter((thread) => needsReplyRead(thread, records[replyAskKey(thread)])),
+  };
 }
 
 export function useThreadWithReplyAsk(thread: EnvironmentThreadShell): EnvironmentThreadShell;

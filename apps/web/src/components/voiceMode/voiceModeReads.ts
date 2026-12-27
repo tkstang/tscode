@@ -3,7 +3,7 @@ import { createVoiceReads } from "@tscode/shared/voice-mode/reads";
 import type { VoiceMachine } from "@tscode/shared/voice-mode/voiceReads.logic";
 
 import { connectionAtomRuntime } from "../../connection/runtime";
-import { markReplyAsks } from "../../replyAsks/replyAsksStore";
+import { readReplyAsks } from "../../replyAsks/replyAsksStore";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { readProjects, readVisibleThreadShells } from "../../state/entities";
 import { orchestrationEnvironment } from "../../state/orchestration";
@@ -49,5 +49,6 @@ export const { read: readVoiceThread, scoped: scopedVoiceReads } = createVoiceRe
   threadSearch: orchestrationEnvironment.threadSearch,
   machines,
   projects: readProjects,
-  shells: () => markReplyAsks(readVisibleThreadShells()),
+  shells: readVisibleThreadShells,
+  replies: () => readReplyAsks(readVisibleThreadShells()),
 });

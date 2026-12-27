@@ -109,20 +109,26 @@ describe("get_attention", () => {
     });
   });
 
-  it("says what finished threads need after open requests, within the same limit", () => {
+  it("says what finished threads need after open requests, within the same limit", async () => {
     const needs = (kind: "approve" | "decide", noRush: boolean, what: string) =>
       [{ kinds: [kind], time: "a few minutes", noRush, what }] as const;
-    const reads = fakeReads([
-      item("a", { title: "Layout", kind: "finished", needs: needs("decide", true, "Pick one") }),
-      item("b", {
-        title: "Release",
-        kind: "finished",
-        needs: needs("approve", false, "Ship with token=abc123secret"),
+    const reads: VoiceReads = {
+      ...fakeReads([
+        item("a", { title: "Layout", kind: "quiet" }),
+        item("b", { title: "Release", kind: "finished" }),
+        item("c", { title: "Asks", kind: "input" }),
+        item("d", { title: "Build broke", kind: "failed" }),
+        item("e", { title: "Done thing", kind: "finished" }),
+      ]),
+      replies: () => ({
+        needs: new Map([
+          ["studio:a", needs("decide", true, "Pick one")],
+          ["studio:b", needs("approve", false, "Ship with token=abc123secret")],
+          ["studio:h", needs("approve", false, "Something hidden")],
+        ]),
+        unread: new Set(["studio:e"]),
       }),
-      item("c", { title: "Asks", kind: "input" }),
-      item("d", { title: "Build broke", kind: "failed" }),
-      item("e", { title: "Done thing", kind: "finished" }),
-    ]);
+    };
     const handles = new HandleTable();
     const result = getAttention({ limit: 3 }, reads, handles);
     expect(result).toMatchObject({
@@ -136,6 +142,11 @@ describe("get_attention", () => {
       ],
       blocked: [],
       counts: { needsYou: 1, statedNeeds: 2, blocked: 1, finished: 1 },
+      coverageSentence: expect.stringMatching(/haven't been checked yet/u),
+    });
+    // Only here: elsewhere a thread is as it was.
+    expect(await getThreadStatus({ thread: "t3" }, reads, handles)).toMatchObject({
+      thread: { title: "Layout", status: "quiet" },
     });
     // It is thread text, which on the phone needs his next words before an act, but only once.
     const host = createToolHost({ reads, handles, timeZone: () => LA, newTurnAfterReading: true });
@@ -503,14 +514,16 @@ describe("threads Thomas hides", () => {
   });
 
   it("aren't named when one is the thread open on screen", async () => {
-    const host = (openThread?: () => VoiceOpenThread) =>
+    const host = (...open: VoiceOpenThread[]) =>
       createToolHost({
         reads,
         handles: new HandleTable(),
         timeZone: () => LA,
-        ...(openThread && { openThread }),
+        openThread: open.length > 0,
+        turns: () => [{ id: "u1", notedSince: false, open }],
       });
-    const open = (thread: VoiceOpenThread) => host(() => thread).call("get_open_thread", "");
+    const open = (thread: VoiceOpenThread) =>
+      host(thread).call("get_open_thread", "", { turn: "u1" });
     expect(await open(listed)).toEqual({
       thread: expect.objectContaining({ handle: "t1", title: "Webhook docs" }),
     });

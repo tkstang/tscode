@@ -34,7 +34,9 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import {
+  threadItemKey,
   voiceListedItems,
+  voiceStatedNeeds,
   voiceThreadItems,
   voiceThreadState,
   type VoiceAttachment,
@@ -42,6 +44,7 @@ import {
   type VoiceFiles,
   type VoiceMachine,
   type VoiceReads,
+  type VoiceReplies,
 } from "./voiceReads.logic.ts";
 
 const SEARCH_LIMIT = 20;
@@ -64,8 +67,13 @@ export interface VoiceReadsPlatform<R, ER> {
   readonly threadSearch: ReturnType<typeof createOrchestrationEnvironmentAtoms>["threadSearch"];
   readonly machines: () => readonly VoiceMachine[];
   readonly projects: () => readonly EnvironmentProject[];
-  /** Marked by `markReplyAsk` where the client reads replies, so voice hears what they need. */
+  /** Without marks from replies, which belong in `replies`. */
   readonly shells: () => readonly EnvironmentThreadShell[];
+  /** The shells marked by `markReplyAsk`, and those whose reply is still to be read. */
+  readonly replies?: () => {
+    readonly marked: readonly EnvironmentThreadShell[];
+    readonly unread: readonly EnvironmentThreadShell[];
+  };
   /** Downloads a pasted or attached file. React Native's own can't stream one: pass Expo's. */
   readonly fetch?: (
     url: string,
@@ -200,9 +208,18 @@ export function createVoiceReads<R, ER>(
     return result._tag === "Success" ? voiceThreadState(result.value) : "thread-unavailable";
   };
 
+  const replies = (): VoiceReplies => {
+    const { marked, unread } = platform.replies?.() ?? { marked: [], unread: [] };
+    return {
+      needs: voiceStatedNeeds(marked, new Date().toISOString()),
+      unread: new Set(unread.map((shell) => threadItemKey(shell.environmentId, shell.id))),
+    };
+  };
+
   return {
     read,
     scoped: (scope) => ({
+      replies,
       machines: platform.machines,
       limited: () => scope.listed() === undefined,
       items: () =>

@@ -18,6 +18,7 @@ import type { HandleTable } from "./handles.logic.ts";
 import { redactClip } from "./redact.logic.ts";
 import {
   NEEDS_YOU,
+  machineConnected,
   questionSignature,
   threadItemKey,
   type VoiceMachine,
@@ -49,6 +50,9 @@ export type Coverage = "full" | "partial" | "none";
 /** Spoken when `items` leaves out every thread that doesn't need Thomas. */
 export const LIMITED_SENTENCE =
   "Only threads that need him could be listed, because what he hides isn't known yet. Others may be running or finished.";
+
+const UNREAD_SENTENCE =
+  "Some finished threads' replies haven't been checked yet, so one of those may need something too.";
 
 export function machineCoverage(machines: readonly VoiceMachine[]): {
   readonly coverage: Coverage;
@@ -148,6 +152,8 @@ function statedNeedsView(
   const max = FIELDS.need.perThread;
   return {
     ...threadView(item, handles),
+    // One he has looked at is quiet by itself.
+    status: "finished",
     needs: needs.slice(0, max).map(({ kinds, time, noRush, what }) => ({
       kinds,
       ...(time === null ? {} : { time }),
@@ -163,7 +169,7 @@ const STATED_NEEDS_KEY = "get_attention";
 
 export function getAttention(
   input: unknown,
-  reads: Pick<VoiceReads, "items" | "reachable" | "machines" | "limited">,
+  reads: Pick<VoiceReads, "items" | "reachable" | "machines" | "limited" | "replies">,
   handles: HandleTable,
 ): AttentionResult | VoiceToolError {
   const args = objectArgs(input, ["limit"]);
@@ -175,28 +181,42 @@ export function getAttention(
   const stopped = items
     .filter((item) => item.kind === "failed" || item.kind === "limited")
     .sort(bySince);
+  const replies = reads.replies?.();
   const stated = items
-    .flatMap((item) => (item.needs?.length ? [{ item, needs: item.needs }] : []))
+    .flatMap((item) => {
+      const needs = replies?.needs.get(item.key);
+      const over = item.kind === "finished" || item.kind === "quiet";
+      return over && needs?.length ? [{ item, needs }] : [];
+    })
     .sort((a, b) => needUrgency(a.needs[0]!) - needUrgency(b.needs[0]!) || bySince(a.item, b.item));
   const shown = needsYou.slice(0, limit);
   const shownStated = stated.slice(0, limit - shown.length);
   const view = askedThreadViews(reads, handles);
   const machines = machineCoverage(reads.machines());
   const limited = reads.limited?.() === true;
-  const coverage = limited && machines.coverage === "full" ? "partial" : machines.coverage;
+  const unread = items.some(
+    ({ key, environmentId }) =>
+      replies?.unread.has(key) && machineConnected(reads.machines(), environmentId),
+  );
+  const coverage =
+    (limited || unread) && machines.coverage === "full" ? "partial" : machines.coverage;
   const sentence =
-    [machines.sentence, limited ? LIMITED_SENTENCE : undefined].filter(Boolean).join(" ") ||
-    undefined;
+    [machines.sentence, limited && LIMITED_SENTENCE, unread && UNREAD_SENTENCE]
+      .filter(Boolean)
+      .join(" ") || undefined;
+  const needsYouShown = shown.map(view);
   const statedNeeds = shownStated.map(({ item, needs }) => statedNeedsView(item, needs, handles));
   const result: AttentionResult = {
-    needsYou: shown.map(view),
+    needsYou: needsYouShown,
     ...(statedNeeds.length === 0 ? {} : { statedNeeds }),
     blocked: stopped.slice(0, limit - shown.length - shownStated.length).map(view),
     counts: {
       needsYou: needsYou.length,
       statedNeeds: stated.length,
       blocked: stopped.length,
-      finished: items.filter((item) => item.kind === "finished" && !item.needs?.length).length,
+      finished: items.filter(
+        (item) => item.kind === "finished" && !stated.some((each) => each.item === item),
+      ).length,
       working: items.filter((item) => item.kind === "working").length,
     },
     coverage,
@@ -489,18 +509,25 @@ function statusExcerpts(
 }
 
 const OPEN_THREAD_HINTS = {
+  "open-thread-unknown":
+    "It can't be told which thread was open when he said that. Ask Thomas which thread he means.",
+  "open-thread-changed":
+    "Another thread was opened while he was speaking, so it isn't clear which he means. Ask Thomas which one, and don't act until he says.",
   "no-open-thread":
-    "No thread is open in the main window. Tell Thomas, and ask which thread he means.",
+    "No thread was open in the main window when he began to speak. Tell Thomas, and ask which thread he means.",
   "not-a-t3-thread":
-    "What is open is another app's session, not a T3 thread, so you can't read it or act on it. Tell Thomas.",
+    "What was open is another app's session, not a T3 thread, so you can't read it or act on it. Tell Thomas.",
   "open-thread-unavailable":
-    "A thread is open, but it can't be used from here: Thomas hides it, or it is archived. Tell him so, without guessing which. Voice started from that thread itself can.",
+    "A thread was open, but it can't be used from here: Thomas hides it, or it is archived. Tell him so, without guessing which. Voice started from that thread itself can.",
 } as const;
 
-/** The thread open on screen, by the same list as every other read: a hidden one isn't named. */
+/**
+ * The thread that was open as he spoke, which one he opens afterwards can't replace, by the same
+ * list as every other read. `open` holds several when he changed threads between parts of a request.
+ */
 export function getOpenThread(
   input: unknown,
-  open: VoiceOpenThread,
+  [open, ...others]: readonly VoiceOpenThread[],
   reads: Pick<VoiceReads, "items" | "limited">,
   handles: HandleTable,
 ):
@@ -515,6 +542,8 @@ export function getOpenThread(
     error,
     hint,
   });
+  if (open === undefined) return refused("open-thread-unknown");
+  if (others.length > 0) return refused("open-thread-changed");
   if (open === "nothing") return refused("no-open-thread");
   if (open === "not-t3") return refused("not-a-t3-thread");
   const key = threadItemKey(open.environmentId, open.threadId);

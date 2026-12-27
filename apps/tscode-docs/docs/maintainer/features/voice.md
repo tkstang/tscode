@@ -61,15 +61,20 @@ too, from their live tests. The rest carries over from Switchboard or is an agen
   and usage-limited ones: 10 unless asked for more, 20 at most. Other finished threads are only counted.
 - **Finished threads that say what they need** (Thomas, 2026-12-27) are those **Blocked** with `Needs you:` lines
   ([reply-asks.md](reply-asks.md)). Voice sums them up by kind and time, as in "Two approvals, under a minute each. One
-  decision, a few minutes, no rush." One that is Blocked only by a guess from its wording stays finished or quiet for voice.
-  A thread dismissed with **Not blocked on me** isn't named, and with **Show blocked in Needs you** off none are.
+  decision, a few minutes, no rush." One that is Blocked only by a guess from its wording is left out, and so is one he has
+  written to since its last run ended, even if that message still waits in the queue. The Inbox keeps listing those until a run
+  starts. A thread dismissed with **Not blocked on me** isn't named, and with **Show blocked in Needs you** off none are. While
+  some replies haven't been read for this yet, voice says so.
 - **Describing a thread is enough.** Voice offers its best guess ("Voice in T3, right?") or names the
   close matches, and never asks for an exact title (2026-12-21: it had made Thomas recite one).
 - **"This one" is the thread open on screen** (`get_open_thread`, Thomas, 2026-12-27). In a session about everything, "this
-  thread" or "the one I have open" means the thread open in the main window, or the T3 row open in Home's Inbox. Voice asks the
-  page for it when he refers to it, and is never told by itself what he opens, so its title goes to OpenAI only then. A hidden or
-  archived thread isn't named: voice says the open one can't be used. It also says when nothing is open, or when the row is
-  another app's session. If he may mean the thread just discussed, voice asks. An act on it is an ordinary `take_action`.
+  thread" or "the one I have open" means the thread open in the main window, or the T3 row open in Home's Inbox. The page
+  notes on this device which one is open as he begins to speak, so a click afterwards can't send his words elsewhere. Its
+  title goes to OpenAI only when he refers to it. If he changed threads between parts of one request, or may mean the one
+  just discussed, voice asks. It also says when nothing was open, or when the row is another app's session. An act on it is an
+  ordinary `take_action`.
+- **The open thread goes by the list of the other reads.** One Home leaves out, or an archived one, isn't named: voice says it
+  can't be used. A hidden thread that is **Blocked** is within voice's reach, by this and every other read, because Home lists it.
 - **Voice reads whole messages and linked files** (`read_thread`, Thomas, 2026-12-27). A status gives only how the last 3 messages begin. This gives any of a thread's recent
   messages in full, newest first, and the documents a message links to, names by path or carries, a part at a time. Of
   more than 20 files in one message, only the first 20 can be opened.
@@ -240,7 +245,7 @@ These are instructions to the model, with no check behind them:
 - Act only on what Thomas asked for in their latest words, and on what they want by the end of them: "Tell it to go
   ahead. Actually, never mind" sends nothing. If unsure, ask aloud ("Should I send that to
   the thread?") and act on the yes.
-- Ask the page which thread is open only when he refers to it, and ask him when he may mean the one just discussed.
+- Look up the open thread only when he refers to it, and ask him when he may mean the one just discussed.
 - In a session about everything, confirm the thread unless it was named or just discussed. In a session
   about one thread there is nothing to confirm: every act is on that thread, which the page does enforce.
 - Start something offered only when Thomas said yes to it, and offer again when they change it.
@@ -469,8 +474,9 @@ Each of these needs Thomas's say before it changes:
   is told not to follow it.
 - **Only a thread's recent messages are in reach,** about his last 10 turns, because that is what T3 returns. Voice says
   so when he wants an older one.
-- **"This one" is what is open when voice asks the page,** a moment after he said it. If he opens another thread in between,
-  that one is meant. A Space window or a pop-out doesn't count: only the main window does. Voice names the thread as it acts.
+- **"This one" goes by the turn that voice answers.** If he says it, voice asks something back, and he opens another thread
+  before he replies, that other one can be meant. Voice is told to look the thread up before it asks. A Space window or a
+  pop-out doesn't count: only the main window does.
 - **Anyone in the room can ask voice to act.** The microphone can't tell who spoke.
 - **A request that repeats voice's own words over it is refused,** since it may be echo: "go ahead" over "should I go
   ahead?". Voice asks once more. Starting with "yes" is enough, unless voice had just said "yes" itself. Other words wait for voice's full transcript. An echo

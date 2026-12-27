@@ -21,7 +21,7 @@ import {
 } from "./readTools.logic.ts";
 import type { RealtimeTool } from "./realtime.logic.ts";
 import { STAY_SILENT, type UserTurn, type VoiceTools } from "./session.logic.ts";
-import type { VoiceOpenThread, VoiceReads } from "./voiceReads.logic.ts";
+import type { VoiceReads } from "./voiceReads.logic.ts";
 import { sameAct, type ActGate } from "./gate.logic.ts";
 import type { VoiceTalks } from "./talks.logic.ts";
 import type { VoiceActRequest } from "./intents.logic.ts";
@@ -73,7 +73,7 @@ const NEW_TURN_AFTER_READING =
 const FEEDBACK =
   "When Thomas gives feedback about voice itself, or says it isn't working, call submit_voice_feedback with what he said and what went wrong. The transcript goes with it. It needs no confirmation and works when sending to threads doesn't.";
 const OPEN_THREAD_INSTRUCTION =
-  'When Thomas means the thread on his screen ("this one", "this thread", "the one I have open"), call get_open_thread and use its handle. Call it only then, and again each time, since he may have opened another. If you have just been discussing a thread and it isn\'t clear whether he means that one or the one on his screen, ask him before you call it or act: "The one on your screen, or Release notes?"';
+  'When Thomas means the thread on his screen ("this one", "this thread", "the one I have open"), call get_open_thread and use its handle. Call it only then, right away and before you ask him anything else, and again each time he says it, since he may have opened another. If you have just been discussing a thread and it isn\'t clear whether he means that one or the one on his screen, ask him before you call it or act: "The one on your screen, or Release notes?"';
 const READ_ONLY = "You cannot act on threads in this session. If asked to, say so.";
 
 function everythingInstructions(
@@ -155,7 +155,7 @@ const OPEN_THREAD: RealtimeTool = {
   type: "function",
   name: "get_open_thread",
   description:
-    'The thread open on Thomas\'s screen now: its handle and title. Only when he refers to it, as in "this one"; never to look around.',
+    'The thread that was open on Thomas\'s screen as he began to speak: its handle and title. Only when he refers to it, as in "this one"; never to look around.',
   parameters: { type: "object", properties: {}, additionalProperties: false },
 };
 const STATUS: RealtimeTool = {
@@ -457,8 +457,8 @@ export interface ToolHostOptions {
   readonly thread?: { readonly key: string; readonly title: string };
   readonly timeZone: () => string;
   readonly now?: () => number;
-  /** What is open on screen now. Left out, voice isn't told it could know. */
-  readonly openThread?: () => VoiceOpenThread;
+  /** His turns say what was open on screen (`UserTurn.open`). If not, voice isn't told it could know. */
+  readonly openThread?: boolean;
   /** The session narrowed to a thread, or a single-thread session started. */
   readonly focused?: (key: string) => void;
   readonly acting?: ToolHostActing;
@@ -468,7 +468,7 @@ export interface ToolHostOptions {
   readonly talks?: Pick<VoiceTalks, "past" | "startedAt">;
   /** Files feedback about voice, outside the act gate. `kept`: on this device, to send later. */
   readonly feedback?: (text: string) => Promise<"sent" | "kept" | "lost">;
-  /** All Thomas's turns this session, oldest first, which say whether he asked for feedback. */
+  /** All Thomas's turns this session, oldest first: what a call was asked for in. */
   readonly turns?: () => readonly UserTurn[];
   /** Watches the work a thread has under way, and notes when it stops. */
   readonly watch?: (
@@ -502,7 +502,7 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
   const newTurnAfterReading = options.newTurnAfterReading === true;
   const actTools = acting === undefined ? [] : [proposeTool(threadMode)];
   const watchTools = options.watch === undefined ? [] : [WATCH];
-  const openThreadTools = options.openThread === undefined ? [] : [OPEN_THREAD];
+  const openThreadTools = options.openThread === true ? [OPEN_THREAD] : [];
   const feedbackTools = options.feedback === undefined ? [] : [FEEDBACK_TOOL];
   const definitions = (): readonly RealtimeTool[] =>
     threadMode
@@ -537,6 +537,12 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
     const error =
       reason === "spoke-again" && acting?.currentTurn()?.ignored === true ? "not-heard" : reason;
     return { error, hint: TURN_HINTS[error] };
+  };
+  /** The turn a call is for. A stray sound asks for nothing: what it interrupted is what he asked. */
+  const turnWithWords = (callTurn: string | undefined) => {
+    const turns = options.turns?.() ?? [];
+    const from = turns.findIndex((turn) => turn.id === callTurn);
+    return turns.slice(0, from + 1).findLast((turn) => turn.ignored !== true);
   };
   /** A single-thread session names another thread (a subagent that asks) but never reads it. */
   const outOfScope = (args: unknown) => {
@@ -583,9 +589,7 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
       case "find_threads":
         return findThreads(args, reads, handles);
       case OPEN_THREAD.name:
-        return options.openThread === undefined
-          ? { error: "tool-not-found" }
-          : getOpenThread(args, options.openThread(), reads, handles);
+        return getOpenThread(args, turnWithWords(callTurn)?.open ?? [], reads, handles);
       case "get_thread_status":
         if (outOfScope(args)) return { error: "other-thread" };
         return getThreadStatus(args, reads, handles, focus);
@@ -676,10 +680,7 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
           error,
           hint: FEEDBACK_HINTS[error],
         });
-        const turns = options.turns?.() ?? [];
-        const from = turns.findIndex((turn) => turn.id === callTurn);
-        // A stray sound asks for nothing: what it interrupted is what he asked for.
-        const asked = turns.slice(0, from + 1).findLast((turn) => turn.ignored !== true);
+        const asked = turnWithWords(callTurn);
         if (asked === undefined) return refused("not-asked");
         if (filedTurns.has(asked.id)) return refused("already-filed");
         if (asked.notedSince) return refused("noted-since-asked");
@@ -799,7 +800,7 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
             everythingInstructions(
               acting !== undefined,
               newTurnAfterReading,
-              options.openThread !== undefined,
+              options.openThread === true,
             ),
           )
         : withFeedback(

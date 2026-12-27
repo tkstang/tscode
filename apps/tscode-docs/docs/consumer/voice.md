@@ -43,8 +43,8 @@ thread in a project you name, run one of your allowed skills, and mark threads r
 What is waiting includes finished threads whose last message says what they need from you. Voice tells you how many
 approvals, decisions and other steps there are and how long they take.
 
-It also knows "this one" or "this thread" as the thread open in the main window, or the one you are reading in Home's Inbox. It
-looks only when you say so.
+It also knows "this one" or "this thread" as the thread open in the main window, or the one you are reading in Home's Inbox,
+as you start to speak. If you switch threads partway through, it asks which one you mean.
 
 A session about one thread can also steer it, which adds your words to the work already running. A normal message
 joins that work too, unless the agent is waiting for you or can't take one yet.

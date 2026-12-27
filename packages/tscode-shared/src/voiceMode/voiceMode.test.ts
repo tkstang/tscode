@@ -225,6 +225,54 @@ it("acts in the turn that read a thread on the Mac, but only after a new turn on
   expect(await h.call("r-u2", "take_action", GO)).toMatchObject({ status: /sending/u });
 });
 
+describe("the thread open on screen", () => {
+  /** Opens a thread on screen, and asks for it in a response. */
+  const screen = () => {
+    let open: typeof RELEASE = RELEASE;
+    const h = setup({ openThread: () => open });
+    return {
+      ...h,
+      show: (thread: typeof RELEASE) => (open = thread),
+      which: (response: string) => h.call(response, "get_open_thread", {}),
+    };
+  };
+
+  it("is the one open as he began to speak, whatever he opens before the tool runs", async () => {
+    const h = screen();
+    await h.start();
+    h.say("u1", "Tell this one to go ahead.");
+    h.show(DOCS);
+    expect(await h.which("r-u1")).toMatchObject({ thread: { handle: "t1", title: RELEASE.title } });
+    await h.call("r-u1", "take_action", { ...GO, thread: "t1" });
+    expect(h.sent).toMatchObject([{ target: { threadId: RELEASE.threadId } }]);
+    // A sound after it asks for nothing, so it doesn't change which.
+    h.speak("cough", "");
+    h.emit({ type: "response.done", response: { id: "r-u1", status: "cancelled" } });
+    h.emit({ type: "response.created", response: { id: "r-cough" } });
+    expect(await h.which("r-cough")).toMatchObject({ thread: { title: RELEASE.title } });
+  });
+
+  it("isn't guessed when it changed within one request, or when no words of his asked", async () => {
+    const h = screen();
+    await h.start();
+    h.say("u1", "Tell this one");
+    h.show(DOCS);
+    h.say("u2", "to go ahead.");
+    expect(await h.which("r-u2")).toMatchObject({ error: "open-thread-changed" });
+    // Once voice has answered, what he says next is its own.
+    const item = { response_id: "r-u2", item_id: "which" };
+    const delta = Buffer.alloc(100 * 48).toString("base64");
+    h.emit({ type: "response.output_audio.delta", ...item, content_index: 0, delta });
+    h.emit({ type: "response.output_audio.done", ...item });
+    h.finish("r-u2");
+    h.audio()?.played({ id: "a1", ms: 100, drained: true });
+    await vi.advanceTimersByTimeAsync(1_000);
+    h.say("u3", "This one.");
+    expect(await h.which("r-u3")).toMatchObject({ thread: { title: DOCS.title } });
+    expect(await h.which("unasked")).toMatchObject({ error: "open-thread-unknown" });
+  });
+});
+
 it("goes through a document: his answer goes to the thread, but not in the turn that read it", async () => {
   for (const h of [setup(), phone()]) {
     await h.start(RELEASE);

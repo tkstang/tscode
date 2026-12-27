@@ -115,8 +115,8 @@ export interface VoiceModePlatform {
   /** Calls `listener` whenever the threads `reachable` reads, or the `machines`, change. */
   readonly onThreadsChanged: (listener: () => void) => () => void;
   /**
-   * What is open on screen, asked for only when the user refers to it. Left out, voice doesn't
-   * offer it.
+   * What is open on screen, noted on this device as the user begins to speak and named to the model
+   * only when they refer to it. Left out, voice doesn't offer it.
    */
   readonly openThread?: () => VoiceOpenThread;
   readonly sender: ActSender;
@@ -340,7 +340,8 @@ export function createVoiceMode(platform: VoiceModePlatform) {
       },
       reads: voiceModeReads,
       handles,
-      ...(platform.openThread === undefined ? {} : { openThread: platform.openThread }),
+      openThread: platform.openThread !== undefined,
+      turns: () => session.turns(),
       ...(platform.newTurnAfterReading === undefined
         ? {}
         : { newTurnAfterReading: platform.newTurnAfterReading }),
@@ -362,7 +363,6 @@ export function createVoiceMode(platform: VoiceModePlatform) {
       ...(outbox === undefined
         ? {}
         : {
-            turns: () => session.turns(),
             feedback: async (text) => {
               const since = outbox.forgotten();
               // Its end is what he is talking about.
@@ -427,6 +427,7 @@ export function createVoiceMode(platform: VoiceModePlatform) {
     tools,
     playback: "page",
     ...(platform.cutOnSound === undefined ? {} : { cutOnSound: platform.cutOnSound }),
+    ...(platform.openThread === undefined ? {} : { openThread: platform.openThread }),
     askMicrophone: async () => {
       const controller = new AbortController();
       abort = controller;

@@ -26,6 +26,7 @@ import {
 import { normalizeSpoken } from "./readback.logic.ts";
 import { redact } from "./redact.logic.ts";
 import { SpendMeter } from "./spend.logic.ts";
+import { threadItemKey, type VoiceOpenThread } from "./voiceReads.logic.ts";
 
 /**
  * The voice session: a state machine over one Realtime socket. Every microphone frame goes to the
@@ -216,6 +217,8 @@ export interface VoiceSessionOptions {
    * route can change.
    */
   readonly cutOnSound?: () => boolean;
+  /** What is open on screen, noted as each turn begins. The note stays on this device. */
+  readonly openThread?: () => VoiceOpenThread;
   /** What the session measures about itself: numbers and closed codes only. */
   readonly observe?: (event: VoiceMeasureEvent) => void;
   readonly idleMs?: number;
@@ -293,6 +296,12 @@ interface Turn {
   readSince: boolean;
   /** Its capture-clock onset, when known. */
   readonly onset?: number;
+  /** What was open on screen as it began. */
+  readonly open?: VoiceOpenThread;
+  /** The turn before, if voice had said nothing to it yet: the next answer is to both. */
+  readonly joins?: Turn;
+  /** Voice has begun to say something to it. */
+  replied: boolean;
   /** The audio items it could echo: those still playing as it began, else the last to end. */
   readonly echoOf: readonly string[];
   /** Its first word, not its padding, came while the assistant was audible. */
@@ -325,6 +334,25 @@ export interface UserTurn {
   readonly readSince?: true;
   /** It gets no reply of its own: a sound, "um", or voice's echo. */
   readonly ignored?: true;
+  /**
+   * What was open on screen as he spoke, where the client says. Several when it changed between
+   * turns that get one answer, as when a pause splits a sentence.
+   */
+  readonly open?: readonly VoiceOpenThread[];
+}
+
+/** What was open, each once, over a turn and those with words it carries on from. */
+function openOver(live: Live, turn: Turn): readonly VoiceOpenThread[] {
+  const open = new Map<string, VoiceOpenThread>();
+  for (let each: Turn | undefined = turn; each !== undefined; each = each.joins) {
+    if (each.open === undefined || live.ignored.has(each.id)) continue;
+    const key =
+      typeof each.open === "string"
+        ? each.open
+        : threadItemKey(each.open.environmentId, each.open.threadId);
+    open.set(key, each.open);
+  }
+  return [...open.values()];
 }
 
 /** One session's state, dropped whole when it ends. */
@@ -672,6 +700,7 @@ export class VoiceSession {
       notedSince: turn.notedSince,
       ...(turn.readSince ? { readSince: true as const } : {}),
       ...(live.ignored.has(turn.id) ? { ignored: true as const } : {}),
+      ...(turn.open === undefined ? {} : { open: openOver(live, turn) }),
     }));
   }
 
@@ -849,6 +878,9 @@ export class VoiceSession {
         const turn: Turn = {
           id: event.item_id,
           ...(onset === undefined ? {} : { onset }),
+          ...(this.#options.openThread && { open: this.#options.openThread() }),
+          ...(live.lastTurn?.replied === false && { joins: live.lastTurn }),
+          replied: false,
           echoOf:
             playing.length > 0 ? playing : live.lastPlayed === undefined ? [] : [live.lastPlayed],
           during: playing.length > 0 || onset === undefined || sinceVoice < 0,
@@ -1100,6 +1132,9 @@ export class VoiceSession {
         finished: false,
       };
       live.outputs.set(event.item_id, item);
+      const to = live.responseTurns.get(event.response_id);
+      const at = live.turns.findIndex((turn) => turn.id === to);
+      for (const turn of live.turns.slice(0, at + 1)) turn.replied = true;
     }
     if (item.finished) {
       // Audio still arriving for an item flushed by a barge-in.
