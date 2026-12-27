@@ -21,8 +21,8 @@ Pick a [Space](spaces.md) from the name beside **Inbox** or the dots below. Inbo
 list share it, so you stay in the same Space when you switch. Search looks through the whole Space,
 even threads that need no answer. The tray counts real requests across all Spaces and machines, so it can show a number even in an empty Space.
 
-In **All**, only captains among the blocked threads appear at first. Open **Inbox filters** to include
-the others or to choose machines. Turning off blocked threads also hides them in the
+In **All**, a blocked thread appears when its reply says what it needs, or when it is a captain. The others are
+guesses from the wording: open **Inbox filters** to include them, or to choose machines. Turning off blocked threads also hides them in the
 regular list.
 
 Click the tray again, click **‹ Inbox**, or press Esc in the sidebar to go back. For previews and

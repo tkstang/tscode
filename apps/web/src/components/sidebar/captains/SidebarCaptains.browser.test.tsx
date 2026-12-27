@@ -104,7 +104,8 @@ it("shares one Space between the list and Inbox and counts only real requests", 
   const done = threadWithHistory("done", 1);
   const captain = { ...threadWithHistory("lead", 1), title: "[Capt] Lead" };
   const child = { ...askingThread("child"), sideChatOf: asks.id };
-  using _environment = installFakeEnvironment([asks, child, blocked, done, captain]);
+  const guess = threadWithHistory("guess", 1);
+  using _environment = installFakeEnvironment([asks, child, blocked, done, captain, guess]);
   const previous = useSidebarSpacesStore.getState();
   const replies = useReplyAsksStore.getState();
   const view = useSidebarViewStore.getState();
@@ -139,6 +140,7 @@ it("shares one Space between the list and Inbox and counts only real requests", 
         asks: true,
         needs: [{ kinds: ["do"], time: "a few minutes", noRush: false, what: "Sign in" }],
       },
+      [key(guess.id)]: { runId: guess.runs[0]!.id, asks: true },
     },
   });
   await page.viewport(1400, 900);
@@ -156,6 +158,10 @@ it("shares one Space between the list and Inbox and counts only real requests", 
     .toBeVisible();
   expect(rows()).toEqual([key(asks.id)]);
   await expect.element(dot(/^Garden, 1 needs you/)).toHaveAttribute("aria-pressed", "true");
+  // All leaves out a thread that is only blocked by a guess.
+  await dot(/^All/).click();
+  await expect.element(page.getByRole("heading", { name: "A few minutes · 1" })).toBeVisible();
+  expect(rows()).toEqual([key(asks.id), key(blocked.id)]);
   await dot(/^Design$/).click();
   await expect.element(page.getByRole("heading", { name: "A few minutes · 1" })).toBeVisible();
   await expect.element(page.getByText("Do · Sign in")).toBeVisible();

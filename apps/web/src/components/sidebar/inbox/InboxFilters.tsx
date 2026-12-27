@@ -49,12 +49,12 @@ export function InboxFilters({
                 checked={inbox.allBlocked}
                 onCheckedChange={(value) => inbox.setAllBlocked(value === true)}
               />
-              In All, include non-captains
+              In All, include guesses
             </label>
           ) : null}
           <p className="text-xs text-muted-foreground">
             {shown && !inbox.allBlocked
-              ? "In All, only captains appear under Blocked. Pick a Space to see its blocked threads."
+              ? "In All, a blocked thread appears when its reply says what it needs, or when it is a captain. The others are guesses from the wording. Pick a Space to see its own."
               : "The Blocked setting also applies to the regular thread list."}
           </p>
         </div>

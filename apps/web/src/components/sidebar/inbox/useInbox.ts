@@ -36,8 +36,13 @@ export function useInbox(input: {
     !input.excludedEnvironmentIds.has(thread.environmentId) && held.includes(thread);
   const search = (thread: EnvironmentThreadShell) =>
     includes(thread) && (onlyAutomations || !input.filteredKeys.has(threadKey(thread)));
-  const checksReply = (thread: EnvironmentThreadShell) =>
-    allBlocked || id !== ALL_SPACE_ID || CAPTAIN_TITLE.test(thread.title);
+  // In All, a guess from a reply's wording stays out. A captain's doesn't.
+  const isListed = (thread: EnvironmentThreadShell) =>
+    !thread.replyAsks ||
+    allBlocked ||
+    id !== ALL_SPACE_ID ||
+    thread.replyNeeds !== undefined ||
+    CAPTAIN_TITLE.test(thread.title);
   const requests = input.open
     ? input.waiting.filter(
         (thread) => !thread.replyAsks && !input.excludedEnvironmentIds.has(thread.environmentId),
@@ -45,7 +50,7 @@ export function useInbox(input: {
     : [];
   const rows = input.open
     ? input.waiting
-        .filter((thread) => includes(thread) && (!thread.replyAsks || checksReply(thread)))
+        .filter((thread) => includes(thread) && isListed(thread))
         .map((thread) => ({ type: "thread" as const, key: threadKey(thread), thread }))
     : [];
   // custom: the order and the one kind to show (tkstang/needs-kinds)
@@ -94,6 +99,5 @@ export function useInbox(input: {
     byKey,
     search,
     includes,
-    checksReply,
   };
 }

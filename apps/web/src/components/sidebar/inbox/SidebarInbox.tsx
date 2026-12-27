@@ -88,7 +88,7 @@ function InboxStatus({
     let checking = false;
     let missing = false;
     for (const thread of threads) {
-      if (!inbox.checksReply(thread) || !inbox.includes(thread)) continue;
+      if (!inbox.includes(thread)) continue;
       const key = replyAskKey(thread);
       if (!needsReplyRead(thread, records[key])) continue;
       if (!live.has(thread.environmentId) || unavailable.has(key + ":" + thread.latestRun?.runId))

@@ -28,8 +28,10 @@ previews, unread results and other sections. The regular sidebar keeps [Needs yo
   thread list alone (dec_yaygzmsxodlc).
   The machine filter lasts for the session. Search includes non-waiting threads inside the same
   Space and machine filter, respecting the ordinary visibility switches.
-- The switch to show Blocked is shared with the rest of the Mac (dec_ic3qo4xnb7wc). As on the
-  phone, All shows only blocked captains by default. An Inbox preference includes the rest.
+- The switch to show Blocked is shared with the rest of the Mac (dec_ic3qo4xnb7wc). All
+  shows blocked threads whose reply says what they need, and captains. The rest are guesses from the wording, which an
+  Inbox preference includes. Thomas chose this once agents stated their needs (dec_wwdgrewtzp4m, 2026-12-27); it was
+  captains only, as on the phone, which reads fewer replies for it.
   The Mac already checks replies in the background, so this preference changes which results list.
 - Click the row to answer in the thread. Right-click replaces long press. Settle, Snooze, selection
   and Undo use the normal Mac controls. A dismissal and its Undo apply only to that reply.
