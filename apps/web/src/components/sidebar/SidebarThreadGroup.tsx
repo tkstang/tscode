@@ -1,4 +1,5 @@
 // custom: select several groups and act on them (tkstang/bulk-send)
+import { isMetaGroup } from "@tscode/shared/metas-view";
 import {
   clearSidebarSelection,
   toggleGroupSelection,
@@ -209,6 +210,15 @@ const COLLAPSED_GROUPS_KEY = "t3code:sidebar:collapsed-groups";
 const CollapsedGroupIds = Schema.Array(Schema.String);
 const MAX_COLLAPSED_GROUPS = 200;
 const NO_COLLAPSED_GROUPS: ReadonlyArray<string> = [];
+/** Custom (tkstang/metas-view): Metas that stand in for groups never push out a real group's fold. */
+const capCollapsed = (ids: ReadonlyArray<string>) => {
+  // Some keys start with their section.
+  const standsIn = (id: string) => isMetaGroup(id) || isMetaGroup(id.slice(id.indexOf(":") + 1));
+  return [
+    ...ids.filter((id) => !standsIn(id)).slice(-MAX_COLLAPSED_GROUPS),
+    ...ids.filter(standsIn).slice(-MAX_COLLAPSED_GROUPS),
+  ];
+};
 
 /**
  * The sidebar's group outlines and the collapse state they depend on. This is a hook so that
@@ -237,9 +247,7 @@ export function useSidebarOutlines(input: {
     const key = collapseKey(section, groupId);
     // The list can hide a group's threads, so ids it does not show stay saved. The cap bounds storage.
     setStored((ids) =>
-      ids.includes(key)
-        ? ids.filter((id) => id !== key)
-        : [...ids, key].slice(-MAX_COLLAPSED_GROUPS),
+      ids.includes(key) ? ids.filter((id) => id !== key) : capCollapsed([...ids, key]),
     );
   };
   const toggled = new Set(stored);
@@ -280,10 +288,10 @@ export function useSidebarOutlines(input: {
         .map((outline) => collapseKey(outline.section, outline.group.id)),
     );
     setStored((ids) =>
-      [
+      capCollapsed([
         ...ids.filter((id) => !keys.has(id)),
         ...[...keys].filter((key) => !ids.includes(key)),
-      ].slice(-MAX_COLLAPSED_GROUPS),
+      ]),
     );
   };
   return {

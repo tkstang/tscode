@@ -132,6 +132,11 @@ export interface MetaGroup {
   readonly name: string;
 }
 
+const META_GROUP = "meta:";
+/** A Meta standing in for a thread group. Nothing may save it, or send it to a server. */
+export const isMetaGroup = (groupId: string) => groupId.startsWith(META_GROUP);
+export const metaGroupId = (metaId: string) => META_GROUP + metaId;
+
 /**
  * The Metas as thread groups, for a list that knows groups only: a Meta without a parent holds its
  * threads and those of the Metas below it. It is a group only when that brings threads together. One
@@ -155,7 +160,12 @@ export function groupMetas(input: {
   const groups = new Map<string, MetaGroup | null>();
   /** The outer group of each inner one, by group ID. */
   const links: Record<string, string> = {};
-  const groupOf = (meta: MetaEntry): MetaGroup => ({ id: `meta:${meta.id}`, name: meta.name });
+  /** Those outer groups, for a list where none of their own threads show. */
+  const outers = new Map<string, MetaGroup>();
+  const groupOf = (meta: MetaEntry): MetaGroup => ({
+    id: metaGroupId(meta.id),
+    name: meta.name,
+  });
   const isShared = (id: string) => (attached.get(id) ?? 0) > 1;
   for (const root of new Set(rootOf.values())) {
     groups.set(root.id, below.has(root.id) || isShared(root.id) ? groupOf(root) : null);
@@ -170,8 +180,9 @@ export function groupMetas(input: {
     const group = groupOf(input.metas.get(id)!);
     groups.set(id, group);
     links[group.id] = outer.id;
+    outers.set(outer.id, outer);
   }
-  return { groups, links, rootOf };
+  return { groups, links, outers, rootOf };
 }
 
 export interface MetaNode<T> {

@@ -5,6 +5,7 @@ import { PlusIcon } from "lucide-react";
 import { useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 
 import { openContextMenuFromKeyboard } from "~/contextMenuSource";
+import { isMetaGroup } from "@tscode/shared/metas-view";
 import { useGroupSelectionStore } from "~/groupSelectionStore";
 import { cn } from "~/lib/utils";
 import { useQuietThreadShells } from "~/state/entities";
@@ -253,7 +254,10 @@ function NewSpaceMenu(props: {
   // The new Space's options take the focus, so the closing menu must not pull it back to the +.
   const naming = useRef(false);
   // custom: selected groups are named here instead of picked from a list (tkstang/bulk-send)
-  const selected = [...useGroupSelectionStore((state) => state.groups).values()];
+  // custom: a Space must never hold a Meta that stands in for a group (tkstang/metas-view)
+  const selected = [...useGroupSelectionStore((state) => state.groups).values()].filter(
+    ({ id }) => !isMetaGroup(id),
+  );
   const createEmpty = (temporary: boolean) => {
     naming.current = true;
     const id = createSpace({ temporary });

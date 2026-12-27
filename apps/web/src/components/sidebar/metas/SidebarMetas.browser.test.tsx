@@ -38,7 +38,18 @@ vi.mock(
 
 const READER = "https://metas.invalid";
 const at = "2026-03-17T19:12:28.000Z";
-const meta = (id: string, kind: string, lead: string | null, parents: string[] = []) => ({
+const session = (role: string, thread: string) => ({
+  role,
+  since: at,
+  threadLink: `t3-thread://v2/${ENVIRONMENT_ID}/${thread}`,
+});
+const meta = (
+  id: string,
+  kind: string,
+  lead: string | null,
+  parents: string[] = [],
+  helper?: string,
+) => ({
   id,
   alias: id,
   name: `${id} Meta`,
@@ -47,9 +58,10 @@ const meta = (id: string, kind: string, lead: string | null, parents: string[] =
   revision: 1,
   lastActivityAt: at,
   closed: null,
-  sessions: lead
-    ? [{ role: "lead", since: at, threadLink: `t3-thread://v2/${ENVIRONMENT_ID}/${lead}` }]
-    : [],
+  sessions: [
+    ...(lead ? [session("lead", lead)] : []),
+    ...(helper ? [session("contributor", helper)] : []),
+  ],
   parents,
   children: [],
 });
@@ -182,16 +194,29 @@ it("takes Metas for groups in the thread list, and keeps the threads' own groups
   const oven = { ...threadWithHistory("oven", 1), ...crew };
   const menu = threadWithHistory("menu", 1);
   const garden = threadWithHistory("garden", 1);
-  const fair = threadWithHistory("fair", 1);
-  using _environment = installFakeEnvironment([fair, garden, menu, oven, lead], {
+  // Garden's thread started it, but it leads a Meta of its own.
+  const fair = { ...threadWithHistory("mcp:fair", 1), launchedByAgent: true as const };
+  const [run, helper] = [threadWithHistory("run", 1), threadWithHistory("helper", 1)];
+  using _environment = installFakeEnvironment([fair, garden, menu, oven, lead, run, helper], {
     settings: { threadGroupsEnabled: true },
   });
+  using _records = answerRpc(ORCHESTRATION_V2_WS_METHODS.getThreadProjection, () =>
+    Effect.succeed({
+      thread: { launchedFrom: { threadId: garden.id } },
+      runs: [],
+      messages: [],
+      turnItems: [],
+    }),
+  );
   using _reader = readsMetas([
     meta("Bakery", "area", "bakery"),
     meta("Oven", "project", "oven", ["Bakery"]),
     meta("Menu", "mission", "menu", ["Bakery"]),
     meta("Garden", "area", "garden"),
-    meta("Fair", "project", "fair"),
+    meta("Fair", "project", fair.id),
+    // Nobody leads the area, and two threads work on what is below it.
+    meta("Runs", "area", null),
+    meta("Run", "mission", run.id, ["Runs"], helper.id),
   ]);
   setMetasView({ arrangement: "by-meta" });
   await page.viewport(1400, 900);
@@ -205,11 +230,13 @@ it("takes Metas for groups in the thread list, and keeps the threads' own groups
   await expect.element(page.getByText("Areas")).toBeVisible();
   await expect.element(page.getByText("Projects")).toBeVisible();
   expect(document.querySelector("[data-app-sidebar]")!.textContent).toMatch(
-    /Areas.*Projects.*Thread fair.*Working/,
+    /Areas.*Runs Meta.*Run Meta.*Projects.*Thread mcp:fair.*Working/,
   );
 
   await heading.click({ button: "right" });
-  // A stand-in group has no name or place on the server to change.
+  // No Space may hold a stand-in group, and it has no name on the server to change.
+  await expect.element(page.getByRole("menuitem", { name: /^Send message to/ })).toBeVisible();
+  await expect.element(page.getByRole("menuitem", { name: /Space/ })).not.toBeInTheDocument();
   await expect
     .element(page.getByRole("menuitem", { name: "Edit group" }))
     .toHaveAttribute("aria-disabled", "true");

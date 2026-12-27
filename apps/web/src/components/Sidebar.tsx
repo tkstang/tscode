@@ -914,6 +914,7 @@ function useSidebarThreads(input: {
     enabled: folderGroups === null,
     filteredKeys: input.filteredKeys,
     pinned: superpinned.pinned,
+    familyOf: input.metaGroups?.familyOf,
     active: input.metaGroups ? input.metaGroups.inKindOrder(sorted) : sorted,
     away: awayThreads,
     hosts: [
@@ -940,7 +941,7 @@ function useSidebarThreads(input: {
     active: threadNestedActive,
     away: awayThreads,
     pinnedPlaces: scopedPartition.pinnedPlaces,
-    links: input.metaGroups?.links,
+    standIns: input.metaGroups,
   });
   const lentThreads = new Set(groupNesting.lent);
   const { pinned: nestedPinned, active: nestedActive } = groupNesting;
@@ -2094,7 +2095,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     threads: allThreads,
     connectedEnvironmentIds,
   });
-  const metaGroups = metasView.asGroups;
+  // Search ranks by the real pins, and finds threads of no Meta.
+  const metaGroups = isSearchingThreads ? null : metasView.asGroups;
   // custom: Spaces, hidden rules and the Filters toggles (tkstang/spaces-poc, tkstang/sidebar-attention)
   const sidebarFilters = useSidebarInboxThreads({
     threads: listedThreads,
@@ -2184,7 +2186,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     optimisticDrop,
     threads: listedThreads,
     inboxHiding,
-    metaGroups: metasView.asGroups,
+    metaGroups,
     // The Automations Space lists what the filters leave out.
     filteredKeys: sidebarFilters.automationsOnly ? NO_FILTERED_KEYS : sidebarFilters.filteredKeys,
     filtersGroups,
@@ -2195,15 +2197,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     routeRowThreadKey,
     departingThreadKey,
     // custom: a held Space supplies its own folders, with a revealed thread's (tkstang/spaces-poc)
-    folderGroups: boringSidebarEnabled
-      ? (
-          spaceReveal.folderGroups ??
-          (scopedProjectGroups.length === 0
-            ? // An archived project keeps a folder for its active threads, below the rest.
-              [...scopeGroups, ...projectGroups.filter((project) => project.archived)]
-            : scopedProjectGroups)
-        ).filter(sidebarFilters.keepsProjectFolder)
-      : null,
+    // custom: Metas take the place of project folders too (tkstang/metas-view)
+    folderGroups:
+      boringSidebarEnabled && !metaGroups
+        ? (
+            spaceReveal.folderGroups ??
+            (scopedProjectGroups.length === 0
+              ? // An archived project keeps a folder for its active threads, below the rest.
+                [...scopeGroups, ...projectGroups.filter((project) => project.archived)]
+              : scopedProjectGroups)
+          ).filter(sidebarFilters.keepsProjectFolder)
+        : null,
     keepEmptyFolders: (group) =>
       group.projectKey !== spaceReveal.revealFolderKey &&
       (scopedProjectGroups.length > 0 || (group.pinned && !group.archived)),
@@ -2908,8 +2912,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // Folder rows drag out to the composer or onto another project's folder. Folders own their
   // order, so nothing sorts in the list.
   // custom: nor does it in an order the user did not make, whose drops would write synced order
-  // keys from places that are not theirs (tkstang/sidebar-sort)
-  const reordersRows = inOwnOrder && projectFolders === null;
+  // keys from places that are not theirs (tkstang/sidebar-sort, tkstang/metas-view)
+  const reordersRows = inOwnOrder && projectFolders === null && metaGroups === null;
   const isContextDrag =
     !reordersRows ||
     dragState?.contextDrag === true ||
@@ -3273,7 +3277,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const dropThreadContextDrag = (point: { x: number; y: number }) => {
     // custom: (tkstang/thread-nesting)
     const nestTarget =
-      searchResultsListRef.current !== null || pointerOutsideThreadList(point)
+      // custom: a drag that began before another window changed the view (tkstang/metas-view)
+      metaGroups !== null ||
+      searchResultsListRef.current !== null ||
+      pointerOutsideThreadList(point)
         ? null
         : nestDrop.release(point);
     // Never a place in the order instead, which the lit row said it isn't.

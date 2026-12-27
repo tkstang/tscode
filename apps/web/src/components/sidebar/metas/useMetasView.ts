@@ -8,6 +8,7 @@ import {
   attachedThreads,
   groupMetas,
   META_KINDS,
+  metaGroupId,
   type MetaEntry,
   type MetaGroup,
   type MetaPlace,
@@ -116,7 +117,7 @@ function metasAsGroups(
   places: ReadonlyMap<string, MetaPlace>,
   threadByKey: ReadonlyMap<string, EnvironmentThreadShell>,
 ) {
-  const { groups, links, rootOf } = groupMetas({
+  const { groups, links, outers, rootOf } = groupMetas({
     metas,
     places,
     threadKeys: new Set(
@@ -131,7 +132,10 @@ function metasAsGroups(
   const kindOf = (thread: EnvironmentThreadShell) => rootOf.get(metaIdOf(thread))?.kind;
   return {
     links,
+    outers,
     kindOf,
+    /** Threads of different trees never nest, though those that work alone have no group. */
+    familyOf: (thread: EnvironmentThreadShell) => rootOf.get(metaIdOf(thread))?.id,
     threadOf: (thread: EnvironmentThreadShell) =>
       inGroup(thread, groups.get(metaIdOf(thread)) ?? null),
     /** As it is on the server, with its own group and pin. */
@@ -143,15 +147,17 @@ function metasAsGroups(
       };
       return threads.toSorted((a, b) => rank(a) - rank(b));
     },
-    /** The Meta that a row by itself leads, when the thread's title doesn't say it. */
+    /** The Meta that a thread leads, when neither its title nor the heading above says so. */
     noteOf: (thread: EnvironmentThreadShell) => {
       const place = places.get(keyOf(thread));
       const name = place?.role === "lead" ? metas.get(place.metaId)?.name : undefined;
-      return name === undefined ||
-        thread.group != null ||
-        thread.title.toLowerCase().includes(name.toLowerCase())
-        ? undefined
-        : name;
+      if (place === undefined || name === undefined) return undefined;
+      const title = thread.title.toLowerCase();
+      if (thread.group == null) return title.includes(name.toLowerCase()) ? undefined : name;
+      if (thread.group.id === metaGroupId(place.metaId)) return undefined;
+      // Under another Meta's heading, one word they share is enough to know it by.
+      const words = name.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [name.toLowerCase()];
+      return words.some((word) => title.includes(word)) ? undefined : name;
     },
   };
 }

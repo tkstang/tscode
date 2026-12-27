@@ -2,6 +2,7 @@
 // Custom (tkstang/bulk-send): the menu of the selected thread groups, and what one group's own menu
 // gains. See fork/features/bulk-send.md.
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { isMetaGroup } from "@tscode/shared/metas-view";
 import {
   CheckCheckIcon,
   CircleCheckIcon,
@@ -55,6 +56,8 @@ export function BulkGroupItems(props: {
 }) {
   const { groups, actions } = props;
   const fixedSpace = !!useSidebarHost()?.fixedSpace;
+  // custom: a Space must never hold a Meta that stands in for a group (tkstang/metas-view)
+  const standIns = groups.some((group) => isMetaGroup(group.id));
   const [ids] = useState(() => new Set(groups.map((group) => group.id)));
   const [threads] = useState(() => actions.threadsOf(ids));
   const [recipients] = useState(() =>
@@ -73,7 +76,7 @@ export function BulkGroupItems(props: {
   const narrowing = narrowToGroups({ spaces, selection }, persistedScopeKeys, groups);
   return (
     <>
-      {fixedSpace ? null : (
+      {fixedSpace || standIns ? null : (
         <MenuItem
           disabled={narrowing === null}
           onClick={() => {
@@ -85,7 +88,7 @@ export function BulkGroupItems(props: {
           {`Show only ${these}`}
         </MenuItem>
       )}
-      {several ? (
+      {standIns ? null : several ? (
         <SeveralGroupsSpaceItems groups={groups} open={!fixedSpace} />
       ) : (
         <GroupSpaceMenu id={groups[0]!.id} name={groups[0]!.name} />

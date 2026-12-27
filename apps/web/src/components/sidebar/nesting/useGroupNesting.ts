@@ -45,11 +45,14 @@ export function useGroupNesting(input: {
   /** The same Space's rows in Needs you and Working. */
   readonly away: readonly Thread[];
   readonly pinnedPlaces: readonly Thread[];
-  /** Custom (tkstang/metas-view): the links of stand-in groups, in place of the user's. */
-  readonly links: GroupLinks | undefined;
+  /** Custom (tkstang/metas-view): stand-in groups, in place of the user's. */
+  readonly standIns:
+    | { readonly links: GroupLinks; readonly outers: ReadonlyMap<string, ThreadGroup> }
+    | null
+    | undefined;
 }): GroupNesting {
   const stored = useGroupNestingStore((state) => state.links);
-  const links = input.enabled ? (input.links ?? stored) : NO_LINKS;
+  const links = input.enabled ? (input.standIns?.links ?? stored) : NO_LINKS;
   // A group is pinned when one of its threads is, also while that one is away.
   const pinnedGroups = idsOf(
     [...input.pinned, ...input.away].filter((thread) => thread.pinnedAt != null),
@@ -74,6 +77,7 @@ export function useGroupNesting(input: {
     links,
     away: input.away.filter((thread) => !isPinned(thread)),
     elsewhere: idsOf(sectioned.pinned),
+    outers: input.standIns?.outers,
   });
   const sections = [
     ["pinned", pinned],

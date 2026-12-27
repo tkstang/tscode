@@ -50,6 +50,8 @@ export function nestThreads<T extends NestableThread>(input: {
   readonly keyOf: (thread: T) => string;
   /** The thread that started this one, by key. Null when none did, or the user detached it. */
   readonly startedBy: (key: string) => string | null;
+  /** Custom (tkstang/metas-view): threads of different families never nest, whatever their group. */
+  readonly familyOf?: ((thread: T) => string | undefined) | undefined;
 }): ThreadNesting<T> {
   const { keyOf, startedBy } = input;
   /** The topmost thread of `rows` that started this one, and that it can list under. */
@@ -64,6 +66,7 @@ export function nestThreads<T extends NestableThread>(input: {
       const ancestor = rows.get(next);
       if (ancestor === undefined || (ancestor.group?.id ?? null) !== (thread.group?.id ?? null))
         continue;
+      if (input.familyOf && input.familyOf(ancestor) !== input.familyOf(thread)) continue;
       if (input.holdsNoRows?.has(next)) continue;
       parent = next;
       if (ancestor.pinnedAt != null) break;

@@ -36,6 +36,8 @@ export function useThreadNesting(input: {
   /** Those of them whose section is open, by section. */
   readonly hosts: ReadonlyArray<readonly Thread[]>;
   readonly connectedEnvironmentIds: readonly EnvironmentId[];
+  /** Custom (tkstang/metas-view): see `nestThreads`. */
+  readonly familyOf: ((thread: Thread) => string | undefined) | undefined;
 }) {
   const nestingOn = useThreadNestingStore((state) => state.enabled);
   const detachedKeys = useThreadNestingStore((state) => state.detached);
@@ -82,6 +84,7 @@ export function useThreadNesting(input: {
     away: input.away,
     hosts: input.hosts,
     holdsNoRows: input.filteredKeys,
+    familyOf: input.familyOf,
     keyOf,
     startedBy: (key) =>
       input.superpins.solo.has(key) && !awayKeys.has(key) ? null : startedBy(key),

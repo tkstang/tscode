@@ -39,7 +39,7 @@ threads that belong to Metas (dec_l5grmzqer3hc), tried a clickable sketch and ap
   that works alone is just its thread's row, with the Meta's name after a title that doesn't say it.
 - **By Meta's groups can't be changed there:** no dragging, renaming, moving, pinning or new thread in a group,
   because Metas decides what belongs where. Settling, snoozing, folding and sending to a whole group work. A
-  thread's own menu still shows and changes its real group and pin. An ordinary pin doesn't lift a thread, or its
+  Space can't be made from one either, or hold it. A thread's own menu still shows and changes its real group and pin. An ordinary pin doesn't lift a thread, or its
   whole Meta would go above the areas. Superpins do.
 - **"N started"** hides or shows the started threads in both. Under a Meta they have a dashed line. A Meta with
   nothing but started threads below it starts folded.
@@ -70,7 +70,10 @@ started threads stay out. Search in this view finds every thread. The arrangemen
 - By Meta gives the list copies of the thread shells with a stand-in group (`meta:<id>`) and hands group nesting its
   own links. Only `partitionSidebarThreads` gets them, so Spaces, filters and search see the real threads. Whatever
   acts on one thread or a selection takes the real shell back first (`realThread`). Keep it that way: a stand-in group
-  must never reach the server.
+  must never reach the server, a Space or a saved link. `isMetaGroup` tells one by its ID.
+- Threads of different trees never nest, even when one started the other. Each leads a Meta of its own, and the nest
+  would hide it (`familyOf`).
+- Search and project folders: search uses the real threads, and By Meta shows no project folders.
 
 ## Updating T3
 

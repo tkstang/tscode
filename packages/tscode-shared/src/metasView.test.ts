@@ -159,7 +159,7 @@ it("groups a Meta's threads with those below it, and leaves one that works alone
   const { places } = placeMetaThreads(attachedThreads(metas.values()), keys, (from) =>
     from === key("new") ? key("g") : null,
   );
-  const { groups, links } = groupMetas({ metas, places, threadKeys: new Set(keys) });
+  const { groups, links, outers } = groupMetas({ metas, places, threadKeys: new Set(keys) });
   expect(Object.fromEntries([...groups].map(([id, group]) => [id, group?.name ?? null]))).toEqual({
     Bakery: "Bakery",
     Oven: "Oven",
@@ -171,4 +171,5 @@ it("groups a Meta's threads with those below it, and leaves one that works alone
     Idea: null,
   });
   expect(links).toEqual({ "meta:Oven": "meta:Bakery" });
+  expect([...outers.values()]).toEqual([{ id: "meta:Bakery", name: "Bakery" }]);
 });

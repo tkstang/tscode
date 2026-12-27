@@ -102,6 +102,8 @@ export function nestGroups<T extends Grouped>(input: {
   readonly away: readonly T[];
   /** Groups that list in another section, which then holds their heading. */
   readonly elsewhere: ReadonlySet<string>;
+  /** Custom (tkstang/metas-view): outer groups to show even with no thread of their own anywhere. */
+  readonly outers?: ReadonlyMap<string, ThreadGroup> | undefined;
 }): NestedSection<T> {
   if (Object.keys(input.links).length === 0)
     return { threads: input.threads, inner: new Map(), emptyOuter: new Map() };
@@ -112,11 +114,12 @@ export function nestGroups<T extends Grouped>(input: {
     if (members) members.push(thread);
     else byGroup.set(thread.group.id, [thread]);
   }
-  const awayGroups = new Map(
-    input.away.flatMap(({ group }) =>
+  const awayGroups = new Map([
+    ...(input.outers ?? []),
+    ...input.away.flatMap(({ group }) =>
       group && !input.elsewhere.has(group.id) ? [[group.id, group] as const] : [],
     ),
-  );
+  ]);
   const inner = new Map<string, Array<{ readonly id: string; readonly threads: readonly T[] }>>();
   for (const [id, threads] of byGroup) {
     const outerId = input.links[id];
