@@ -453,6 +453,8 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
   /** Launches and skill runs voice offered, exactly as they would go, and the turn that asked. */
   const starts = new Map<string, { readonly proposal: VoiceProposal; readonly turn: string }>();
   let startsMade = 0;
+  /** What was started, by `sameAct`, and in which turn. */
+  const started = new Map<string, string>();
   const threadMode = options.thread !== undefined;
   const newTurnAfterReading = options.newTurnAfterReading === true;
   const actTools = acting === undefined ? [] : [proposeTool(threadMode)];
@@ -668,6 +670,9 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
             // Made for earlier words, his latest could pass for the yes to it.
             if (callTurn === undefined) return refusedTurn("not-asked");
             if (acting.currentTurn()?.id !== callTurn) return refusedTurn("spoke-again");
+            // His yes was for the one it just started, not for another like it.
+            if (started.get(sameAct(proposal.request)) === callTurn)
+              return { error: "already-done", hint: ERROR_HINTS["already-done"] };
             const id = `s${(startsMade += 1)}`;
             starts.set(id, { proposal, turn: callTurn });
             return { offer: id, starts: proposal.readBack, hint: OFFER_HINT };
@@ -692,10 +697,12 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
           fresh,
         );
         // The model may have sent the whole request again before it started this.
-        if (offer !== undefined && !("error" in result))
+        if (offer !== undefined && !("error" in result)) {
+          const same = sameAct(offer.proposal.request);
+          started.set(same, turn.id);
           for (const [id, other] of starts)
-            if (sameAct(other.proposal.request) === sameAct(offer.proposal.request))
-              starts.delete(id);
+            if (sameAct(other.proposal.request) === same) starts.delete(id);
+        }
         const hint =
           "error" in result
             ? ERROR_HINTS[result.error]

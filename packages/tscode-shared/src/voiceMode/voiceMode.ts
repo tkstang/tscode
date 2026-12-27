@@ -358,8 +358,9 @@ export function createVoiceMode(platform: VoiceModePlatform) {
               // Its end is what he is talking about.
               const said = await talks.unforgotten();
               // Another conversation may have begun meanwhile, and that one isn't what he reported.
-              const still = lastOwner === owner;
-              const transcript = still ? said.join("\n").slice(-FEEDBACK_TRANSCRIPT_MAX) : "";
+              // Nor is a forgotten one's text, even if the device lost the note of that.
+              const transcript =
+                copyOwner === owner ? said.join("\n").slice(-FEEDBACK_TRANSCRIPT_MAX) : "";
               return outbox.file(
                 {
                   text: redact(text, FEEDBACK_TEXT_MAX),
@@ -371,7 +372,7 @@ export function createVoiceMode(platform: VoiceModePlatform) {
                           ? {}
                           : { about: field("title", view.about.title) }),
                       }),
-                  refusals: still ? refusals.slice(-50) : [],
+                  refusals: lastOwner === owner ? refusals.slice(-50) : [],
                 },
                 since,
               );

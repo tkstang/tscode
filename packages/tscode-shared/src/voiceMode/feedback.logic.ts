@@ -84,10 +84,12 @@ export class FeedbackOutbox {
       const gone = new Set<string>();
       for (const { id } of (await this.#update((all) => all)) ?? []) {
         const to = await this.#platform.destination().catch(() => undefined);
-        // Read again just before it goes: what it holds may have been forgotten since.
+        // Read again just before it goes: what it holds may have been forgotten since, or be as it is read.
+        const since = this.#forgotten;
         const kept = (await this.#update((all) => all))?.find((each) => each.id === id);
         if (kept === undefined || kept.to !== to) continue;
-        if (!(await this.#send(kept))) break;
+        const allowed = since === this.#forgotten ? kept : withoutConversation(kept);
+        if (!(await this.#send(allowed))) break;
         gone.add(id);
         await this.#update((all) => all.filter((each) => each.id !== id));
       }
