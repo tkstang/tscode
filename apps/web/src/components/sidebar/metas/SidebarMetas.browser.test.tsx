@@ -54,7 +54,28 @@ const meta = (id: string, kind: string, lead: string | null, parents: string[] =
   children: [],
 });
 
-it("lists only the threads of Metas, by Meta or in their groups, in the held Space", async () => {
+/** A reader that answers with these, and the view as it was once the test ends. */
+function readsMetas(metas: ReadonlyArray<ReturnType<typeof meta>>) {
+  const environmentFetch = window.fetch;
+  const fetch = vi
+    .spyOn(window, "fetch")
+    .mockImplementation((request, init) =>
+      String(request instanceof Request ? request.url : request).startsWith(READER)
+        ? Promise.resolve(Response.json({ generatedAt: at, metas }))
+        : environmentFetch(request, init),
+    );
+  saveSettings(READER, "metas_reader_test");
+  return {
+    [Symbol.dispose]() {
+      fetch.mockRestore();
+      returnToThreads();
+      saveSettings("");
+      setMetasView({ arrangement: "metas", showStarted: true, unfolded: {} });
+    },
+  };
+}
+
+it("lists only the threads of Metas, as a tree or in their groups, in the held Space", async () => {
   localStorage.clear();
   const group = { id: "crew", name: "Crew" };
   const lead = { ...threadWithHistory("lead", 1), group };
@@ -91,27 +112,14 @@ it("lists only the threads of Metas, by Meta or in their groups, in the held Spa
       turnItems: [],
     }),
   );
-  const environmentFetch = window.fetch;
-  using _reader = vi.spyOn(window, "fetch").mockImplementation((request, init) =>
-    String(request instanceof Request ? request.url : request).startsWith(READER)
-      ? Promise.resolve(
-          Response.json({
-            generatedAt: at,
-            metas: [
-              meta("Bakery", "area", "lead"),
-              meta("Oven", "project", "oven", ["Bakery"]),
-              meta("Idea", "mission", null),
-            ],
-          }),
-        )
-      : environmentFetch(request, init),
-  );
+  using _reader = readsMetas([
+    meta("Bakery", "area", "lead"),
+    meta("Oven", "project", "oven", ["Bakery"]),
+    meta("Idea", "mission", null),
+  ]);
   const spaces = useSidebarSpacesStore.getState();
   using _cleanup = {
     [Symbol.dispose]() {
-      returnToThreads();
-      saveSettings("");
-      setMetasView({ arrangement: "metas", showStarted: true, unfolded: {} });
       useSidebarSpacesStore.setState(spaces);
     },
   };
@@ -125,7 +133,6 @@ it("lists only the threads of Metas, by Meta or in their groups, in the held Spa
       },
     ],
   });
-  saveSettings(READER, "metas_reader_test");
   await page.viewport(1400, 900);
   await using _app = await openApp(`/${ENVIRONMENT_ID}/${other.id}`);
   const rows = () =>
@@ -145,11 +152,11 @@ it("lists only the threads of Metas, by Meta or in their groups, in the held Spa
   await expect.element(page.getByText(started.title, { exact: true })).not.toBeInTheDocument();
 
   // The open thread belongs to no Meta, so it stays out here too.
-  await page.getByRole("button", { name: "Groups", exact: true }).click();
+  await page.getByRole("button", { name: "By group" }).click();
   await expect.element(page.getByRole("button", { name: /^Crew/ }).first()).toBeVisible();
   expect(rows()).toEqual([oven.id, lead.id]);
 
-  await page.getByRole("button", { name: "By Meta" }).click();
+  await page.getByRole("button", { name: "Metas", exact: true }).click();
   await page.getByRole("button", { name: /^Ovens/ }).click();
   await expect.element(page.getByText("Idea Meta")).not.toBeInTheDocument();
   await expect.element(page.getByText("Bakery Meta")).toBeVisible();
@@ -157,9 +164,53 @@ it("lists only the threads of Metas, by Meta or in their groups, in the held Spa
   await expect.element(page.getByText("Hidden", { exact: true })).toBeVisible();
   expect(rows()).toEqual([oven.id]);
   // The open thread is outside the Space too, where the ordinary list would add its row.
-  await page.getByRole("button", { name: "Groups", exact: true }).click();
+  await page.getByRole("button", { name: "By group" }).click();
   await expect.element(page.getByRole("button", { name: /^Crew/ })).not.toBeInTheDocument();
   expect(rows()).toEqual([oven.id]);
   await page.getByRole("button", { name: "Back to threads from Metas" }).click();
   await expect.poll(rows).toEqual([oven.id, other.id]);
+});
+
+it("takes Metas for groups in the thread list, and keeps the threads' own groups out of it", async () => {
+  localStorage.clear();
+  const crew = { group: { id: "crew", name: "Crew" }, pinnedAt: DateTime.makeUnsafe(at) };
+  const working = threadWithHistory("bakery", 1);
+  const lead = {
+    ...working,
+    runs: working.runs.map((run) => ({ ...run, status: "running" as const, completedAt: null })),
+  };
+  const oven = { ...threadWithHistory("oven", 1), ...crew };
+  const menu = threadWithHistory("menu", 1);
+  const garden = threadWithHistory("garden", 1);
+  const fair = threadWithHistory("fair", 1);
+  using _environment = installFakeEnvironment([fair, garden, menu, oven, lead], {
+    settings: { threadGroupsEnabled: true },
+  });
+  using _reader = readsMetas([
+    meta("Bakery", "area", "bakery"),
+    meta("Oven", "project", "oven", ["Bakery"]),
+    meta("Menu", "mission", "menu", ["Bakery"]),
+    meta("Garden", "area", "garden"),
+    meta("Fair", "project", "fair"),
+  ]);
+  setMetasView({ arrangement: "by-meta" });
+  await page.viewport(1400, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/${fair.id}`);
+  await page.getByRole("button", { name: "Metas", exact: true }).click();
+
+  // The leading thread works, so it is away in its section, and its Meta stays for the other two.
+  const heading = page.getByRole("button", { name: /^Bakery Meta/ });
+  await expect.element(heading).toBeVisible();
+  await expect.element(page.getByRole("button", { name: /^Crew/ })).not.toBeInTheDocument();
+  await expect.element(page.getByText("Areas")).toBeVisible();
+  await expect.element(page.getByText("Projects")).toBeVisible();
+  expect(document.querySelector("[data-app-sidebar]")!.textContent).toMatch(
+    /Areas.*Projects.*Thread fair.*Working/,
+  );
+
+  await heading.click({ button: "right" });
+  // A stand-in group has no name or place on the server to change.
+  await expect
+    .element(page.getByRole("menuitem", { name: "Edit group" }))
+    .toHaveAttribute("aria-disabled", "true");
 });

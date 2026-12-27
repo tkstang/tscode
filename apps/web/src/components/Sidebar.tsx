@@ -400,12 +400,19 @@ import { SidebarCaptains } from "./sidebar/captains/SidebarCaptains";
 import type { CompactRowContext } from "./sidebar/CompactThreadRow";
 // custom: Metas in the sidebar (tkstang/metas-view)
 import {
+  MetaKindLabel,
   MetasButton,
   MetasGroupsEmpty,
   MetasViewBar,
   SidebarMetas,
 } from "./sidebar/metas/SidebarMetas";
-import { onlyMetaThreads, useMetasList, useMetasView } from "./sidebar/metas/useMetasView";
+import {
+  type MetasAsGroups,
+  onlyMetaThreads,
+  useMetasList,
+  useMetasView,
+} from "./sidebar/metas/useMetasView";
+import type { MetaKind } from "@tscode/shared/metas-view";
 import { useMetasViewStore } from "./sidebar/metas/metasViewStore";
 import { useSidebarView } from "./sidebar/useSidebarView";
 import { InboxButton, SidebarInbox, undoInboxDismissal } from "./sidebar/inbox/SidebarInbox";
@@ -736,6 +743,8 @@ function useSidebarThreads(input: {
   readonly threads: readonly EnvironmentThreadShell[];
   // custom: rows the Spaces automation filter leaves out of the sections (tkstang/spaces-poc)
   readonly inboxHiding: SidebarInboxHiding | null;
+  /** Custom (tkstang/metas-view): Metas in place of thread groups. */
+  readonly metaGroups: MetasAsGroups | null;
   /** Custom (tkstang/thread-nesting): rows the filters leave out. One lists only while it is open. */
   readonly filteredKeys: ReadonlySet<string>;
   readonly filtersGroups: boolean;
@@ -817,7 +826,8 @@ function useSidebarThreads(input: {
   // custom: hidden rows leave after partitioning, so observation and counts see them (tkstang/spaces-poc)
   const scopedPartition = hideSidebarInboxRows(
     partitionSidebarThreads({
-      threads,
+      // custom: only the sections see the stand-in groups (tkstang/metas-view)
+      threads: input.metaGroups ? threads.map(input.metaGroups.threadOf) : threads,
       scopedProjectKeys,
       delegatedUnderParent,
       serverConfigs,
@@ -894,16 +904,17 @@ function useSidebarThreads(input: {
       awayWithPlaces,
     ),
   });
+  const sorted = sortSidebarThreads(superpinned.active, sort, {
+    places: scopedPartition.activePlaces,
+    flat: folderGroups !== null,
+  });
   const nesting = useThreadNesting({
     superpins: superpinned,
     threads,
     enabled: folderGroups === null,
     filteredKeys: input.filteredKeys,
     pinned: superpinned.pinned,
-    active: sortSidebarThreads(superpinned.active, sort, {
-      places: scopedPartition.activePlaces,
-      flat: folderGroups !== null,
-    }),
+    active: input.metaGroups ? input.metaGroups.inKindOrder(sorted) : sorted,
     away: awayThreads,
     hosts: [
       needsInputExpanded ? scopedPartition.needsInputThreads : EMPTY_THREADS,
@@ -929,6 +940,7 @@ function useSidebarThreads(input: {
     active: threadNestedActive,
     away: awayThreads,
     pinnedPlaces: scopedPartition.pinnedPlaces,
+    links: input.metaGroups?.links,
   });
   const lentThreads = new Set(groupNesting.lent);
   const { pinned: nestedPinned, active: nestedActive } = groupNesting;
@@ -1287,6 +1299,14 @@ function partitionEverySpace(input: {
     openThreads: partition.visibleThreads.filter((thread) => thread.settledOverride !== "settled"),
   };
 }
+
+/** Custom (tkstang/metas-view): a heading's threads, with those of the groups inside it. */
+const groupThreads = (
+  outline: Parameters<typeof SidebarThreadGroup>[0]["outline"] | undefined,
+): readonly EnvironmentThreadShell[] => [
+  ...(outline?.members ?? []),
+  ...(outline?.innerMembers ?? []),
+];
 
 /**
  * Custom (tkstang/sidebar-attention, tkstang/space-threads): puts items in the thread menu's
@@ -1775,7 +1795,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const showCaptains = view === "captains" && !searching;
   // custom: Metas by their groups are the thread list itself, narrowed (tkstang/metas-view)
   const metasOpen = view === "metas";
-  const metasGroups = useMetasViewStore((state) => state.arrangement === "groups") && metasOpen;
+  const metasGroups = useMetasViewStore((state) => state.arrangement !== "metas") && metasOpen;
   const showMetas = metasOpen && !metasGroups && !searching;
   const showThreadList = (view === "threads" || metasGroups) && !searching;
   const showInbox = inboxOpen && !searching;
@@ -2074,6 +2094,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     threads: allThreads,
     connectedEnvironmentIds,
   });
+  const metaGroups = metasView.asGroups;
   // custom: Spaces, hidden rules and the Filters toggles (tkstang/spaces-poc, tkstang/sidebar-attention)
   const sidebarFilters = useSidebarInboxThreads({
     threads: listedThreads,
@@ -2163,6 +2184,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     optimisticDrop,
     threads: listedThreads,
     inboxHiding,
+    metaGroups: metasView.asGroups,
     // The Automations Space lists what the filters leave out.
     filteredKeys: sidebarFilters.automationsOnly ? NO_FILTERED_KEYS : sidebarFilters.filteredKeys,
     filtersGroups,
@@ -3286,7 +3308,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
   const pointerSensors = useSensors(useSensor(SidebarPointerSensor, pointerSensorOptions));
   // custom: no drag in a Space window, whose drop targets read the main document (tkstang/space-window)
-  const dndSensors = sidebarHost || inboxOpen ? NO_DND_SENSORS : pointerSensors;
+  // custom: a drop would write a stand-in group to the thread (tkstang/metas-view)
+  const dndSensors = sidebarHost || inboxOpen || metaGroups ? NO_DND_SENSORS : pointerSensors;
   const sectionByThreadKeyRef = useRef(sectionByThreadKey);
   const groupOutlinesRef = useRef(groupOutlines);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes committed list data to refs read by stable drag and sweep callbacks
@@ -4343,6 +4366,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
   const groupPlacement = (outline: Parameters<typeof SidebarThreadGroup>[0]["outline"]) => {
     if (outline.section !== "pinned" && outline.section !== "active") return null;
+    if (metaGroups) return null;
     const siblings = siblingHeadings(outline);
     const at = siblings.findIndex(({ key }) => key === outline.id);
     const moves = reordersRows && optimisticDrop === null && outline.members.length > 0;
@@ -4518,7 +4542,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       const selectionNow = new Date();
       const selectedThreads = threadKeys.flatMap((threadKey) => {
         const thread = threadByKeyRef.current.get(threadKey);
-        return thread ? [thread] : [];
+        return thread ? [metaGroups?.realThread(thread) ?? thread] : [];
       });
       const settlingThreads = selectedThreads.filter(
         (thread) => thread.settledOverride !== "settled",
@@ -4889,12 +4913,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           return;
         }
         // Search results also reach threads in collapsed shelves, which are not rendered rows.
-        const thread =
+        const listed =
           threadByKeyRef.current.get(threadKey) ??
           searchableThreads.find((candidate) => threadShellKey(candidate) === threadKey) ??
           // custom: a captain's threads can be in any Space (tkstang/captains-list)
           threads.find((candidate) => threadShellKey(candidate) === threadKey);
-        if (!thread) return;
+        if (!listed) return;
+        const thread = metaGroups?.realThread(listed) ?? listed;
         const threadWorkspacePath =
           thread.worktreePath ??
           projectByKey.get(`${thread.environmentId}:${thread.projectId}`)?.workspaceRoot ??
@@ -5881,7 +5906,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           snoozeSupported={serverConfigs.has(thread.environmentId)}
                           pinningSupported={serverConfigs.has(thread.environmentId)}
                           multiplePullRequestsSupported={serverConfigs.has(thread.environmentId)}
-                          isPinned={thread.pinnedAt != null || superpins.saved.has(threadKey)}
+                          titleNote={metaGroups?.noteOf(thread)}
+                          isPinned={
+                            (metaGroups?.realThread(thread) ?? thread).pinnedAt != null ||
+                            superpins.saved.has(threadKey)
+                          }
                           dropVerb={
                             dragState?.activeKey === threadKey && !dragState.joinsGroup
                               ? resolveSidebarDropVerb(dragState.activeSection, dragTargetSection)
@@ -5996,7 +6025,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         { item, into: items },
                       ];
                     });
+                    // custom: areas, projects and so on (tkstang/metas-view)
+                    let kindAbove: MetaKind | undefined;
                     for (const { item, into } of drawn) {
+                      if (metaGroups && into === items && item.kind !== "marker") {
+                        const first =
+                          item.kind === "group"
+                            ? groupThreads(groupOutlines.get(item.key))[0]
+                            : threadByKey.get(item.key);
+                        const kind =
+                          item.section === "active" && first ? metaGroups.kindOf(first) : undefined;
+                        if (kind !== undefined && kind !== kindAbove) {
+                          kindAbove = kind;
+                          items.push(<MetaKindLabel key={`meta-kind:${kind}`} kind={kind} />);
+                        }
+                      }
                       if (item.kind === "group") {
                         const outline = groupOutlines.get(item.key);
                         if (!outline) continue;
@@ -6011,11 +6054,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             outline={outline}
                             resting={resting}
                             tint={groupTintEnabled ? groupIconColor(outline.group.icon) : undefined}
-                            canEdit={canOperateThreads(outline.members)}
+                            // custom: a Meta's name, place and members are not T3's to change (tkstang/metas-view)
+                            canEdit={!metaGroups && canOperateThreads(outline.members)}
                             canSettle={resting.length > 0 && canOperateThreads(resting, true)}
                             inner={innerRows.get(outline.id)}
                             placement={() => groupPlacement(outline)}
                             canPin={
+                              !metaGroups &&
                               pinTargets.length > 0 &&
                               pinTargets.every((member) =>
                                 serverConfigs.has(member.environmentId),
@@ -6025,6 +6070,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             onPin={pinThreadGroup}
                             contextDrag={isContextDrag}
                             draggable={
+                              !metaGroups &&
                               (item.section === "pinned" || item.section === "active") &&
                               outline.members.length > 0 &&
                               optimisticDrop === null

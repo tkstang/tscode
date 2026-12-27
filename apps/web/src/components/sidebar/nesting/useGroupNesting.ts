@@ -45,9 +45,11 @@ export function useGroupNesting(input: {
   /** The same Space's rows in Needs you and Working. */
   readonly away: readonly Thread[];
   readonly pinnedPlaces: readonly Thread[];
+  /** Custom (tkstang/metas-view): the links of stand-in groups, in place of the user's. */
+  readonly links: GroupLinks | undefined;
 }): GroupNesting {
   const stored = useGroupNestingStore((state) => state.links);
-  const links = input.enabled ? stored : NO_LINKS;
+  const links = input.enabled ? (input.links ?? stored) : NO_LINKS;
   // A group is pinned when one of its threads is, also while that one is away.
   const pinnedGroups = idsOf(
     [...input.pinned, ...input.away].filter((thread) => thread.pinnedAt != null),

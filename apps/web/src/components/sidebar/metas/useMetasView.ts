@@ -4,7 +4,15 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import type { SpaceRow } from "@t3tools/client-runtime/state/every-space-rows";
 import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { attachedThreads, type MetaPlace, placeMetaThreads } from "@tscode/shared/metas-view";
+import {
+  attachedThreads,
+  groupMetas,
+  META_KINDS,
+  type MetaEntry,
+  type MetaGroup,
+  type MetaPlace,
+  placeMetaThreads,
+} from "@tscode/shared/metas-view";
 import { useEffect } from "react";
 
 import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
@@ -65,7 +73,7 @@ export function useMetasView(input: {
     requestLaunchLinks(keys);
   }, [request]);
 
-  const groups = open && arrangement === "groups";
+  const groups = open && arrangement !== "metas";
   return {
     configured: reader.hasToken,
     refused: reader.refused,
@@ -82,10 +90,73 @@ export function useMetasView(input: {
           return role !== undefined && (showStarted || role !== "started");
         }
       : null,
+    /** That list with the Metas in place of its groups. */
+    asGroups:
+      open && metas && arrangement === "by-meta" ? metasAsGroups(metas, places, threadByKey) : null,
   };
 }
 
 export type MetasView = ReturnType<typeof useMetasView>;
+
+// One copy per shell and group, so rows and sorted lists keep their identity.
+const groupedCopies = new WeakMap<EnvironmentThreadShell, EnvironmentThreadShell>();
+
+function inGroup(thread: EnvironmentThreadShell, group: MetaGroup | null): EnvironmentThreadShell {
+  const copy = groupedCopies.get(thread);
+  if (copy && copy.group?.id === group?.id && copy.group?.name === group?.name) return copy;
+  // A pin would lift a whole Meta above the areas. Superpins, which lift one thread, still do.
+  const next = { ...thread, group, pinnedAt: null };
+  groupedCopies.set(thread, next);
+  return next;
+}
+
+/** What the thread list needs to take Metas for groups. None of it reaches T3's server. */
+function metasAsGroups(
+  metas: ReadonlyMap<string, MetaEntry>,
+  places: ReadonlyMap<string, MetaPlace>,
+  threadByKey: ReadonlyMap<string, EnvironmentThreadShell>,
+) {
+  const { groups, links, rootOf } = groupMetas({
+    metas,
+    places,
+    threadKeys: new Set(
+      [...threadByKey]
+        .filter(
+          ([, { archivedAt, settledOverride }]) => !archivedAt && settledOverride !== "settled",
+        )
+        .map(([key]) => key),
+    ),
+  });
+  const metaIdOf = (thread: EnvironmentThreadShell) => places.get(keyOf(thread))?.metaId ?? "";
+  const kindOf = (thread: EnvironmentThreadShell) => rootOf.get(metaIdOf(thread))?.kind;
+  return {
+    links,
+    kindOf,
+    threadOf: (thread: EnvironmentThreadShell) =>
+      inGroup(thread, groups.get(metaIdOf(thread)) ?? null),
+    /** As it is on the server, with its own group and pin. */
+    realThread: (thread: EnvironmentThreadShell) => threadByKey.get(keyOf(thread)) ?? thread,
+    inKindOrder: (threads: readonly EnvironmentThreadShell[]) => {
+      const rank = (thread: EnvironmentThreadShell) => {
+        const kind = kindOf(thread);
+        return kind === undefined ? META_KINDS.length : META_KINDS.indexOf(kind);
+      };
+      return threads.toSorted((a, b) => rank(a) - rank(b));
+    },
+    /** The Meta that a row by itself leads, when the thread's title doesn't say it. */
+    noteOf: (thread: EnvironmentThreadShell) => {
+      const place = places.get(keyOf(thread));
+      const name = place?.role === "lead" ? metas.get(place.metaId)?.name : undefined;
+      return name === undefined ||
+        thread.group != null ||
+        thread.title.toLowerCase().includes(name.toLowerCase())
+        ? undefined
+        : name;
+    },
+  };
+}
+
+export type MetasAsGroups = ReturnType<typeof metasAsGroups>;
 
 /** Which threads of Metas the held Space lists, and how many wait on the user in any Space. */
 export function useMetasList(input: {

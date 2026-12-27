@@ -24,7 +24,7 @@ import { AttentionButton } from "../AttentionButton";
 import { type CompactRowContext, CompactThreadRow } from "../CompactThreadRow";
 import { useSidebarHost } from "../sidebarHost";
 import { useSidebarViewStore } from "../sidebarViewStore";
-import { setMetasView, useMetasViewStore } from "./metasViewStore";
+import { isArrangement, setMetasView, useMetasViewStore } from "./metasViewStore";
 import type { MetasList, MetasView } from "./useMetasView";
 
 type Thread = EnvironmentThreadShell;
@@ -92,17 +92,18 @@ export function MetasViewBar({
   ) : null;
   return (
     <div data-custom="sidebar-metas-bar" className="flex flex-col gap-1 px-2 pt-1.5">
-      <div className="flex items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
         <ToggleGroup
           aria-label="Arrange by"
-          className="min-w-0 flex-1 *:flex-1"
+          className="flex-1 *:flex-1 *:whitespace-nowrap"
           value={[arrangement]}
           onValueChange={([next]) => {
-            if (next === "metas" || next === "groups") setMetasView({ arrangement: next });
+            if (isArrangement(next)) setMetasView({ arrangement: next });
           }}
         >
-          <Toggle value="metas">By Meta</Toggle>
-          <Toggle value="groups">Groups</Toggle>
+          <Toggle value="metas">Metas</Toggle>
+          <Toggle value="by-meta">By Meta</Toggle>
+          <Toggle value="groups">By group</Toggle>
         </ToggleGroup>
         <SharedTooltipTrigger
           label="Threads that a Meta’s thread started"
@@ -128,6 +129,15 @@ export function MetasViewBar({
         </p>
       )}
     </div>
+  );
+}
+
+/** Over the first of each kind, where the thread list takes Metas for groups. */
+export function MetaKindLabel({ kind }: { readonly kind: MetaKind }) {
+  return (
+    <li className="list-none px-2 pt-3 pb-1 text-xs font-medium text-sidebar-muted-foreground">
+      {SECTION_NAMES[kind]}
+    </li>
   );
 }
 

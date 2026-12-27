@@ -88,7 +88,7 @@ export function SidebarSpaceBar(props: {
   const store = useSidebarSpacesStore();
   const captainsOpen = useSidebarViewStore((state) => state.view === "captains");
   const metasOpen = useSidebarViewStore((state) => state.view === "metas");
-  const metasGroups = useMetasViewStore((state) => state.arrangement === "groups");
+  const metasGroups = useMetasViewStore((state) => state.arrangement !== "metas");
   const [menuOpen, setMenuOpen] = useState(false);
   const [iconSpaceId, setIconSpaceId] = useState<string | null>(null);
   const [page, setPage] = useState<SpaceMenuPage>(LIST_PAGE);
@@ -410,7 +410,7 @@ export function SidebarSpaceBar(props: {
         props.inboxFilters
       ) : (
         <>
-          {/* custom: By Meta has its own order and folds (tkstang/metas-view) */}
+          {/* custom: the tree of Metas has its own order and folds (tkstang/metas-view) */}
           {metasOpen && !metasGroups ? null : (
             <SidebarSortMenu
               onSetGroupsCollapsed={props.onSetGroupsCollapsed}

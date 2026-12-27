@@ -22,15 +22,25 @@ threads that belong to Metas (dec_l5grmzqer3hc), tried a clickable sketch and ap
   threads of Metas that need the user in any Space, as the hat's does for captains.
 - **A thread belongs to a Meta** when it leads it, contributes to it, or was started by one that does, also
   through other threads. A started thread that has a Meta of its own belongs to that one only.
-- **By Meta** lists areas, projects, missions and portfolios. A Meta with an open parent lists under it, and
+- **Three arrangements** (dec_7w2tsxgjrydo): **Metas** is the pure tree of Metas. **By Meta** is the thread list
+  with Metas in place of groups. **By group** is the thread list with the user's own groups. All three hold only
+  these threads.
+- **Metas** lists areas, projects, missions and portfolios. A Meta with an open parent lists under it, and
   only the others make up the sections (dec_6bjwzlr6cwb2). Those with something waiting come first, then the
-  latest activity, then Metas without a lead.
-- **A Meta's row is its leading thread's row** under the Meta's name, so the mark answers, and settle, snooze
-  and right-click work as usual. It keeps its project's own icon, as every thread row does (dec_43dx7ubi5ibu). A Meta is gray and opens Meta Details beside the open thread when nobody
-  leads it, its thread isn't loaded, or the Space, the machine filter or Filters leave that thread out
-  (**Hidden**).
-- **Groups** is the ordinary thread list with only these threads, so groups, folding, dragging and sorting are
-  the list's own.
+  latest activity, then Metas without a lead. Nothing is pulled out of the tree.
+- **A Meta's row there is its leading thread's row** under the Meta's name, so the mark answers, and settle,
+  snooze and right-click work as usual. It keeps its project's own icon, as every thread row does (dec_43dx7ubi5ibu).
+  A Meta is gray and opens Meta Details beside the open thread when nobody leads it, its thread isn't loaded, or the
+  Space, the machine filter or Filters leave that thread out (**Hidden**).
+- **By Meta and By group are the ordinary thread list** with only these threads, so Needs you, Working, Snoozed,
+  Settled, superpins, folding, sorting and nested threads are the list's own.
+- **By Meta's groups are the Metas without a parent**, under a label for each kind. The threads of the Metas below
+  one list in its group. A Meta below is a group of its own inside it only when several threads work on it. A Meta
+  that works alone is just its thread's row, with the Meta's name after a title that doesn't say it.
+- **By Meta's groups can't be changed there:** no dragging, renaming, moving, pinning or new thread in a group,
+  because Metas decides what belongs where. Settling, snoozing, folding and sending to a whole group work. A
+  thread's own menu still shows and changes its real group and pin. An ordinary pin doesn't lift a thread, or its
+  whole Meta would go above the areas. Superpins do.
 - **"N started"** hides or shows the started threads in both. Under a Meta they have a dashed line. A Meta with
   nothing but started threads below it starts folded.
 - **Spaces, the machine filter and Filters apply.** The view shares the list's Space, as Inbox does. A parent
@@ -53,9 +63,14 @@ started threads stay out. Search in this view finds every thread. The arrangemen
   counts as started by it while that one is there.
 - The index is read again each minute while the view shows. Before that, the button's count comes from the
   read that opening a thread makes. An outage keeps the last answer and says how old it is.
-- Groups narrows `spaceReveal.includes`, the rule a held Space uses. That is why drags and counts need
+- By Meta and By group narrow `spaceReveal.includes`, the rule a held Space uses. That is why drags and counts need
   nothing extra. Hiding the started threads or changing the arrangement clears the selection.
 - `CompactThreadRow.tsx` and `AttentionButton.tsx` are shared with [Captains](captains-list.md).
+
+- By Meta gives the list copies of the thread shells with a stand-in group (`meta:<id>`) and hands group nesting its
+  own links. Only `partitionSidebarThreads` gets them, so Spaces, filters and search see the real threads. Whatever
+  acts on one thread or a selection takes the real shell back first (`realThread`). Keep it that way: a stand-in group
+  must never reach the server.
 
 ## Updating T3
 
@@ -63,7 +78,8 @@ Upstream files it edits: `Sidebar.tsx`, `SidebarChrome.tsx`, `SidebarThreadRow.t
 
 Checks after a T3 update:
 
-- Open the view, switch between By Meta and Groups, hide the started threads, pick a Space, then go back:
+- Open the view, switch between Metas, By Meta and By group, hide the started threads, pick a Space, then go back:
   the list is where it was.
+- In By Meta, right-click a heading and a thread: Edit group is off, and the thread shows its real group.
 - At the narrowest sidebar every footer button still shows whole, also beside an update. Usage and Wrapped
   give the fork's buttons their room there, and the command palette opens both.

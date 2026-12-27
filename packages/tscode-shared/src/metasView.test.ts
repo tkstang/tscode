@@ -1,6 +1,12 @@
 import { expect, it } from "vite-plus/test";
 
-import { arrangeMetas, attachedThreads, type MetaEntry, placeMetaThreads } from "./metasView.ts";
+import {
+  arrangeMetas,
+  attachedThreads,
+  groupMetas,
+  type MetaEntry,
+  placeMetaThreads,
+} from "./metasView.ts";
 
 const link = (id: string) => `t3-thread://v2/env/${id}`;
 const key = (id: string) => `env:${id}`;
@@ -132,4 +138,37 @@ it("asks for the starters it lacks along a chain, and places the thread once the
   links[key("middle")] = key("b");
   expect(place().unknown.size).toBe(0);
   expect(place().places.get(key("last"))).toEqual({ metaId: "Bakery", role: "started" });
+});
+
+it("groups a Meta's threads with those below it, and leaves one that works alone a row", () => {
+  const metas = new Map(
+    [
+      meta("Bakery", "area", { lead: "b" }),
+      meta("Oven", "project", { lead: "o", helper: "h", parents: ["Bakery"] }),
+      meta("Timer", "mission", { lead: "t", parents: ["Oven"] }),
+      meta("Garden", "area", { lead: "g" }),
+      // Nobody leads it, but what is below it still belongs together.
+      meta("Runs", "area"),
+      meta("Run", "mission", { lead: "r", parents: ["Runs"] }),
+      // Its project has no thread to bring in.
+      meta("Desk", "area", { lead: "d" }),
+      meta("Idea", "project", { parents: ["Desk"] }),
+    ].map((entry) => [entry.id, entry]),
+  );
+  const keys = ["b", "o", "h", "t", "g", "r", "d", "new"].map(key);
+  const { places } = placeMetaThreads(attachedThreads(metas.values()), keys, (from) =>
+    from === key("new") ? key("g") : null,
+  );
+  const { groups, links } = groupMetas({ metas, places, threadKeys: new Set(keys) });
+  expect(Object.fromEntries([...groups].map(([id, group]) => [id, group?.name ?? null]))).toEqual({
+    Bakery: "Bakery",
+    Oven: "Oven",
+    Timer: "Bakery",
+    Garden: null,
+    Runs: "Runs",
+    Run: "Runs",
+    Desk: null,
+    Idea: null,
+  });
+  expect(links).toEqual({ "meta:Oven": "meta:Bakery" });
 });

@@ -11,7 +11,7 @@ A thread belongs to a Meta when it leads it, contributes to it, or was started b
 
 ## See your Metas
 
-Click the boxes. **By Meta** lists your areas, projects, missions and portfolios, with those that need you first. A project that is part of an area is listed under that area.
+Click the boxes. **Metas** lists your areas, projects, missions and portfolios, with those that need you first. A project that is part of an area is listed under that area.
 
 - Click a Meta to open the thread that leads it.
 - Click the arrow to see what is under it: its own projects and missions, the threads that contribute, and the threads they started, beside a dashed line.
@@ -19,9 +19,11 @@ Click the boxes. **By Meta** lists your areas, projects, missions and portfolios
 
 A dot on the button means a thread of a Meta is waiting on you. Point at the button for the count.
 
-## See them in your groups
+## Work through them like your thread list
 
-Choose **Groups** for your usual thread list with only these threads in it. 
+**By Meta** is your usual thread list, with your Metas in place of groups. Threads that need you are on top, and **Working**, **Snoozed** and **Settled** have their own sections. An area holds the threads of its projects and missions. A Meta with one thread is just that thread. You can't rename, move or drag these groups, because Metas decides what belongs where.
+
+**By group** is the same list in your own groups.
 
 ## Hide what they started
 

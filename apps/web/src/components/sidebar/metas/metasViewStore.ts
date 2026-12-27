@@ -6,9 +6,17 @@ import { useSidebarViewStore } from "../sidebarViewStore";
 
 const STORAGE_KEY = "tkstang:metas-view";
 
+const ARRANGEMENTS = ["metas", "by-meta", "groups"] as const;
+export type MetasArrangement = (typeof ARRANGEMENTS)[number];
+export const isArrangement = (value: unknown): value is MetasArrangement =>
+  ARRANGEMENTS.some((arrangement) => arrangement === value);
+
 interface MetasViewState {
-  /** By Meta, or the usual list with only their threads. */
-  readonly arrangement: "metas" | "groups";
+  /**
+   * "metas" is the tree of Metas. The other two are the thread list with only their threads: with the
+   * Metas in place of groups, or in the user's own groups.
+   */
+  readonly arrangement: MetasArrangement;
   readonly showStarted: boolean;
   /** Metas folded or unfolded by hand, by ID. */
   readonly unfolded: Readonly<Record<string, boolean>>;
@@ -23,7 +31,7 @@ function read(): MetasViewState {
     // Storage can be unavailable. The view then starts from its defaults.
   }
   return {
-    arrangement: saved.arrangement === "groups" ? "groups" : "metas",
+    arrangement: isArrangement(saved.arrangement) ? saved.arrangement : "metas",
     showStarted: saved.showStarted !== false,
     unfolded: Object.fromEntries(
       Object.entries(saved.unfolded ?? {}).filter(([, value]) => typeof value === "boolean"),

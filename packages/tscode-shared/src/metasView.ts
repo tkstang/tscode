@@ -5,6 +5,11 @@ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
 
 export type MetaKind = "area" | "project" | "mission" | "portfolio";
+/** The order they list in. */
+export const META_KINDS: readonly MetaKind[] = ["area", "project", "mission", "portfolio"];
+// A Meta with several parents lists once, under the most specific one.
+const PARENT_ORDER: readonly MetaKind[] = ["mission", "project", "area", "portfolio"];
+
 export type MetaRole = "lead" | "contributor" | "started";
 
 /** What the Metas reader's index says about one Meta. */
@@ -90,6 +95,85 @@ export function placeMetaThreads(
   return { places, unknown };
 }
 
+/** Each open Meta's place in the tree. One with several parents has the most specific. */
+function metaTree(metas: ReadonlyMap<string, MetaEntry>) {
+  const open = [...metas.values()].filter((meta) => !meta.closed);
+  const openIds = new Set(open.map((meta) => meta.id));
+  const parentOf = (meta: MetaEntry) =>
+    PARENT_ORDER.flatMap((kind) =>
+      meta.parents.filter((id) => openIds.has(id) && metas.get(id)?.kind === kind),
+    )[0];
+  const childrenOf = new Map<string, MetaEntry[]>();
+  const roots: MetaEntry[] = [];
+  const rootOf = new Map<string, MetaEntry>();
+  for (const meta of open) {
+    const above = new Set([meta.id]);
+    let top = meta;
+    let up = parentOf(meta);
+    const parent = up;
+    for (; up !== undefined && !above.has(up); up = parentOf(top)) {
+      above.add(up);
+      top = metas.get(up)!;
+    }
+    // Metas whose parents form a loop have no top, so each lists by itself.
+    if (parent === undefined || up !== undefined) {
+      roots.push(meta);
+      rootOf.set(meta.id, meta);
+    } else {
+      childrenOf.set(parent, [...(childrenOf.get(parent) ?? []), meta]);
+      rootOf.set(meta.id, top);
+    }
+  }
+  return { roots, childrenOf, rootOf };
+}
+
+export interface MetaGroup {
+  readonly id: string;
+  readonly name: string;
+}
+
+/**
+ * The Metas as thread groups, for a list that knows groups only: a Meta without a parent holds its
+ * threads and those of the Metas below it. It is a group only when that brings threads together. One
+ * that leads itself, alone, stays a row. A Meta below is a group inside it when several work on it.
+ */
+export function groupMetas(input: {
+  readonly metas: ReadonlyMap<string, MetaEntry>;
+  readonly places: ReadonlyMap<string, MetaPlace>;
+  /** The threads the list could show. */
+  readonly threadKeys: ReadonlySet<string>;
+}) {
+  const { rootOf } = metaTree(input.metas);
+  const attached = new Map<string, number>();
+  const below = new Set<string>();
+  for (const [key, { metaId, role }] of input.places) {
+    const root = rootOf.get(metaId);
+    if (role === "started" || !root || !input.threadKeys.has(key)) continue;
+    attached.set(metaId, (attached.get(metaId) ?? 0) + 1);
+    if (root.id !== metaId) below.add(root.id);
+  }
+  const groups = new Map<string, MetaGroup | null>();
+  /** The outer group of each inner one, by group ID. */
+  const links: Record<string, string> = {};
+  const groupOf = (meta: MetaEntry): MetaGroup => ({ id: `meta:${meta.id}`, name: meta.name });
+  const isShared = (id: string) => (attached.get(id) ?? 0) > 1;
+  for (const root of new Set(rootOf.values())) {
+    groups.set(root.id, below.has(root.id) || isShared(root.id) ? groupOf(root) : null);
+  }
+  for (const [id, root] of rootOf) {
+    if (id === root.id) continue;
+    const outer = groups.get(root.id) ?? null;
+    if (outer === null || !isShared(id)) {
+      groups.set(id, outer);
+      continue;
+    }
+    const group = groupOf(input.metas.get(id)!);
+    groups.set(id, group);
+    links[group.id] = outer.id;
+  }
+  return { groups, links, rootOf };
+}
+
 export interface MetaNode<T> {
   readonly meta: MetaEntry;
   readonly lead: T | null;
@@ -106,10 +190,6 @@ export interface MetaSection<T> {
   readonly kind: MetaKind;
   readonly nodes: ReadonlyArray<MetaNode<T>>;
 }
-
-const SECTIONS: readonly MetaKind[] = ["area", "project", "mission", "portfolio"];
-// A Meta with several parents lists once, under the most specific one.
-const PARENT_ORDER: readonly MetaKind[] = ["mission", "project", "area", "portfolio"];
 
 /** Metas without an open parent, by kind, each with its children and threads. */
 export function arrangeMetas<T>(input: {
@@ -128,23 +208,7 @@ export function arrangeMetas<T>(input: {
   readonly activityOf: (thread: T) => number;
 }): ReadonlyArray<MetaSection<T>> {
   const { metas, places, threads } = input;
-  const open = [...metas.values()].filter((meta) => !meta.closed);
-  const openIds = new Set(open.map((meta) => meta.id));
-  const parentOf = (meta: MetaEntry) =>
-    PARENT_ORDER.flatMap((kind) =>
-      meta.parents.filter((id) => openIds.has(id) && metas.get(id)?.kind === kind),
-    )[0];
-  const childrenOf = new Map<string, MetaEntry[]>();
-  const roots: MetaEntry[] = [];
-  for (const meta of open) {
-    const above = new Set([meta.id]);
-    let up = parentOf(meta);
-    const parent = up;
-    for (; up !== undefined && !above.has(up); up = parentOf(metas.get(up)!)) above.add(up);
-    // Metas whose parents form a loop have no top, so each lists by itself.
-    if (parent === undefined || up !== undefined) roots.push(meta);
-    else childrenOf.set(parent, [...(childrenOf.get(parent) ?? []), meta]);
-  }
+  const { roots, childrenOf } = metaTree(metas);
 
   const rowsOf = new Map<string, { key: string; role: MetaRole; thread: T }[]>();
   for (const [key, { metaId, role }] of places) {
@@ -208,7 +272,7 @@ export function arrangeMetas<T>(input: {
     .map(nodeOf)
     .filter((node) => node.listed)
     .sort(byRank);
-  return SECTIONS.flatMap((kind) => {
+  return META_KINDS.flatMap((kind) => {
     const listed = nodes.filter((node) => node.meta.kind === kind);
     return listed.length > 0 ? [{ kind, nodes: listed }] : [];
   });
