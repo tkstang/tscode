@@ -264,7 +264,7 @@ const FEEDBACK_HINTS = {
   "not-asked":
     "Nothing was filed: this call can't be matched to anything Thomas said. If he did give feedback about voice, tell him in a few words what you would report and ask him to say yes; file it after he answers.",
   "already-filed":
-    "Nothing more was filed: his feedback, with what was said up to then, has gone in already. Don't ask him about it or file it again. If he now gives more feedback, file that.",
+    "Nothing more was filed: what he asked for there has gone in already. Don't ask him about it or file it again. If he gives more feedback, file that.",
   "noted-since-asked":
     "Nothing was filed: a system note reached you after he spoke. If he did give feedback about voice, tell him in a few words what you would report and ask him to say yes; file it after he answers.",
   "read-since-asked":
@@ -466,7 +466,7 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
   // A single-thread session's thread is always t1.
   let focus = options.thread === undefined ? undefined : handles.handle(options.thread.key);
   const { acting } = options;
-  /** Thomas's turns that had begun when feedback was last filed. */
+  /** Thomas's turns whose feedback was filed. */
   const filedTurns = new Set<string>();
   /** The calls about something else that voice named, by `back`, and Thomas's latest turn then. */
   const offers = new Map<
@@ -645,7 +645,7 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
         const text = objectArgs(args, ["text"])?.text;
         if (typeof text !== "string" || text.trim() === "") return { error: "input-invalid" };
         // It only files a report, so going on talking doesn't stop it as it stops an act. Still only
-        // for his words, once: never from a note or a thread's text.
+        // for his words, once each: a second report of his must not be lost to the first.
         const refused = (error: keyof typeof FEEDBACK_HINTS) => ({
           error,
           hint: FEEDBACK_HINTS[error],
@@ -658,12 +658,12 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
         if (filedTurns.has(asked.id)) return refused("already-filed");
         if (asked.notedSince) return refused("noted-since-asked");
         if (asked.readSince === true) return refused("read-since-asked");
-        for (const { id } of turns) filedTurns.add(id);
+        filedTurns.add(asked.id);
         // So that what he just said is in the transcript.
         await acting?.lastUserTurn();
         const outcome = await options.feedback?.(text.trim());
         // Nothing went, so he may have it tried again.
-        if (outcome === "lost") for (const { id } of turns) filedTurns.delete(id);
+        if (outcome === "lost") filedTurns.delete(asked.id);
         if (outcome === "sent") return { submitted: true };
         return outcome === "kept"
           ? {

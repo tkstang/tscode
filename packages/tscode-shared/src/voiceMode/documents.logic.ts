@@ -52,7 +52,7 @@ export const READ_THREAD: RealtimeTool = {
 
 export const READING_INSTRUCTIONS = [
   "You can read any recent message of a thread in full, and the documents a message links to or names, with read_thread. Do that before you say you can't see something. Thomas can't paste or type into this conversation, so never ask him to: what he pasted or linked in a thread is there for you to read. You can't open web links or see images and screenshots; the thread's own agent can.",
-  "A status, a recap and older messages show how a message begins: cut, or begins, means there is more that you haven't seen. Before you say what a reply does or doesn't contain, or that something isn't in a thread, read the reply with read_thread, every part of it. If it can't be read, say that you see only how it begins.",
+  "A status, a recap and older messages show how a message begins: cut, or begins, means there is more that you haven't seen. When what he asks about isn't in what you see, read the reply with read_thread, and never say that something isn't there until you have read every part. If it can't be read, say that you see only how it begins.",
   "When he wants to go through a document, read it, then take him through it one question or point at a time, in short spoken sentences, and wait for his answer. Read the next part when you reach it, not before.",
 ];
 export const READING_THEN_ACTING =

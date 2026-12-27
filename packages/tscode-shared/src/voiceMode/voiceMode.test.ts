@@ -1410,11 +1410,13 @@ it("files feedback he asked for though he went on talking, once, and never for a
   h.say("u1", "Report that voice missed the steps.");
   h.say("u2", "But what I want is");
   expect(await h.call("r-u1", "submit_voice_feedback", file)).toEqual({ submitted: true });
-  // The answer to the rest of what he said, which the report holds.
-  expect(await h.call("r-u2", "submit_voice_feedback", file)).toMatchObject({
+  expect(await h.call("r-u1", "submit_voice_feedback", file)).toMatchObject({
     error: "already-filed",
   });
   expect(feedback.filed).toMatchObject([{ transcript: expect.stringContaining("But what I") }]);
+  // What he went on to say can be a report of its own.
+  const other = { text: "The audio was broken too." };
+  expect(await h.call("r-u2", "submit_voice_feedback", other)).toEqual({ submitted: true });
   h.finish("r-u2");
 
   // A sound doesn't make what was read since he spoke his request.
@@ -1444,7 +1446,7 @@ it("files feedback he asked for though he went on talking, once, and never for a
   expect(await h.call("r-u4", "submit_voice_feedback", file)).toMatchObject({
     error: "noted-since-asked",
   });
-  expect(feedback.filed).toHaveLength(1);
+  expect(feedback.filed).toHaveLength(2);
 });
 
 it("keeps a forgotten conversation out of feedback, kept or new", async () => {

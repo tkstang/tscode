@@ -111,7 +111,7 @@ too, from their live tests. The rest carries over from Switchboard or is an agen
   threads counts as about the last one.
 - **Voice can file feedback about itself** (`submit_voice_feedback`, Thomas, 2026-12-26) with the transcript and the codes
   of what it refused. It only files a report, so unlike an act it still goes when he has gone on talking or a sound came after. It
-  goes once until he speaks again, and never because of a system note or a thread's text: after a note, after reading a
+  goes once for each thing he said, and not after a system note or thread text that needs his next words: after a note, after reading a
   whole message, a file or an earlier conversation, or after reading a thread's status on the phone, it needs his next words first, as
   acts do. It goes to the Switchboard owner's `/voice/feedback` with the voice token, never through the act gate, so
   it works when sending doesn't. Unsent feedback stays on the

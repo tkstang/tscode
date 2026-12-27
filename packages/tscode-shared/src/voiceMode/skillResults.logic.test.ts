@@ -121,9 +121,11 @@ describe("reading a launched skill's result (decision V4)", () => {
     expect(skillResultNote(watch(), item(), state(["/debrief"]))).toContain(
       "ended without a final message",
     );
-    // Not a repeat of what the run needs, which a stop check can add after its result.
-    const repeated = ["/debrief", "The debrief.", "Needs you: Review · a few minutes\nThe debrief"];
-    expect(skillResultNote(watch(), item(), state(repeated))).toContain('"The debrief."');
+    // A last message with only what the run needs comes with the reply before it.
+    const needs = "Needs you: Do · a few minutes\nRestart the phone";
+    const ended = skillResultNote(watch(), item(), state(["/debrief", "The debrief.", needs]));
+    expect(ended).toContain('"The debrief."');
+    expect(ended).toContain(JSON.stringify(needs));
     expect(skillResultNote(watch(), item(), "thread-unavailable")).toContain("look in T3");
   });
 });
