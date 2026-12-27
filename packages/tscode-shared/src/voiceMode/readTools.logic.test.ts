@@ -274,7 +274,7 @@ describe("read_thread", () => {
   it("reads a long message in parts with nothing lost, and no secret shown across an edge", async () => {
     const secret = "synthetic-value-0123456789";
     const filler = "x".repeat(3_990);
-    const text = `${filler} token=${secret} ${"Question. ".repeat(900)}🎤${"y".repeat(9_001)}`;
+    const text = `${filler};token=${secret} ${"Question. ".repeat(900)}🎤${"y".repeat(9_001)}`;
     const { read } = reader([text]);
     const first = await read();
     let all = first.text;
@@ -310,7 +310,7 @@ describe("read_thread", () => {
       { type: "image", id: "shot", name: "shot.png", mimeType: "image/png", sizeBytes: 9 },
     ];
     const text =
-      "See [the doc](docs/interview.md:12), `/Users/me/app/notes/a.txt`, ../other/b.md. Not https://github.com/me/app/blob/main/c.md";
+      "See [the doc](docs/interview.md:12), [plan](<docs/My files/plan.md>), `/Users/me/app/notes/a.txt`, _drafts/report.md, ../other/b.md and _emphasis/c.md_. Not https://github.com/me/app/blob/main/c.md";
     const { read, reads } = reader([{ id: "m", role: "assistant", at, text, attachments }], {
       "docs/interview.md": { text: "First question?", truncated: false },
       "notes/a.txt": { text: "password=hunter2", truncated: true },
@@ -322,11 +322,15 @@ describe("read_thread", () => {
     expect(files.map((file) => file.name)).toEqual([
       "pasted-text.txt",
       "docs/interview.md",
+      "docs/My files/plan.md",
       "/Users/me/app/notes/a.txt",
+      "_drafts/report.md",
       "../other/b.md",
+      "emphasis/c.md",
     ]);
     const opened = [];
-    for (const file of files) opened.push(await read({ item: file.item }));
+    for (const file of files.filter(({ name }) => !/plan|report|emphasis/u.test(name)))
+      opened.push(await read({ item: file.item }));
     expect(opened).toMatchObject([
       { text: "Pasted" },
       { text: "First question?", part: 1, parts: 1 },
@@ -351,19 +355,27 @@ describe("read_thread", () => {
     "~/.ssh/config",
     "~/.SSH/notes.md",
     "docs/../../.aws/notes.txt",
-    "~/.config/gh/hosts.yml",
-    "certs/server.pem",
-    "certs/server.key",
+    "~/.ßh/notes.txt",
     "keys/id_ed25519.txt",
-    "config/clientSecret.json",
-    "~/.netrc",
-    "/etc/hosts.conf",
+    "notes/paßword.txt",
+    "recovery-codes.txt",
+    "api_keys.csv",
   ])("never opens %s, though a message links to it", async (path) => {
     const { read, reads } = reader([`Read [this](${path})`]);
     const { files } = await read();
     expect(await read({ item: files?.[0]?.item })).toMatchObject({ error: "file-refused" });
     expect(reads.opened).toEqual([]);
   });
+
+  it.each(["~/.zshrc", "~/.claude/settings.json", ".git/config", "src/app.ts", "certs/server.pem"])(
+    "opens documents only, so not %s",
+    async (path) => {
+      const { read, reads } = reader([`Read [this](${path})`]);
+      const { files } = await read();
+      expect(await read({ item: files?.[0]?.item })).toMatchObject({ error: "file-not-document" });
+      expect(reads.opened).toEqual([]);
+    },
+  );
 
   it("says when the thread's machine is away", async () => {
     const { read } = reader(["Hello"], {}, { ...thread, environmentId: "dev" });

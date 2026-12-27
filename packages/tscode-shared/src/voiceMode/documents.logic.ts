@@ -29,7 +29,7 @@ export const READ_THREAD: RealtimeTool = {
   type: "function",
   name: "read_thread",
   description:
-    "Reads a message of a thread in full, or a text file a message links to or names. Without item: the thread's newest message. The result lists the message's files and the messages before it, each with an item: pass one to read it. Long text comes in parts: pass the same item and the next part to go on. It can't open web links, such as GitHub ones, or see images.",
+    "Reads a message of a thread in full, or a document (Markdown, text, HTML or CSV) a message links to or names. Without item: the thread's newest message. The result lists the message's files and the messages before it, each with an item: pass one to read it. Long text comes in parts: pass the same item and the next part to go on. It can't open web links, such as GitHub ones, or see images.",
   parameters: {
     type: "object",
     properties: {
@@ -45,7 +45,7 @@ export const READ_THREAD: RealtimeTool = {
 };
 
 export const READING_INSTRUCTIONS = [
-  "You can read any recent message of a thread in full, and the text files a message links to or names, with read_thread. Do that before you say you can't see something. Thomas can't paste or type into this conversation, so never ask him to: what he pasted or linked in a thread is there for you to read. You can't open web links or see images and screenshots; the thread's own agent can.",
+  "You can read any recent message of a thread in full, and the documents a message links to or names, with read_thread. Do that before you say you can't see something. Thomas can't paste or type into this conversation, so never ask him to: what he pasted or linked in a thread is there for you to read. You can't open web links or see images and screenshots; the thread's own agent can.",
   "When he wants to go through a document, read it, then take him through it one question or point at a time, in short spoken sentences, and wait for his answer. Read the next part when you reach it, not before.",
 ];
 export const READING_THEN_ACTING =
@@ -61,6 +61,8 @@ const HINTS = {
   "machine-away": "The thread's machine isn't connected, so nothing there can be read now.",
   "file-refused":
     "Its name or folder says it may hold passwords or keys, so voice never opens it. Tell Thomas that.",
+  "file-not-document":
+    "Voice only opens documents, such as Markdown, text, HTML or CSV, not code or settings. The thread's own agent can read it.",
   "file-outside":
     "It is a link to a file outside the thread's folder, or on a network drive, so voice doesn't open it. Tell Thomas that.",
   "file-missing": "There is no file at that path on the thread's machine. Tell Thomas that.",
@@ -227,10 +229,12 @@ export function filesOf(message: VoiceMessage): VoiceFile[] {
   };
   for (const href of extractMarkdownLinkHrefs(message.text)) add(href);
   for (const span of extractInlineCodeSpans(message.text)) add(inlineCodeFilePathCandidate(span));
-  for (const word of message.text.split(/\s+/u))
-    // A link's own source was read above.
-    if (!word.includes("]("))
-      add(inlineCodeFilePathCandidate(word.replace(/^[@("'“‘<[*_]+|[)"'”’>\],.;:!?*_]+$/gu, "")));
+  // Links were read above, and a path in one can hold spaces.
+  for (const word of message.text.replace(/\[[^\]]*\]\((?:<[^>]*>|[^)]*)\)/gu, " ").split(/\s+/u)) {
+    const bare = word.replace(/^[@("'“‘<[*]+|[)"'”’>\],.;:!?*]+$/gu, "");
+    // A folder may begin with one; only a pair is emphasis.
+    add(inlineCodeFilePathCandidate(bare.replace(/^(_+)(.+)\1$/u, "$2")));
+  }
   return [...attached, ...[...paths].map((path) => ({ path }))];
 }
 
@@ -241,46 +245,48 @@ async function readFile(
 ) {
   const unreadable = () => ({ error: "file-unreadable" as const });
   if (!("path" in file)) {
-    if (mayHoldCredentials(file.name)) return { error: "file-refused" as const };
+    const allowed = mayOpen(file.name);
+    if (allowed !== "yes") return { error: allowed };
     return reads.files.attachment(thread.environmentId, file).catch(unreadable);
   }
   const folder = reads.files.folder(thread.environmentId, thread.threadId);
   if (folder === undefined) return unreadable();
   const path = resolveMarkdownLinkPath(file.path, folder);
-  if (mayHoldCredentials(path)) return { error: "file-refused" as const };
+  const allowed = mayOpen(path);
+  if (allowed !== "yes") return { error: allowed };
   if (isNetworkPath(path)) return { error: "file-outside" as const };
   // Written relative, T3 says when a link takes it out of the folder.
   const target = workspaceRelativeFilePath(path, folder) ?? path;
   return reads.files.read(thread.environmentId, folder, target).catch(unreadable);
 }
 
+/** Only documents: code, settings and dotfiles are where secrets live, under too many names to list. */
+const DOCUMENT = /\.(?:md|mdx|markdown|txt|text|rst|adoc|org|html?|csv|tsv)$/u;
 const CREDENTIAL_FOLDER =
   /^(?:\.(?:ssh|gnupg|aws|azure|kube|docker|password-store|secrets?|credentials?|1password|op)|secrets?|credentials?|keychains|gcloud)$/u;
-const CREDENTIAL_PATH = /^(?:\/private)?\/(?:etc|proc|dev)\/|\/\.config\/(?:gh|op)\//u;
 const CREDENTIAL_NAME = new RegExp(
   [
-    // .env, .env.local, .envrc, prod.env
-    String.raw`^\.env|\.env(?:\.|$)`,
-    String.raw`secret|credential|passwo?r?d`,
+    String.raw`\.env(?:\.|$)`,
+    String.raw`secret|credential|passwo?r?d|vault[-_ ]?pass`,
     String.raw`^id_(?:rsa|dsa|ecdsa|ed25519)`,
     String.raw`(?:^|[^a-z])(?:api|private|access|signing|deploy)[-_. ]?keys?(?:[^a-z]|$)`,
-    String.raw`(?:^|[^a-z])service[-_ ]?account(?:[^a-z]|$)`,
-    String.raw`(?:^|[-_.])tokens?(?:\.(?:json|txt|ya?ml|toml))?$`,
-    String.raw`^[._]?(?:netrc|npmrc|pypirc|pgpass|htpasswd|my\.cnf|s3cfg|boto|dockercfg|terraformrc|claude\.json)$`,
-    String.raw`^auth\.json$|_history$`,
-    String.raw`\.(?:pem|key|p8|p12|pfx|ppk|jks|keystore|kdbx?|gpg|ovpn|tfstate|tfvars|keychain(?:-db)?)(?:\.|$)`,
+    String.raw`(?:^|[-_. ])(?:tokens?|keys?|creds?|cookies?)\.[a-z]+$`,
+    String.raw`(?:recovery|backup)[-_ ]?codes?|seed[-_ ]?phrase`,
+    String.raw`(?:bitwarden|lastpass|1password).*\.csv$`,
   ].join("|"),
   "u",
 );
 
-/** Whether a path's name or folders say it may hold credentials. It refuses too much on purpose. */
-export function mayHoldCredentials(path: string): boolean {
+/** Whether voice may open a path: a document whose name and folders don't suggest credentials. */
+export function mayOpen(path: string): "yes" | "file-not-document" | "file-refused" {
   // As a Mac or Windows would match it: any case, any spelling of a letter, no trailing dots.
-  const plain = path.normalize("NFKC").toLowerCase().replaceAll("\\", "/");
+  const plain = path.normalize("NFKC").toUpperCase().toLowerCase().replaceAll("\\", "/");
   const segments = plain.split("/").map((segment) => segment.replace(/[. ]+$/u, ""));
-  return (
-    CREDENTIAL_PATH.test(plain) ||
+  const name = segments.at(-1) ?? "";
+  if (
     segments.slice(0, -1).some((segment) => CREDENTIAL_FOLDER.test(segment)) ||
-    CREDENTIAL_NAME.test(segments.at(-1) ?? "")
-  );
+    CREDENTIAL_NAME.test(name)
+  )
+    return "file-refused";
+  return DOCUMENT.test(name) ? "yes" : "file-not-document";
 }

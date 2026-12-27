@@ -62,7 +62,8 @@ too, from their live tests. The rest carries over from Switchboard or is an agen
 - **Describing a thread is enough.** Voice offers its best guess ("Voice in T3, right?") or names the
   close matches, and never asks for an exact title (2026-12-21: it had made Thomas recite one).
 - **Voice reads whole messages and linked files** (`read_thread`, Thomas, 2026-12-27). A status gives only how the last 3 messages begin. This gives any of a thread's recent
-  messages in full, newest first, and the text files a message links to, names by path or carries, a part at a time.
+  messages in full, newest first, and the documents a message links to, names by path or carries, a part at a time. Of
+  more than 20 files in one message, only the first 20 can be opened.
   A long paste is such a file: the composer sends 32 KB or more as `pasted-text.txt`. So voice can take him through a
   document question by question and send his answers. It is told to look before saying it can't see something, and
   never to ask him to paste into voice.
@@ -204,11 +205,14 @@ If the page can't tell which turn a response answers, that response can't act. T
 
 - **Only files a message names.** The model picks a file by a handle the page issued (`f1`) and has no way to give a path,
   so text it read can't send it to another file. A file named only inside another file can't be opened.
-- **Nothing that looks like it holds credentials,** since an agent's message could name one: `.env` files, key files,
-  anything in folders such as `.ssh`, and names with words like "secret" or "password". It refuses too much on purpose.
-  The rules are `mayHoldCredentials` in `documents.logic.ts`.
+- **Only documents:** Markdown, text, HTML, CSV and alike (`mayOpen` in `documents.logic.ts`), never code, settings or
+  dotfiles. An agent's message could name any file, and a list of the ones that hold secrets missed dozens
+  (2026-12-27), so the list is of what may be read. Don't widen it to code or JSON.
+- **Nor a document that looks like it holds credentials:** one in a folder such as `.ssh`, or named with a word like
+  "secret", "password" or "recovery code". This also refuses some harmless ones.
 - **No link that leads out of the thread's folder.** T3 reports that only for paths inside the folder. A link at an
-  absolute path elsewhere is followed, and only the name in the message is judged.
+  absolute path elsewhere is followed. In both cases only the name in the message is judged, so a link called
+  `notes.md` that leads to a settings file is read. T3 would have to report the real path to close that.
 - **Then his next words.** After `read_thread` gives any text, no act goes until he speaks again, on every client. A
   status on the Mac doesn't need that.
 
