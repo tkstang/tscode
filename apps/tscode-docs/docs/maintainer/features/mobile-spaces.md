@@ -41,6 +41,19 @@ Group links are sent once there has been one.
 Update the running service before installing a build that sends a new document. An older service answers
 without CORS headers, and the settings page then says it can't reach the endpoint.
 
+## Versions and older copies
+
+The service gives each document a version and keeps the 50 copies before the current one, so that a second Mac can
+edit later without overwriting changes it hasn't seen. The app doesn't use versions yet: it still publishes without one,
+and the service accepts that unless it is told to require them. Its README has the headers and files. An older copy goes back with
+`restore.ts` beside the service, never by renaming a file: only the service can tell when someone changes the document at that moment.
+
+- **Versions travel in headers.** Installed readers reject a document with a field they don't know.
+- **A version is a random id for each accepted write, not a hash of the content.** Otherwise a late request could
+  be accepted after a change was undone or the same content was sent again.
+- **The document is the truth, not the version file.** The service compares the two on start and on each request. So a crash halfway through a
+  write, a document replaced by hand and a write by the older service all end with a version that fits the document.
+
 ## Check a change
 
 Run `fork/check.sh` for the web client, shared runtime and isolated service tests. With disposable profiles

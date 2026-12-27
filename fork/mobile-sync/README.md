@@ -1,6 +1,7 @@
 # Optional Space snapshot service
 
-Run one Node 24 process per file from a checkout with workspace dependencies installed.
+Run one Node 24 process per file from a checkout with workspace dependencies installed. Never let two use the same files:
+nothing guards against it when their ports differ, and they would overwrite each other's changes.
 Set these environment variables privately before launching.
 
 - `SPACES_FILE` is an absolute file path in an existing private directory outside the checkout. Group links and superpins are kept beside it, in `spaces.groups.json` and `spaces.superpins.json` for `spaces.json`.
@@ -10,11 +11,87 @@ Set these environment variables privately before launching.
 
 Launch with `node fork/mobile-sync/server.ts`. Send credentials as `Authorization: Bearer <token>`.
 The publisher uses the write token for `PUT /spaces` with a complete version 1 JSON snapshot
-(up to 1 MiB). Success returns 204 after atomic replacement with mode 0600.
+(up to 1 MiB). Success returns 204. A changed document is replaced in one step
+by a file with mode 0600. Sending the same content again leaves the file and its mode alone.
 Invalid or oversized uploads return 400 or 413 and preserve the previous snapshot.
 The phone uses the read token for `GET /spaces` (200 JSON, or 404 before the first publish).
+The write token can read too. The read token can never write.
 `/groups` works the same way for which thread group sits inside which: `{"version":1,"outer":{"<inner>":"<outer>"}}`, and `/superpins` for
 superpinned threads in order: `{"version":1,"threadKeys":["<environment>:<thread>"]}`.
 Browser preflight uses `OPTIONS /spaces` without a token.
+
+## Without a checkout
+
+The service and the command that puts an older copy back can each be bundled into one file, for a machine that has only Node 24.
+Run this in the checkout, with a folder of your choice:
+
+```sh
+for name in server restore; do
+  scripts/node_modules/.bin/esbuild "fork/mobile-sync/$name.ts" \
+    --bundle --platform=node --format=esm --outfile="/path/to/folder/$name.mjs"
+done
+```
+
+Then use `server.mjs` and `restore.mjs` wherever this page names the `.ts` files.
+
+## Versions
+
+Each of the three documents has a version of its own, so an app can make sure it doesn't overwrite a change it
+hasn't seen. No released app sends these headers yet. Apps that don't know them keep working, and the JSON is the same.
+
+| Request | Headers                                                                                                       | Answer                                                                                                                                                                                                                                                                                                                                                            |
+| ------- | ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`   | none                                                                                                          | `ETag: "<version>"` and `Spaces-Versions: optional` or `required`. With the write token also `Spaces-Accepted: <mac>.<send>, …`, the last accepted send of each of the 20 Macs that sent most recently. It is there even when empty, so an app can tell that it holds the write token. A 404 has the same headers without `ETag`, and `Spaces-Accepted` is empty. |
+| `PUT`   | `If-Match: "<version>"`, or `If-None-Match: *` when there is no document yet, and `Spaces-Send: <mac>.<send>` | 204 with the new `ETag`. 412 if that isn't the current version, and nothing changes. 400 without a valid `Spaces-Send`, and nothing changes.                                                                                                                                                                                                                      |
+| `PUT`   | no version                                                                                                    | 204 as before, or 428 when versions are required, and nothing changes.                                                                                                                                                                                                                                                                                            |
+
+`<mac>` and `<send>` are lowercase random UUIDs: `<mac>` stays the same for one browser profile, `<send>` is new for each send.
+Take the new version from the answer to the `PUT` itself. A later `GET` can already show someone else's change.
+Every accepted `PUT` makes a new version, also with the content that is already there. So after a lost answer, sending
+again shuts out the first request if it is still under way. The same content takes no place among the older copies.
+
+**Require versions** by creating an empty file `spaces.versions-required` beside `spaces.json`. Remove it to make them
+optional again. It counts for all three documents, from the next request on, without a restart.
+
+## Files
+
+For `spaces.json`, and in the same way for `spaces.groups.json` and `spaces.superpins.json`:
+
+- `spaces.json` is the document, in the same form as before versions.
+- `spaces.versions.json` holds its version, a hash of the document it belongs to and the accepted sends. If it is missing,
+  malformed or doesn't fit the document, the service gives the document a new version and forgets the sends. Don't edit it.
+- `spaces.history/` holds the current copy and the 50 before it. The highest number is normally the current one.
+
+**To put an older copy back,** keep the service running and name the copy. The command uses the same environment variables
+as the service. If they are in a private file, let Node read it, so that no token is printed or on the command line:
+
+```sh
+node --env-file=/path/to/service.env fork/mobile-sync/restore.ts /path/to/spaces.history/00000012.json
+```
+
+Each line of that file is `NAME=value`. `export` in front, quotes around the value and a comment after it are fine. Node doesn't run
+the file as a shell does: `$OTHER`, `$(command)` and `~` stay as they are, and `NAME=value; export NAME` gives a wrong value.
+A variable that is already set in your shell wins over the file, so unset the `SPACES_…` ones first.
+
+It sends the copy to the service as a normal change, for the document whose folder the copy is in. The copy it replaces stays
+in the history. If someone changes the document at that moment, it changes nothing and says so. Don't rename a copy over the
+document yourself: that can overwrite a change without anyone noticing.
+
+**If a document is damaged,** reads and writes with a version answer 500, and the command can't help. Only then put a good
+copy over it by hand, with the service stopped, or you could overwrite a change that arrives meanwhile. The document
+gets its version when the service starts again:
+
+```sh
+cp spaces.history/00000012.json spaces.json.new
+mv spaces.json.new spaces.json
+```
+
+A write without a version still replaces a damaged document while versions are optional. If a document is deleted, its
+version and sends are gone too.
+
+**Never start an older version of this service once an app edits with versions.** It ignores them and would replace
+a newer change. While only one publisher writes, and without versions, going back is safe.
+
+## Test
 
 Run `node --test fork/mobile-sync/server.test.ts` for an isolated loopback test with temporary storage.

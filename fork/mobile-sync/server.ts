@@ -7,8 +7,14 @@ import * as NodePath from "node:path";
 import { parseGroupLinks } from "../../packages/tscode-shared/src/mobileSpaces/groupLinks.ts";
 import { parseSpaceSnapshot } from "../../packages/tscode-shared/src/mobileSpaces/snapshot.ts";
 import { parseSuperpins } from "../../packages/tscode-shared/src/mobileSpaces/superpins.ts";
+import { beside } from "./beside.ts";
 
 const maxBytes = 1024 * 1024;
+const olderCopies = 50;
+const listedMacs = 20;
+const uuid = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
+const versionShape = new RegExp(`^${uuid}$`);
+const sendShape = new RegExp(`^${uuid}\\.${uuid}$`);
 
 function validate(bytes: Buffer, parse: (value: unknown) => object | null) {
   try {
@@ -23,11 +29,161 @@ function validate(bytes: Buffer, parse: (value: unknown) => object | null) {
 function replace(file: string, data: Buffer) {
   const temp = file + "." + NodeCrypto.randomUUID();
   try {
-    NodeFS.writeFileSync(temp, data, { flag: "wx", mode: 0o600 });
+    NodeFS.writeFileSync(temp, data, { flag: "wx", mode: 0o600, flush: true });
     NodeFS.renameSync(temp, file);
-  } finally {
+  } catch (error) {
     NodeFS.rmSync(temp, { force: true });
+    throw error;
   }
+}
+
+interface Entry {
+  readonly version: string;
+  /** Hash of the document this entry belongs to. */
+  readonly hash: string;
+  /** Number of its copy in the history folder. */
+  readonly copy: number;
+  /** The last accepted `<mac>.<send>` of each Mac, the most recent last. */
+  readonly sends: readonly string[];
+}
+
+function isEntry(value: unknown): value is Entry {
+  if (!value || typeof value !== "object") return false;
+  const { version, hash, copy, sends } = value as Partial<Record<keyof Entry, unknown>>;
+  return (
+    typeof version === "string" &&
+    versionShape.test(version) &&
+    typeof hash === "string" &&
+    Number.isSafeInteger(copy) &&
+    Array.isArray(sends) &&
+    sends.every((send) => typeof send === "string" && sendShape.test(send))
+  );
+}
+
+interface Current {
+  readonly data: Buffer;
+  /** The document as readers get it. */
+  readonly body: Buffer;
+  readonly entry: Entry;
+}
+
+/**
+ * A document, its version and its older copies. During a write the state file holds the new entry and
+ * the current one, and the one whose hash fits the document counts. So a crash at any point leaves
+ * either the old document with its version or the new one with its version and send.
+ */
+function versionedDocument(file: string, parse: (value: unknown) => object | null) {
+  const stateFile = beside(file, ".versions.json");
+  const history = beside(file, ".history");
+  const copyFile = (copy: number) =>
+    NodePath.join(history, String(copy).padStart(8, "0") + ".json");
+  const hashOf = (data: Buffer) => NodeCrypto.createHash("sha256").update(data).digest("hex");
+  const saveState = (entries: readonly Entry[]) =>
+    replace(stateFile, Buffer.from(JSON.stringify(entries)));
+
+  /** Empty when missing or malformed. A file that can't be read is an error, not a missing one. */
+  function readState(): readonly Entry[] {
+    if (!NodeFS.statSync(stateFile, { throwIfNoEntry: false })) return [];
+    const text = NodeFS.readFileSync(stateFile, "utf8");
+    try {
+      const value: unknown = JSON.parse(text);
+      return Array.isArray(value) && value.every(isEntry) ? value : [];
+    } catch {
+      return [];
+    }
+  }
+
+  const copies = () =>
+    NodeFS.readdirSync(history)
+      .filter((name) => /^\d{8}\.json$/.test(name))
+      .map((name) => Number.parseInt(name, 10))
+      .toSorted((a, b) => a - b);
+
+  function hasCopy(copy: number, data: Buffer) {
+    try {
+      return NodeFS.readFileSync(copyFile(copy)).equals(data);
+    } catch {
+      return false;
+    }
+  }
+
+  /** Numbered after the copies the state knows, so it replaces one that a failed attempt left there. */
+  function saveCopy(data: Buffer, entries: readonly Entry[]) {
+    NodeFS.mkdirSync(history, { recursive: true, mode: 0o700 });
+    let last = Math.max(0, ...entries.map((entry) => entry.copy));
+    if (last === 0) {
+      last = copies().at(-1) ?? 0;
+      if (hasCopy(last, data)) return last;
+    }
+    replace(copyFile(last + 1), data);
+    return last + 1;
+  }
+
+  /**
+   * The document is saved already, so a failure here changes no answer. The next request tidies the
+   * state again, and the next change removes the oldest copies.
+   */
+  function tidy(current: Entry, entries: readonly Entry[]) {
+    try {
+      // The newer entry never became the document. Its copy must not count as an older one.
+      if (entries.some((entry) => entry.copy > current.copy)) {
+        for (const copy of copies()) if (copy > current.copy) NodeFS.rmSync(copyFile(copy));
+      }
+      if (entries.length > 1) saveState([current]);
+      for (const copy of copies().slice(0, -(olderCopies + 1))) NodeFS.rmSync(copyFile(copy));
+    } catch {}
+  }
+
+  return {
+    /** `null` without a document. One that something else changed gets a new version here. */
+    read(): Current | "damaged" | null {
+      const stat = NodeFS.statSync(file, { throwIfNoEntry: false });
+      if (!stat) {
+        // The same content put back later is a new change, so its old version must not count again.
+        NodeFS.rmSync(stateFile, { force: true });
+        return null;
+      }
+      if (stat.size > maxBytes) return "damaged";
+      const data = NodeFS.readFileSync(file);
+      const body = validate(data, parse);
+      if (!body || body.length > maxBytes) return "damaged";
+      const hash = hashOf(data);
+      const entries = readState();
+      const known = entries.find((entry) => entry.hash === hash);
+      if (known) {
+        if (entries.length > 1) tidy(known, entries);
+        return { data, body, entry: known };
+      }
+      const copy = saveCopy(data, entries);
+      const entry = { version: NodeCrypto.randomUUID(), hash, copy, sends: [] };
+      saveState([entry]);
+      tidy(entry, [entry]);
+      return { data, body, entry };
+    },
+    write(data: Buffer, current: Current | null, send: string | undefined): Entry {
+      const hash = hashOf(data);
+      const mac = send?.split(".")[0];
+      const sends = (current?.entry.sends ?? []).filter((other) => other.split(".")[0] !== mac);
+      if (send) sends.push(send);
+      const changed = { version: NodeCrypto.randomUUID(), hash, sends: sends.slice(-listedMacs) };
+      if (current?.entry.hash === hash) {
+        // A new version all the same: sending again must shut out an earlier request still under way.
+        const entry = { ...current.entry, ...changed };
+        saveState([entry]);
+        return entry;
+      }
+      const older = current ? [current.entry] : [];
+      const entry = { ...changed, copy: saveCopy(data, older) };
+      if (current && !hasCopy(current.entry.copy, current.data)) {
+        replace(copyFile(current.entry.copy), current.data);
+      }
+      saveState([entry, ...older]);
+      // From here on the change is made, whatever happens to the rest.
+      replace(file, data);
+      tidy(entry, [entry, ...older]);
+      return entry;
+    },
+  };
 }
 
 export function createSpaceServer(env: NodeJS.ProcessEnv) {
@@ -40,12 +196,19 @@ export function createSpaceServer(env: NodeJS.ProcessEnv) {
   }
   if (!file || !NodePath.isAbsolute(file)) throw new Error("Set an absolute SPACES_FILE path.");
   // Group links and superpins have files of their own: iPhone builds reject a snapshot with unknown fields.
-  const beside = (name: string) => file.replace(/(?:\.json)?$/u, `.${name}.json`);
+  const open = (file: string, parse: (value: unknown) => object | null) => ({
+    document: versionedDocument(file, parse),
+    parse,
+  });
   const documents = new Map([
-    ["/spaces", { file, parse: parseSpaceSnapshot }],
-    ["/superpins", { file: beside("superpins"), parse: parseSuperpins }],
-    ["/groups", { file: beside("groups"), parse: parseGroupLinks }],
-  ] as const);
+    ["/spaces", open(file, parseSpaceSnapshot)],
+    ["/superpins", open(beside(file, ".superpins.json"), parseSuperpins)],
+    ["/groups", open(beside(file, ".groups.json"), parseGroupLinks)],
+  ]);
+  const requireFile = beside(file, ".versions-required");
+  /** Throws if it can't tell, so a failing disk never makes versions optional. */
+  const versionsRequired = () =>
+    NodeFS.lstatSync(requireFile, { throwIfNoEntry: false }) !== undefined;
   const origins = (env.SPACES_ORIGINS ?? "")
     .split(",")
     .map((s) => s.trim())
@@ -59,16 +222,16 @@ export function createSpaceServer(env: NodeJS.ProcessEnv) {
     }
   }
 
-  return NodeHttp.createServer(async (req, res) => {
+  const server = NodeHttp.createServer(async (req, res) => {
     const finish = (status: number, body?: Buffer) => {
       res.writeHead(status);
       res.end(body);
     };
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Vary", "Origin");
-    const target = documents.get(req.url as "/spaces");
+    const target = documents.get(req.url ?? "");
     if (!target) return finish(404);
-    const { file, parse } = target;
+    const { document, parse } = target;
     const origin = req.headers.origin;
     if (origin !== undefined) {
       if (!origins.includes(origin)) return finish(403);
@@ -77,27 +240,35 @@ export function createSpaceServer(env: NodeJS.ProcessEnv) {
       // Desktop strips its synthetic Origin on remote requests, but Chromium still checks CORS.
       res.setHeader("Access-Control-Allow-Origin", desktop);
     }
+    res.setHeader("Access-Control-Expose-Headers", "ETag, Spaces-Accepted, Spaces-Versions");
     if (req.method === "OPTIONS") {
       res.setHeader("Access-Control-Allow-Methods", "GET, PUT");
-      res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
+      res.setHeader(
+        "Access-Control-Allow-Headers",
+        "Authorization, Content-Type, If-Match, If-None-Match, Spaces-Send",
+      );
       return finish(204);
     }
     if (req.method !== "GET" && req.method !== "PUT") return finish(405);
-    const expected = Buffer.from("Bearer " + (req.method === "GET" ? read : write));
     const supplied = Buffer.from(req.headers.authorization ?? "");
-    if (expected.length !== supplied.length || !NodeCrypto.timingSafeEqual(expected, supplied)) {
-      return finish(401);
-    }
+    const holds = (token: string) => {
+      const expected = Buffer.from("Bearer " + token);
+      return expected.length === supplied.length && NodeCrypto.timingSafeEqual(expected, supplied);
+    };
+    const writer = holds(write);
+    if (!writer && !(req.method === "GET" && holds(read))) return finish(401);
 
     try {
       if (req.method === "GET") {
-        const stat = NodeFS.statSync(file, { throwIfNoEntry: false });
-        if (!stat) return finish(404);
-        if (!stat.isFile() || stat.size > maxBytes) return finish(500);
-        const data = validate(NodeFS.readFileSync(file), parse);
-        if (!data || data.length > maxBytes) return finish(500);
+        res.setHeader("Spaces-Versions", versionsRequired() ? "required" : "optional");
+        const current = document.read();
+        if (current === "damaged") return finish(500);
+        // Sent even when empty: it is how an app can tell that it holds the write token.
+        if (writer) res.setHeader("Spaces-Accepted", current?.entry.sends.join(", ") ?? "");
+        if (!current) return finish(404);
+        res.setHeader("ETag", `"${current.entry.version}"`);
         res.setHeader("Content-Type", "application/json");
-        return finish(200, data);
+        return finish(200, current.body);
       }
 
       if (Number(req.headers["content-length"]) > maxBytes) return finish(413);
@@ -111,13 +282,40 @@ export function createSpaceServer(env: NodeJS.ProcessEnv) {
       const data = validate(Buffer.concat(chunks), parse);
       if (!data) return finish(400);
       if (data.length > maxBytes) return finish(413);
-      // One process owns the files. Synchronous replacement serializes completed uploads.
-      replace(file, data);
+
+      const { "if-match": match, "if-none-match": noneMatch } = req.headers;
+      const versioned = match !== undefined || noneMatch !== undefined;
+      const send = req.headers["spaces-send"]?.toString();
+      if (send === undefined ? versioned : !sendShape.test(send)) return finish(400);
+      if (!versioned && versionsRequired()) return finish(428);
+      // One process owns the files. From here on nothing waits, so no other upload can come between.
+      const found = document.read();
+      if (found === "damaged" && versioned) return finish(500);
+      // A write without a version replaces a damaged document, as it did before versions.
+      const current = found === "damaged" ? null : found;
+      if (match !== undefined && match !== (current && `"${current.entry.version}"`)) {
+        return finish(412);
+      }
+      if (noneMatch !== undefined && (noneMatch !== "*" || current)) return finish(412);
+      const { version } = document.write(data, current, send);
+      res.setHeader("ETag", `"${version}"`);
       return finish(204);
     } catch {
       return finish(500);
     }
   });
+  // Finish an interrupted write now: a copy put back on top of it would look like the one before it.
+  // Only once the port is ours, so a second start by mistake doesn't touch the files.
+  server.once("listening", () => {
+    for (const { document } of documents.values()) {
+      try {
+        document.read();
+      } catch {
+        // Requests for this document try again and answer 500 until it works.
+      }
+    }
+  });
+  return server;
 }
 
 if (import.meta.main) {
