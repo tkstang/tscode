@@ -2,6 +2,7 @@
 // Custom (tkstang/voice): reading a voice-launched skill's result when its thread finishes
 // (decision V4). See fork/features/voice.md.
 import { field, FIELDS } from "./fields.logic.ts";
+import { lastReply } from "./readTools.logic.ts";
 import {
   NEEDS_YOU,
   runOver,
@@ -82,7 +83,9 @@ export function skillResultNote(
   if (state === "thread-unavailable") {
     return `${skillRun(watch, item)} may have finished, but its thread couldn't be read. Tell Thomas you can't confirm it, and to look in T3.`;
   }
-  const last = launchedRunMessages(state).findLast((message) => message.role === "assistant");
+  const messages = launchedRunMessages(state);
+  const end = messages.findLastIndex((message) => message.role === "assistant");
+  const last = messages[lastReply(messages.slice(0, end + 1)).at];
   if (last === undefined) return `${done} It ended without a final message; tell Thomas.`;
   // JSON keeps the text inside its quotes whatever it contains, without dropping any of it.
   const answer = JSON.stringify(field("skillAnswer", last.text.slice(0, FIELDS.skillAnswer.read)));

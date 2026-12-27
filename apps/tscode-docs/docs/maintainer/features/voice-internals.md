@@ -309,7 +309,7 @@ even if one is named. `focus_thread` only changes a default: a focused session c
   which the page cuts down. An excerpt that was clipped says `cut`, here and in a recap.
 - **The last reply** (`lastReply`) is the newest message, unless that holds only `Needs you:` lines as `replyNeeds.logic.ts` reads them.
   Then it is the newest message before it that says more, in the same run and with no words of Thomas's between, and the
-  repeat goes along as `closing`. `read_thread` without an item starts there, and a status ends there.
+  repeat goes along as `closing`. `read_thread` without an item starts there, a status ends there, and a finished skill's result is that reply.
 - **`read_thread`** makes the same request for a message. Handles (`m1`, `f2`) belong to the session, and `documents.logic.ts`
   finds a message's files with T3's own link rules. A file comes from `projects.readFile` in the thread's folder, on
   whichever machine that is; a pasted or attached one is downloaded by a signed URL. Both stop at 1 MB. The text is masked whole and then
