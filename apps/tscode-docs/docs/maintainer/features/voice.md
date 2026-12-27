@@ -70,8 +70,8 @@ too, from their live tests. The rest carries over from Switchboard or is an agen
 - **"This one" is the thread open on screen** (`get_open_thread`, Thomas, 2026-12-27). In a session about everything, "this
   thread" or "the one I have open" means the thread open in the main window, or the T3 row open in Home's Inbox. The page
   notes on this device which one is open as he begins to speak, so a click afterwards can't send his words elsewhere. Its
-  title goes to OpenAI only when he refers to it. If he changed threads between parts of one request, or may mean the one
-  just discussed, voice asks. It also says when nothing was open, or when the row is another app's session. An act on it is an
+  title goes to OpenAI only when he refers to it. If he changed threads between parts of one request, a slow connection makes it
+  uncertain, or he may mean the one just discussed, voice asks. It also says when nothing was open, or when the row is another app's session. An act on it is an
   ordinary `take_action`.
 - **The open thread goes by the list of the other reads.** One Home leaves out, or an archived one, isn't named: voice says it
   can't be used. A hidden thread that is **Blocked** is within voice's reach, by this and every other read, because Home lists it.

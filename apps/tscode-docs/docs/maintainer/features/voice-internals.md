@@ -301,7 +301,7 @@ even if one is named. `focus_thread` only changes a default: a focused session c
 - **Stated needs** come from replies the client has read already. Its `replies` gives the threads marked by `markReplyAsk`,
   apart from the unmarked ones every other read uses, and those not read yet. `voiceStatedNeeds` keeps the marks with
   `replyNeeds`, unless he has written since the run ended. Only `get_attention` asks for them, and gives them to the model as
-  `statedNeeds`, the most urgent first, for threads in `items()`. Unread replies on a connected machine make the coverage partial.
+  `statedNeeds`, the most urgent first, for threads in `items()`. Unread replies on a connected machine, a hidden thread's too, make the coverage partial.
 - **Hidden threads** are left out by the same hook Home uses, `useHomeThreadFilter`. `VoiceModeThreadFilter` runs it
   while voice does and hands over the threads Home lists. A thread the rules haven't judged yet is left out, unless it waits on Thomas. Searches and recaps check the list again after their reads, so hiding a thread takes effect at once.
 - **`items()` and `reachable()`** are the two lists in `VoiceReads`. Anything that brings threads up uses `items()`.
@@ -310,8 +310,8 @@ even if one is named. `focus_thread` only changes a default: a focused session c
   keeps what the client's `openThread` says: on the web, the main window's route or the Inbox's selected row
   (`voiceModeOpenThread.ts`). The call gets the note of the turn its response answers, or of the last one before with words. A
   turn that began before voice had said anything to the one before it `joins` it, since one answer covers both; if their notes
-  differ, the model gets `open-thread-changed` and has to ask. That goes too for turns voice met with silence. With no turn it
-  gets `open-thread-unknown`. The thread has to be in `items()` at that moment; otherwise it gets `open-thread-unavailable` and
+  differ, the model gets `open-thread-changed` and has to ask. Voice's words or its silence end that. With no turn, or one reported
+  over a second after it began (`SCREEN_NOTE_MS`), when he may have opened another thread, it gets `open-thread-unknown`. The thread has to be in `items()` at that moment; otherwise it gets `open-thread-unavailable` and
   no title. Without `openThread`, neither the tool nor its instruction exists.
 - **`find_threads`** scores words shared with the title, project and machine. If the description has a word of
   three
@@ -472,32 +472,33 @@ prompt, never in a chat, a log or this repository.
 
 ## Every timing and limit
 
-| What                               | Value                                 | Where                                                                   |
-| ---------------------------------- | ------------------------------------- | ----------------------------------------------------------------------- |
-| Silence that ends a turn           | 500 ms                                | `SERVER_VAD`, `realtime.logic.ts`                                       |
-| Audio kept from before speech      | 300 ms                                | same                                                                    |
-| Speech threshold                   | 0.7                                   | same                                                                    |
-| Sound over voice that cuts it      | 800 ms, plus the silence above        | `CUT_SOUND_MS`, `session.logic.ts`                                      |
-| Words over voice that cut it       | 4                                     | `LONG_UTTERANCE_WORDS`, `echo.logic.ts`                                 |
-| Voice's tail, still over it        | 150 ms                                | `VOICE_TAIL_MS`, same                                                   |
-| Transcript overdue                 | 1.5 s after the turn ends             | `TRANSCRIPT_WAIT_MS`, `session.logic.ts`                                |
-| Refused request made again         | 1 s, or when a response ends          | `REFUSED_RETRY_MS`, same                                                |
-| Microphone frame                   | 40 ms; over 16 KB is silently dropped | `FRAME_MS`, `pcm.logic.ts`; `MAX_AUDIO_FRAME_BYTES`, `session.logic.ts` |
-| Played report                      | about 100 ms                          | `REPORT_EVERY_MS`, `playbackWorklet.ts`                                 |
-| Assumed microphone latency         | 150 ms                                | `voiceModeAudio.ts`                                                     |
-| Echo guard after the assistant     | 300 ms                                | `session.logic.ts`                                                      |
-| Extra after an interruption        | 500 ms                                | same                                                                    |
-| An act's wait for a transcript     | 2 s                                   | `latestUserTurn`, same                                                  |
-| Quiet before system notes are sent | 1.5 s                                 | `NOTE_QUIET_MS`, same                                                   |
-| Idle end, session limit            | 2 min, 30 min                         | same                                                                    |
-| Key request, socket, configuration | 15 s, 10 s, 15 s                      | `keyEndpoint.logic.ts`, `realtimeSocket.ts`, `session.logic.ts`         |
-| The same message again is a repeat | 10 s                                  | `SAME_AGAIN_MS`, `acts.logic.ts`                                        |
-| Acts per turn                      | 3                                     | `ACTS_PER_TURN`, `gate.logic.ts`                                        |
-| Message, prompt or answer text     | 2,000 characters                      | `VOICE_TEXT_MAX`, `intents.logic.ts`                                    |
-| Acts shown                         | last 3; the repeat check keeps more   | `KEPT`, `acts.logic.ts`                                                 |
-| Captions shown                     | 40                                    | `voiceMode.ts`                                                          |
-| Captions copied or kept            | 200                                   | `KEPT_LINES`, `talks.logic.ts`                                          |
-| Sessions measured                  | last 50                               | `voiceModeMeasures.ts`                                                  |
+| What                                                          | Value                                 | Where                                                                   |
+| ------------------------------------------------------------- | ------------------------------------- | ----------------------------------------------------------------------- |
+| Silence that ends a turn                                      | 500 ms                                | `SERVER_VAD`, `realtime.logic.ts`                                       |
+| Audio kept from before speech                                 | 300 ms                                | same                                                                    |
+| Speech threshold                                              | 0.7                                   | same                                                                    |
+| Sound over voice that cuts it                                 | 800 ms, plus the silence above        | `CUT_SOUND_MS`, `session.logic.ts`                                      |
+| Words over voice that cut it                                  | 4                                     | `LONG_UTTERANCE_WORDS`, `echo.logic.ts`                                 |
+| Voice's tail, still over it                                   | 150 ms                                | `VOICE_TAIL_MS`, same                                                   |
+| Transcript overdue                                            | 1.5 s after the turn ends             | `TRANSCRIPT_WAIT_MS`, `session.logic.ts`                                |
+| Refused request made again                                    | 1 s, or when a response ends          | `REFUSED_RETRY_MS`, same                                                |
+| Microphone frame                                              | 40 ms; over 16 KB is silently dropped | `FRAME_MS`, `pcm.logic.ts`; `MAX_AUDIO_FRAME_BYTES`, `session.logic.ts` |
+| Played report                                                 | about 100 ms                          | `REPORT_EVERY_MS`, `playbackWorklet.ts`                                 |
+| Assumed microphone latency                                    | 150 ms                                | `voiceModeAudio.ts`                                                     |
+| Echo guard after the assistant                                | 300 ms                                | `session.logic.ts`                                                      |
+| Extra after an interruption                                   | 500 ms                                | same                                                                    |
+| An act's wait for a transcript                                | 2 s                                   | `latestUserTurn`, same                                                  |
+| Quiet before system notes are sent                            | 1.5 s                                 | `NOTE_QUIET_MS`, same                                                   |
+| Latest report of speech that still says which thread was open | 1 s after it began                    | `SCREEN_NOTE_MS`, same                                                  |
+| Idle end, session limit                                       | 2 min, 30 min                         | same                                                                    |
+| Key request, socket, configuration                            | 15 s, 10 s, 15 s                      | `keyEndpoint.logic.ts`, `realtimeSocket.ts`, `session.logic.ts`         |
+| The same message again is a repeat                            | 10 s                                  | `SAME_AGAIN_MS`, `acts.logic.ts`                                        |
+| Acts per turn                                                 | 3                                     | `ACTS_PER_TURN`, `gate.logic.ts`                                        |
+| Message, prompt or answer text                                | 2,000 characters                      | `VOICE_TEXT_MAX`, `intents.logic.ts`                                    |
+| Acts shown                                                    | last 3; the repeat check keeps more   | `KEPT`, `acts.logic.ts`                                                 |
+| Captions shown                                                | 40                                    | `voiceMode.ts`                                                          |
+| Captions copied or kept                                       | 200                                   | `KEPT_LINES`, `talks.logic.ts`                                          |
+| Sessions measured                                             | last 50                               | `voiceModeMeasures.ts`                                                  |
 
 The prefix, the echo guard, the extra after an interruption and the acts per turn
 are safety limits. Changing one needs Thomas and a review by a different model.

@@ -126,7 +126,7 @@ describe("get_attention", () => {
           ["studio:b", needs("approve", false, "Ship with token=abc123secret")],
           ["studio:h", needs("approve", false, "Something hidden")],
         ]),
-        unread: new Set(["studio:e"]),
+        unreadOn: new Set(["studio"]),
       }),
     };
     const handles = new HandleTable();

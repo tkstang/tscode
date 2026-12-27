@@ -34,7 +34,6 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import {
-  threadItemKey,
   voiceListedItems,
   voiceStatedNeeds,
   voiceThreadItems,
@@ -212,7 +211,7 @@ export function createVoiceReads<R, ER>(
     const { marked, unread } = platform.replies?.() ?? { marked: [], unread: [] };
     return {
       needs: voiceStatedNeeds(marked, new Date().toISOString()),
-      unread: new Set(unread.map((shell) => threadItemKey(shell.environmentId, shell.id))),
+      unreadOn: new Set(unread.map((shell) => shell.environmentId)),
     };
   };
 

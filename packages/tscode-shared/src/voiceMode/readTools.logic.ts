@@ -194,9 +194,8 @@ export function getAttention(
   const view = askedThreadViews(reads, handles);
   const machines = machineCoverage(reads.machines());
   const limited = reads.limited?.() === true;
-  const unread = items.some(
-    ({ key, environmentId }) =>
-      replies?.unread.has(key) && machineConnected(reads.machines(), environmentId),
+  const unread = [...(replies?.unreadOn ?? [])].some((id) =>
+    machineConnected(reads.machines(), id),
   );
   const coverage =
     (limited || unread) && machines.coverage === "full" ? "partial" : machines.coverage;

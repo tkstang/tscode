@@ -270,6 +270,13 @@ describe("the thread open on screen", () => {
     h.say("u3", "This one.");
     expect(await h.which("r-u3")).toMatchObject({ thread: { title: DOCS.title } });
     expect(await h.which("unasked")).toMatchObject({ error: "open-thread-unknown" });
+    h.finish("r-u3");
+    // Reported so late that he may have opened another thread since.
+    const began = h.hear();
+    await vi.advanceTimersByTimeAsync(2_000);
+    h.show(RELEASE);
+    h.say("u4", "Tell this one to go ahead.", began);
+    expect(await h.which("r-u4")).toMatchObject({ error: "open-thread-unknown" });
   });
 });
 

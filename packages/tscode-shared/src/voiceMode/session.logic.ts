@@ -55,6 +55,8 @@ const VOICE_TAIL_MS = 150;
 const FLUSH_MARGIN_MS = 500;
 /** A system note waits until nobody has been talking, and nothing is under way, for this long. */
 const NOTE_QUIET_MS = 1_500;
+/** Speech reported later than this after it began may be over, and another thread on screen. */
+const SCREEN_NOTE_MS = 1_000;
 /**
  * Sound this long over voice is Thomas talking, and cuts it before his words arrive. Turn detection
  * reports a stop only after its own silence, which is added to this.
@@ -296,11 +298,11 @@ interface Turn {
   readSince: boolean;
   /** Its capture-clock onset, when known. */
   readonly onset?: number;
-  /** What was open on screen as it began. */
+  /** What was open on screen as it began. Left out when the turn was reported too late to tell. */
   readonly open?: VoiceOpenThread;
   /** The turn before, if voice had said nothing to it yet: the next answer is to both. */
   readonly joins?: Turn;
-  /** Voice has begun to say something to it. */
+  /** Voice has begun to say something to it, or chose to stay silent. */
   replied: boolean;
   /** The audio items it could echo: those still playing as it began, else the last to end. */
   readonly echoOf: readonly string[];
@@ -341,11 +343,12 @@ export interface UserTurn {
   readonly open?: readonly VoiceOpenThread[];
 }
 
-/** What was open, each once, over a turn and those with words it carries on from. */
+/** What was open, each once, over a turn and those with words it carries on from: none if unsure. */
 function openOver(live: Live, turn: Turn): readonly VoiceOpenThread[] {
   const open = new Map<string, VoiceOpenThread>();
   for (let each: Turn | undefined = turn; each !== undefined; each = each.joins) {
-    if (each.open === undefined || live.ignored.has(each.id)) continue;
+    if (live.ignored.has(each.id)) continue;
+    if (each.open === undefined) return [];
     const key =
       typeof each.open === "string"
         ? each.open
@@ -878,7 +881,9 @@ export class VoiceSession {
         const turn: Turn = {
           id: event.item_id,
           ...(onset === undefined ? {} : { onset }),
-          ...(this.#options.openThread && { open: this.#options.openThread() }),
+          ...(onset !== undefined &&
+            this.#now() - onset <= SCREEN_NOTE_MS &&
+            this.#options.openThread && { open: this.#options.openThread() }),
           ...(live.lastTurn?.replied === false && { joins: live.lastTurn }),
           replied: false,
           echoOf:
@@ -1132,9 +1137,7 @@ export class VoiceSession {
         finished: false,
       };
       live.outputs.set(event.item_id, item);
-      const to = live.responseTurns.get(event.response_id);
-      const at = live.turns.findIndex((turn) => turn.id === to);
-      for (const turn of live.turns.slice(0, at + 1)) turn.replied = true;
+      this.#replied(live, event.response_id);
     }
     if (item.finished) {
       // Audio still arriving for an item flushed by a barge-in.
@@ -1246,6 +1249,13 @@ export class VoiceSession {
     });
   }
 
+  /** Voice has answered a response's turn and those before it, by words or by silence. */
+  #replied(live: Live, responseId: string): void {
+    const to = live.responseTurns.get(responseId);
+    const at = live.turns.findIndex((turn) => turn.id === to);
+    for (const turn of live.turns.slice(0, at + 1)) turn.replied = true;
+  }
+
   /** A function call (§4): answered by the core's tools, then the model continues. */
   #functionCall(
     live: Live,
@@ -1255,6 +1265,7 @@ export class VoiceSession {
     track.pending += 1;
     // Alone, silence is the whole answer; beside another call, that one still gets its follow-up.
     if (event.name !== STAY_SILENT) track.calls += 1;
+    else this.#replied(live, event.response_id);
     live.pendingCalls += 1;
     let step: string | undefined;
     try {

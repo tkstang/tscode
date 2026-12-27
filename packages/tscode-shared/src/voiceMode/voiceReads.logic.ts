@@ -181,8 +181,8 @@ export type VoiceOpenThread =
 export interface VoiceReplies {
   /** What each says it needs, most urgent first (tkstang/needs-kinds). */
   readonly needs: ReadonlyMap<string, readonly ThreadNeed[]>;
-  /** Those whose reply hasn't been read for that yet. */
-  readonly unread: ReadonlySet<string>;
+  /** The machines with a reply not read for that yet, a hidden thread's too: it may turn out to need him. */
+  readonly unreadOn: ReadonlySet<string>;
 }
 
 export type VoiceReadFailure = "thread-unavailable";
