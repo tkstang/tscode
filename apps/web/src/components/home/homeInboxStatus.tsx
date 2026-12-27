@@ -6,6 +6,7 @@ import { CheckIcon, CircleIcon, ClockIcon } from "lucide-react";
 
 import { cn } from "../../lib/utils";
 import { resolveThreadStatusPresentation, TopStatusIcon } from "../sidebar/SidebarThreadRow";
+import { needName } from "@tscode/shared/mobile-spaces/replyNeeds.logic";
 import type { InboxReason, InboxRow } from "./homeInbox.logic";
 import { WAITING_LABEL } from "./HomePage";
 import { kindLabel } from "./homeReader.logic";
@@ -72,12 +73,13 @@ export function useInboxStatus(row: InboxRow, outcome: string | null) {
   }
   if (row.reason !== null) {
     const status = presented(REASON_STATUS[row.reason]);
-    const label = messages(REASON_LABEL[row.reason]);
+    // custom: a blocked thread that says what it needs (tkstang/needs-kinds)
+    const label = row.need ? needName(row.need) : messages(REASON_LABEL[row.reason]);
     return {
       label,
       tag: SPELLED_OUT.has(row.reason) ? label : null,
       className: status?.className,
-      icon: status ? <TopStatusIcon icon={status.icon} /> : null,
+      icon: status ? <TopStatusIcon icon={row.need?.kinds[0] ?? status.icon} /> : null,
     };
   }
   if (row.group === "working") {

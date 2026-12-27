@@ -66,12 +66,41 @@ them to, so for those this is a safety net.
   asks an agent that wrote an ask in prose to raise a card or say none is needed, so what follows is the
   verdict (agent call, 2026-12-23). Overview keeps the whole report ([home-inbox.md](home-inbox.md)).
 
+## What a blocked thread needs
+
+Code is marked `tkstang/needs-kinds`. Everything was just Blocked, and Thomas wanted to tell apart what he has to do
+(dec_ki7m2j4gbem5, 2026-12-27). Agents on his Macs end a turn that needs him with two lines per need, and a blank line between needs:
+
+```text
+Needs you: Review + Decide · 10+ minutes · no rush
+D1, pick a layout (reply "D1 A" or "D1 B")
+```
+
+- **Label and icon** come from the most urgent need, one icon per thread (dec_pzcibr5kzdyl): thumb for Approve, fork
+  for Decide, hand for Do, eye for Review, all in the indigo of Needs you (dec_dczjdx7apvsv). A need that joins two
+  kinds shows the first, which is what the user does first. This applies wherever a row shows its status.
+- **Urgency:** what work waits on, then "no rush". Within each, Approve, Decide, Do, Review. An open question card
+  or approval always wins. The order was an agents' proposal, shown to Thomas before he approved the build.
+- **Older sessions** write a need on one line, with its words at the end. Both forms are read. A time in other words,
+  such as "five minutes", counts as no time.
+- **A line of another form** leaves the thread plain Blocked. "Answer on the page" counts as Review + Decide without a
+  time. The kinds never decide whether a thread is blocked: the wording rules above do.
+- **The last message decides which needs there are.** A stop check can make an agent repeat its lines there without
+  their descriptions, so those come from the fuller lines earlier in the same run.
+- **That repeat must not hide the answer.** A collapsed turn keeps the answer above a short sign-off. A last message
+  of nothing but these lines now counts as one, however long. T3's server applies its own rule to older pages of a
+  thread, which this build can't change, so agents keep the repeat within 260 characters.
+
+`replyNeeds.logic.ts` in `packages/tscode-shared/src/mobileSpaces/` reads and orders them. The records moved to
+`tkstang:reply-asks:v3`, so replies already read as asking are read once more. The order and filter of the
+[sidebar Inbox](sidebar-inbox.md) use the same needs. Home's Inbox shows the label and icon and keeps its own order.
+
 ## How it works
 
 Thread shells carry no message text (`latestVisibleMessage` is always null), so `replyAsksReader.ts` reads
 `getThreadProjection` with `runs`, `messages`, `plans` and `runtimeRequests`, the bounded read Home's Overview uses: no chat
 subscription and no visit mark. Each window reads once per finished run, three at a time, and the first
-answer is kept in `localStorage["tkstang:reply-asks:v2"]` (the newest 1,000 threads). A read that fails or
+answer is kept in `localStorage["tkstang:reply-asks:v3"]` (the newest 1,000 threads). A read that fails or
 finds no reply is tried three times, 30 seconds apart, and again after a reconnect.
 `replyAsks.logic.ts` holds the wording rules. It is plain pattern matching on the device: no model reads the
 reply.

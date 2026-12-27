@@ -6,11 +6,16 @@ import { replyAskKey, useReplyAsksStore } from "~/replyAsks/replyAsksStore";
 import { liveShellEnvironmentIdsAtom } from "~/state/shell";
 import { useSpaceFollow } from "../spaces/spaceFollow";
 import { toastManager } from "../../ui/toast";
-import { InboxIcon } from "lucide-react";
+import { NEED_NAMES, needName } from "@tscode/shared/mobile-spaces/replyNeeds.logic";
+import { ArrowDownUpIcon, InboxIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { clearSidebarSelection } from "~/groupSelectionStore";
+import { cn } from "~/lib/utils";
+import { NEEDS_INPUT_INDIGO } from "../../Sidebar.logic";
 import { SharedTooltipTrigger } from "../../ui/shared-tooltip";
 import { SidebarMenuButton, SidebarMenuItem } from "../../ui/sidebar";
+import { TopStatusIcon } from "../SidebarThreadRow";
 import { useSidebarViewStore } from "../sidebarViewStore";
 import { ALL_SPACE_ID } from "../spaces/sidebarSpaces.logic";
 import type { useInbox } from "./useInbox";
@@ -101,6 +106,91 @@ function InboxStatus({
   ) : null;
 }
 
+const NEEDS_BUTTON_CLASS =
+  "flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2 text-2xs outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
+
+/** Custom (tkstang/needs-kinds): shows one kind of need, and says which order the Inbox has. */
+function InboxNeeds({ inbox }: { inbox: ReturnType<typeof useInbox> }) {
+  const { kinds, kind, newestFirst } = inbox;
+  return (
+    <li className="flex list-none flex-wrap items-center gap-1 px-2 pt-1.5">
+      {kinds.map((listed) => (
+        <button
+          key={listed.kind}
+          type="button"
+          aria-pressed={listed.kind === kind}
+          onClick={() => {
+            clearSidebarSelection();
+            inbox.setKind(listed.kind === kind ? null : listed.kind);
+          }}
+          className={cn(
+            NEEDS_BUTTON_CLASS,
+            listed.kind === kind
+              ? "border-sidebar-foreground text-sidebar-foreground"
+              : "border-sidebar-border text-sidebar-muted-foreground",
+          )}
+        >
+          <span aria-hidden className={NEEDS_INPUT_INDIGO.text}>
+            <TopStatusIcon icon={listed.kind} className="size-3" />
+          </span>
+          {`${NEED_NAMES[listed.kind]} ${listed.count}`}
+        </button>
+      ))}
+      <button
+        type="button"
+        aria-label={`Order: ${newestFirst ? "newest" : "quickest"} first`}
+        onClick={() => {
+          clearSidebarSelection();
+          inbox.setNewestFirst(!newestFirst);
+        }}
+        className={cn(
+          NEEDS_BUTTON_CLASS,
+          "ms-auto rounded-md border-transparent text-sidebar-muted-foreground",
+        )}
+      >
+        <ArrowDownUpIcon aria-hidden className="size-3" />
+        {newestFirst ? "Newest first" : "Quickest first"}
+      </button>
+    </li>
+  );
+}
+
+/** Custom (tkstang/needs-kinds): under a row, its most urgent need in words, and what else it needs. */
+export function InboxNeedLine(props: {
+  readonly needs: EnvironmentThreadShell["replyNeeds"];
+  /** Without headings that say it. */
+  readonly showTime: boolean;
+  /** The row's title starts after its project icon. */
+  readonly oneLine: boolean;
+  readonly onOpen: () => void;
+}) {
+  const [need, ...others] = props.needs ?? [];
+  if (need === undefined) return null;
+  const facts = [
+    needName(need),
+    props.showTime ? need.time : null,
+    need.noRush ? "no rush" : null,
+    need.what.charAt(0).toUpperCase() + need.what.slice(1),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    // The row above is the button for this thread. This only widens where a pointer can press.
+    <div
+      onClick={props.onOpen}
+      className={cn(
+        "-mt-1 mb-1 cursor-pointer pe-2.5 text-xs text-sidebar-muted-foreground",
+        props.oneLine ? "ps-9" : "ps-2.5",
+      )}
+    >
+      <p dir="auto" className="line-clamp-2">
+        {facts}
+      </p>
+      {others.length > 0 ? <p>{`Also: ${others.map(needName).join(", ")}`}</p> : null}
+    </div>
+  );
+}
+
 export function SidebarInbox({
   inbox,
   row,
@@ -115,6 +205,7 @@ export function SidebarInbox({
   return (
     <>
       <InboxStatus inbox={inbox} threads={threads} offline={offline} />
+      {inbox.sections.length > 0 ? <InboxNeeds inbox={inbox} /> : null}
       {!inbox.sections.length ? (
         <li
           role="status"
@@ -132,7 +223,7 @@ export function SidebarInbox({
           ) : (
             <li key={item.key} className="px-2 pb-1 pt-4 first:pt-2">
               <h3 className="text-xs font-medium text-sidebar-muted-foreground">
-                {item.blocked ? "Blocked" : "Needs you"} · {item.count}
+                {item.title ?? (item.blocked ? "Blocked" : "Needs you")} · {item.count}
               </h3>
             </li>
           ),

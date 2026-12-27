@@ -3,6 +3,8 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import { isThreadAwaitingUser } from "@t3tools/client-runtime/state/thread-list";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 
+import { NEED_TIMES } from "./replyNeeds.logic.ts";
+
 /** Questions and approvals in every Space, for the Inbox tab. Blocked is a guess, so it isn't counted. */
 export function countInboxRequests(
   threads: readonly EnvironmentThreadShell[],
@@ -27,6 +29,8 @@ export type InboxSection<Row> =
       readonly type: "inbox-section";
       readonly key: string;
       readonly blocked: boolean;
+      /** Custom (tkstang/needs-kinds): in place of the usual heading. */
+      readonly title?: string;
       readonly count: number;
     };
 
@@ -48,4 +52,47 @@ export function inboxSections<Row extends { readonly key: string }>(
       ...section.map((entry) => entry.row),
     ];
   });
+}
+
+const TIME_TITLES = [
+  ...NEED_TIMES.map((time) => time.charAt(0).toUpperCase() + time.slice(1)),
+  "No time given",
+];
+
+/**
+ * Custom (tkstang/needs-kinds): the same rows with the quickest first. Requests stay on top, since
+ * a question has no time. A thread goes by its most urgent need, the one its icon shows.
+ */
+export function inboxSectionsByTime<Row extends { readonly key: string }>(
+  rows: readonly Row[],
+  threadOf: (row: Row) => EnvironmentThreadShell | null,
+): InboxSection<Row>[] {
+  const requests: Row[] = [];
+  const byTime = TIME_TITLES.map((): { row: Row; noRush: boolean }[] => []);
+  for (const row of rows) {
+    const thread = threadOf(row);
+    if (thread === null) continue;
+    if (!thread.replyAsks) {
+      requests.push(row);
+      continue;
+    }
+    const need = thread.replyNeeds?.[0];
+    const at = need?.time ? NEED_TIMES.indexOf(need.time) : NEED_TIMES.length;
+    byTime[at]!.push({ row, noRush: need?.noRush === true });
+  }
+  const section = (key: string, title: string, blocked: boolean, listed: readonly Row[]) =>
+    listed.length === 0
+      ? []
+      : [{ type: "inbox-section" as const, key, blocked, title, count: listed.length }, ...listed];
+  return [
+    ...section("inbox-requests", "Questions and approvals", false, requests),
+    ...byTime.flatMap((entries, at) =>
+      section(
+        `inbox-time-${at}`,
+        TIME_TITLES[at]!,
+        true,
+        entries.sort((a, b) => Number(a.noRush) - Number(b.noRush)).map(({ row }) => row),
+      ),
+    ),
+  ];
 }

@@ -12,7 +12,7 @@ import {
   idleCompactionOf,
   type OrchestrationV2ThreadProjection,
 } from "@t3tools/contracts/orchestrationV2";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import type { EnvironmentThreadShell, ThreadNeed } from "@t3tools/client-runtime/state/models";
 import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
 import { effectiveSnoozed, isIndefiniteSnooze } from "@t3tools/client-runtime/state/thread-settled";
@@ -66,6 +66,8 @@ export interface ThreadInboxRow extends RowBase {
   readonly projectId: ProjectId;
   /** Null in the side lists. */
   readonly reason: InboxReason | null;
+  /** Custom (tkstang/needs-kinds): the most urgent thing a blocked thread says it needs. */
+  readonly need?: ThreadNeed | undefined;
   /** The latest run guards actions, even when the report on screen is older. */
   readonly runId: RunId | null;
   readonly reportAt?: string | undefined;
@@ -193,6 +195,7 @@ function workRow(
     group: groupOf(reason),
     rank: REASON_RANK[reason],
     reason,
+    need: reason === "blocked" ? thread.replyNeeds?.[0] : undefined,
     at,
     old: reason === "finished" && at !== null && Date.parse(at) < nowMs - OLD_RESULT_MS,
     runId: thread.latestRun?.runId ?? null,

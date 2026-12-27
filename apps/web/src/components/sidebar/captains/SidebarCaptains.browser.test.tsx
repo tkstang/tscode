@@ -134,7 +134,11 @@ it("shares one Space between the list and Inbox and counts only real requests", 
   useReplyAsksStore.setState({
     shown: true,
     records: {
-      [key(blocked.id)]: { runId: blocked.runs[0]!.id, asks: true },
+      [key(blocked.id)]: {
+        runId: blocked.runs[0]!.id,
+        asks: true,
+        needs: [{ kinds: ["do"], time: "a few minutes", noRush: false, what: "Sign in" }],
+      },
     },
   });
   await page.viewport(1400, 900);
@@ -147,11 +151,19 @@ it("shares one Space between the list and Inbox and counts only real requests", 
     [...document.querySelectorAll("[data-sidebar-row]")].map((row) =>
       row.getAttribute("data-sidebar-row"),
     );
-  await expect.element(page.getByRole("heading", { name: "Needs you · 1" })).toBeVisible();
+  await expect
+    .element(page.getByRole("heading", { name: "Questions and approvals · 1" }))
+    .toBeVisible();
   expect(rows()).toEqual([key(asks.id)]);
   await expect.element(dot(/^Garden, 1 needs you/)).toHaveAttribute("aria-pressed", "true");
   await dot(/^Design$/).click();
+  await expect.element(page.getByRole("heading", { name: "A few minutes · 1" })).toBeVisible();
+  await expect.element(page.getByText("Do · Sign in")).toBeVisible();
+  await expect.element(dot(/^Do 1$/)).toBeVisible();
+  // The older order says who is blocked, not for how long.
+  await dot(/^Order: quickest first/).click();
   await expect.element(page.getByRole("heading", { name: "Blocked · 1" })).toBeVisible();
+  await dot(/^Order: newest first/).click();
   expect(rows()).toEqual([key(blocked.id)]);
   useSidebarViewStore.setState({ inboxExcluded: [ENVIRONMENT_ID] });
   await expect.element(page.getByText("Nothing needs you in this Space")).toBeVisible();

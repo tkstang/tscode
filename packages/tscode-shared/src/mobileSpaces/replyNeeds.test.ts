@@ -1,0 +1,145 @@
+import type { EnvironmentThreadShell, ThreadNeed } from "@t3tools/client-runtime/state/models";
+import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
+import { expect, it } from "vite-plus/test";
+
+import { inboxSectionsByTime } from "./inboxSections.ts";
+import { decodeNeeds, needName, needsOfRun, parseNeeds } from "./replyNeeds.logic.ts";
+
+const said = (...texts: string[]) =>
+  ({
+    messages: texts.map((text) => ({ role: "assistant", runId: "run", streaming: false, text })),
+  }) as unknown as Pick<OrchestrationV2ThreadProjection, "messages">;
+
+it("reads a need from its two lines, up to a blank line or the next need", () => {
+  expect(
+    parseNeeds(
+      [
+        "Needs you: Approve · under a minute",
+        'D2, merge the docs fix (reply "D2 yes")',
+        "",
+        "**Needs you:** Review + Decide · 10+ minutes · no rush",
+        'D1, pick a layout (reply "D1 A" or "D1 B")',
+        "",
+        "Needs you: Do · five minutes",
+        "",
+        "Not part of it.",
+        "Needs you: Do · a few minutes",
+        "Needs you: Approve · under a minute",
+        "D3",
+      ].join("\n"),
+    ),
+  ).toEqual([
+    { kinds: ["approve"], time: "under a minute", noRush: false, what: "merge the docs fix" },
+    { kinds: ["review", "decide"], time: "10+ minutes", noRush: true, what: "pick a layout" },
+    { kinds: ["do"], time: null, noRush: false, what: "" },
+    { kinds: ["do"], time: "a few minutes", noRush: false, what: "" },
+    { kinds: ["approve"], time: "under a minute", noRush: false, what: "" },
+  ]);
+});
+
+it("reads the one-line form that older sessions keep", () => {
+  expect(
+    parseNeeds(
+      [
+        "All checks pass.",
+        "",
+        'Needs you: Approve · under a minute · D2, merge the docs fix (reply "D2 yes")',
+        '**Needs you:** Review + Decide · 10+ minutes · no rush · D1, pick a [layout](https://x.invalid/a) (reply "D1 A" or "D1 B")',
+        "- Needs you: Do · a few minutes · sign in to the app",
+        "Needs you: Do · five minutes · call the bank",
+        "Needs you: Approve · under a minute · D1",
+        "Needs you: answer on the page with Send: [Plan](https://x.invalid)",
+      ].join("\n"),
+    ),
+  ).toEqual([
+    { kinds: ["approve"], time: "under a minute", noRush: false, what: "merge the docs fix" },
+    { kinds: ["review", "decide"], time: "10+ minutes", noRush: true, what: "pick a layout" },
+    { kinds: ["do"], time: "a few minutes", noRush: false, what: "sign in to the app" },
+    { kinds: ["do"], time: null, noRush: false, what: "call the bank" },
+    { kinds: ["approve"], time: "under a minute", noRush: false, what: "" },
+    { kinds: ["review", "decide"], time: null, noRush: false, what: "Answer on the page" },
+  ]);
+});
+
+it.each([
+  ["nothing", "Needs you: nothing"],
+  ["words of its own", "Needs you: your approval to merge"],
+  ["a kind it doesn't know", "Needs you: Approve + Pay · under a minute · the invoice"],
+  ["an example in code", "```text\nNeeds you: Approve · under a minute · D1\n```"],
+])("names no need for %s", (_, text) => {
+  expect(parseNeeds(text)).toEqual([]);
+});
+
+it("puts what work waits on first, then approve, decide, do and review by their first step", () => {
+  const needs = needsOfRun(
+    said(
+      [
+        "Needs you: Approve · under a minute · no rush · later",
+        "Needs you: Review + Decide · 10+ minutes · the design",
+        "Needs you: Do · a few minutes · sign in",
+        "Needs you: Decide · a few minutes · the name",
+      ].join("\n"),
+    ),
+    "run",
+  );
+  expect(needs.map(needName)).toEqual(["Decide", "Do", "Review + Decide", "Approve"]);
+});
+
+it("takes the needs from the last message and the words from the fuller lines before it", () => {
+  const needs = needsOfRun(
+    said(
+      [
+        "The whole answer.",
+        "Needs you: Approve · under a minute · D1, merge the docs fix",
+        "Needs you: Approve · under a minute · D2, merge the icons",
+        "Needs you: Do · a few minutes · settled since",
+      ].join("\n"),
+      "Needs you: Approve · under a minute · D1\nNeeds you: Approve · under a minute · D2",
+    ),
+    "run",
+  );
+  expect(needs.map(({ what }) => what)).toEqual(["merge the docs fix", "merge the icons"]);
+  expect(
+    needsOfRun(said("Needs you: Do · a few minutes · x", "Needs you: nothing"), "run"),
+  ).toEqual([]);
+});
+
+it("keeps saved needs only when it can read them all", () => {
+  const need = { kinds: ["do"], time: null, noRush: false, what: "x" };
+  expect(decodeNeeds([need])).toEqual([need]);
+  expect(decodeNeeds([need, { ...need, kinds: ["pay"] }])).toBeUndefined();
+  expect(decodeNeeds("x")).toBeUndefined();
+});
+
+it("lists requests, then blocked threads by the time of their most urgent need", () => {
+  const blocked = (key: string, time?: ThreadNeed["time"], noRush = false) => ({
+    key,
+    thread: {
+      replyAsks: true,
+      ...(time === undefined
+        ? {}
+        : { replyNeeds: [{ kinds: ["do"], time, noRush, what: "" }] satisfies ThreadNeed[] }),
+    },
+  });
+  const rows = [
+    blocked("plain"),
+    blocked("later", "a few minutes", true),
+    blocked("long", "10+ minutes"),
+    { key: "asks", thread: {} },
+    blocked("short", "a few minutes"),
+  ];
+  const listed = inboxSectionsByTime(rows, (row) => row.thread as EnvironmentThreadShell);
+  expect(
+    listed.map((item) => ("count" in item ? `${item.title} ${item.count}` : item.key)),
+  ).toEqual([
+    "Questions and approvals 1",
+    "asks",
+    "A few minutes 2",
+    "short",
+    "later",
+    "10+ minutes 1",
+    "long",
+    "No time given 1",
+    "plain",
+  ]);
+});

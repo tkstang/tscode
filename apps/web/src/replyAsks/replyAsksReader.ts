@@ -12,6 +12,7 @@ import { latestReply } from "../components/home/homePage.logic";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { liveShellEnvironmentIdsAtom } from "../state/shell";
 import { environmentThreadShells } from "../state/threads";
+import { needsOfRun } from "@tscode/shared/mobile-spaces/replyNeeds.logic";
 import { closedQuestion, needsReplyRead, runAsksUser } from "./replyAsks.logic";
 import { recordReplyRead, replyAskKey, useReplyAsksStore } from "./replyAsksStore";
 
@@ -61,17 +62,18 @@ export function startReplyAskReads(registry: AtomRegistry.AtomRegistry): () => v
     skipped.add(readKey);
     const { reply } = result._tag === "Success" ? latestReply(result.value) : { reply: null };
     if (result._tag === "Success" && closedQuestion(result.value, runId) === "lost") {
-      recordReplyRead(replyAskKey(thread), runId, true);
+      recordReplyRead(replyAskKey(thread), { runId, asks: true });
     } else if (result._tag === "Success" && reply?.runId === runId) {
       // A plan from this run shows as Plan Ready. Older unused ones stay active and say nothing.
       const proposesPlan = result.value.plans.some(
         (plan) => plan.runId === runId && plan.kind === "proposed_plan" && plan.status === "active",
       );
-      recordReplyRead(
-        replyAskKey(thread),
+      const asks = !proposesPlan && runAsksUser(result.value, runId, reply.text);
+      recordReplyRead(replyAskKey(thread), {
         runId,
-        !proposesPlan && runAsksUser(result.value, runId, reply.text),
-      );
+        asks,
+        needs: asks ? needsOfRun(result.value, runId) : undefined,
+      });
     } else {
       const attempt = (attempts.get(readKey) ?? 0) + 1;
       attempts.set(readKey, attempt);

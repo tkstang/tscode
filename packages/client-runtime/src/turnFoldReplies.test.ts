@@ -72,6 +72,24 @@ describe("turnFoldReplies", () => {
       expect(retained(longAnswer, edit, edit)).toEqual([]);
       expect(retained(answer, edit)).toEqual([]);
     });
+    // Custom (tkstang/needs-kinds): a stop check has agents repeat what the user still has to do.
+    it("keeps the answer above a repeat of its needs, however many there are", () => {
+      const needs = Array.from(
+        { length: 4 },
+        (_, index) =>
+          `Needs you: Approve · under a minute\nD${index + 1}, merge this change once its checks pass (reply "D${index + 1} yes")`,
+      ).join("\n\n");
+      const long = { ...answer, text: `${answer.text}\n\n${needs}` };
+      const kept = (text: string) => [
+        ...selectRetainedTurnFoldAssistantIds([long, { kind: "assistant", id: "final", text }]),
+      ];
+      expect(needs.length).toBeGreaterThan(260);
+      expect(kept(needs)).toEqual(["answer"]);
+      expect(kept(`${needs}\n\n${answer.text}`)).toEqual([]);
+      expect(kept(needs.replaceAll("minute\n", "minute · ").replaceAll("\n\n", "\n"))).toEqual([
+        "answer",
+      ]);
+    });
     it("excludes delivery=async messages from terminal selection and keeps them inline", () => {
       const asyncNote: TurnFoldReplyEntry = {
         kind: "assistant",

@@ -9,16 +9,20 @@ Threads that can't go on without you list in **Needs you**, at the very top of t
 
 ## Focus on your Inbox
 
-Click the tray between **Home** and **Captains**. **Needs you** lists real requests first and
-**Blocked** lists threads that asked in a reply. Click a row to answer in the thread. You can
-also snooze or settle it, or right-click and choose **Not blocked on me**. Use **Undo** to put it back.
+Click the tray between **Home** and **Captains**. Questions and approvals come first. Below them are the threads
+that asked in a reply, quickest first: **Under a minute**, **A few minutes**, **10+ minutes**, then those that don't
+say how long you need. Click a row to answer in the thread. You can also snooze or settle it, or right-click and
+choose **Not blocked on me**. Use **Undo** to put it back.
+
+- Click **Approve**, **Decide**, **Do** or **Review** to see only threads that need that. Click it again for all.
+- Click **Quickest first** to change to **Newest first**, and back.
 
 Pick a [Space](spaces.md) from the name beside **Inbox** or the dots below. Inbox and the thread
 list share it, so you stay in the same Space when you switch. Search looks through the whole Space,
 even threads that need no answer. The tray counts real requests across all Spaces and machines, so it can show a number even in an empty Space.
 
-In **All**, only captains appear under **Blocked** at first. Open **Inbox filters** to include
-other blocked threads or to choose machines. Turning off blocked threads also hides them in the
+In **All**, only captains among the blocked threads appear at first. Open **Inbox filters** to include
+the others or to choose machines. Turning off blocked threads also hides them in the
 regular list.
 
 Click the tray again, click **‹ Inbox**, or press Esc in the sidebar to go back. For previews and
@@ -37,6 +41,18 @@ Each row's label says what kind of answer it takes. In Calm and Zen the label is
 | **Request**   | A look at a guest's message.                                                                                                                            |
 
 A thread that is working and waiting lists only here.
+
+When a blocked thread's reply ends by saying what it needs, its label and icon say so in place of **Blocked**:
+
+| Label       | Icon     | What it wants                                     |
+| ----------- | -------- | ------------------------------------------------- |
+| **Approve** | Thumb up | Your yes to one thing it proposes.                |
+| **Decide**  | Fork     | A choice, or an answer.                           |
+| **Do**      | Hand     | Something only you can do, such as signing in.    |
+| **Review**  | Eye      | For you to read, watch or try something first.    |
+
+A thread that needs several things shows the most urgent one. What work waits on comes before what has no rush, then
+in the order of this table. The Inbox names the others below the row.
 
 ## Answer without opening the thread
 

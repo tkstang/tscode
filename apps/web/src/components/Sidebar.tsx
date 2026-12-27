@@ -415,7 +415,12 @@ import {
 import type { MetaKind } from "@tscode/shared/metas-view";
 import { readMetasStandIn, useMetasViewStore } from "./sidebar/metas/metasViewStore";
 import { useSidebarView } from "./sidebar/useSidebarView";
-import { InboxButton, SidebarInbox, undoInboxDismissal } from "./sidebar/inbox/SidebarInbox";
+import {
+  InboxButton,
+  InboxNeedLine,
+  SidebarInbox,
+  undoInboxDismissal,
+} from "./sidebar/inbox/SidebarInbox";
 import { InboxFilters } from "./sidebar/inbox/InboxFilters";
 import { useInbox } from "./sidebar/inbox/useInbox";
 import { countInboxRequests } from "@tscode/shared/mobile-spaces/inboxSections";
@@ -5851,7 +5856,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           nestUnfolded={unfoldedKeys.has(threadKey)}
                           onToggleNest={toggleThreadNest}
                           nestedRows={
-                            nestedKeys?.length ? (
+                            showInbox ? (
+                              <InboxNeedLine
+                                needs={thread.replyNeeds}
+                                showTime={inbox.newestFirst}
+                                oneLine={calm.mode === "calm" || calm.mode === "zen"}
+                                onOpen={() =>
+                                  activateThreadRow(scopeThreadRef(thread.environmentId, thread.id))
+                                }
+                              />
+                            ) : nestedKeys?.length ? (
                               <NestedRows
                                 inGroup={outline !== undefined}
                                 activeGroup={outline?.active}

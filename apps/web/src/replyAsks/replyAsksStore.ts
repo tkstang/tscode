@@ -5,6 +5,7 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import { create } from "zustand";
 
 import type { SectionMenu } from "../components/sidebar/bulk/openAsSplit";
+import { decodeNeeds } from "@tscode/shared/mobile-spaces/replyNeeds.logic";
 import { readLocalApi } from "../localApi";
 import {
   isCurrentRecord,
@@ -13,24 +14,23 @@ import {
   type ReplyAskRecords,
 } from "./replyAsks.logic";
 
-const STORAGE_KEY = "tkstang:reply-asks:v2";
-const V1_STORAGE_KEY = "tkstang:reply-asks:v1";
+const STORAGE_KEY = "tkstang:reply-asks:v3";
+const V2_STORAGE_KEY = "tkstang:reply-asks:v2";
 const SHOWN_KEY = "tkstang:reply-asks:shown";
 const MAX_RECORDS = 1000;
 
 function read(): ReplyAskRecords {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
-    const raw: unknown = JSON.parse(saved ?? localStorage.getItem(V1_STORAGE_KEY) ?? "{}");
+    const raw: unknown = JSON.parse(saved ?? localStorage.getItem(V2_STORAGE_KEY) ?? "{}");
     if (typeof raw !== "object" || raw === null) return {};
     return Object.fromEntries(
-      Object.entries(raw).filter(
-        ([, record]) =>
-          typeof record?.runId === "string" &&
-          typeof record.asks === "boolean" &&
-          // v1 took a proposed plan's reply for an ask, so its asks are read again.
-          (saved !== null || !record.asks || record.dismissed === true),
-      ),
+      Object.entries(raw).flatMap(([key, record]): Array<[string, ReplyAskRecord]> => {
+        if (typeof record?.runId !== "string" || typeof record.asks !== "boolean") return [];
+        // v2 didn't keep what a reply asks for, so its asks are read again.
+        if (saved === null && record.asks && record.dismissed !== true) return [];
+        return [[key, { ...record, needs: decodeNeeds(record.needs) }]];
+      }),
     );
   } catch {
     return {};
@@ -106,8 +106,8 @@ function save(threadKey: string, record: ReplyAskRecord): void {
 }
 
 /** Saves what a run's reply said, unless another window already did. */
-export function recordReplyRead(threadKey: string, runId: string, asks: boolean): void {
-  if (latestRecords()[threadKey]?.runId !== runId) save(threadKey, { runId, asks });
+export function recordReplyRead(threadKey: string, record: ReplyAskRecord): void {
+  if (latestRecords()[threadKey]?.runId !== record.runId) save(threadKey, record);
 }
 
 export const replyAskKey = (thread: Pick<EnvironmentThreadShell, "environmentId" | "id">) =>

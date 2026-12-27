@@ -9,12 +9,15 @@ import {
 import * as DateTime from "effect/DateTime";
 
 import { isReplyInText } from "../answerNotes.ts";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { needsOfRun } from "./replyNeeds.logic.ts";
+import type { EnvironmentThreadShell, ThreadNeed } from "@t3tools/client-runtime/state/models";
 
 /** What one finished run's last reply said. A newer run makes the record stale. */
 export interface ReplyAskRecord {
   readonly runId: string;
   readonly asks: boolean;
+  /** What it asks for, most urgent first, when its closing lines say. */
+  readonly needs?: readonly ThreadNeed[] | undefined;
   /** Thomas said this reply isn't waiting on him. */
   readonly dismissed?: boolean;
 }
@@ -231,8 +234,14 @@ export function replyAskFromProjection(
       (message) => message.role === "assistant" && message.runId === runId && !message.streaming,
     )
     ?.text.trim();
-  return text ? { runId, asks: runAsksUser(projection, runId, text) } : undefined;
+  if (!text) return undefined;
+  const asks = runAsksUser(projection, runId, text);
+  const needs = asks ? needsOfRun(projection, runId) : [];
+  return { runId, asks, ...(needs.length > 0 ? { needs } : {}) };
 }
+
+const sameNeeds = (a: readonly ThreadNeed[] = [], b: readonly ThreadNeed[] = []) =>
+  a === b || JSON.stringify(a) === JSON.stringify(b);
 
 const markedThreads = new WeakMap<EnvironmentThreadShell, EnvironmentThreadShell>();
 
@@ -244,8 +253,9 @@ export function markReplyAsk(
   if (!isCurrentRecord(thread, record) || !record.asks || record.dismissed) return thread;
   // One copy per shell, so memoized rows and sorted lists keep their identity.
   let marked = markedThreads.get(thread);
-  if (marked === undefined) {
-    marked = { ...thread, replyAsks: true };
+  if (marked === undefined || !sameNeeds(marked.replyNeeds, record.needs)) {
+    const { needs } = record;
+    marked = { ...thread, replyAsks: true, ...(needs?.length ? { replyNeeds: needs } : {}) };
     markedThreads.set(thread, marked);
   }
   return marked;

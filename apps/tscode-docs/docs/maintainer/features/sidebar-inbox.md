@@ -15,7 +15,10 @@ previews, unread results and other sections. The regular sidebar keeps [Needs yo
 - **Needs you** is called **Needs input** on the phone. It includes questions, approvals, subagent
   requests and guest messages. **Blocked** holds [requests inferred from a reply](reply-asks.md)
   (dec_ivd3v4sgkddl). Neither section folds. Each follows the last user message or creation time,
-  newest first. Neither borrows the regular sidebar's folders, pins, groups or sort.
+  newest first. **Quickest first**, the order it starts with, splits Blocked by the time of each thread's most urgent
+  need (dec_dczjdx7apvsv, [what a blocked thread needs](reply-asks.md#what-a-blocked-thread-needs)), "no rush" last in
+  each. The buttons above the list show one kind of need. The order is kept per device, the kind until a reload.
+  Neither section borrows the regular sidebar's folders, pins, groups or sort.
 - The tray counts real requests on every machine, before filtering. Inbox's Space dots and menu
   count them on selected machines. Only the Blocked heading counts guesses. Hidden items that
   need a reply still appear (dec_qaklr4zcd3ht). Settled, snoozed and archived threads stay out.

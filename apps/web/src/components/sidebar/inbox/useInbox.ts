@@ -1,10 +1,11 @@
 // Custom (tkstang/inbox): Inbox shares the thread list's Space and never widens that list.
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { inboxSections } from "@tscode/shared/mobile-spaces/inboxSections";
+import { inboxSections, inboxSectionsByTime } from "@tscode/shared/mobile-spaces/inboxSections";
+import { NEED_KINDS, type NeedKind } from "@tscode/shared/mobile-spaces/replyNeeds.logic";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Schema from "effect/Schema";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { useThreadSelectionStore } from "~/threadSelectionStore";
@@ -47,7 +48,23 @@ export function useInbox(input: {
         .filter((thread) => includes(thread) && (!thread.replyAsks || checksReply(thread)))
         .map((thread) => ({ type: "thread" as const, key: threadKey(thread), thread }))
     : [];
-  const sections = inboxSections(rows, (row) => row.thread);
+  // custom: the order and the one kind to show (tkstang/needs-kinds)
+  const [newestFirst, setNewestFirst] = useLocalStorage(
+    "tkstang:inbox:newest-first",
+    false,
+    Schema.Boolean,
+  );
+  const [chosenKind, setKind] = useState<NeedKind | null>(null);
+  const hasKind = (thread: EnvironmentThreadShell, kind: NeedKind) =>
+    thread.replyNeeds?.some((need) => need.kinds.includes(kind)) === true;
+  const kinds = NEED_KINDS.flatMap((kind) => {
+    const count = rows.filter(({ thread }) => hasKind(thread, kind)).length;
+    return count > 0 ? [{ kind, count }] : [];
+  });
+  // The last thread of a kind can go while only that kind shows.
+  const kind = kinds.some((listed) => listed.kind === chosenKind) ? chosenKind : null;
+  const listed = kind === null ? rows : rows.filter(({ thread }) => hasKind(thread, kind));
+  const sections = (newestFirst ? inboxSections : inboxSectionsByTime)(listed, (row) => row.thread);
   const byKey = new Map(
     sections.flatMap((item) => (item.type === "thread" ? [[item.key, item.thread] as const] : [])),
   );
@@ -68,6 +85,11 @@ export function useInbox(input: {
     requests,
     allBlocked,
     setAllBlocked,
+    newestFirst,
+    setNewestFirst,
+    kinds,
+    kind,
+    setKind,
     sections,
     byKey,
     search,

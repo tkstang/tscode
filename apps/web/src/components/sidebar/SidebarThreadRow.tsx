@@ -60,6 +60,10 @@ import {
   Undo2Icon,
   UnplugIcon,
   XIcon,
+  EyeIcon,
+  HandIcon,
+  SplitIcon,
+  ThumbsUpIcon,
 } from "lucide-react";
 import {
   memo,
@@ -144,6 +148,7 @@ import {
   snoozeWakeLabel,
   type SnoozePreset,
 } from "../Sidebar.snooze";
+import { needName } from "@tscode/shared/mobile-spaces/replyNeeds.logic";
 import { useThreadWithReplyAsk } from "../../replyAsks/replyAsksStore";
 import { useQuietThreadShell } from "../../state/entities";
 import { ProjectFavicon, type ProjectFaviconProject } from "../ProjectFavicon";
@@ -735,6 +740,11 @@ const TOP_STATUS_ICONS = {
   failed: CircleAlertFilledIcon,
   done: CircleCheckFilledIcon,
   woke: AlarmClockFilledIcon,
+  // custom: what a blocked thread needs (tkstang/needs-kinds)
+  approve: ThumbsUpIcon,
+  decide: SplitIcon,
+  review: EyeIcon,
+  do: HandIcon,
 } as const;
 
 export function TopStatusIcon(props: {
@@ -864,9 +874,13 @@ export function resolveSidebarThreadStatus(
           unread: isUnread,
         });
   // custom: the reply asks something and has no card to answer (tkstang/reply-asks)
+  // custom: or says what kind of thing it needs, whose most urgent one shows (tkstang/needs-kinds)
+  const need = thread.replyNeeds?.[0];
   const topStatus =
     presented && status === "action" && thread.replyAsks
-      ? { ...presented, label: gt`Blocked` }
+      ? need
+        ? { ...presented, label: needName(need), icon: need.kinds[0]! }
+        : { ...presented, label: gt`Blocked` }
       : presented;
   return { status, topStatus, isWoke, isUnread };
 }

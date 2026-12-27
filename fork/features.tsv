@@ -12,7 +12,8 @@ every-space	sidebar-every-space
 home-inbox	home-inbox-actions
 home-reader	home-reader-options
 overview-send	overview-send
-reply-asks	tkstang:reply-asks:v1
+reply-asks	tkstang:reply-asks:v3
+needs-kinds	tkstang:inbox:newest-first
 sidebar-calm	sidebar-calm-button
 space-dots	sidebar-space-dots
 sidebar-answer	sidebar-answer-popover

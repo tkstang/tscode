@@ -70,8 +70,22 @@ function isShortInterimNarration(text: string): boolean {
   );
 }
 
+// Custom (tkstang/needs-kinds): what the user still has to do, repeated after the whole answer.
+const NEEDS_LINE_RE = /^[^\p{L}]*needs you[ \t*_]*:/iu;
+/** Each is a line with its kind, then perhaps one that says what it is. */
+const isOnlyNeeds = (text: string) => {
+  const lines = text.split("\n");
+  return lines.every(
+    (line, at) =>
+      line.trim() === "" ||
+      NEEDS_LINE_RE.test(line) ||
+      (line.length <= 200 && lines[at - 1]?.includes("·") && NEEDS_LINE_RE.test(lines[at - 1]!)),
+  );
+};
+
 /** A short sign-off with no headings, code, tables, or real list. */
 function isThinReply(text: string): boolean {
+  if (isOnlyNeeds(text)) return true;
   return (
     text.length <= 260 &&
     !RICH_STRUCTURE_RE.test(text) &&
@@ -255,7 +269,9 @@ export function selectRetainedTurnFoldAssistantIds(
   if (reply === null || reply.phase !== undefined) return retained;
   const text = reply.text.trim();
   if (workItems > 0 && text.length < TURN_FOLD_CLASSIFICATION_TEXT_MAX_CHARS) return retained;
-  if (text.length >= terminalText.length * 1.5 && !isShortInterimNarration(text)) {
+  // The answer holds the lines that such a repeat has, so it is longer by what it says itself.
+  const ratio = isOnlyNeeds(terminalText) ? 1 : 1.5;
+  if (text.length >= terminalText.length * ratio && !isShortInterimNarration(text)) {
     retained.add(reply.id);
   }
   return retained;

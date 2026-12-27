@@ -203,6 +203,16 @@ function threadRunStatusIsActive(status: ThreadRuntimeSummary["status"]): boolea
   );
 }
 
+/** Custom (tkstang/needs-kinds): one thing a finished reply needs from the user. */
+export interface ThreadNeed {
+  /** In the order the user does them. */
+  readonly kinds: ReadonlyArray<"approve" | "decide" | "review" | "do">;
+  readonly time: "under a minute" | "a few minutes" | "10+ minutes" | null;
+  /** No work waits on it. */
+  readonly noRush: boolean;
+  readonly what: string;
+}
+
 export interface EnvironmentThreadShell {
   readonly environmentId: EnvironmentId;
   /** Set only while `threadFollowsConnection`, so a phase change leaves idle rows as they are. */
@@ -238,6 +248,8 @@ export interface EnvironmentThreadShell {
   readonly pendingUserInputAt?: string | null;
   /** Custom (tkstang/reply-asks): the last reply asks the user something in prose. Set by the web client. */
   readonly replyAsks?: true;
+  /** Custom (tkstang/needs-kinds): what that reply says it needs, most urgent first. */
+  readonly replyNeeds?: ReadonlyArray<ThreadNeed>;
   readonly pendingSubagentRequest?: PendingSubagentRequest | null;
   /** Guest messages waiting for the owner to send or dismiss. */
   readonly pendingGuestMessageCount?: number;
