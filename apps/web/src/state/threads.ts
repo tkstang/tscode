@@ -30,6 +30,8 @@ import * as Stream from "effect/Stream";
 
 import { environmentCatalog } from "../connection/catalog";
 import { appAtomRegistry } from "../rpc/atomRegistry";
+// custom: the browser side panel (tkstang/side-panel)
+import { withPanelThreadStart } from "../extensionPanel/panelThreadStart";
 import { isDesktopLocalConnectionTarget } from "../connection/desktopLocal";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { serverEnvironment } from "./server";
@@ -44,10 +46,12 @@ export const olderSettledThreads = createOlderSettledThreadAtoms(
   connectionAtomRuntime,
   environmentShell.stateAtom,
 );
-export const threadEnvironment = createThreadEnvironmentAtoms(
-  connectionAtomRuntime,
-  threadFamilies.snapshotAtom,
-  environmentShell.commandHistoryAtom,
+export const threadEnvironment = withPanelThreadStart(
+  createThreadEnvironmentAtoms(
+    connectionAtomRuntime,
+    threadFamilies.snapshotAtom,
+    environmentShell.commandHistoryAtom,
+  ),
 );
 const environmentThreads = createEnvironmentThreadStateAtoms(connectionAtomRuntime);
 export const environmentThreadStateAtom = environmentThreads.stateAtom;

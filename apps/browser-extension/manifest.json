@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "TS Code Side Panel",
+  "description": "Chat with T3 Code about the page you are on.",
+  "version": "0.0.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsbz0ONF72jmSZGyCSQgQ+/6dAgMxNe12Zteqg73NpPce3+I6nGG98mNChYFGn8C8TS3oBuLNgyohXiow3hj6L1TPKKvegY6+BCQPw+jZ2ok+lrMwiv65N6ei3IGvLJ8GunUDynniC6BIv9gQU1iIP5h7Is4At7R87IBghynW4qIhUPhSTugEPDYc+ImPGKF+PwdEf2p26tnml+ztR4ThBaNrLd89hnVtRk0as21K4S9qoPQxu2bsMsn/aEZ/M3CpIoWVVLE0NVYLKyXrMbAMZfywUsK22dhKvRRSI2Ys8MMbe/H5c4xqyXVD1GBGmIEoKRnwhFw83Y/s2WqVbWu4ZQIDAQAB",
+  "minimum_chrome_version": "116",
+  "permissions": ["sidePanel", "scripting", "unlimitedStorage"],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "action": { "default_title": "Open T3 Code" },
+  "side_panel": { "default_path": "index.html" },
+  "background": { "service_worker": "background.js" },
+  "icons": { "192": "icon-192x192.png", "512": "icon-512x512.png" },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; frame-ancestors 'none';"
+  }
+}

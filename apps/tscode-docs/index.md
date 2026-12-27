@@ -64,6 +64,7 @@
     - [Home Reader](docs/maintainer/features/home-reader.md) — Waiting sessions from other coding apps in Home's Inbox.
     - [Metas panels](docs/maintainer/features/metas-panels.md) — Read a thread’s Meta, follow related work and browse its files beside the chat.
     - [Home](docs/maintainer/features/home.md) — What Home may list, opening it at startup, and its history.
+    - [Browser side panel](docs/maintainer/features/side-panel.md) — An extension that chats with T3 beside the page you are on, and what its threads start with.
     - [One build](docs/maintainer/features/one-build.md) — The edits that make features fit each other and belong to none of them.
 - Contributor Guides
   - [Contributor Guides](docs/contributing/index.md) — Local toolchain setup and contributor resources.

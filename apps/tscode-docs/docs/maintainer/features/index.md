@@ -64,6 +64,10 @@ to check after an update. Read the page before changing the feature, and change 
 - [Metas panels](metas-panels.md) - Read a thread’s Meta and browse its files beside the chat.
 - [Home](home.md) - What Home may list, opening it at startup, and its history.
 
+### In the browser
+
+- [Browser side panel](side-panel.md) - An extension that chats with T3 beside the page you are on, and what its threads start with.
+
 ### Across features
 
 - [One build](one-build.md) - The edits that make features fit each other and belong to none of them.

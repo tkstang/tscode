@@ -4,6 +4,8 @@ import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { ComposerThreadDraftState, DraftThreadEnvMode } from "../composerDraftStore";
+import { isExtensionPage } from "../extensionPanel/extensionPage";
+import { openPanelNewChat } from "../extensionPanel/panelReopen";
 
 type ComposerModelSelectionState = Pick<
   ComposerThreadDraftState,
@@ -101,6 +103,11 @@ export function resolveThreadActionProjectRef(
 export async function startNewThreadFromContext(
   context: ChatThreadActionContext,
 ): Promise<boolean> {
+  // custom: in the browser side panel, its start page knows where new threads go (tkstang/side-panel)
+  if (isExtensionPage) {
+    openPanelNewChat();
+    return true;
+  }
   const projectRef = resolveThreadActionProjectRef(context);
   if (!projectRef) {
     return false;

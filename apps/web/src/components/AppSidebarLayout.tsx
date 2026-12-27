@@ -13,6 +13,9 @@ import { useLocation, useMatches, useRouter, type AnyRouter } from "@tanstack/re
 import { moveWorkspaceFocus, workspaceAreaProps } from "../lib/workspaceFocus";
 import { isCommandPaletteOpen } from "../commandPaletteBus";
 import { isElectron } from "../env";
+// custom: the browser side panel (tkstang/side-panel)
+import { isExtensionPage } from "../extensionPanel/extensionPage";
+import { PanelControls } from "../extensionPanel/PanelControls";
 import {
   releaseThreadUndoShortcut,
   threadUndoClaimsShortcut,
@@ -422,6 +425,7 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
           side="bottom"
         />
       ) : null}
+      {isExtensionPage ? <PanelControls /> : null}
     </div>
   );
 }
