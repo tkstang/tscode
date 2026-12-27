@@ -1180,8 +1180,9 @@ describe("the voice session (voice design §1, §3)", () => {
       h.speak("u1", "Open one.");
       expect([h.flushes, deleted(h), asked(h)]).toEqual([[], [], 0]);
       h.speak("echo", "Open one or open two.");
-      expect(deleted(h)).toEqual(["echo"]);
-      played(h);
+      expect([h.flushes, deleted(h)]).toEqual([[], ["echo"]]);
+      h.speak("u2", "Please open number two.");
+      expect(h.flushes).toEqual(["barge-in"]);
       expect(asked(h)).toBe(1);
     });
 

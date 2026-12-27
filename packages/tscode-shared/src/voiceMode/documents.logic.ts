@@ -219,6 +219,9 @@ export function splitParts(text: string): string[] {
   return [...parts, text.slice(at)];
 }
 
+/** A Markdown link. Bounded, so that a long run of brackets isn't scanned again from each one. */
+const LINK = /\[[^[\]]{0,500}\]\((?:<[^>]{0,2000}>)?[^)]{0,2000}\)/gu;
+
 /** The files a message carries, links to or names by path, in that order. */
 export function filesOf(message: VoiceMessage): VoiceFile[] {
   const attached = (message.attachments ?? []).filter((attachment) => attachment.type === "file");
@@ -230,10 +233,13 @@ export function filesOf(message: VoiceMessage): VoiceFile[] {
   for (const href of extractMarkdownLinkHrefs(message.text)) add(href);
   for (const span of extractInlineCodeSpans(message.text)) add(inlineCodeFilePathCandidate(span));
   // Links were read above, and a path in one can hold spaces.
-  for (const word of message.text.replace(/\[[^\]]*\]\((?:<[^>]*>|[^)]*)\)/gu, " ").split(/\s+/u)) {
+  for (const word of message.text.replace(LINK, " ").split(/\s+/u)) {
     const bare = word.replace(/^[@("'“‘<[*]+|[)"'”’>\],.;:!?*]+$/gu, "");
     // A folder may begin with one; only a pair is emphasis.
-    add(inlineCodeFilePathCandidate(bare.replace(/^(_+)(.+)\1$/u, "$2")));
+    let pairs = 0;
+    while (pairs * 2 < bare.length && bare[pairs] === "_" && bare.at(-1 - pairs) === "_")
+      pairs += 1;
+    add(inlineCodeFilePathCandidate(bare.slice(pairs, bare.length - pairs)));
   }
   return [...attached, ...[...paths].map((path) => ({ path }))];
 }
@@ -272,6 +278,8 @@ const CREDENTIAL_NAME = new RegExp(
     String.raw`(?:^|[^a-z])(?:api|private|access|signing|deploy)[-_. ]?keys?(?:[^a-z]|$)`,
     String.raw`(?:^|[-_. ])(?:tokens?|keys?|creds?|cookies?)\.[a-z]+$`,
     String.raw`(?:recovery|backup)[-_ ]?codes?|seed[-_ ]?phrase`,
+    String.raw`(?:^|[^a-z])service[-_ ]?account(?:[^a-z]|$)`,
+    String.raw`\.(?:pem|key|p8|p12|pfx|ppk|jks|keystore|kdbx?|gpg|ovpn)(?:\.|$)`,
     String.raw`(?:bitwarden|lastpass|1password).*\.csv$`,
   ].join("|"),
   "u",
@@ -288,5 +296,5 @@ export function mayOpen(path: string): "yes" | "file-not-document" | "file-refus
     CREDENTIAL_NAME.test(name)
   )
     return "file-refused";
-  return DOCUMENT.test(name) ? "yes" : "file-not-document";
+  return DOCUMENT.test(name) && !name.startsWith(".") ? "yes" : "file-not-document";
 }

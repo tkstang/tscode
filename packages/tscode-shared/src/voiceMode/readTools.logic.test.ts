@@ -310,7 +310,7 @@ describe("read_thread", () => {
       { type: "image", id: "shot", name: "shot.png", mimeType: "image/png", sizeBytes: 9 },
     ];
     const text =
-      "See [the doc](docs/interview.md:12), [plan](<docs/My files/plan.md>), `/Users/me/app/notes/a.txt`, _drafts/report.md, ../other/b.md and _emphasis/c.md_. Not https://github.com/me/app/blob/main/c.md";
+      "See [the doc](docs/interview.md:12), [plan](<docs/My (old) files/plan.md> 'Plan'), `/Users/me/app/notes/a.txt`, _drafts/report.md, ../other/b.md and _emphasis/c.md_. Not https://github.com/me/app/blob/main/c.md";
     const { read, reads } = reader([{ id: "m", role: "assistant", at, text, attachments }], {
       "docs/interview.md": { text: "First question?", truncated: false },
       "notes/a.txt": { text: "password=hunter2", truncated: true },
@@ -322,7 +322,7 @@ describe("read_thread", () => {
     expect(files.map((file) => file.name)).toEqual([
       "pasted-text.txt",
       "docs/interview.md",
-      "docs/My files/plan.md",
+      "docs/My (old) files/plan.md",
       "/Users/me/app/notes/a.txt",
       "_drafts/report.md",
       "../other/b.md",
@@ -360,6 +360,8 @@ describe("read_thread", () => {
     "notes/paßword.txt",
     "recovery-codes.txt",
     "api_keys.csv",
+    "service-account.csv",
+    "server.pem.txt",
   ])("never opens %s, though a message links to it", async (path) => {
     const { read, reads } = reader([`Read [this](${path})`]);
     const { files } = await read();
@@ -367,7 +369,7 @@ describe("read_thread", () => {
     expect(reads.opened).toEqual([]);
   });
 
-  it.each(["~/.zshrc", "~/.claude/settings.json", ".git/config", "src/app.ts", "certs/server.pem"])(
+  it.each(["~/.zshrc", "~/.claude/settings.json", ".git/config", "src/app.ts", ".notes.md"])(
     "opens documents only, so not %s",
     async (path) => {
       const { read, reads } = reader([`Read [this](${path})`]);

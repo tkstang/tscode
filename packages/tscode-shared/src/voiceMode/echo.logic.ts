@@ -70,14 +70,12 @@ export function wordsOverVoice(
   // one is still refused as a possible echo, and voice asks again.
   const plain = words.every(isPlain);
   // Voice read out the options, so choosing one repeats it.
+  const said = phrases(spoken);
   const picks =
     selfHeard === undefined &&
-    words.length < LONG_UTTERANCE_WORDS &&
-    words.some((word) => PICKS.has(word));
-  if (
-    words.length === 0 ||
-    (!plain && !picks && repeats(words, phrases(spoken), selfHeard !== undefined))
-  )
+    words.some((word) => PICKS.has(word)) &&
+    (words.length < LONG_UTTERANCE_WORDS || words.some((word) => !said.includes(word)));
+  if (words.length === 0 || (!plain && !picks && repeats(words, said, selfHeard !== undefined)))
     return "drop";
   if (stops || words.length >= LONG_UTTERANCE_WORDS) return "cut";
   if (selfHeard === undefined) return "answer";
@@ -93,13 +91,12 @@ export const onlyPlainAnswer = (heard: string): boolean => phrases(heard).every(
 
 /** Such an answer alone, or in front of what voice was saying. Both texts are normalized. */
 export function plainAnswerInEcho(heard: string, spoken: string): boolean {
-  const rest = phrases(heard).filter((word) => !isPlain(word));
+  const words = phrases(heard);
+  if (words.every(isPlain)) return true;
+  const rest = words.slice(words.findIndex((word) => !REPLIES.has(word)));
   const said = phrases(spoken);
   // "Yes, send it" is his: two words of a question don't make an echo of it.
-  return (
-    rest.length === 0 ||
-    (rest.length > 2 && rest.filter((word) => said.includes(word)).length * 2 >= rest.length)
-  );
+  return rest.length > 2 && rest.filter((word) => said.includes(word)).length * 2 >= rest.length;
 }
 
 /** Thinking aloud: um, uh, uhm, er, hmm, mm. */

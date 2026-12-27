@@ -1026,6 +1026,7 @@ it("asks again rather than act on a bare yes over its question, where it hears i
     [240, "Yes.", { status: /sending/u }],
     [-1, "Yes, send it.", { status: /sending/u }],
     [-1, "Yes, should I send that?", { error: "maybe-echo" }],
+    [-1, "Yes, send that to the thread.", { error: "maybe-echo" }],
   ] as const) {
     let speaker = true;
     const h = phone({}, undefined, { cutOnSound: () => !speaker });
