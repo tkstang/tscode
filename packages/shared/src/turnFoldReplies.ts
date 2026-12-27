@@ -260,8 +260,10 @@ export function selectRetainedTurnFoldAssistantIds(
       return (
         isAsyncAssistantReply(skipped) ||
         skipped.text.trim().length < MIN_ANSWER_LENGTH ||
-        // The stop check can ask twice.
-        (repeatsNeeds && isOnlyNeeds(skipped.text.trim()))
+        // The stop check can ask twice. A longer one says more than the last does.
+        (repeatsNeeds &&
+          skipped.text.trim().length <= terminalText.length &&
+          isOnlyNeeds(skipped.text.trim()))
       );
     }
     if (toolMatches(skipped, HOUSEKEEPING_TOOL_RE, onUnread)) {

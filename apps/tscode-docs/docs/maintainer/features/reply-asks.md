@@ -89,8 +89,9 @@ D1, pick a layout (reply "D1 A" or "D1 B")
   their descriptions, so those come from the fuller lines earlier in the same run. A need takes only words that are
   certainly its own: by its label (D1), or because just one earlier need has the same kinds, time and "no rush".
   Otherwise the Inbox shows no words, never another request's.
-- **Only the closing block counts.** Any other text after a block ends it, so an earlier request that is settled, an
-  example in a code block and a quoted line don't add needs.
+- **Only the last block counts.** A paragraph of other text ends a block, so an earlier request that is settled, an
+  example in a code block and a quoted line don't add needs. Text after the last block doesn't cancel it: whether a
+  thread is blocked at all is for the wording rules above.
 - **That repeat must not hide the answer.** A collapsed turn keeps the answer above a short sign-off. A last message
   of nothing but these lines now counts as one, however long. T3's server applies its own rule to older pages of a
   thread, which this build can't change, so agents keep the repeat within 260 characters.

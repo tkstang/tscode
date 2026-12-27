@@ -78,6 +78,13 @@ it("reads the closing block alone, not a quote, an example or an earlier one", (
     ),
   ).toEqual([need]);
   expect(parseNeeds(`${closing}\r\n\r\n> Needs you: Approve · under a minute`)).toEqual([need]);
+  expect(parseNeeds("Needs you: Do · a few minutes\n> Needs you: Approve")).toEqual([
+    { ...need, what: "" },
+  ]);
+  // Words that run on belong to their need, so the ones before it still count.
+  expect(
+    parseNeeds(`Needs you: Approve · under a minute\nmerge it\nonce green\n\n${closing}`),
+  ).toHaveLength(2);
 });
 
 it("takes away formatting and leaves names as they are", () => {
@@ -86,6 +93,9 @@ it("takes away formatting and leaves names as they are", () => {
     "run npm run db_migrate on both Macs",
   );
   expect(what("open snake_case_name and *other_name")).toBe("open snake_case_name and *other_name");
+  expect(what("`*.json` and `**/a/**`")).toBe("*.json and **/a/**");
+  expect(what('**D1, run `x_y`** (reply "D1 done")')).toBe("run x_y");
+  expect(parseNeeds("**Needs you: Do · a few minutes · sign in**")[0]?.what).toBe("sign in");
 });
 
 it("puts what work waits on first, then approve, decide, do and review by their first step", () => {
@@ -127,6 +137,15 @@ it("takes the needs from the last message and the words from the fuller lines be
   expect(left("Needs you: Approve · under a minute\nD2")).toEqual(["send the email"]);
   expect(left("Needs you: Approve · under a minute\nsend it")).toEqual(["send it"]);
   expect(left("Needs you: Approve · under a minute")).toEqual([""]);
+  // An earlier request's words go to one need alone.
+  expect(
+    left("Needs you: Approve · under a minute\nD1\n\nNeeds you: Approve · under a minute"),
+  ).toEqual(["merge the release", "send the email"]);
+  const one = said(
+    "Needs you: Approve · under a minute\nD1, merge it",
+    "Needs you: Approve · under a minute\nD1\n\nNeeds you: Approve · under a minute",
+  );
+  expect(needsOfRun(one, "run").map(({ what }) => what)).toEqual(["merge it", ""]);
   expect(
     needsOfRun(said("Needs you: Do · a few minutes · x", "Needs you: nothing"), "run"),
   ).toEqual([]);

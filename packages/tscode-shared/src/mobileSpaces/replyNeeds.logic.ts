@@ -35,31 +35,31 @@ interface SaidNeed extends ThreadNeed {
   readonly label: string | null;
 }
 
-/** What to do, without the label and the reply to send, which the thread itself has. */
-function bareWhat(text: string): string {
-  return (
-    text
-      .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-      .replace(/\s*\((?:reply|say|answer)\b[^()]*\)[.*_\s]*$/i, "")
-      .replace(LABEL, "")
-      // Pairs only: a lone mark or one inside a name is part of the words.
-      .replace(/`([^`]+)`/g, "$1")
-      .replace(/\*\*([^*]+)\*\*/g, "$1")
-      .replace(/^[*\s]+|[*\s]+$/g, "")
+/** Pairs only, and code as it is: a lone mark, or one inside a name, is part of the words. */
+const withoutMarks = (text: string): string =>
+  text.replace(/`([^`]+)`|\*\*((?:(?!\*\*).)+)\*\*/g, (_, code?: string, bold?: string) =>
+    code === undefined ? withoutMarks(bold ?? "") : code,
   );
-}
 
-/** The lines of a message's last block of needs. Any other text ends a block. */
+/** What to do, without the label and the reply to send, which the thread itself has. */
+const bareWhat = (text: string): string =>
+  withoutMarks(text.trim())
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\s*\((?:reply|say|answer)\b[^()]*\)[.*_\s]*$/i, "")
+    .replace(LABEL, "")
+    .trim();
+
+/** The lines of a message's last block of needs. A paragraph of anything else ends a block. */
 function lastBlock(message: string): string[] {
   let block: string[] = [];
   let open = false;
-  const lines = message.replace(/```[\s\S]*?(?:```|$)/g, "").split(/\r\n?|\n/);
-  for (const [at, line] of lines.entries()) {
-    const isNeed = NEEDS_LINE.test(line);
-    if (isNeed && !open) block = [];
-    if (isNeed) open = true;
-    else if (line.trim() !== "" && !NEEDS_LINE.test(lines[at - 1] ?? "")) open = false;
-    if (open) block.push(line);
+  const text = message.replace(/```[\s\S]*?(?:```|$)/g, "").replace(/\r\n?/g, "\n");
+  for (const paragraph of text.trim().split(/\n(?:[ \t]*\n)+/)) {
+    const lines = paragraph.split("\n");
+    const hasNeed = lines.some((line) => NEEDS_LINE.test(line));
+    if (hasNeed && !(open && NEEDS_LINE.test(lines[0] ?? ""))) block = [];
+    if (hasNeed) block.push(...lines, "");
+    open = hasNeed;
   }
   return block;
 }
@@ -67,7 +67,9 @@ function lastBlock(message: string): string[] {
 function readNeeds(message: string): SaidNeed[] {
   const lines = lastBlock(message);
   return lines.flatMap((text, at): SaidNeed[] => {
-    const line = NEEDS_LINE.exec(text)?.[1];
+    // A line that is bold from end to end.
+    const whole = /^\s*\*\*((?:(?!\*\*).)+)\*\*\s*$/.exec(text)?.[1] ?? text;
+    const line = NEEDS_LINE.exec(whole)?.[1];
     if (line === undefined) return [];
     if (ON_A_PAGE.test(line)) {
       const what = "Answer on the page";
@@ -85,7 +87,8 @@ function readNeeds(message: string): SaidNeed[] {
     const noRush = /^no rush\b/i.test(plain(rest[0]));
     if (noRush) rest.shift();
     const below = lines[at + 1] ?? "";
-    const words = rest.length > 0 ? rest.join(" · ") : NEEDS_LINE.test(below) ? "" : below;
+    const isOther = NEEDS_LINE.test(below) || /^\s*>/.test(below);
+    const words = rest.length > 0 ? rest.join(" · ") : isOther ? "" : below;
     const label = LABEL.exec(words)?.[1] ?? null;
     return [{ kinds, time, noRush, what: bareWhat(words), label }];
   });
@@ -119,22 +122,25 @@ export function needsOfRun(
   const earlier = wordless
     ? messages.slice(0, -1).flatMap((message) => readNeeds(message.text))
     : [];
+  const byLabel = (need: SaidNeed) =>
+    earlier.findLast(
+      ({ label, kinds, what }) =>
+        what !== "" && label === need.label && kinds.join() === need.kinds.join(),
+    )?.what ?? "";
+  const taken = needs.map((need) => need.what || (need.label === null ? "" : byLabel(need)));
   const wordsFor = (need: SaidNeed) => {
-    const said = earlier.filter(
-      (other) =>
-        other.what !== "" &&
-        other.kinds.join() === need.kinds.join() &&
-        (need.label !== null ? other.label === need.label : isSame(other, need)),
+    if (need.label !== null) return byLabel(need);
+    const isUnnamed = (other: SaidNeed) =>
+      other.what === "" && other.label === null && isSame(other, need);
+    const free = earlier.filter(
+      (other) => other.what !== "" && !taken.includes(other.what) && isSame(other, need),
     );
-    const words = new Set(said.map(({ what }) => what));
-    // A label names one need, so what was said last about it holds.
-    return need.label !== null || words.size === 1 ? (said.at(-1)?.what ?? "") : "";
+    const words = new Set(free.map(({ what }) => what));
+    const isCertain = words.size === 1 && needs.filter(isUnnamed).length === 1;
+    return isCertain ? (free[0]?.what ?? "") : "";
   };
   return needs
-    .map(({ label, ...need }) => ({
-      ...need,
-      what: need.what || wordsFor({ ...need, label }),
-    }))
+    .map(({ label, ...need }) => ({ ...need, what: need.what || wordsFor({ ...need, label }) }))
     .sort((a, b) => urgency(a) - urgency(b));
 }
 

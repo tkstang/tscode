@@ -93,6 +93,14 @@ describe("turnFoldReplies", () => {
           { kind: "assistant", id: "final", text: needs },
         ]),
       ]).toEqual(["answer"]);
+      // The only place that says what the needs are.
+      const bare = needs.replace(/^D\d.*$/gm, "").replaceAll("\n\n\n", "\n");
+      expect([
+        ...selectRetainedTurnFoldAssistantIds([
+          { kind: "assistant", id: "described", text: needs },
+          { kind: "assistant", id: "final", text: bare },
+        ]),
+      ]).toEqual(["described"]);
       expect(kept(needs.replaceAll("minute\n", "minute · ").replaceAll("\n\n", "\n"))).toEqual([
         "answer",
       ]);
