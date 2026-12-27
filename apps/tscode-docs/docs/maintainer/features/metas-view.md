@@ -18,7 +18,7 @@ threads that belong to Metas (dec_l5grmzqer3hc), tried a clickable sketch and ap
 
 ## Behavior
 
-- **The boxes button** sits after the captain's hat once Metas is connected in Settings. Its dot counts
+- **The Metas button** sits after the captain's hat once Metas is connected in Settings. Its dot counts
   threads of Metas that need the user in any Space, as the hat's does for captains.
 - **A thread belongs to a Meta** when it leads it, contributes to it, or was started by one that does, also
   through other threads. A started thread that has a Meta of its own belongs to that one only.
@@ -45,9 +45,11 @@ threads that belong to Metas (dec_l5grmzqer3hc), tried a clickable sketch and ap
   nothing but started threads below it starts folded.
 - **Spaces, the machine filter and Filters apply.** The view shares the list's Space, as Inbox does. A parent
   stays for a child in the Space. Metas without a thread show only in All.
-- **One icon and color for Metas** (dec_aimluxqefbos): the shape of the project's icon, on the button, gray
-  Metas, thread details, the panels and Settings. The color is `--metas` in `index.css`. It isn't the project's old purple,
-  which was too close to the Vault's icon.
+- **One icon for Metas** (dec_udaetbgosu2j): its own drawing, on the button, gray Metas, thread details, the panels
+  and Settings, with a version for light and one for dark. The drawing isn't published yet, so **never commit it here**.
+  `fork/build.sh` copies it from `~/.local/share/ts-code/metas-icon` into `components/metas/private`, which Git ignores. A build
+  without it, such as GitHub's, shows Lucide's boxes in `--metas` from `index.css`, a blue that isn't the Vault icon's purple
+  (dec_7kn25ozekwjy). The project's icon is a file on each Mac, set in T3.
 
 Agent calls, not decided by Thomas: a Meta with several parents lists once, under the most specific one. Settled
 started threads stay out. Search in this view finds every thread. The arrangement and folds are kept per device.

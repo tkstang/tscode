@@ -9,6 +9,9 @@ From a clean `main`, run `fork/check.sh`, which also builds, then `fork/install.
 folder and reloads its window once the new build is in place.** Agents keep running, but it interrupts whoever is
 typing, so ask Thomas first, for each Mac that uses it (dec_42oof4gbnn33).
 
+Metas' icon isn't in the repository yet, so build on the Mac that has it. `fork/build.sh` says so when a build lacks it
+([metas-view.md](features/metas-view.md)).
+
 The folder is always `~/Code/t3-frontends/ts-code`, whatever the nightly (dec_4nakr4gooqzc). T3 remembers the folder, so
 a Mac picks it under **View → Use Custom Frontend…** once and never again, also not after a T3 update. T3 has no way for a
 script to choose it: the choice is a question about trust that only the person at the Mac can answer.
