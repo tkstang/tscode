@@ -59,34 +59,42 @@ export function attachedThreads(metas: Iterable<MetaEntry>): ReadonlyMap<string,
 
 /**
  * Adds the threads that an attached one started, directly or through others. One with a Meta of its
- * own belongs to that Meta only.
+ * own belongs to that Meta only. `startedBy` answers undefined while that is not known yet: those
+ * keys come back in `unknown`, and the threads below them have no place until it is.
  */
 export function placeMetaThreads(
   attached: ReadonlyMap<string, MetaPlace>,
   threadKeys: Iterable<string>,
   startedBy: (key: string) => string | null | undefined,
-): ReadonlyMap<string, MetaPlace> {
+): { readonly places: ReadonlyMap<string, MetaPlace>; readonly unknown: ReadonlySet<string> } {
   const places = new Map(attached);
+  const unknown = new Set<string>();
+  // Every key passed on the way shares the answer, so a long chain is walked once.
+  const metaIds = new Map<string, string | null>();
   for (const key of threadKeys) {
-    if (attached.has(key)) continue;
-    const seen = new Set([key]);
-    for (let next = startedBy(key); next && !seen.has(next); next = startedBy(next)) {
-      const starter = attached.get(next);
-      if (starter) {
-        places.set(key, { metaId: starter.metaId, role: "started" });
-        break;
-      }
-      seen.add(next);
+    const path: string[] = [];
+    let next: string | null = key;
+    while (next !== null && !attached.has(next) && !metaIds.has(next)) {
+      // Until the end is known. It also ends a loop.
+      metaIds.set(next, null);
+      path.push(next);
+      const starter = startedBy(next);
+      if (starter === undefined) unknown.add(next);
+      next = starter ?? null;
     }
+    const metaId: string | null =
+      next === null ? null : (attached.get(next)?.metaId ?? metaIds.get(next) ?? null);
+    for (const passed of path) metaIds.set(passed, metaId);
+    if (metaId !== null && !attached.has(key)) places.set(key, { metaId, role: "started" });
   }
-  return places;
+  return { places, unknown };
 }
 
 export interface MetaNode<T> {
   readonly meta: MetaEntry;
-  /** Null when no thread leads it, or when this device has not loaded the one that does. */
   readonly lead: T | null;
-  readonly hasLead: boolean;
+  /** Why there is no lead to open: nobody leads it, its thread isn't loaded, or it is left out. */
+  readonly leadMissing: "none" | "unloaded" | "hidden" | null;
   readonly children: ReadonlyArray<MetaNode<T>>;
   readonly contributors: readonly T[];
   readonly started: readonly T[];
@@ -148,7 +156,8 @@ export function arrangeMetas<T>(input: {
   type Ranked = MetaNode<T> & { readonly at: number; readonly listed: boolean };
   const byRank = (a: Ranked, b: Ranked) =>
     Number(b.waits) - Number(a.waits) ||
-    Number(b.hasLead || b.children.length > 0) - Number(a.hasLead || a.children.length > 0) ||
+    Number(b.leadMissing !== "none" || b.children.length > 0) -
+      Number(a.leadMissing !== "none" || a.children.length > 0) ||
     b.at - a.at ||
     a.meta.name.localeCompare(b.meta.name);
   const nodeOf = (meta: MetaEntry): Ranked => {
@@ -172,8 +181,14 @@ export function arrangeMetas<T>(input: {
     const leadListed = lead !== undefined && input.includes(lead.thread);
     return {
       meta,
-      lead: lead?.thread ?? null,
-      hasLead: meta.sessions.some((session) => session.role === "lead"),
+      lead: leadListed ? lead.thread : null,
+      leadMissing: leadListed
+        ? null
+        : lead
+          ? "hidden"
+          : meta.sessions.some((session) => session.role === "lead")
+            ? "unloaded"
+            : "none",
       children,
       contributors: contributors.map((row) => row.thread),
       started: started.map((row) => row.thread),

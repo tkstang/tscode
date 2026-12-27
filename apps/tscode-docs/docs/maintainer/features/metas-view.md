@@ -26,8 +26,9 @@ threads that belong to Metas (dec_l5grmzqer3hc), tried a clickable sketch and ap
   only the others make up the sections (dec_6bjwzlr6cwb2). Those with something waiting come first, then the
   latest activity, then Metas without a lead.
 - **A Meta's row is its leading thread's row** under the Meta's name, so the mark answers, and settle, snooze
-  and right-click work as usual. A Meta without a loaded lead is gray and opens Meta Details beside the open
-  thread.
+  and right-click work as usual. A Meta is gray and opens Meta Details beside the open thread when nobody
+  leads it, its thread isn't loaded, or the Space, the machine filter or Filters leave that thread out
+  (**Hidden**).
 - **Groups** is the ordinary thread list with only these threads, so groups, folding, dragging and sorting are
   the list's own. Leading threads show the Metas icon in place of their project's.
 - **"N started"** hides or shows the started threads in both. Under a Meta they have a dashed line. A Meta with
@@ -47,11 +48,13 @@ started threads stay out. Search in this view finds every thread. The arrangemen
   the phone can use it.
 - `useMetasView.tsx` joins the [Metas reader's](metas-panels.md) index with T3's record of who started each
   thread, which [nested threads](thread-nesting.md) already reads and keeps. It asks only while the view is
-  open, and then for open threads in every Space. A thread placed under another by hand counts as started by it.
+  open, for open threads in every Space and the loaded threads between them and a Meta's. A link that
+  runs through a thread this device hasn't loaded stays unknown. A thread placed under another by hand
+  counts as started by it while that one is there.
 - The index is read again each minute while the view shows. Before that, the button's count comes from the
   read that opening a thread makes. An outage keeps the last answer and says how old it is.
 - Groups narrows `spaceReveal.includes`, the rule a held Space uses. That is why drags and counts need
-  nothing extra.
+  nothing extra. Hiding the started threads or changing the arrangement clears the selection.
 - `CompactThreadRow.tsx` and `AttentionButton.tsx` are shared with [Captains](captains-list.md).
 
 ## Updating T3

@@ -1836,7 +1836,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   });
   // custom: an open thread the held Space leaves out lists on its own (tkstang/space-visitor)
   const spaceVisitorThread = resolveSpaceVisitor({
-    includes: spaceReveal.includes,
+    // custom: Metas list only their own threads (tkstang/metas-view)
+    includes: metasGroups ? null : spaceReveal.includes,
     revealOpenThread: spaceReveal.revealOpenThread,
     isSearching: isSearchingThreads,
     // Only a thread the list could show: not archived, and not one listed under its parent.
@@ -2059,6 +2060,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     },
   );
 
+  // custom: loaded pages say nothing about how many older threads belong to Metas (tkstang/metas-view)
+  const filtersGroups = spaceReveal.filtersGroups || metasGroups;
   // custom: the threads that belong to a Meta (tkstang/metas-view)
   const metasView = useMetasView({
     open: metasOpen,
@@ -2156,9 +2159,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     inboxHiding,
     // The Automations Space lists what the filters leave out.
     filteredKeys: sidebarFilters.automationsOnly ? NO_FILTERED_KEYS : sidebarFilters.filteredKeys,
-    filtersGroups: spaceReveal.filtersGroups || metasGroups,
+    filtersGroups,
     acrossProjects: spaceReveal.acrossProjects,
-    spaceVisitorThread: metasGroups ? undefined : spaceVisitorThread,
+    spaceVisitorThread,
     everySpaceRows,
     delegatedUnderParent,
     routeRowThreadKey,
@@ -2186,14 +2189,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     automationKeys: sidebarFilters.automationKeys,
     filteredKeys: sidebarFilters.filteredKeys,
   });
-  const metasList = useMetasList({
-    view: metasView,
-    open: metasOpen,
-    groups: scopeGroups,
-    filters: sidebarFilters,
-    excludedEnvironmentIds,
-    everySpace,
-  });
   const threadByKey = inboxOpen ? inbox.byKey : normalThreadByKey;
   // A moved captain's source stays listed when the regular sidebar excludes its destination.
   const captainSource =
@@ -2209,6 +2204,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     waiting: captainSource.needsInputThreads,
     filteredKeys: sidebarFilters.filteredKeys,
     keyOf: threadShellKey,
+  });
+  const metasList = useMetasList({
+    view: metasView,
+    open: metasOpen,
+    groups: scopeGroups,
+    filters: sidebarFilters,
+    excludedEnvironmentIds,
+    // On the machines the list shows, also while Inbox reads them all.
+    everySpace: captainSource,
   });
   const setThreadGroups = useSetThreadGroups();
   const { outlines, groupOutlines, groupOutlinesByGroup, toggleGroup, setGroupsCollapsed } =
@@ -3555,7 +3559,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         event.activatorEvent instanceof PointerEvent ? event.activatorEvent.clientY : null,
     });
   };
-  const checkOlder = spaceReveal.filtersGroups && olderSettledShelf.hasOlder;
+  const checkOlder = filtersGroups && olderSettledShelf.hasOlder;
   // A group filter pages older threads on demand with no visible count, which upstream's
   // failed check needs, so it reads the shelf's own failure (custom, tkstang/spaces-poc).
   const olderPageFailed = checkOlder ? olderSettledShelf.failed : olderSettledFailed;
@@ -3579,16 +3583,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const showEmptyState = useComposerDraftStore(
     (store) =>
       canShowEmptyState &&
-      !Object.entries(store.draftThreadsByThreadKey).some(
-        ([draftKey, session]) =>
-          session.promotedTo == null &&
-          !excludedEnvironmentIds.has(session.environmentId) &&
-          (spaceReveal.includes?.(session) ??
-            (scopedProjectKeys === null ||
-              scopedProjectKeys.has(`${session.environmentId}:${session.projectId}`))) &&
-          (draftTerminalLabel(session, draftTerminalLabels) !== null ||
-            composerDraftHasUserContent(store.draftsByThreadKey[draftKey])),
-      ),
+      (metasGroups ||
+        !Object.entries(store.draftThreadsByThreadKey).some(
+          ([draftKey, session]) =>
+            session.promotedTo == null &&
+            !excludedEnvironmentIds.has(session.environmentId) &&
+            (spaceReveal.includes?.(session) ??
+              (scopedProjectKeys === null ||
+                scopedProjectKeys.has(`${session.environmentId}:${session.projectId}`))) &&
+            (draftTerminalLabel(session, draftTerminalLabels) !== null ||
+              composerDraftHasUserContent(store.draftsByThreadKey[draftKey])),
+        )),
   );
   const sidebarListItemsFresh = ((): readonly SidebarListItem[] => {
     if (inboxOpen) return [];
@@ -5620,7 +5625,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           {/* A scope can hide every active thread; say so even when its project still has settled ones. */}
           {showEmptyState ? (
             <div className="flex flex-col items-center gap-2 px-2 py-6 text-center text-xs text-muted-foreground/60">
-              {projects.length === 0 ? (
+              {metasGroups ? (
+                <span>No threads of Metas here</span>
+              ) : projects.length === 0 ? (
                 <>
                   <span>
                     <T>No projects yet</T>

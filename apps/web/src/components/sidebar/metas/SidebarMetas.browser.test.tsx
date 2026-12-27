@@ -152,7 +152,14 @@ it("lists only the threads of Metas, by Meta or in their groups, in the held Spa
   await page.getByRole("button", { name: "By Meta" }).click();
   await page.getByRole("button", { name: /^Ovens/ }).click();
   await expect.element(page.getByText("Idea Meta")).not.toBeInTheDocument();
-  await expect.element(page.getByRole("button", { name: /^Bakery Meta/ })).toBeVisible();
+  await expect.element(page.getByText("Bakery Meta")).toBeVisible();
+  // Its parent stays for it, without the leading thread, which is in no Space.
+  await expect.element(page.getByText("Hidden", { exact: true })).toBeVisible();
+  expect(rows()).toEqual([oven.id]);
+  // The open thread is outside the Space too, where the ordinary list would add its row.
+  await page.getByRole("button", { name: "Groups", exact: true }).click();
+  await expect.element(page.getByRole("button", { name: /^Crew/ })).not.toBeInTheDocument();
+  expect(rows()).toEqual([oven.id]);
   await page.getByRole("button", { name: "Back to threads from Metas" }).click();
-  await expect.element(page.getByRole("button", { name: /^Bakery Meta/ })).not.toBeInTheDocument();
+  await expect.poll(rows).toEqual([oven.id, other.id]);
 });

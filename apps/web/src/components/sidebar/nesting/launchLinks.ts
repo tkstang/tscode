@@ -90,15 +90,15 @@ let readers = 0;
 function save() {
   if (Object.keys(found).length === 0) return;
   // Another window may have saved links since this one read them.
-  const links = Object.fromEntries(
-    Object.entries({ ...read(), ...useLaunchLinksStore.getState().links, ...found }).slice(
-      -MAX_LINKS,
-    ),
-  );
+  const links = { ...read(), ...useLaunchLinksStore.getState().links, ...found };
   found = {};
+  // Only the saved copy is cut. A link dropped here would be asked for again, and drop another.
   useLaunchLinksStore.setState({ links });
   try {
-    window.localStorage.setItem(LAUNCH_LINKS_STORAGE_KEY, JSON.stringify(links));
+    window.localStorage.setItem(
+      LAUNCH_LINKS_STORAGE_KEY,
+      JSON.stringify(Object.fromEntries(Object.entries(links).slice(-MAX_LINKS))),
+    );
   } catch {}
 }
 

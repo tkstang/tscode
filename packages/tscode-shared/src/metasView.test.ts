@@ -42,13 +42,14 @@ interface Options {
 function arranged(entries: MetaEntry[], ids: readonly string[], options: Options = {}) {
   const metas = new Map(entries.map((entry) => [entry.id, entry]));
   const keys = ids.map(key);
-  const places = placeMetaThreads(attachedThreads(metas.values()), keys, (from) => {
+  const { places } = placeMetaThreads(attachedThreads(metas.values()), keys, (from) => {
     const starter = options.startedBy?.[from.slice("env:".length)];
     return starter === undefined ? null : key(starter);
   });
   type Node = ReturnType<typeof arrangeMetas<string>>[number]["nodes"][number];
   const show = (node: Node): string =>
     node.meta.name +
+    (node.leadMissing === null ? "" : ` ${node.leadMissing}`) +
     (node.children.length > 0 ? `[${node.children.map(show).join(", ")}]` : "") +
     (node.contributors.length + node.started.length > 0
       ? `(${[...node.contributors, ...node.started].join(", ")})`
@@ -78,7 +79,7 @@ it("lists children under their open parent and the rest by kind, those that wait
   expect(arranged(metas, ["g", "b", "o", "s"])).toEqual([
     "area: Garden, Bakery[Oven]",
     "project: Shed",
-    "mission: Fair",
+    "mission: Fair none",
   ]);
   expect(arranged(metas, ["g", "b", "o", "s"], { waiting: ["o"] })[0]).toBe(
     "area: Bakery[Oven], Garden",
@@ -105,7 +106,7 @@ it("keeps a parent for a child in the held Space, and drops Metas without a thre
     meta("Garden", "area", { lead: "g" }),
     meta("Idea", "area"),
   ];
-  expect(arranged(metas, ["b", "o", "g"], { space: ["o"] })).toEqual(["area: Bakery[Oven]"]);
+  expect(arranged(metas, ["b", "o", "g"], { space: ["o"] })).toEqual(["area: Bakery hidden[Oven]"]);
 });
 
 it("lists every Meta once when parents form a loop or there are several", () => {
@@ -116,5 +117,19 @@ it("lists every Meta once when parents form a loop or there are several", () => 
     meta("Main", "project", { parents: ["Area"] }),
     meta("Part", "project", { parents: ["Area", "Main"] }),
   ];
-  expect(arranged(metas, [])).toEqual(["area: Area[Main[Part]]", "project: A, B"]);
+  expect(arranged(metas, [])).toEqual([
+    "area: Area none[Main none[Part none]]",
+    "project: A none, B none",
+  ]);
+});
+
+it("asks for the starters it lacks along a chain, and places the thread once they are known", () => {
+  const attached = attachedThreads([meta("Bakery", "area", { lead: "b" })]);
+  const links: Record<string, string> = { [key("last")]: key("middle") };
+  const place = () => placeMetaThreads(attached, [key("last")], (from) => links[from]);
+  expect([...place().unknown]).toEqual([key("middle")]);
+  expect(place().places.has(key("last"))).toBe(false);
+  links[key("middle")] = key("b");
+  expect(place().unknown.size).toBe(0);
+  expect(place().places.get(key("last"))).toEqual({ metaId: "Bakery", role: "started" });
 });

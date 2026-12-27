@@ -15,7 +15,7 @@ Click the boxes. **By Meta** lists your areas, projects, missions and portfolios
 
 - Click a Meta to open the thread that leads it.
 - Click the arrow to see what is under it: its own projects and missions, the threads that contribute, and the threads they started, beside a dashed line.
-- A gray Meta has no leading thread, or that thread isn't loaded here. Click it to read its details beside the open thread.
+- A gray Meta has no leading thread, or that thread isn't loaded or is left out by the Space or a filter. Click it to read its details beside the open thread.
 
 A dot on the button means a thread of a Meta is waiting on you. Point at the button for the count.
 

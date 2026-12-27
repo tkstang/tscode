@@ -36,27 +36,29 @@ export function useMetasView(input: {
   const placed = useThreadNestingStore((state) => state.placed);
   const { arrangement, showStarted } = useMetasViewStore();
   const metas = index.data;
+  const attached = metas ? attachedThreads(metas.values()) : NO_PLACES;
+  const threadByKey = new Map(input.threads.map((thread) => [keyOf(thread), thread]));
+  // As in the thread list, a hand-made place counts only while that thread is there.
+  const startedBy = (key: string) => {
+    const place = placed[key];
+    if (place !== undefined && threadByKey.get(place)?.archivedAt === null) return place;
+    if (links[key] !== undefined) return links[key];
+    const thread = threadByKey.get(key);
+    return thread && mayHaveLaunchLink(thread) ? undefined : null;
+  };
   // Settled threads are history: only the ones attached to a Meta still count.
-  const current = metas
-    ? input.threads.filter(
-        (thread) => thread.archivedAt === null && thread.settledOverride !== "settled",
-      )
-    : [];
-  const places = metas
-    ? placeMetaThreads(
-        attachedThreads(metas.values()),
-        current.map(keyOf),
-        (key) => placed[key] ?? links[key],
-      )
-    : NO_PLACES;
+  const { places, unknown } = placeMetaThreads(
+    attached,
+    open && metas
+      ? input.threads
+          .filter((thread) => thread.archivedAt === null && thread.settledOverride !== "settled")
+          .map(keyOf)
+      : [],
+    startedBy,
+  );
 
   const connected = new Set(input.connectedEnvironmentIds);
-  const unread = open
-    ? current
-        .filter((thread) => mayHaveLaunchLink(thread) && connected.has(thread.environmentId))
-        .map(keyOf)
-        .filter((key) => links[key] === undefined)
-    : [];
+  const unread = [...unknown].filter((key) => connected.has(threadByKey.get(key)!.environmentId));
   // Text, so the effect runs when the threads to read change, as in useThreadNesting.
   const request = unread.length === 0 ? null : JSON.stringify([retries, ...unread]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- asks the servers which thread started each one in the open view
@@ -71,6 +73,9 @@ export function useMetasView(input: {
     configured: reader.hasToken,
     refused: reader.refused,
     index,
+    attached,
+    startedBy,
+    /** While the view is open, with the started threads. */
     places,
     /** The usual list, with only these threads. */
     groups,
@@ -91,7 +96,7 @@ export type MetasView = ReturnType<typeof useMetasView>;
 
 /** Which threads of Metas the held Space lists, and how many wait on the user in any Space. */
 export function useMetasList(input: {
-  readonly view: Pick<MetasView, "places">;
+  readonly view: Pick<MetasView, "attached" | "startedBy">;
   readonly open: boolean;
   readonly groups: readonly SidebarProjectSnapshot[];
   readonly filters: {
@@ -110,9 +115,15 @@ export function useMetasList(input: {
   const { filteredKeys, automationKeys } = input.filters;
   const { openThreads, needsInputThreads } = input.everySpace;
   const space = useHeldSpace({ open, groups, automationKeys });
+  // On its own, so a closed view follows only the threads that wait.
+  const theirs = placeMetaThreads(
+    view.attached,
+    needsInputThreads.map(keyOf),
+    view.startedBy,
+  ).places;
   const waiting = needsInputThreads.filter((thread) => {
     const key = keyOf(thread);
-    return view.places.has(key) && !filteredKeys.has(key);
+    return theirs.has(key) && !filteredKeys.has(key);
   });
   const needApproval = waiting.filter(
     (thread) => resolveThreadListRowStatus(thread) === "approval",
@@ -123,6 +134,7 @@ export function useMetasList(input: {
     waitingThreads: needsInputThreads,
     /** Whether the held Space, the machine filter and the Filters list this thread. */
     includes: (thread: EnvironmentThreadShell) =>
+      thread.archivedAt === null &&
       space.includes(thread) &&
       !excludedEnvironmentIds.has(thread.environmentId) &&
       (space.onlyAutomations || !filteredKeys.has(keyOf(thread))),
