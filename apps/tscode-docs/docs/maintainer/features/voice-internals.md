@@ -279,7 +279,7 @@ never an exception.
 
 | Tool                    | Everything | One thread | Does                                                                                                                 |
 | ----------------------- | ---------- | ---------- | -------------------------------------------------------------------------------------------------------------------- |
-| `get_attention`         | yes        | no         | What's waiting: 10 threads unless asked, 20 at most, with counts                                                     |
+| `get_attention`         | yes        | no         | What's waiting, and what finished threads say they need: 10 threads unless asked, 20 at most, with counts            |
 | `find_threads`          | yes        | no         | Up to 5 matches for a spoken description                                                                             |
 | `get_open_thread`       | yes        | no         | The thread open on screen: its handle, title, project, machine and status. Only where the client passes `openThread` |
 | `get_thread_status`     | yes        | yes        | Status, open question, how the last 3 messages begin, up to the last reply                                           |
@@ -298,6 +298,10 @@ even if one is named. `focus_thread` only changes a default: a focused session c
 ### Where reads come from
 
 - **The list of threads** is the page's live sidebar data, already loaded. `get_attention` makes no request.
+- **Stated needs** come from the marks the client puts on its threads (`markReplyAsk`, from replies it has read already).
+  `voiceThreadItems` drops a mark without `replyNeeds`, which is only a guess, and passes the others on as `needs` of a
+  finished thread. Only `get_attention` gives them to the model, as `statedNeeds`, the most urgent first. A mark alone never
+  brings up a thread the client's list leaves out.
 - **Hidden threads** are left out by the same hook Home uses, `useHomeThreadFilter`. `VoiceModeThreadFilter` runs it
   while voice does and hands over the threads Home lists. A thread the rules haven't judged yet is left out, unless it waits on Thomas. Searches and recaps check the list again after their reads, so hiding a thread takes effect at once.
 - **`items()` and `reachable()`** are the two lists in `VoiceReads`. Anything that brings threads up uses `items()`.
@@ -333,6 +337,7 @@ even if one is named. `focus_thread` only changes a default: a focused session c
 | Question                         | 1,000                                          |
 | Option label, description        | 200, 400                                       |
 | Status messages                  | Last 3, 400 each                               |
+| A stated need's words            | 200, 5 needs per thread                        |
 | Repeated needs (`closing`)       | 1,000                                          |
 | A whole message or file          | 4,000 a part                                   |
 | File name, older message's start | 200, 80                                        |
@@ -342,6 +347,8 @@ even if one is named. `focus_thread` only changes a default: a focused session c
 
 A part is about 1,000 tokens: $0.004 to read, then $0.0004 in each later reply once cached. It takes over four minutes to
 say, so a longer one would mostly be paid for unheard.
+
+A stated need also gives its kinds, its time and "no rush", from fixed lists.
 
 Tool output, commands, diffs, images and approval contents are never sent. Threads are named `t1`, `t2` and so
 on for the session, so voice never adds T3's IDs or links. Any written in a title or message do pass through. The

@@ -48,6 +48,8 @@ export const FIELDS = {
   messageStart: { limit: 80 },
   /** What a thread says it needs in a last message of its own (`lastReply`). */
   closing: { limit: 1_000 },
+  /** `get_attention`: the few words of one thing a finished thread says it needs. */
+  need: { limit: 200, perThread: 5 },
   /** `get_thread_status`: the last 3 user or assistant messages. */
   statusExcerpt: { limit: 400, perThread: 3, total: 1_200 },
   /** `get_activity`: the last 2 assistant messages per thread, per call. */

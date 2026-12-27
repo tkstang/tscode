@@ -1,6 +1,8 @@
 // Custom (tkstang/voice): voice's read tools, ported from Switchboard src/core/voice/tools.ts at
 // 782442c onto the page's reads. See fork/features/voice.md.
-import { isOnlyNeeds } from "../mobileSpaces/replyNeeds.logic.ts";
+import type { ThreadNeed } from "@t3tools/client-runtime/state/models";
+
+import { isOnlyNeeds, needUrgency } from "../mobileSpaces/replyNeeds.logic.ts";
 import {
   FIELDS,
   excerptBudget,
@@ -66,12 +68,19 @@ export const ATTENTION_DEFAULT_LIMIT = 10;
 export const ATTENTION_MAX_LIMIT = 20;
 
 export interface AttentionResult {
-  /** Needs-you threads, then stopped ones (failed or usage-limited), together at most `limit`. */
+  /**
+   * Needs-you threads, then finished ones that say what they need, then stopped ones (failed or
+   * usage-limited), together at most `limit`.
+   */
   readonly needsYou: readonly AskedThreadView[];
+  /** Left out when there are none. */
+  readonly statedNeeds?: readonly StatedNeedsView[];
   readonly blocked: readonly ThreadView[];
   readonly counts: {
     readonly needsYou: number;
+    readonly statedNeeds: number;
     readonly blocked: number;
+    /** Without those in `statedNeeds`. */
     readonly finished: number;
     readonly working: number;
   };
@@ -120,6 +129,38 @@ function askedThreadViews(reads: Pick<VoiceReads, "reachable">, handles: HandleT
   };
 }
 
+/** A finished thread with what its last reply says it needs. */
+interface StatedNeedsView extends ThreadView {
+  readonly needs: readonly {
+    readonly kinds: ThreadNeed["kinds"];
+    readonly time?: string;
+    readonly noRush?: true;
+    readonly what?: string;
+  }[];
+  readonly needsMore?: number;
+}
+
+function statedNeedsView(
+  item: VoiceThreadItem,
+  needs: readonly ThreadNeed[],
+  handles: HandleTable,
+): StatedNeedsView {
+  const max = FIELDS.need.perThread;
+  return {
+    ...threadView(item, handles),
+    needs: needs.slice(0, max).map(({ kinds, time, noRush, what }) => ({
+      kinds,
+      ...(time === null ? {} : { time }),
+      ...(noRush ? { noRush } : {}),
+      ...(what === "" ? {} : { what: field("need", what) }),
+    })),
+    ...(needs.length > max ? { needsMore: needs.length - max } : {}),
+  };
+}
+
+/** What `statedNeeds` last said, in the handle table's record of thread text already given. */
+const STATED_NEEDS_KEY = "get_attention";
+
 export function getAttention(
   input: unknown,
   reads: Pick<VoiceReads, "items" | "reachable" | "machines" | "limited">,
@@ -134,7 +175,11 @@ export function getAttention(
   const stopped = items
     .filter((item) => item.kind === "failed" || item.kind === "limited")
     .sort(bySince);
+  const stated = items
+    .flatMap((item) => (item.needs?.length ? [{ item, needs: item.needs }] : []))
+    .sort((a, b) => needUrgency(a.needs[0]!) - needUrgency(b.needs[0]!) || bySince(a.item, b.item));
   const shown = needsYou.slice(0, limit);
+  const shownStated = stated.slice(0, limit - shown.length);
   const view = askedThreadViews(reads, handles);
   const machines = machineCoverage(reads.machines());
   const limited = reads.limited?.() === true;
@@ -142,18 +187,26 @@ export function getAttention(
   const sentence =
     [machines.sentence, limited ? LIMITED_SENTENCE : undefined].filter(Boolean).join(" ") ||
     undefined;
-  return {
+  const statedNeeds = shownStated.map(({ item, needs }) => statedNeedsView(item, needs, handles));
+  const result: AttentionResult = {
     needsYou: shown.map(view),
-    blocked: stopped.slice(0, limit - shown.length).map(view),
+    ...(statedNeeds.length === 0 ? {} : { statedNeeds }),
+    blocked: stopped.slice(0, limit - shown.length - shownStated.length).map(view),
     counts: {
       needsYou: needsYou.length,
+      statedNeeds: stated.length,
       blocked: stopped.length,
-      finished: items.filter((item) => item.kind === "finished").length,
+      finished: items.filter((item) => item.kind === "finished" && !item.needs?.length).length,
       working: items.filter((item) => item.kind === "working").length,
     },
     coverage,
     ...(sentence === undefined ? {} : { coverageSentence: sentence }),
   };
+  if (shownStated.length > 0)
+    handles.statusGiven(STATED_NEEDS_KEY, result, {
+      all: JSON.stringify(shownStated.map(({ item, needs }) => [item.key, needs])),
+    });
+  return result;
 }
 
 export const FIND_MAX_CANDIDATES = 5;

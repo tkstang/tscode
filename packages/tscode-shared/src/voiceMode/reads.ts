@@ -64,6 +64,7 @@ export interface VoiceReadsPlatform<R, ER> {
   readonly threadSearch: ReturnType<typeof createOrchestrationEnvironmentAtoms>["threadSearch"];
   readonly machines: () => readonly VoiceMachine[];
   readonly projects: () => readonly EnvironmentProject[];
+  /** Marked by `markReplyAsk` where the client reads replies, so voice hears what they need. */
   readonly shells: () => readonly EnvironmentThreadShell[];
   /** Downloads a pasted or attached file. React Native's own can't stream one: pass Expo's. */
   readonly fetch?: (

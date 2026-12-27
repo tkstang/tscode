@@ -1,7 +1,7 @@
 // Custom (tkstang/voice): what voice's read tools read, as plain data built from T3's shells and
 // thread projections. See fork/features/voice.md.
 import { takesNote } from "../answerNotes.ts";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import type { EnvironmentThreadShell, ThreadNeed } from "@t3tools/client-runtime/state/models";
 import {
   pendingSubagentRequestsByThread,
   rolledUpRequest,
@@ -54,6 +54,8 @@ export interface VoiceThreadItem {
   readonly inside?: true;
   /** Keys of the threads inside this one whose own requests put it on the list. */
   readonly askedBy?: readonly string[];
+  /** What a finished thread's last reply says it needs, most urgent first (tkstang/needs-kinds). */
+  readonly needs?: readonly ThreadNeed[];
 }
 
 export interface VoiceMachine {
@@ -210,6 +212,12 @@ export const threadItemKey = (environmentId: string, threadId: string) =>
 
 const isoOrUndefined = (value: string | null | undefined) => value ?? undefined;
 
+const withoutReplyAsk = ({
+  replyAsks: _asks,
+  replyNeeds: _needs,
+  ...shell
+}: EnvironmentThreadShell): EnvironmentThreadShell => shell;
+
 /**
  * The threads voice may bring up. `listed` is what Home lists (`environmentId:threadId`), or
  * undefined until its rules have run. A thread they haven't judged is left out unless it waits on
@@ -222,7 +230,12 @@ export function voiceListedShells(
 ): readonly EnvironmentThreadShell[] {
   return shells.filter((shell) => {
     const key = threadItemKey(shell.environmentId, shell.id);
-    return listed?.has(key) === true || launched.has(key) || automationThreadNeedsUser(shell);
+    return (
+      listed?.has(key) === true ||
+      launched.has(key) ||
+      // Words in a reply are no request, so they don't bring up a thread by themselves.
+      automationThreadNeedsUser(withoutReplyAsk(shell))
+    );
   });
 }
 
@@ -292,13 +305,17 @@ function requestReaches(way: readonly EnvironmentThreadShell[]): boolean {
 
 /** Every live thread, classified by Home's rules; working and quiet threads after. */
 export function voiceThreadItems(
-  shells: readonly EnvironmentThreadShell[],
+  marked: readonly EnvironmentThreadShell[],
   context: {
     readonly now: string;
     readonly projectTitle: (environmentId: string, projectId: string) => string | undefined;
     readonly machine: (environmentId: string) => string;
   },
 ): VoiceThreadItem[] {
+  // Blocked only by a guess from its wording (tkstang/reply-asks) is nothing to voice.
+  const shells = marked.map((shell) =>
+    shell.replyAsks && !shell.replyNeeds?.length ? withoutReplyAsk(shell) : shell,
+  );
   const waiting = new Map(
     deriveWaitingForYou(shells, { now: context.now }).map((item) => [
       threadItemKey(item.environmentId, item.threadId),
@@ -327,7 +344,7 @@ export function voiceThreadItems(
       const wait = waiting.get(key);
       const status = resolveThreadListRowStatus(shell);
       const kind: VoiceThreadKind =
-        // Voice names open requests only, so its shells carry no Blocked mark (tkstang/reply-asks).
+        // No open request: it finished, and `needs` has what its reply says it needs.
         (wait?.reason === "blocked" ? "finished" : wait?.reason) ??
         (status === "preparing" || status === "working" || status === "waiting"
           ? "working"
@@ -348,6 +365,7 @@ export function voiceThreadItems(
         ...(completed === undefined ? {} : { latestRunCompletedAt: completed }),
         ...(ways.has(key) ? { inside: true as const } : {}),
         ...(askedBy === undefined ? {} : { askedBy }),
+        ...(wait?.reason === "blocked" && shell.replyNeeds ? { needs: shell.replyNeeds } : {}),
       };
     });
 }

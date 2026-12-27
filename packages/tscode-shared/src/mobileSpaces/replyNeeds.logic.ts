@@ -111,7 +111,8 @@ export function isOnlyNeeds(message: string): boolean {
   });
 }
 
-const urgency = ({ kinds, noRush }: ThreadNeed) =>
+/** Lower is more urgent: what work waits on, then by kind. */
+export const needUrgency = ({ kinds, noRush }: ThreadNeed) =>
   // The first kind is what the user does first.
   (noRush ? NEED_KINDS.length : 0) + NEED_KINDS.indexOf(kinds[0]!);
 
@@ -154,7 +155,7 @@ export function needsOfRun(
   };
   return needs
     .map(({ label, ...need }) => ({ ...need, what: need.what || wordsFor({ ...need, label }) }))
-    .sort((a, b) => urgency(a) - urgency(b));
+    .sort((a, b) => needUrgency(a) - needUrgency(b));
 }
 
 export const needName = ({ kinds }: Pick<ThreadNeed, "kinds">) =>

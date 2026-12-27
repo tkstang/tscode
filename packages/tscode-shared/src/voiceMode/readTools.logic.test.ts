@@ -109,6 +109,41 @@ describe("get_attention", () => {
     });
   });
 
+  it("says what finished threads need after open requests, within the same limit", () => {
+    const needs = (kind: "approve" | "decide", noRush: boolean, what: string) =>
+      [{ kinds: [kind], time: "a few minutes", noRush, what }] as const;
+    const reads = fakeReads([
+      item("a", { title: "Layout", kind: "finished", needs: needs("decide", true, "Pick one") }),
+      item("b", {
+        title: "Release",
+        kind: "finished",
+        needs: needs("approve", false, "Ship with token=abc123secret"),
+      }),
+      item("c", { title: "Asks", kind: "input" }),
+      item("d", { title: "Build broke", kind: "failed" }),
+      item("e", { title: "Done thing", kind: "finished" }),
+    ]);
+    const handles = new HandleTable();
+    const result = getAttention({ limit: 3 }, reads, handles);
+    expect(result).toMatchObject({
+      needsYou: [{ title: "Asks" }],
+      statedNeeds: [
+        {
+          title: "Release",
+          needs: [{ kinds: ["approve"], time: "a few minutes", what: "Ship with token=•••" }],
+        },
+        { title: "Layout", needs: [{ kinds: ["decide"], noRush: true, what: "Pick one" }] },
+      ],
+      blocked: [],
+      counts: { needsYou: 1, statedNeeds: 2, blocked: 1, finished: 1 },
+    });
+    // It is thread text, which on the phone needs his next words before an act, but only once.
+    const host = createToolHost({ reads, handles, timeZone: () => LA, newTurnAfterReading: true });
+    expect(host.carriesThreadText?.("get_attention", result)).toBe(true);
+    const again = getAttention({ limit: 3 }, reads, handles);
+    expect(host.carriesThreadText?.("get_attention", again)).toBe(false);
+  });
+
   it("names the subagent asking on its parent's row, without a row of its own", () => {
     const reads = fakeReads([
       item("p", { title: "Voice notes", kind: "approval", askedBy: ["studio:r"] }),

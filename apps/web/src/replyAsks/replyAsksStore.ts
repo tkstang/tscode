@@ -129,6 +129,16 @@ export function useThreadsWithReplyAsks(
   return marked.some((thread, index) => thread !== threads[index]) ? marked : threads;
 }
 
+/** As `useThreadsWithReplyAsks`, read once, for voice (tkstang/voice). */
+export function markReplyAsks(
+  threads: ReadonlyArray<EnvironmentThreadShell>,
+): ReadonlyArray<EnvironmentThreadShell> {
+  const { records, shown } = useReplyAsksStore.getState();
+  return shown
+    ? threads.map((thread) => markReplyAsk(thread, records[replyAskKey(thread)]))
+    : threads;
+}
+
 export function useThreadWithReplyAsk(thread: EnvironmentThreadShell): EnvironmentThreadShell;
 export function useThreadWithReplyAsk(
   thread: EnvironmentThreadShell | null,

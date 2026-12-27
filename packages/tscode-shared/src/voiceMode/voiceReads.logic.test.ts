@@ -55,6 +55,27 @@ describe("the threads voice may bring up", () => {
   });
 });
 
+it("takes what a finished thread says it needs, never a guess that it is blocked", () => {
+  const latestRun = { status: "completed", completedAt: "2026-12-27T10:00:00Z" } as never;
+  const need = { kinds: ["approve"], time: null, noRush: false, what: "Merge it" } as const;
+  const shells = [
+    shell("states", { latestRun, replyAsks: true, replyNeeds: [need] }),
+    shell("guessed", { latestRun, replyAsks: true }),
+    shell("hidden", { latestRun, replyAsks: true, replyNeeds: [need] }),
+  ];
+  const items = voiceListedItems(shells, new Set(["studio:states", "studio:guessed"]), new Set(), {
+    now: "2026-12-27T11:00:00Z",
+    projectTitle: () => undefined,
+    machine: () => "Studio",
+  });
+  expect(items).toMatchObject([
+    { title: "states", kind: "finished", needs: [need] },
+    // He has seen it, so it is as quiet as one that asks nothing.
+    { title: "guessed", kind: "quiet" },
+  ]);
+  expect(items[1]).not.toHaveProperty("needs");
+});
+
 it("knows a thread is held by any request the agent stopped for, a secret card included", () => {
   const request = (id: string, type: "message" | "live", status = "pending") => ({
     id,

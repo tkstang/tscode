@@ -27,6 +27,7 @@ They are options that the web client leaves off.
   machine names don't count, because every search returns them. An answer's result leaves out the question's words, so
   they don't reach the model that way. A status that says exactly what the last one for that thread did
   doesn't count: voice often checks a question again before answering, and that used to take back his yes every time.
+  What finished threads say they need, in "what's waiting", counts as such text too, unless it is what was said last time.
   On every client, a question that changed since it was read, even only in an option's value, needs a new turn.
 - **Snooze and settle need the thread's machine.** The app would otherwise keep them and send them after voice ended.
 - **A lost message is reported as unknown, never sent again.** Voice doesn't use the phone's outbox, which would

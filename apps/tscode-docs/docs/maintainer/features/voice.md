@@ -57,9 +57,12 @@ too, from their live tests. The rest carries over from Switchboard or is an agen
 | Settle, unsettle, snooze, unsnooze    | yes        | yes                 | at once                                     |
 | Mark read, unread                     | yes        | no                  | at once                                     |
 
-- **What's waiting** names threads that need an answer or approval, then failed and usage-limited ones:
-  10 unless asked for more, 20 at most. Finished threads are only counted. A thread that is only
-  **Blocked** on a question in its reply ([reply-asks.md](reply-asks.md)) counts as finished.
+- **What's waiting** names threads that need an answer or approval, then finished ones that say what they need, then failed
+  and usage-limited ones: 10 unless asked for more, 20 at most. Other finished threads are only counted.
+- **Finished threads that say what they need** (Thomas, 2026-12-27) are those **Blocked** with `Needs you:` lines
+  ([reply-asks.md](reply-asks.md)). Voice sums them up by kind and time, as in "Two approvals, under a minute each. One
+  decision, a few minutes, no rush." One that is Blocked only by a guess from its wording stays finished or quiet for voice.
+  A thread dismissed with **Not blocked on me** isn't named, and with **Show blocked in Needs you** off none are.
 - **Describing a thread is enough.** Voice offers its best guess ("Voice in T3, right?") or names the
   close matches, and never asks for an exact title (2026-12-21: it had made Thomas recite one).
 - **"This one" is the thread open on screen** (`get_open_thread`, Thomas, 2026-12-27). In a session about everything, "this
@@ -133,7 +136,8 @@ too, from their live tests. The rest carries over from Switchboard or is an agen
   does not in itself mark a thread read.
 - **Hidden threads stay out** (Thomas, 2026-12-24). Voice brings up only the threads Home lists: the sidebar's hide
   rules, threads and projects hidden by hand, and automations are left out of what's waiting, counts, search and
-  recaps, so their titles and text don't go to OpenAI. One that needs Thomas still comes up. Once raised, it stays
+  recaps, so their titles and text don't go to OpenAI. One that needs Thomas still comes up, and Home counts
+  Blocked as that. Once raised, it stays
   within reach until the session ends, so answering it doesn't cut off a follow-up or "let me know when it's
   done". A session started from a hidden thread is about that thread as usual.
 - Voice reads T3 only, across every connected environment (V5). It says which environments it couldn't
@@ -403,8 +407,8 @@ Checks after a T3 update:
   field never shows a saved token.
 - With both set, on speakers: the microphone prompt the first time, then "Listening", a spoken answer,
   captions for both sides, a clock and a cost. Talking over the reply stops it. Mute stops sending audio.
-- "What's waiting on me?" names the threads that need an answer or approval and the failed ones, not those
-  only Blocked. A thread named alone opens in the main window.
+- "What's waiting on me?" names the threads that need an answer or approval and the failed ones, and
+  what Blocked threads with `Needs you:` lines need, not those Blocked without them. A thread named alone opens in the main window.
 - The composer's waveform starts a session that says "About <title>" and answers about that thread.
 - On a scratch thread, a dictated message goes out at once with no click. Asked to start a thread, voice says what and
   where, and starts it only after a yes.
@@ -460,7 +464,7 @@ Each of these needs Thomas's say before it changes:
 - **A misheard or misread request acts.** Whether Thomas's words asked for something is the model's
   reading. The page checks only that they spoke, freshly and not over the assistant. Only
   a launch or skill run is asked about first; after anything else, a correction is the way back.
-- **Thread text could prompt an act on the Mac.** What a status or recap reads on Thomas's turn reaches the model as a
+- **Thread text could prompt an act on the Mac.** What a status, a recap or a stated need reads on Thomas's turn reaches the model as a
   tool result. An instruction inside it could lead to an act on that turn, and the only guard is that the model
   is told not to follow it.
 - **Only a thread's recent messages are in reach,** about his last 10 turns, because that is what T3 returns. Voice says
