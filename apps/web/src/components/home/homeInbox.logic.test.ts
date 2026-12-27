@@ -146,6 +146,24 @@ describe("the Inbox's order", () => {
     ]);
   });
 
+  it("puts the quickest blocked thread first, and those that give no time last", () => {
+    const blocked = (id: string, time: string | null, noRush = false) =>
+      thread(id, {
+        ...run("2026-12-10T02:00:00.000Z"),
+        replyAsks: true,
+        ...(id === "guess" ? {} : { replyNeeds: [{ kinds: ["do"], time, noRush, what: id }] }),
+      });
+    const { work } = inbox([
+      blocked("guess", null),
+      blocked("long", "10+ minutes"),
+      blocked("quick-later", "under a minute", true),
+      blocked("few", "a few minutes"),
+      blocked("quick", "under a minute"),
+      thread("question", asks("user_input", "2026-12-10T10:00:00.000Z")),
+    ]);
+    expect(names(work)).toEqual(["question", "quick", "quick-later", "few", "long", "guess"]);
+  });
+
   it("keeps other apps in a group of their own last", () => {
     const { work } = inbox([thread("result", run("2026-12-10T05:00:00.000Z"))], {
       apps: [app("app-asks", "question", "apps")],

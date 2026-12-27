@@ -2,6 +2,8 @@
 // Custom (tkstang/home-reader): Orca and super.engineering sessions waiting on Thomas, read from
 // Switchboard's `GET /reader/home`. See fork/features/home-reader.md.
 
+import { parseRecaps, type ReaderRecap } from "./homeRecaps.logic";
+
 export type ReaderApp = "orca" | "superengineering";
 
 /** One session from the route. Its text never reaches Home: Orc reports none. */
@@ -31,6 +33,8 @@ export interface ReaderAnswer {
   readonly sessions: ReadonlyArray<ReaderSession>;
   readonly truncated: boolean;
   readonly warnings: ReadonlyArray<ReaderWarning>;
+  /** Custom (tkstang/home-recaps): of T3's own threads. */
+  readonly recaps: ReadonlyArray<ReaderRecap>;
 }
 
 export type ReaderPlacement = "mixed" | "own" | "hidden";
@@ -121,6 +125,7 @@ export function parseReaderAnswer(body: unknown): ReaderAnswer | null {
     sessions,
     truncated: record.truncated === true,
     warnings,
+    recaps: parseRecaps(record.recaps),
   };
 }
 
@@ -225,7 +230,7 @@ export function readerNotes(input: {
       : ` What it supplies is from ${input.formatTime(input.answeredAt)}.`;
   if (input.failure === "no-token")
     notes.push(
-      "Add the reader token in Settings › Custom T3 › Home to list Orca and super.engineering.",
+      "Add the reader token in Settings › Custom T3 › Home to list Orca and super.engineering and show recaps.",
     );
   else if (input.failure === "token-refused")
     notes.push("Switchboard refused the reader token. Check Settings › Custom T3 › Home.");

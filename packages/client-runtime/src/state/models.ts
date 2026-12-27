@@ -211,6 +211,8 @@ export interface ThreadNeed {
   /** No work waits on it. */
   readonly noRush: boolean;
   readonly what: string;
+  /** The label its thread gave it, such as D1. */
+  readonly label?: string;
 }
 
 export interface EnvironmentThreadShell {

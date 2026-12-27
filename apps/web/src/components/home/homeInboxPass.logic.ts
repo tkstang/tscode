@@ -4,7 +4,10 @@
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 
+import type { NeedKind } from "@tscode/shared/mobile-spaces/replyNeeds.logic";
+
 import { priorReportAt } from "./homePage.logic";
+import type { RowLine } from "./homeRecaps.logic";
 import {
   compareInboxRows,
   type InboxRow,
@@ -42,6 +45,13 @@ export interface InboxPass {
   readonly showOld: boolean;
   readonly sides: Readonly<Record<SideId, HeldSide>>;
   readonly query: string;
+  /** Custom (tkstang/home-recaps): only blocked threads that need this kind of thing. */
+  readonly kind: NeedKind | null;
+  /**
+   * Custom (tkstang/home-recaps): each row's line of text, held like the rows, since a line that
+   * comes late would push the rows below it down. Missing means it had none yet.
+   */
+  readonly lines: Readonly<Record<string, RowLine>>;
   /** Null shows the empty page. */
   readonly selected: string | null;
   /** Nothing re-sorts once Thomas has used the list. */
@@ -62,6 +72,8 @@ export const EMPTY_PASS: InboxPass = {
   showOld: false,
   sides: { working: CLOSED, snoozed: CLOSED, kept: CLOSED },
   query: "",
+  kind: null,
+  lines: {},
   selected: null,
   touched: false,
   heard: new Set(),
@@ -171,13 +183,15 @@ const sameRows = (a: ReadonlyArray<InboxRow>, b: ReadonlyArray<InboxRow>) =>
   a.length === b.length && a.every((row, index) => row.id === b[index]!.id);
 
 /**
- * The held rows in today's order, once one of them has changed kind: whether a reply asks something
+ * The held rows in today's order, once one of them has changed kind or says what it needs: whether a reply asks something
  * is read a moment after the threads, so on a fresh start a Blocked thread first looks like a result.
  */
 function resorted(rows: ReadonlyArray<InboxRow>, work: ReadonlyArray<InboxRow>) {
   const held = new Map(rows.map((row) => [row.id, row]));
   const now = work.filter((row) => held.has(row.id));
-  return now.length === rows.length && now.some((row) => row.rank !== held.get(row.id)!.rank)
+  const isMoved = (row: InboxRow, was: InboxRow) =>
+    row.rank !== was.rank || row.quick !== was.quick;
+  return now.length === rows.length && now.some((row) => isMoved(row, held.get(row.id)!))
     ? now
     : null;
 }
@@ -227,9 +241,36 @@ export function selectedRow(pass: InboxPass, view: PassView): PassRow | null {
 export type Matches = (row: InboxRow) => boolean;
 const everything: Matches = () => true;
 
+/** What narrows the list. Either one opens every section, as a search. */
+export type InboxFilter = Pick<InboxPass, "query" | "kind">;
+export const NO_FILTER: InboxFilter = { query: "", kind: null };
+export const isFiltering = ({ query, kind }: InboxFilter): boolean =>
+  query.trim() !== "" || kind !== null;
+
+/** Undefined once T3 no longer lists the row: then nothing describes it any more. */
+export type LineOf = (row: InboxRow) => RowLine | null | undefined;
+
+/** Gives the rows on the list the line they would have now. Only a moved list may do this. */
+export function withLines(pass: InboxPass, lineOf: LineOf): InboxPass {
+  const lines: Record<string, RowLine> = {};
+  for (const row of pass.rows) {
+    const now = lineOf(row);
+    // A finished row keeps what it said; an open one loses a line that no longer holds.
+    const line = now === undefined ? pass.lines[row.id] : now;
+    if (line) lines[row.id] = line;
+  }
+  const ids = Object.keys(lines);
+  const isSame =
+    ids.length === Object.keys(pass.lines).length &&
+    ids.every(
+      (id) => pass.lines[id]?.text === lines[id]!.text && pass.lines[id].recap === lines[id]!.recap,
+    );
+  return isSame ? pass : { ...pass, lines };
+}
+
 /** What J and K walk through, in the order shown. A filter opens every section. */
 function walkable(pass: InboxPass, view: PassView): ReadonlyArray<PassRow> {
-  const filtering = pass.query.trim() !== "";
+  const filtering = isFiltering(pass);
   return [
     ...(pass.showDone || filtering ? view.done : []),
     ...view.rows,
@@ -307,11 +348,13 @@ export function reopenRow(pass: InboxPass, id: string): InboxPass {
  * Takes arrivals in at their place in the order, without moving the rows already there against
  * each other, and selects the first. `keys` limits it to some threads, whose new row then takes
  * the place of the finished one. With nothing left open, taking in all of them starts a new pass.
+ * A filter that would hide the row it selects ends.
  */
 export function admitArrivals(
   pass: InboxPass,
   live: LiveInbox,
   keys?: ReadonlySet<string>,
+  matches: Matches = everything,
 ): InboxPass {
   const view = viewPass(pass, live);
   const arrivals = view.arrivals.filter((row) => keys === undefined || keys.has(row.key));
@@ -319,7 +362,9 @@ export function admitArrivals(
   if (first === undefined) return pass;
   // Taking in everything ends a search, or the row it selects could be one the search hides.
   const base = {
-    ...(keys === undefined ? filterPass(pass, live, "", everything) : pass),
+    ...(keys === undefined || !matches(first)
+      ? filterPass(pass, live, NO_FILTER, everything)
+      : pass),
     touched: true,
   };
   let rows: ReadonlyArray<InboxRow>;
@@ -371,7 +416,7 @@ export function toggleSide(
 
 /** Opens a section from the bar and selects its first row. */
 export function openSide(pass: InboxPass, live: LiveInbox, id: SideId): InboxPass {
-  const opened = { ...toggleSide(pass, live, id, true), query: "" };
+  const opened = { ...toggleSide(pass, live, id, true), ...NO_FILTER };
   const first: ThreadInboxRow | undefined = live.sides[id][0];
   return first ? { ...opened, selected: first.id } : opened;
 }
@@ -379,21 +424,21 @@ export function openSide(pass: InboxPass, live: LiveInbox, id: SideId): InboxPas
 /** Selects a kind's first open row from the bar. */
 export function jumpToGroup(pass: InboxPass, view: PassView, group: WorkGroup): InboxPass {
   const target = view.rows.find(({ row, outcome }) => outcome === null && row.group === group);
-  return target ? reveal({ ...pass, query: "" }, view, target.row.id) : pass;
+  return target ? reveal({ ...pass, ...NO_FILTER }, view, target.row.id) : pass;
 }
 
 /** Searches every section. Folded ones hold what they had when the search began. */
 export function filterPass(
   pass: InboxPass,
   live: LiveInbox,
-  query: string,
+  filter: InboxFilter,
   matches: Matches,
 ): InboxPass {
-  const starts = pass.query.trim() === "" && query.trim() !== "";
-  const ends = query.trim() === "";
+  const ends = !isFiltering(filter);
+  const starts = !isFiltering(pass) && !ends;
   const next: InboxPass = {
     ...pass,
-    query,
+    ...filter,
     touched: true,
     sides: Object.fromEntries(
       SIDE_IDS.map((id) => {
@@ -424,7 +469,8 @@ export function syncPass(
   input: {
     readonly sources: ReadonlyArray<string>;
     readonly apps: string;
-    readonly matches?: (query: string) => Matches;
+    readonly matches?: (filter: InboxFilter) => Matches;
+    readonly lineOf?: LineOf;
   },
 ): InboxPass {
   let next = pass;
@@ -442,7 +488,7 @@ export function syncPass(
     if (next.selected !== null && selectedRow(next, view) === null)
       next = {
         ...next,
-        selected: rowAfter(next, view, next.selected, input.matches?.(next.query))?.row.id ?? null,
+        selected: rowAfter(next, view, next.selected, input.matches?.(next))?.row.id ?? null,
       };
   }
   const answered = input.sources.some((source) => !pass.heard.has(source));
@@ -453,6 +499,33 @@ export function syncPass(
   else if (!pass.touched) {
     const rows = resorted(next.rows, live.work);
     if (rows !== null) next = { ...next, rows, selected: rows[0]?.id ?? null };
+  }
+  if (input.lineOf !== undefined) {
+    // Lines read with another token go with it.
+    if (input.apps !== pass.apps) next = withLines({ ...next, lines: {} }, input.lineOf);
+    else if (!pass.touched) next = withLines(next, input.lineOf);
+  }
+
+  // What a thread needs is read after it lists. The row keeps it, so its kind still finds it once T3
+  // no longer lists it. Its place stays.
+  const needsNow = new Map(
+    live.work.flatMap((row) => (row.kind === "thread" ? [[row.id, row.needs] as const] : [])),
+  );
+  const isStale = (row: InboxRow): row is ThreadInboxRow =>
+    row.kind === "thread" && needsNow.has(row.id) && needsNow.get(row.id) !== row.needs;
+  if (next.rows.some(isStale))
+    next = {
+      ...next,
+      rows: next.rows.map((row) => (isStale(row) ? { ...row, needs: needsNow.get(row.id) } : row)),
+    };
+
+  if (next.kind !== null && next.selected !== null) {
+    // A thread that turns out to need nothing leaves its kind, and the reader goes on without it.
+    const matches = input.matches?.(next) ?? everything;
+    const view = viewPass(next, live);
+    const current = selectedRow(next, view);
+    if (current !== null && current.outcome === null && !matches(current.row))
+      next = { ...next, selected: rowAfter(next, view, next.selected, matches)?.row.id ?? null };
   }
 
   const holding = Object.entries(next.outcomes).filter(([, outcome]) => outcome.holds);

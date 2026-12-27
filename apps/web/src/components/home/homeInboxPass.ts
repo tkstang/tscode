@@ -40,7 +40,9 @@ if (typeof window !== "undefined")
 
 export interface InboxNow {
   readonly live: LiveInbox;
-  readonly matches: (query: string) => Pass.Matches;
+  readonly matches: (filter: Pass.InboxFilter) => Pass.Matches;
+  /** Custom (tkstang/home-recaps): the line of text a row would get now. */
+  readonly lineOf: Pass.LineOf;
   readonly sources: ReadonlyArray<string>;
   readonly apps: string;
 }
@@ -55,7 +57,7 @@ function change(update: (pass: Pass.InboxPass, now: InboxNow) => Pass.InboxPass)
   if (next !== pass) useInboxPass.setState(next, true);
 }
 
-const matching = (pass: Pass.InboxPass, now: InboxNow) => now.matches(pass.query);
+const matching = (pass: Pass.InboxPass, now: InboxNow) => now.matches(pass);
 
 /** The row the Inbox shows, as the page last drew it, for voice (tkstang/voice). */
 export function openInboxRow(): InboxRow | null {
@@ -71,10 +73,13 @@ export function syncInbox(now: InboxNow): void {
 
 export const enterInbox = () =>
   change((pass, now) =>
-    Pass.enterPass(pass, now.live, {
-      fold: !useDoneUnfolded.getState().unfolded,
-      matches: matching(pass, now),
-    }),
+    Pass.withLines(
+      Pass.enterPass(pass, now.live, {
+        fold: !useDoneUnfolded.getState().unfolded,
+        matches: matching(pass, now),
+      }),
+      now.lineOf,
+    ),
   );
 
 /** Reading, scrolling or typing counts as using the list, so a machine can't re-sort it. */
@@ -98,7 +103,9 @@ export const leaveInboxRow = (id: string) => finishInboxRow(id, null);
 export const reopenInboxRow = (id: string) => change((pass) => Pass.reopenRow(pass, id));
 
 export const admitInboxArrivals = (keys?: ReadonlySet<string>) =>
-  change((pass, { live }) => Pass.admitArrivals(pass, live, keys));
+  change((pass, now) =>
+    Pass.withLines(Pass.admitArrivals(pass, now.live, keys, matching(pass, now)), now.lineOf),
+  );
 
 export const toggleInboxSide = (id: SideId) =>
   change((pass, { live }) => Pass.toggleSide(pass, live, id));
@@ -113,8 +120,11 @@ export const openInboxSide = (id: SideId) =>
 export const jumpInInbox = (group: WorkGroup) =>
   change((pass, { live }) => Pass.jumpToGroup(pass, Pass.viewPass(pass, live), group));
 
-export const filterInbox = (query: string) =>
-  change((pass, now) => Pass.filterPass(pass, now.live, query, now.matches(query)));
+export const filterInbox = (filter: Partial<Pass.InboxFilter>) =>
+  change((pass, now) => {
+    const next = { query: pass.query, kind: pass.kind, ...filter };
+    return Pass.filterPass(pass, now.live, next, now.matches(next));
+  });
 
 export const toggleInboxDone = () =>
   change((pass) => ({ ...pass, showDone: !pass.showDone, touched: true }));

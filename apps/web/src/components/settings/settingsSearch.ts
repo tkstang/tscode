@@ -473,6 +473,13 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/home",
     searchTerms: [msg("home inbox orca super.engineering mixed own group hidden"), CUSTOM_T3_LABEL],
   },
+  // Custom (tkstang/home-recaps)
+  {
+    id: "home-recaps",
+    title: msg("Home: recaps"),
+    to: "/settings/home",
+    searchTerms: [msg("home inbox switchboard summary rows preview off"), CUSTOM_T3_LABEL],
+  },
   {
     id: "home-shortcut",
     title: msg("Home and split shortcuts"),

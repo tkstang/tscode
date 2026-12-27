@@ -8,9 +8,10 @@ import {
   setNewBesideShortcut,
   useNewBesideShortcut,
 } from "../../splitPanes/NewBesideShortcut";
-import { PLACEMENT_LABEL } from "../home/HomeOptionsMenu";
+import { PLACEMENT_LABEL, RECAPS_LABEL } from "../home/HomeOptionsMenu";
 import { useHomeReaderSettings, writeHomeReaderSettings } from "../home/homeReader";
 import { type ReaderPlacement, readerUrl } from "../home/homeReader.logic";
+import type { RecapPlacement } from "../home/homeRecaps.logic";
 import {
   DEFAULT_HOME_SHORTCUT,
   readOpenHomeOnStart,
@@ -33,11 +34,18 @@ const PLACEMENT_DETAIL: Record<ReaderPlacement, string> = {
   hidden: "Not listed or counted.",
 };
 
+const RECAPS_DETAIL: Record<RecapPlacement, string> = {
+  both: "Results say what was done, and blocked threads what they need, under their title.",
+  preview: "Rows show no text.",
+  off: "Neither rows nor the preview.",
+};
+
 export function HomeSettingsPanel() {
   return (
     <SettingsPageContainer>
       <SwitchboardSection />
       <PlacementSection />
+      <RecapsSection />
       <ShortcutSection />
       <OpenOnStartSection />
     </SettingsPageContainer>
@@ -177,6 +185,36 @@ function PlacementSection() {
             <span className="flex flex-col">
               <span>{PLACEMENT_LABEL[value]}</span>
               <span className="text-muted-foreground text-xs">{PLACEMENT_DETAIL[value]}</span>
+            </span>
+          </label>
+        ))}
+      </RadioGroup>
+    </SettingsSection>
+  );
+}
+
+/** Custom (tkstang/home-recaps) */
+function RecapsSection() {
+  const { recaps } = useHomeReaderSettings();
+  return (
+    <SettingsSection
+      id="home-recaps"
+      title="Recaps"
+      description="Short summaries Switchboard writes of T3 threads, and the words a blocked thread uses for what it needs. Home's options button has the same choice."
+    >
+      <RadioGroup
+        value={recaps}
+        onValueChange={(value) => writeHomeReaderSettings({ recaps: value as RecapPlacement })}
+      >
+        {(Object.keys(RECAPS_LABEL) as RecapPlacement[]).map((value, index) => (
+          <label
+            key={value}
+            className={`flex cursor-pointer items-start gap-3 p-3 text-sm ${index > 0 ? "border-t" : ""}`}
+          >
+            <Radio value={value} className="mt-0.5" />
+            <span className="flex flex-col">
+              <span>{RECAPS_LABEL[value]}</span>
+              <span className="text-muted-foreground text-xs">{RECAPS_DETAIL[value]}</span>
             </span>
           </label>
         ))}

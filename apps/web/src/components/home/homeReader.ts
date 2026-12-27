@@ -3,6 +3,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { create } from "zustand";
 
+import type { RecapPlacement } from "./homeRecaps.logic";
 import {
   type HiddenSessions,
   parseReaderAnswer,
@@ -26,9 +27,11 @@ export interface HomeReaderSettings {
   readonly endpoint: string;
   readonly token: string;
   readonly placement: ReaderPlacement;
+  /** Custom (tkstang/home-recaps) */
+  readonly recaps: RecapPlacement;
 }
 
-const EMPTY: HomeReaderSettings = { endpoint: "", token: "", placement: "mixed" };
+const EMPTY: HomeReaderSettings = { endpoint: "", token: "", placement: "mixed", recaps: "both" };
 const listeners = new Set<() => void>();
 let cachedRaw: string | null | undefined;
 let cached: HomeReaderSettings = EMPTY;
@@ -44,6 +47,7 @@ function parseSettings(raw: string | null): HomeReaderSettings {
       token: typeof record.token === "string" ? record.token : "",
       placement:
         record.placement === "own" || record.placement === "hidden" ? record.placement : "mixed",
+      recaps: record.recaps === "preview" || record.recaps === "off" ? record.recaps : "both",
     };
   } catch {
     return EMPTY;
@@ -95,6 +99,7 @@ export function useHomeReaderSettings() {
   return {
     endpoint: settings.endpoint,
     placement: settings.placement,
+    recaps: settings.recaps,
     hasToken: settings.token.trim() !== "",
     configured: readerUrl(settings.endpoint) !== undefined,
   };
@@ -230,7 +235,12 @@ async function readOnce(): Promise<void> {
     if (JSON.stringify(hidden) !== JSON.stringify(state.hidden)) setHidden(hidden);
     lastOkAt = Date.now();
     // `generatedAt` changes with every Switchboard refresh, so compare what Home shows.
-    const content = JSON.stringify([answer.sessions, answer.warnings, answer.truncated]);
+    const content = JSON.stringify([
+      answer.sessions,
+      answer.warnings,
+      answer.truncated,
+      answer.recaps,
+    ]);
     if (content === lastContent && state.failure === null) return;
     lastContent = content;
     useHomeReader.setState({ answer, failure: null, answeredAt: lastOkAt });
@@ -244,14 +254,16 @@ async function readOnce(): Promise<void> {
 
 /**
  * Reads once when Home opens, then every 15 s while it stays open and the window is visible.
- * T3's own rows never wait for it. With no endpoint saved, or the rows hidden, nothing is read.
+ * T3's own rows never wait for it. With no endpoint saved, or both its sessions and its recaps
+ * off, nothing is read.
  */
 export function useHomeReaderPolling(): void {
-  const { endpoint, placement } = useHomeReaderSettings();
+  const { endpoint, placement, recaps } = useHomeReaderSettings();
+  const wanted = placement !== "hidden" || recaps !== "off";
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- polls Switchboard while Home is mounted and the window is visible
   useEffect(() => {
     syncCredentials(readSettings());
-    if (readerUrl(endpoint) === undefined || placement === "hidden") return;
+    if (readerUrl(endpoint) === undefined || !wanted) return;
     const visible = () => document.visibilityState === "visible";
     const tick = () => {
       if (visible()) void readOnce();
@@ -263,5 +275,5 @@ export function useHomeReaderPolling(): void {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", tick);
     };
-  }, [endpoint, placement]);
+  }, [endpoint, wanted]);
 }

@@ -1,13 +1,20 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { describe, expect, it } from "vite-plus/test";
 
-import type { InboxRow, LiveInbox, SideId, ThreadInboxRow } from "./homeInbox.logic";
+import {
+  type InboxRow,
+  type LiveInbox,
+  needsKind,
+  type SideId,
+  type ThreadInboxRow,
+} from "./homeInbox.logic";
 import {
   admitArrivals,
   EMPTY_PASS,
   enterPass,
   filterPass,
   finishRow,
+  type InboxFilter,
   type InboxPass,
   isSuperseded,
   openSide,
@@ -15,6 +22,7 @@ import {
   stepPass,
   syncPass,
   viewPass,
+  withLines,
 } from "./homeInboxPass.logic";
 
 const NOW = "2026-12-10T12:00:00.000Z";
@@ -152,6 +160,73 @@ describe("a held list", () => {
   });
 });
 
+describe("a row's line of text", () => {
+  const says = (words: Record<string, string>) => (item: InboxRow) =>
+    words[item.key] === undefined ? null : { text: words[item.key]!, recap: true };
+
+  it("waits for the next visit once the list is used, so nothing below it moves", () => {
+    const live = inbox([question, fresh]);
+    const early = { ...SOURCES, lineOf: says({ fresh: "Done" }) };
+    const late = { ...SOURCES, lineOf: says({ fresh: "Done", question: "Late" }) };
+    const pass = syncPass(EMPTY_PASS, live, early);
+    expect(Object.keys(pass.lines)).toEqual(["fresh|1"]);
+    // Nothing changed, so the page has nothing to draw again.
+    expect(syncPass(pass, live, early)).toBe(pass);
+    expect(Object.keys(syncPass(pass, live, late).lines)).toEqual(["question|1", "fresh|1"]);
+    const inUse = { ...pass, touched: true };
+    expect(syncPass(inUse, live, late).lines).toBe(pass.lines);
+    expect(Object.keys(withLines(inUse, late.lineOf).lines)).toEqual(["question|1", "fresh|1"]);
+  });
+
+  it("stays on a finished row, and leaves an open one it no longer holds for", () => {
+    const live = inbox([question, fresh]);
+    const pass = used(live);
+    const told = withLines(pass, says({ fresh: "Done" }));
+    expect(withLines(told, () => undefined)).toBe(told);
+    expect(withLines(told, () => null).lines).toEqual({});
+    expect(syncPass(told, live, { ...SOURCES, apps: "new", lineOf: () => null }).lines).toEqual({});
+  });
+});
+
+describe("showing one kind of need", () => {
+  const only: InboxFilter = { query: "", kind: "approve" };
+  const live = inbox(everything);
+  const matches = (item: InboxRow) => item.key === "question" || item.key === "fresh";
+  const chosen = filterPass(used(live), live, only, matches);
+
+  it("walks only that kind", () => {
+    expect([chosen.kind, chosen.selected]).toEqual(["approve", "question|1"]);
+    expect(stepPass(chosen, viewPass(chosen, live), 1, matches).selected).toBe("fresh|1");
+  });
+
+  it("ends when the new work taken in is another kind, so the reader's row is always listed", () => {
+    const other = row("other", "needs", 2);
+    const next = inbox([other, ...everything]);
+    const one = new Set(["other"]);
+    expect(admitArrivals(chosen, next)).toMatchObject({ kind: null, selected: "other|1" });
+    expect(admitArrivals(chosen, next, one, matches)).toMatchObject({ kind: null });
+    expect(admitArrivals(chosen, next, one, () => true)).toMatchObject(only);
+  });
+
+  it("still finds a row whose needs were read after it was listed, once it is finished", () => {
+    const needs = [{ kinds: ["approve"], time: null, noRush: false, what: "go" }] as const;
+    const pass = used(live);
+    const told = inbox(everything.map((item) => (item === fresh ? { ...item, needs } : item)));
+    const read = syncPass(pass, told, SOURCES);
+    const after = inbox([question, failed, older]);
+    const entry = viewPass(read, after).rows.find(({ row: { key } }) => key === "fresh")!;
+    expect([entry.outcome === null, needsKind(entry.row, "approve")]).toEqual([false, true]);
+    expect(shown(read, told)).toEqual(shown(pass, live));
+    expect(syncPass(read, told, SOURCES)).toBe(read);
+  });
+
+  it("moves the reader on when its thread turns out not to need that", () => {
+    const still = { ...SOURCES, matches: () => (item: InboxRow) => item.key === "fresh" };
+    expect(syncPass(chosen, live, still).selected).toBe("fresh|1");
+    expect(syncPass(chosen, live, { ...SOURCES, matches: () => () => false }).selected).toBeNull();
+  });
+});
+
 describe("taking in new work", () => {
   it("puts it at its place without reordering what is there, and selects it", () => {
     const pass = used(inbox([older, question]));
@@ -278,9 +353,9 @@ describe("working through it", () => {
   it("finds a folded thread by filter and keeps it in the reader after", () => {
     const live = inbox([question], { sides: { kept: [row("saved", "kept")] } });
     const matches = (item: InboxRow) => item.title.includes("saved");
-    const found = filterPass(used(live), live, "saved", matches);
+    const found = filterPass(used(live), live, { query: "saved", kind: null }, matches);
     expect(found.selected).toBe("saved|1");
-    const cleared = filterPass(found, live, "", () => true);
+    const cleared = filterPass(found, live, { query: "", kind: null }, () => true);
     expect(cleared.selected).toBe("saved|1");
     expect(cleared.sides.kept.open).toBe(true);
     // With nothing else in its section, the reader goes back to the work list.

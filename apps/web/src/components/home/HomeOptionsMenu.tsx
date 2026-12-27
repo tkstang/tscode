@@ -27,6 +27,7 @@ import {
   writeHomeReaderSettings,
 } from "./homeReader";
 import type { ReaderPlacement } from "./homeReader.logic";
+import type { RecapPlacement } from "./homeRecaps.logic";
 import {
   parseHomeShortcut,
   readOpenHomeOnStart,
@@ -40,9 +41,16 @@ export const PLACEMENT_LABEL: Record<ReaderPlacement, string> = {
   hidden: "Hidden",
 };
 
+/** Custom (tkstang/home-recaps) */
+export const RECAPS_LABEL: Record<RecapPlacement, string> = {
+  both: "Rows and preview",
+  preview: "Preview only",
+  off: "Off",
+};
+
 export function HomeOptionsMenu() {
   const navigate = useNavigate();
-  const { configured, placement } = useHomeReaderSettings();
+  const { configured, placement, recaps } = useHomeReaderSettings();
   const hiddenCount = useHomeReader((state) => Object.keys(state.hidden).length);
   const [openOnStart, setOpenOnStart] = useState(readOpenHomeOnStart);
   const shortcut = parseHomeShortcut(useHomeShortcut((state) => state.keys));
@@ -58,6 +66,22 @@ export function HomeOptionsMenu() {
       <MenuPopup align="end" data-custom="home-reader-options">
         {configured ? (
           <>
+            <MenuGroup>
+              <MenuGroupLabel>Recaps</MenuGroupLabel>
+              <MenuRadioGroup
+                value={recaps}
+                onValueChange={(value) =>
+                  writeHomeReaderSettings({ recaps: value as RecapPlacement })
+                }
+              >
+                {(Object.keys(RECAPS_LABEL) as RecapPlacement[]).map((value) => (
+                  <MenuRadioItem key={value} value={value} closeOnClick>
+                    {RECAPS_LABEL[value]}
+                  </MenuRadioItem>
+                ))}
+              </MenuRadioGroup>
+            </MenuGroup>
+            <MenuSeparator />
             <MenuGroup>
               <MenuGroupLabel>Orca and super.engineering</MenuGroupLabel>
               <MenuRadioGroup

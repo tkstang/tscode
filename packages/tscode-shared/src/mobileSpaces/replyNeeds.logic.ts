@@ -31,8 +31,7 @@ const OTHER_TIME = /^[^·]{0,30}\b(?:seconds?|minutes?|mins?|hours?|days?)$/i;
 const ON_A_PAGE = /^answer on the page\b/i;
 const LABEL = /^[*_`\s]*(D\d+)\b[*_`]*[\s,:.·–—-]*/;
 
-interface SaidNeed extends ThreadNeed {
-  /** The label its thread gave it, such as D1. */
+interface SaidNeed extends Omit<ThreadNeed, "label"> {
   readonly label: string | null;
 }
 
@@ -116,7 +115,8 @@ export const needUrgency = ({ kinds, noRush }: ThreadNeed) =>
   // The first kind is what the user does first.
   (noRush ? NEED_KINDS.length : 0) + NEED_KINDS.indexOf(kinds[0]!);
 
-const isSame = (a: ThreadNeed, b: ThreadNeed) =>
+type NeedFacts = Pick<ThreadNeed, "kinds" | "time" | "noRush">;
+const isSame = (a: NeedFacts, b: NeedFacts) =>
   a.time === b.time && a.noRush === b.noRush && a.kinds.join() === b.kinds.join();
 
 /**
@@ -154,7 +154,11 @@ export function needsOfRun(
     return isCertain ? (free[0]?.what ?? "") : "";
   };
   return needs
-    .map(({ label, ...need }) => ({ ...need, what: need.what || wordsFor({ ...need, label }) }))
+    .map(({ label, ...need }) => ({
+      ...need,
+      what: need.what || wordsFor({ ...need, label }),
+      ...(label === null ? {} : { label: label.toUpperCase() }),
+    }))
     .sort((a, b) => needUrgency(a) - needUrgency(b));
 }
 
@@ -173,7 +177,8 @@ export function decodeNeeds(value: unknown): readonly ThreadNeed[] | undefined {
       need.kinds.every(isKind) &&
       (need.time === null || isTime(need.time)) &&
       typeof need.noRush === "boolean" &&
-      typeof need.what === "string",
+      typeof need.what === "string" &&
+      (need.label === undefined || typeof need.label === "string"),
   );
   return needs.length === value.length ? needs : undefined;
 }

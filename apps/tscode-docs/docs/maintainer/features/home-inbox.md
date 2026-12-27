@@ -45,11 +45,11 @@ column follows dec_jj2iyu2z7a2p. A board may come later as an option, so what co
 whether a row is still open, never where it is.
 
 - **Order.** Questions and approvals first, the longest wait first. Then guest requests, manual steps and
-  Blocked, other apps that wait, stopped runs, and results with the newest first. Results over a week old
+  Blocked with [the quickest need first](home-recaps.md#one-kind-of-need-and-the-order), other apps that wait, stopped runs, and results with the newest first. Results over a week old
   share one folded row, which opens when J or a finished row reaches it. The guest requests' and other
   apps' places are agent calls.
-- **Rows** show title, project, machine and age, and never the question's or command's text
-  (dec_kvb6p7wwyp23). Statuses that share a mark are spelled out: Manual step, Blocked, Interrupted, Limited.
+- **Rows** show title, project, machine and age, and never a question card's or command's text
+  (dec_kvb6p7wwyp23). Results and Blocked threads also get [a line of text](home-recaps.md#rows). Statuses that share a mark are spelled out: Manual step, Blocked, Interrupted, Limited.
 - **A finished row stays** and says what happened: Answered, Approved, Kept, Settled, Message sent. The
   reader goes to the next open row, then back to what was skipped. A row finished somewhere else keeps the
   reader. On the next visit finished rows fold into **Done this pass**. **More** has the choice to keep them

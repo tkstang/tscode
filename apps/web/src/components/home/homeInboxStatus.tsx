@@ -74,12 +74,13 @@ export function useInboxStatus(row: InboxRow, outcome: string | null) {
   if (row.reason !== null) {
     const status = presented(REASON_STATUS[row.reason]);
     // custom: a blocked thread that says what it needs (tkstang/needs-kinds)
-    const label = row.need ? needName(row.need) : messages(REASON_LABEL[row.reason]);
+    const need = row.needs?.[0];
+    const label = need ? needName(need) : messages(REASON_LABEL[row.reason]);
     return {
       label,
       tag: SPELLED_OUT.has(row.reason) ? label : null,
       className: status?.className,
-      icon: status ? <TopStatusIcon icon={row.need?.kinds[0] ?? status.icon} /> : null,
+      icon: status ? <TopStatusIcon icon={need?.kinds[0] ?? status.icon} /> : null,
     };
   }
   if (row.group === "working") {

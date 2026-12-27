@@ -11,6 +11,7 @@ import { textDirection } from "../../textDirection";
 import { snoozeWakeLabel } from "../Sidebar.snooze";
 import { InlineButton } from "../ui/button";
 import type { InboxRow, SideId } from "./homeInbox.logic";
+import { isFiltering } from "./homeInboxPass.logic";
 import type { InboxPass, Matches, PassRow, PassView } from "./homeInboxPass.logic";
 import {
   admitInboxArrivals,
@@ -20,6 +21,7 @@ import {
   toggleInboxOld,
   toggleInboxSide,
 } from "./homeInboxPass";
+import type { RowLine } from "./homeRecaps.logic";
 import { InboxMark, useInboxStatus } from "./homeInboxStatus";
 import { formatAgo } from "./homePage.logic";
 import { useHome } from "./HomePage";
@@ -67,10 +69,15 @@ export function HomeInboxList(props: {
   readonly view: PassView;
   readonly matches: Matches;
   readonly onOpen: (row: InboxRow) => void;
+  /** Custom (tkstang/home-recaps): whether rows show their line of text. */
+  readonly showLines: boolean;
+  /** Switchboard isn't answering, so its recaps are from before. */
+  readonly recapsOld: boolean;
 }) {
   const { pass, view } = props;
   const metaOf = useInboxMeta();
-  const filtering = pass.query.trim() !== "";
+  const filtering = isFiltering(pass);
+  const lineOf = (row: InboxRow) => (props.showLines ? pass.lines[row.id] : undefined);
   const shown = (rows: ReadonlyArray<PassRow>) =>
     filtering ? rows.filter(({ row }) => props.matches(row)) : rows;
   const items = (rows: ReadonlyArray<PassRow>) =>
@@ -81,6 +88,8 @@ export function HomeInboxList(props: {
         meta={metaOf(entry.row)}
         selected={entry.row.id === pass.selected}
         onOpen={props.onOpen}
+        line={lineOf(entry.row)}
+        recapsOld={props.recapsOld}
       />
     ));
 
@@ -128,6 +137,8 @@ export function HomeInboxList(props: {
                   meta={metaOf(entry.row)}
                   selected={entry.row.id === pass.selected}
                   onOpen={props.onOpen}
+                  line={lineOf(entry.row)}
+                  recapsOld={props.recapsOld}
                 />
               )}
             </Fragment>
@@ -202,7 +213,10 @@ function InboxRowItem(props: {
   readonly meta: string;
   readonly selected: boolean;
   readonly onOpen: (row: InboxRow) => void;
+  readonly line: RowLine | undefined;
+  readonly recapsOld: boolean;
 }) {
+  const { line } = props;
   const { row, outcome } = props.entry;
   const status = useInboxStatus(row, outcome);
   const dimmed = outcome !== null || (row.kind === "app" && row.reader.dimmed);
@@ -222,7 +236,7 @@ function InboxRowItem(props: {
         data-inbox-row={row.id}
         aria-current={props.selected ? "true" : undefined}
         className={cn(
-          "flex h-12 w-full min-w-0 cursor-pointer items-start gap-2 border-l-2 border-transparent px-3 py-1.5 text-left hover:bg-accent/50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+          "flex min-h-12 w-full min-w-0 cursor-pointer items-start gap-2 border-l-2 border-transparent px-3 py-1.5 text-left hover:bg-accent/50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
           props.selected && "border-primary bg-accent",
         )}
         onClick={() => selectInboxRow(row)}
@@ -234,6 +248,19 @@ function InboxRowItem(props: {
           <span className="block truncate text-sm font-medium" dir={textDirection(row.title)}>
             {row.title}
           </span>
+          {line === undefined ? null : (
+            <span
+              dir={textDirection(line.text)}
+              data-custom="inbox-row-line"
+              className={cn(
+                "line-clamp-2 text-xs",
+                !dimmed && "text-foreground/80",
+                line.recap && props.recapsOld && "opacity-65",
+              )}
+            >
+              {line.text}
+            </span>
+          )}
           <span className="block truncate text-xs text-muted-foreground">{props.meta}</span>
         </span>
         {status.tag === null ? null : (

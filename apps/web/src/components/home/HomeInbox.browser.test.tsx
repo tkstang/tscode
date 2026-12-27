@@ -329,3 +329,70 @@ it("starts a picked snooze date at 8 AM and offers that time again as Last", asy
   );
   localStorage.removeItem("tkstang:snooze:last");
 });
+
+it("puts a suggested reply in the box without sending it, and asks before replacing words", async () => {
+  setup();
+  const result = threadWithHistory("result", 1);
+  const ended = ago(5);
+  const recap = {
+    environmentId: ENVIRONMENT_ID,
+    threadId: result.id,
+    kind: "finished",
+    since: DateTime.formatIso(ended),
+    recap: {
+      summary: "The export works. Two files were skipped.",
+      nextSteps: ["Skip them for good", "Try them again"],
+      decisions: [
+        { question: "Keep the skipped files?", clarity: "needs-thought", clarityReason: "Taste." },
+      ],
+    },
+  };
+  const reader = "https://reader.example.test";
+  localStorage.setItem("tkstang:home:reader", JSON.stringify({ endpoint: reader, token: "t" }));
+  try {
+    using _environment = installFakeEnvironment(
+      [listed(result, 5, { latestRunCompletedAt: ended })],
+      { acceptCommands: true },
+    );
+    // Over the fake environment's own stub, which answers for T3 alone.
+    const realFetch = window.fetch;
+    using _fetch = vi
+      .spyOn(window, "fetch")
+      .mockImplementation((input, init) =>
+        String(input).startsWith(reader)
+          ? Promise.resolve(Response.json({ v: 1, sessions: [], warnings: [], recaps: [recap] }))
+          : realFetch(input, init),
+      );
+    await page.viewport(1400, 900);
+    await using app = await openApp("/home/inbox");
+    const work = app.getByRole("list", { name: "Work list" });
+    await expect.element(work.getByText("The export works.", { exact: true })).toBeVisible();
+    const preview = app.getByRole("article", { name: "Thread result" });
+    await expect.element(preview.getByText("Might want an answer")).toBeVisible();
+
+    const box = preview.getByRole("textbox", { name: "Reply to this result" });
+    await preview.getByRole("button", { name: "Skip them for good" }).click();
+    await expect.element(box).toHaveValue("Skip them for good");
+    // Typed by hand it is his, though a suggestion says the same.
+    await box.fill("My own words");
+    await box.fill("Skip them for good");
+    await preview.getByRole("button", { name: "Try them again" }).click();
+    await preview.getByRole("button", { name: "Keep mine" }).click();
+    await expect.element(box).toHaveValue("Skip them for good");
+    await box.fill("My own words");
+    await preview.getByRole("button", { name: "Try them again" }).click();
+    await expect.element(box).toHaveValue("My own words");
+    await preview.getByRole("button", { name: "Replace" }).click();
+    await expect.element(box).toHaveValue("Try them again");
+    expect(dispatchedCommands().filter(({ type }) => type === "message.dispatch")).toEqual([]);
+
+    await app.getByRole("button", { name: "Home options" }).click();
+    await page.getByRole("menuitemradio", { name: "Preview only" }).click();
+    await expect
+      .element(work.getByText("The export works.", { exact: true }))
+      .not.toBeInTheDocument();
+    await expect.element(preview.getByRole("region", { name: "Recap" })).toBeVisible();
+  } finally {
+    localStorage.removeItem("tkstang:home:reader");
+  }
+});

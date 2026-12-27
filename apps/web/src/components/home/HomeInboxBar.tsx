@@ -16,7 +16,8 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "../ui/menu";
-import type { PassView } from "./homeInboxPass.logic";
+import { HomeInboxKinds } from "./HomeInboxKinds";
+import type { InboxPass, PassView } from "./homeInboxPass.logic";
 import {
   admitInboxArrivals,
   jumpInInbox,
@@ -26,7 +27,11 @@ import {
 } from "./homeInboxPass";
 import { QUESTION_CARD } from "./homeStatusColors";
 
-export function HomeInboxBar(props: { readonly view: PassView; readonly appsGroup: boolean }) {
+export function HomeInboxBar(props: {
+  readonly pass: InboxPass;
+  readonly view: PassView;
+  readonly appsGroup: boolean;
+}) {
   const { here, arrivals, sides } = props.view;
   const { unfolded } = useDoneUnfolded();
   const total = here.needs + here.stopped + here.results + here.apps;
@@ -51,6 +56,7 @@ export function HomeInboxBar(props: { readonly view: PassView; readonly appsGrou
       <Kind count={here.results} label="unread" onClick={() => jumpInInbox("results")}>
         <TopStatusIcon icon="done" className="text-success-foreground" />
       </Kind>
+      <HomeInboxKinds pass={props.pass} view={props.view} />
       <span className="flex-1" />
       {/* Its place is always there, so nothing moves when work comes in. */}
       <span

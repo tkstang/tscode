@@ -99,7 +99,8 @@ D1, pick a layout (reply "D1 A" or "D1 B")
 `replyNeeds.logic.ts` in `packages/tscode-shared/src/mobileSpaces/` reads and orders them. The records moved to
 `tkstang:reply-asks:v3`, so replies already read as asking are read once more. One Thomas had dismissed stays
 dismissed, and is read again only if he brings it back. The order and filter of the
-[sidebar Inbox](sidebar-inbox.md) use the same needs. Home's Inbox shows the label and icon and keeps its own order.
+[sidebar Inbox](sidebar-inbox.md) use the same needs. Home's Inbox
+shows them too, with buttons for one kind ([home-recaps.md](home-recaps.md)).
 
 ## How it works
 

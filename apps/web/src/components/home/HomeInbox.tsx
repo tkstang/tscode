@@ -9,7 +9,7 @@ import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { registerCommands } from "../../shortcuts/dispatcher";
 import { environmentThreadStateAtom } from "../../state/threads";
 import { HomeInboxBar } from "./HomeInboxBar";
-import { deriveLiveInbox, type InboxRow, matchesInboxFilter } from "./homeInbox.logic";
+import { deriveLiveInbox, type InboxRow, matchesInboxFilter, needsKind } from "./homeInbox.logic";
 import { InboxActions, useRowActions } from "./HomeInboxActions";
 import { HomeInboxEmpty } from "./HomeInboxEmpty";
 import { HomeInboxList } from "./HomeInboxList";
@@ -22,7 +22,14 @@ import {
   touchInbox,
   useInboxPass,
 } from "./homeInboxPass";
-import { rowAfter, selectedRow, viewPass } from "./homeInboxPass.logic";
+import {
+  type InboxFilter,
+  isFiltering,
+  NO_FILTER,
+  rowAfter,
+  selectedRow,
+  viewPass,
+} from "./homeInboxPass.logic";
 import { HomeInboxPreview } from "./HomeInboxPreview";
 import { releaseSettledKeeps, useKeptKeys } from "./homeKept";
 import { homeKeysAllowed } from "./homeKeys";
@@ -30,6 +37,7 @@ import { coverageNotes, THREAD_COVERAGE_NOTES, useHome } from "./HomePage";
 import { useHomeReader, useHomeReaderSettings } from "./homeReader";
 import { deriveReaderRows, readerNotes } from "./homeReader.logic";
 import { HomeReaderPreview } from "./HomeReaderPreview";
+import { recapFor, rowLine } from "./homeRecaps.logic";
 import type { RequestCardKeys } from "./RequestCards";
 
 const formatClock = (ms: number) =>
@@ -43,7 +51,7 @@ export function HomeInboxPage() {
   const pass = useInboxPass();
   const messages = useMessages();
   const reader = useHomeReader();
-  const { placement, configured, hasToken } = useHomeReaderSettings();
+  const { placement, recaps: recapsShown, configured, hasToken } = useHomeReaderSettings();
   const keptKeys = useKeptKeys();
   const filterRef = useRef<HTMLInputElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
@@ -63,26 +71,47 @@ export function HomeInboxPage() {
     held: pass.rows,
     now: home.now,
   });
-  const matchesQuery = (query: string) => (row: InboxRow) =>
-    matchesInboxFilter(
-      row,
-      row.kind === "app"
-        ? (row.reader.session.project ?? null)
-        : home.projectTitle(row.environmentId, row.projectId),
-      query,
-    );
-  const matches = matchesQuery(pass.query);
-  const filtering = pass.query.trim() !== "";
+  const matchesFilter =
+    ({ query, kind }: InboxFilter) =>
+    (row: InboxRow) =>
+      (kind === null || needsKind(row, kind)) &&
+      matchesInboxFilter(
+        row,
+        row.kind === "app"
+          ? (row.reader.session.project ?? null)
+          : home.projectTitle(row.environmentId, row.projectId),
+        query,
+      );
+  const matches = matchesFilter(pass);
+  const filtering = isFiltering(pass);
+  const recaps = recapsShown === "off" ? [] : (reader.answer?.recaps ?? []);
+  const recapsOld = reader.failure !== null;
+  const nowById = new Map(live.work.map((row) => [row.id, row]));
+  const lineOf = (held: InboxRow) => {
+    // As T3 has it now: a result can turn out to ask something after it was listed.
+    const row = nowById.get(held.id);
+    if (row === undefined) return undefined;
+    return row.kind === "app" ? null : rowLine(row, recapFor(row, recaps));
+  };
   const view = viewPass(pass, live);
   const entry = selectedRow(pass, view);
   const actions = useRowActions(entry, live);
+  const recap = entry === null ? undefined : recapFor(entry.row, recaps);
+  const shownRecap =
+    recap === undefined
+      ? null
+      : {
+          recap,
+          from: recapsOld && reader.answeredAt !== null ? formatClock(reader.answeredAt) : null,
+        };
   const next = entry === null ? null : (rowAfter(pass, view, entry.row.id, matches)?.row ?? null);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the held list outlives the page and must know what T3 has now, before the page paints
   useLayoutEffect(() => {
     syncInbox({
       live,
-      matches: matchesQuery,
+      matches: matchesFilter,
+      lineOf,
       sources: [
         ...home.liveEnvironmentIds,
         ...(reader.answer === null ? [] : [`${READER_SOURCE}:${reader.reading}`]),
@@ -190,7 +219,7 @@ export function HomeInboxPage() {
         break;
       case "Escape":
         if (!filtering) return false;
-        filterInbox("");
+        filterInbox(NO_FILTER);
         break;
       default:
         return false;
@@ -215,10 +244,11 @@ export function HomeInboxPage() {
 
   const notes = coverageNotes(home.threadCoverage, THREAD_COVERAGE_NOTES);
   const switchboardNotes =
-    placement === "hidden"
+    placement === "hidden" && recapsShown === "off"
       ? []
       : readerNotes({
-          answer: reader.answer,
+          // What couldn't be read of other apps matters only while their sessions are shown.
+          answer: placement === "hidden" ? null : reader.answer,
           failure: reader.failure,
           answeredAt: reader.answeredAt,
           formatTime: formatClock,
@@ -226,7 +256,7 @@ export function HomeInboxPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-custom="home-inbox">
-      <HomeInboxBar view={view} appsGroup={placement === "own"} />
+      <HomeInboxBar pass={pass} view={view} appsGroup={placement === "own"} />
       <div className="grid min-h-0 flex-1 max-md:auto-rows-max max-md:overflow-y-auto md:grid-cols-[minmax(18rem,26rem)_minmax(0,1fr)]">
         <div className="flex min-h-0 min-w-0 flex-col md:border-r" onWheelCapture={touchInbox}>
           <div className="border-b px-3 py-2">
@@ -236,7 +266,7 @@ export function HomeInboxPage() {
               value={pass.query}
               placeholder="Filter by title or project  /"
               aria-label="Filter the inbox"
-              onChange={(event) => filterInbox(event.target.value)}
+              onChange={(event) => filterInbox({ query: event.target.value })}
               onKeyDown={(event) => {
                 if (event.key === "ArrowDown" || event.key === "ArrowUp") {
                   event.preventDefault();
@@ -246,7 +276,7 @@ export function HomeInboxPage() {
                   if (!event.repeat) open(entry?.row ?? null);
                 } else if (event.key === "Escape") {
                   event.preventDefault();
-                  if (filtering) filterInbox("");
+                  if (filtering) filterInbox(NO_FILTER);
                   else event.currentTarget.blur();
                 }
               }}
@@ -263,7 +293,14 @@ export function HomeInboxPage() {
               ))}
             </div>
           ) : null}
-          <HomeInboxList pass={pass} view={view} matches={matches} onOpen={open} />
+          <HomeInboxList
+            pass={pass}
+            view={view}
+            matches={matches}
+            onOpen={open}
+            showLines={recapsShown === "both"}
+            recapsOld={recapsOld}
+          />
         </div>
         <div
           ref={previewRef}
@@ -302,6 +339,7 @@ export function HomeInboxPage() {
               key={entry.row.id}
               entry={{ row: entry.row, outcome: entry.outcome }}
               rowActions={actions}
+              recap={shownRecap}
               hasNewer={view.arrivals.some((row) => row.key === entry.row.key)}
               keysRef={previewKeys}
               actions={

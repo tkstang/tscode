@@ -22,6 +22,8 @@ import {
   waitsOnlyOnUserAction,
 } from "@t3tools/client-runtime/state/thread-status";
 
+import { NEED_TIMES, type NeedKind } from "@tscode/shared/mobile-spaces/replyNeeds.logic";
+
 import { resolveSidebarRowWait } from "../sidebar/answer/sidebarAnswer.logic";
 import type { ReaderRow } from "./homeReader.logic";
 import {
@@ -53,6 +55,8 @@ interface RowBase {
   readonly title: string;
   readonly group: WorkGroup | SideId;
   readonly rank: number;
+  /** Among blocked threads, the quickest need first, as in the sidebar Inbox; zero elsewhere. */
+  readonly quick?: number;
   /** The age shown on the row: the wait's start, the run's start, or the snooze's end. */
   readonly at: string | null;
   /** A result over a week old when the row was listed. */
@@ -66,8 +70,8 @@ export interface ThreadInboxRow extends RowBase {
   readonly projectId: ProjectId;
   /** Null in the side lists. */
   readonly reason: InboxReason | null;
-  /** Custom (tkstang/needs-kinds): the most urgent thing a blocked thread says it needs. */
-  readonly need?: ThreadNeed | undefined;
+  /** Custom (tkstang/needs-kinds): what a blocked thread says it needs, most urgent first. */
+  readonly needs?: ReadonlyArray<ThreadNeed> | undefined;
   /** The latest run guards actions, even when the report on screen is older. */
   readonly runId: RunId | null;
   readonly reportAt?: string | undefined;
@@ -173,6 +177,12 @@ function versionOf(thread: InboxThread, reason: InboxReason, requestId: string |
   }
 }
 
+/** By how long the most urgent need takes, then whether anything waits on it. No time goes last. */
+const quickness = (need: ThreadNeed | undefined): number =>
+  1 +
+  2 * (need?.time == null ? NEED_TIMES.length : NEED_TIMES.indexOf(need.time)) +
+  Number(need?.noRush === true);
+
 function workRow(
   thread: InboxThread,
   reason: InboxReason,
@@ -194,8 +204,9 @@ function workRow(
     title: thread.title,
     group: groupOf(reason),
     rank: REASON_RANK[reason],
+    quick: reason === "blocked" ? quickness(thread.replyNeeds?.[0]) : 0,
     reason,
-    need: reason === "blocked" ? thread.replyNeeds?.[0] : undefined,
+    needs: reason === "blocked" ? thread.replyNeeds : undefined,
     at,
     old: reason === "finished" && at !== null && Date.parse(at) < nowMs - OLD_RESULT_MS,
     runId: thread.latestRun?.runId ?? null,
@@ -251,6 +262,7 @@ const timeOf = (iso: string | null) => {
 /** The work list's order (A1): the longest wait first, but the newest result first. */
 export function compareInboxRows(a: InboxRow, b: InboxRow): number {
   if (a.rank !== b.rank) return a.rank - b.rank;
+  if ((a.quick ?? 0) !== (b.quick ?? 0)) return (a.quick ?? 0) - (b.quick ?? 0);
   // Other apps arrive in the order Switchboard's rules give them.
   if (a.kind === "app" && b.kind === "app") {
     return (
@@ -394,6 +406,10 @@ export function matchesInboxFilter(
   const haystack = `${row.title} ${project ?? ""}`.toLowerCase();
   return words.every((word) => haystack.includes(word));
 }
+
+/** Whether a blocked thread needs this kind of thing, among others or not. */
+export const needsKind = (row: InboxRow, kind: NeedKind): boolean =>
+  row.kind === "thread" && row.needs?.some((need) => need.kinds.includes(kind)) === true;
 
 /** What a stopped row says first (X1). Null for a row that didn't stop. */
 export function stopReason(

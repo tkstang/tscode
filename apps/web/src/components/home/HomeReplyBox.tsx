@@ -1,10 +1,13 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 // Custom (tkstang/inbox-list): an ordinary message to the row's thread, from the Inbox.
+import { useRef } from "react";
+
 import { writeTextToClipboard } from "../../hooks/useCopyToClipboard";
 import { Button, InlineButton } from "../ui/button";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { Textarea } from "../ui/textarea";
 import type { ThreadInboxRow } from "./homeInbox.logic";
+import { RecapSteps } from "./HomeRecap";
 import type { SendOutcome } from "./overviewSend";
 import {
   discardReplyDraft,
@@ -21,10 +24,13 @@ export function HomeReplyBox(props: {
   /** Read right before sending: false once the thread has moved past what is shown. */
   readonly asDrawn: () => boolean;
   readonly superseded: boolean;
+  /** Custom (tkstang/home-recaps): replies a recap suggests. */
+  readonly steps: ReadonlyArray<string>;
   readonly onSendEnd: (outcome: SendOutcome) => void;
 }) {
   const { row } = props;
   const { text, state } = useReplyDraft(row.id);
+  const formRef = useRef<HTMLFormElement>(null);
   const sending = state === "sending";
   const send = async (via: "enter" | "button") => {
     if (!props.canReply || !props.asDrawn()) return;
@@ -44,6 +50,7 @@ export function HomeReplyBox(props: {
   if (props.superseded && text === "") return null;
   return (
     <form
+      ref={formRef}
       className="flex flex-col gap-1.5"
       data-custom="inbox-reply"
       onSubmit={(event) => {
@@ -51,6 +58,15 @@ export function HomeReplyBox(props: {
         void send("button");
       }}
     >
+      {props.canReply && !props.superseded && props.steps.length > 0 ? (
+        <RecapSteps
+          // Other suggestions end a question about the ones before.
+          key={props.steps.join("\n")}
+          row={row}
+          steps={props.steps}
+          onPlaced={() => formRef.current?.querySelector("textarea")?.focus()}
+        />
+      ) : null}
       <div className="flex items-end gap-2">
         <Textarea
           size="sm"

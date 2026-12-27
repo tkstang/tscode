@@ -11,6 +11,8 @@ import { enterMaySend, type SendBoxState, stateAfterEdit } from "./overviewSend.
 export interface ReplyDraft {
   readonly text: string;
   readonly state: SendBoxState;
+  /** Custom (tkstang/home-recaps): a suggested reply as it was put there, so nothing Thomas wrote. */
+  readonly suggested?: true;
 }
 
 const EMPTY: ReplyDraft = { text: "", state: "idle" };
@@ -37,6 +39,10 @@ export function editReplyDraft(rowId: string, text: string): void {
   if (text.trim() === "") save(rowId, text === "" ? null : { text, state: "idle" });
   else save(rowId, { text, state: stateAfterEdit(state) });
 }
+
+/** Custom (tkstang/home-recaps) */
+export const placeSuggestedReply = (rowId: string, text: string): void =>
+  save(rowId, { text, state: "idle", suggested: true });
 
 /** Undefined when nothing went out: no text, a send under way, or Enter on an unconfirmed one. */
 export async function sendReplyDraft(

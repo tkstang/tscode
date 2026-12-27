@@ -29,6 +29,7 @@ import type { RowActions } from "./HomeInboxActions";
 import { useInboxMeta } from "./HomeInboxList";
 import { admitInboxArrivals, finishInboxRow, stepInbox } from "./homeInboxPass";
 import type { PassRow } from "./homeInboxPass.logic";
+import { RecapBox, type ShownRecap } from "./HomeRecap";
 import { InboxMark, useInboxStatus } from "./homeInboxStatus";
 import { HomeReplyBox, UnsentReplies } from "./HomeReplyBox";
 import { QUESTION_CARD, STOPPED_CARD } from "./homeStatusColors";
@@ -123,10 +124,12 @@ export function HomeInboxPreview(props: {
   readonly rowActions: RowActions | null;
   /** The thread has work the list doesn't show yet. */
   readonly hasNewer: boolean;
+  /** Custom (tkstang/home-recaps): the recap of what this row stands for, while there is one. */
+  readonly recap: ShownRecap | null;
   readonly actions: ReactNode;
   readonly keysRef: Ref<RequestCardKeys | null>;
 }) {
-  const { rowActions } = props;
+  const { rowActions, recap } = props;
   const { row, outcome } = props.entry;
   const messages = useMessages();
   const ref = scopeThreadRef(row.environmentId, row.threadId);
@@ -157,6 +160,7 @@ export function HomeInboxPreview(props: {
   const replyBox = (placeholder: string) =>
     outcome === MESSAGE_SENT ? null : (
       <HomeReplyBox
+        steps={recap?.recap.nextSteps ?? []}
         row={row}
         placeholder={placeholder}
         canReply={rowActions?.canReply ?? false}
@@ -219,6 +223,7 @@ export function HomeInboxPreview(props: {
       {/* Only once the thread has loaded, so a reconnect never shows a draft as dropped. */}
       {projection === null ? null : <UnsentDraft threadRef={ref} pendingIds={pendingIds} />}
       <UnsentReplies row={row} />
+      {recap === null ? null : <RecapBox row={row} shown={recap} />}
       {row.requestId !== null ? (
         <RequestPane
           row={row}
