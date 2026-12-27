@@ -13,7 +13,6 @@ import { Link } from "@tanstack/react-router";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
-import { clearSidebarSelection } from "~/groupSelectionStore";
 import { cn } from "~/lib/utils";
 import { MetasIcon } from "../../metas/MetasIcon";
 import { openMeta } from "../../metas/navigation";
@@ -99,9 +98,7 @@ export function MetasViewBar({
           className="min-w-0 flex-1 *:flex-1"
           value={[arrangement]}
           onValueChange={([next]) => {
-            if (next !== "metas" && next !== "groups") return;
-            clearSidebarSelection();
-            setMetasView({ arrangement: next });
+            if (next === "metas" || next === "groups") setMetasView({ arrangement: next });
           }}
         >
           <Toggle value="metas">By Meta</Toggle>
@@ -113,11 +110,7 @@ export function MetasViewBar({
             <button
               type="button"
               aria-pressed={showStarted}
-              onClick={() => {
-                // Selected rows must not stay selected out of sight.
-                clearSidebarSelection();
-                setMetasView({ showStarted: !showStarted });
-              }}
+              onClick={() => setMetasView({ showStarted: !showStarted })}
               className={cn(
                 "flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 text-xs tabular-nums outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
                 showStarted ? "text-sidebar-foreground" : "text-sidebar-muted-foreground",
@@ -136,6 +129,11 @@ export function MetasViewBar({
       )}
     </div>
   );
+}
+
+/** What the usual list says while none of its active threads belong to a Meta. */
+export function MetasGroupsEmpty() {
+  return <span>No active threads of Metas here</span>;
 }
 
 export function SidebarMetas({

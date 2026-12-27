@@ -1,6 +1,9 @@
 // Custom (tkstang/metas-view): how this device shows the Metas view.
 import { create } from "zustand";
 
+import { clearSidebarSelection } from "~/groupSelectionStore";
+import { useSidebarViewStore } from "../sidebarViewStore";
+
 const STORAGE_KEY = "tkstang:metas-view";
 
 interface MetasViewState {
@@ -29,6 +32,12 @@ function read(): MetasViewState {
 }
 
 export const useMetasViewStore = create<MetasViewState>(read);
+
+// Also when another window changes them: selected rows must not stay selected out of sight.
+useMetasViewStore.subscribe((next, last) => {
+  if (next.arrangement === last.arrangement && next.showStarted === last.showStarted) return;
+  if (useSidebarViewStore.getState().view === "metas") clearSidebarSelection();
+});
 
 export function setMetasView(patch: Partial<MetasViewState>) {
   useMetasViewStore.setState(patch);

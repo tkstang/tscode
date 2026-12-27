@@ -399,7 +399,12 @@ import { useGroupNesting } from "./sidebar/nesting/useGroupNesting";
 import { SidebarCaptains } from "./sidebar/captains/SidebarCaptains";
 import type { CompactRowContext } from "./sidebar/CompactThreadRow";
 // custom: Metas in the sidebar (tkstang/metas-view)
-import { MetasButton, MetasViewBar, SidebarMetas } from "./sidebar/metas/SidebarMetas";
+import {
+  MetasButton,
+  MetasGroupsEmpty,
+  MetasViewBar,
+  SidebarMetas,
+} from "./sidebar/metas/SidebarMetas";
 import { onlyMetaThreads, useMetasList, useMetasView } from "./sidebar/metas/useMetasView";
 import { useMetasViewStore } from "./sidebar/metas/metasViewStore";
 import { useSidebarView } from "./sidebar/useSidebarView";
@@ -2065,7 +2070,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // custom: the threads that belong to a Meta (tkstang/metas-view)
   const metasView = useMetasView({
     open: metasOpen,
-    threads: listedThreads,
+    // Every machine: who started a thread does not depend on the machine filter.
+    threads: allThreads,
     connectedEnvironmentIds,
   });
   // custom: Spaces, hidden rules and the Filters toggles (tkstang/spaces-poc, tkstang/sidebar-attention)
@@ -5626,7 +5632,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           {showEmptyState ? (
             <div className="flex flex-col items-center gap-2 px-2 py-6 text-center text-xs text-muted-foreground/60">
               {metasGroups ? (
-                <span>No threads of Metas here</span>
+                <MetasGroupsEmpty />
               ) : projects.length === 0 ? (
                 <>
                   <span>
