@@ -10,6 +10,7 @@ import { voiceClock } from "./voiceClock";
 import { startVoiceAudio } from "./voiceModeAudio";
 import { voiceModeLaunch } from "./voiceModeLaunch";
 import { recordVoiceMeasures } from "./voiceModeMeasures";
+import { voiceOpenThread } from "./voiceModeOpenThread";
 import { onVoiceThreadsChanged, scopedVoiceReads } from "./voiceModeReads";
 import { voiceModeSender } from "./voiceModeSender";
 import { voiceFeedbackStore, voiceTalkStore } from "./voiceTalkStore";
@@ -26,6 +27,7 @@ export const voiceMode = createVoiceMode({
   microphoneDenied: (error) => error instanceof DOMException && error.name === "NotAllowedError",
   reads: scopedVoiceReads,
   onThreadsChanged: onVoiceThreadsChanged,
+  openThread: voiceOpenThread,
   sender: voiceModeSender,
   launch: voiceModeLaunch,
   recordMeasures: recordVoiceMeasures,

@@ -17,8 +17,10 @@ import { redactClip } from "./redact.logic.ts";
 import {
   NEEDS_YOU,
   questionSignature,
+  threadItemKey,
   type VoiceMachine,
   type VoiceMessage,
+  type VoiceOpenThread,
   type VoiceReads,
   type VoiceThreadItem,
   type VoiceThreadKind,
@@ -431,6 +433,43 @@ function statusExcerpts(
       item: handles.readableHandle({ kind: "message", itemKey, messageId: id }),
     };
   });
+}
+
+const OPEN_THREAD_HINTS = {
+  "no-open-thread":
+    "No thread is open in the main window. Tell Thomas, and ask which thread he means.",
+  "not-a-t3-thread":
+    "What is open is another app's session, not a T3 thread, so you can't read it or act on it. Tell Thomas.",
+  "open-thread-unavailable":
+    "A thread is open, but it can't be used from here: Thomas hides it, or it is archived. Tell him so, without guessing which. Voice started from that thread itself can.",
+} as const;
+
+/** The thread open on screen, by the same list as every other read: a hidden one isn't named. */
+export function getOpenThread(
+  input: unknown,
+  open: VoiceOpenThread,
+  reads: Pick<VoiceReads, "items" | "limited">,
+  handles: HandleTable,
+):
+  | { readonly thread: ThreadView }
+  | { readonly error: keyof typeof OPEN_THREAD_HINTS; readonly hint: string }
+  | VoiceToolError {
+  if (objectArgs(input, []) === undefined) return { error: "input-invalid" };
+  const refused = (
+    error: keyof typeof OPEN_THREAD_HINTS,
+    hint: string = OPEN_THREAD_HINTS[error],
+  ) => ({
+    error,
+    hint,
+  });
+  if (open === "nothing") return refused("no-open-thread");
+  if (open === "not-t3") return refused("not-a-t3-thread");
+  const key = threadItemKey(open.environmentId, open.threadId);
+  const item = reads.items().find((each) => each.key === key);
+  if (item !== undefined) return { thread: threadView(item, handles) };
+  return reads.limited?.() === true
+    ? refused("open-thread-unavailable", `The open thread can't be used yet. ${LIMITED_SENTENCE}`)
+    : refused("open-thread-unavailable");
 }
 
 /** An object with only the named keys (or nothing at all), else undefined. */

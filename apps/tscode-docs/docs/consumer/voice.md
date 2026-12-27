@@ -40,6 +40,9 @@ In either kind of session you can say things like:
 A session about everything can also tell you what is waiting, find a thread from a rough description, start a
 thread in a project you name, run one of your allowed skills, and mark threads read or unread. When you talk about one thread, it opens in the main window, or comes forward if it has a window of its own.
 
+It also knows "this one" or "this thread" as the thread open in the main window, or the one you are reading in Home's Inbox. It
+looks only when you say so.
+
 A session about one thread can also steer it, which adds your words to the work already running. A normal message
 joins that work too, unless the agent is waiting for you or can't take one yet.
 

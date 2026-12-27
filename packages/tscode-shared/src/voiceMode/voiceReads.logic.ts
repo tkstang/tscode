@@ -171,6 +171,12 @@ export interface VoiceThreadState {
   readonly held?: true;
 }
 
+/** What is open on screen: a T3 thread, another app's session, or no thread at all. */
+export type VoiceOpenThread =
+  | { readonly environmentId: string; readonly threadId: string }
+  | "not-t3"
+  | "nothing";
+
 export type VoiceReadFailure = "thread-unavailable";
 
 export interface VoiceSearchMatch {

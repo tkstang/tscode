@@ -34,6 +34,7 @@ import { createToolHost } from "./toolHost.logic.ts";
 import {
   machineConnected,
   threadItemKey,
+  type VoiceOpenThread,
   type VoiceReads,
   type VoiceThreadItem,
 } from "./voiceReads.logic.ts";
@@ -113,6 +114,11 @@ export interface VoiceModePlatform {
   readonly reads: (scope: VoiceListScope) => VoiceReads;
   /** Calls `listener` whenever the threads `reachable` reads, or the `machines`, change. */
   readonly onThreadsChanged: (listener: () => void) => () => void;
+  /**
+   * What is open on screen, asked for only when the user refers to it. Left out, voice doesn't
+   * offer it.
+   */
+  readonly openThread?: () => VoiceOpenThread;
   readonly sender: ActSender;
   readonly launch: VoiceLaunchPlatform;
   /** False when voice's own sound reaches the microphone, as on a phone's speaker. Default true. */
@@ -334,6 +340,7 @@ export function createVoiceMode(platform: VoiceModePlatform) {
       },
       reads: voiceModeReads,
       handles,
+      ...(platform.openThread === undefined ? {} : { openThread: platform.openThread }),
       ...(platform.newTurnAfterReading === undefined
         ? {}
         : { newTurnAfterReading: platform.newTurnAfterReading }),

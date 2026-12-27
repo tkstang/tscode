@@ -11,6 +11,7 @@ import { createToolHost } from "./toolHost.logic.ts";
 import type {
   VoiceFileRead,
   VoiceMachine,
+  VoiceOpenThread,
   VoiceReads,
   VoiceThreadItem,
   VoiceThreadState,
@@ -464,6 +465,28 @@ describe("threads Thomas hides", () => {
     expect(
       await getActivity({ window: { hours: 48 } }, limited, new HandleTable(), recap),
     ).toMatchObject({ coverage: "partial", ...told });
+  });
+
+  it("aren't named when one is the thread open on screen", async () => {
+    const host = (openThread?: () => VoiceOpenThread) =>
+      createToolHost({
+        reads,
+        handles: new HandleTable(),
+        timeZone: () => LA,
+        ...(openThread && { openThread }),
+      });
+    const open = (thread: VoiceOpenThread) => host(() => thread).call("get_open_thread", "");
+    expect(await open(listed)).toEqual({
+      thread: expect.objectContaining({ handle: "t1", title: "Webhook docs" }),
+    });
+    const refused = await open(hidden);
+    expect(refused).toMatchObject({ error: "open-thread-unavailable" });
+    expect(JSON.stringify(refused)).not.toContain("Payroll");
+    expect(await open("not-t3")).toMatchObject({ error: "not-a-t3-thread" });
+    expect(await open("nothing")).toMatchObject({ error: "no-open-thread" });
+    // A client that can't say what is open doesn't offer it.
+    expect(host().instructions()).not.toContain("get_open_thread");
+    expect(await host().call("get_open_thread", "")).toEqual({ error: "tool-not-found" });
   });
 
   it("are left out when hidden while a search or recap is still reading", async () => {

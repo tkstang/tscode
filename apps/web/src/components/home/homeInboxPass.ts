@@ -57,6 +57,13 @@ function change(update: (pass: Pass.InboxPass, now: InboxNow) => Pass.InboxPass)
 
 const matching = (pass: Pass.InboxPass, now: InboxNow) => now.matches(pass.query);
 
+/** The row the Inbox shows, as the page last drew it, for voice (tkstang/voice). */
+export function openInboxRow(): InboxRow | null {
+  if (current === null) return null;
+  const pass = useInboxPass.getState();
+  return Pass.selectedRow(pass, Pass.viewPass(pass, current.live))?.row ?? null;
+}
+
 export function syncInbox(now: InboxNow): void {
   current = now;
   change((pass) => Pass.syncPass(pass, now.live, now));

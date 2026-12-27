@@ -2,7 +2,7 @@
 // HomeShortcut. See fork/features/voice.md.
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
 
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
@@ -18,6 +18,7 @@ import { isInsideKeybindingCapture, registerCommands } from "../../shortcuts/dis
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { isVoiceModeShortcut } from "./voiceModeShortcut.logic";
 import { voiceMode, voiceModeRunning } from "./voiceModeController";
+import { setVoiceMainRouter } from "./voiceModeOpenThread";
 
 const KEY_OWNER_SELECTOR =
   '[role="dialog"], [role="alertdialog"], [aria-modal="true"], dialog[open], [role="menu"], [role="listbox"], [data-command-palette]';
@@ -47,6 +48,7 @@ function boundElsewhere(event: KeyboardEvent): boolean {
 export function VoiceModeShortcut() {
   const view = useOwnerWindow();
   const navigate = useNavigate();
+  const router = useRouter();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- gives the voice session the main window's router, so a thread it names opens there
   useEffect(() => {
     if (view !== window) return;
@@ -56,6 +58,8 @@ export function VoiceModeShortcut() {
       void navigate({ to: "/$environmentId/$threadId", params: ref });
     });
   }, [navigate, view]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- gives the voice session the main window's router, to read the open thread when Thomas refers to it
+  useEffect(() => (view === window ? setVoiceMainRouter(router) : undefined), [router, view]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers the voice shortcut scope with the dispatcher while mounted
   useEffect(() => {
     const isMac = /Mac|iPhone|iPad/.test(navigator.platform);

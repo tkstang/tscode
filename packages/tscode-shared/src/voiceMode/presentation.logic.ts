@@ -7,6 +7,7 @@ import { redact } from "./redact.logic.ts";
 const STEPS: Readonly<Record<string, string>> = {
   get_attention: "Checking what's waiting…",
   find_threads: "Looking for the thread…",
+  get_open_thread: "Checking which thread is open…",
   get_thread_status: "Reading the thread…",
   read_thread: "Reading the thread…",
   get_activity: "Gathering recent activity…",

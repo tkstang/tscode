@@ -13,6 +13,7 @@ import type { HandleTable } from "./handles.logic.ts";
 import {
   findThreads,
   getAttention,
+  getOpenThread,
   getThreadStatus,
   isToolError,
   itemOfHandle,
@@ -20,7 +21,7 @@ import {
 } from "./readTools.logic.ts";
 import type { RealtimeTool } from "./realtime.logic.ts";
 import { STAY_SILENT, type UserTurn, type VoiceTools } from "./session.logic.ts";
-import type { VoiceReads } from "./voiceReads.logic.ts";
+import type { VoiceOpenThread, VoiceReads } from "./voiceReads.logic.ts";
 import { sameAct, type ActGate } from "./gate.logic.ts";
 import type { VoiceTalks } from "./talks.logic.ts";
 import type { VoiceActRequest } from "./intents.logic.ts";
@@ -71,9 +72,15 @@ const NEW_TURN_AFTER_READING =
   "Once you have read a thread's messages or question, you can't act until Thomas speaks again. Tell him what it says and ask what to do, then act on his answer without reading the thread again.";
 const FEEDBACK =
   "When Thomas gives feedback about voice itself, or says it isn't working, call submit_voice_feedback with what he said and what went wrong. The transcript goes with it. It needs no confirmation and works when sending to threads doesn't.";
+const OPEN_THREAD_INSTRUCTION =
+  'When Thomas means the thread on his screen ("this one", "this thread", "the one I have open"), call get_open_thread and use its handle. Call it only then, and again each time, since he may have opened another. If you have just been discussing a thread and it isn\'t clear whether he means that one or the one on his screen, ask him before you call it or act: "The one on your screen, or Release notes?"';
 const READ_ONLY = "You cannot act on threads in this session. If asked to, say so.";
 
-function everythingInstructions(acting: boolean, newTurnAfterReading: boolean): string {
+function everythingInstructions(
+  acting: boolean,
+  newTurnAfterReading: boolean,
+  openThread: boolean,
+): string {
   return [
     ...BASE_INSTRUCTIONS,
     ...(acting
@@ -84,6 +91,7 @@ function everythingInstructions(acting: boolean, newTurnAfterReading: boolean): 
           'Before acting, be sure which thread Thomas means. If he has named it or you have just been discussing it, go ahead. Otherwise make your best guess and confirm it in a few words, such as "Voice in T3, right?"',
         ]
       : [READ_ONLY]),
+    ...(openThread ? [OPEN_THREAD_INSTRUCTION] : []),
     'When Thomas describes a thread, call find_threads with his words and offer the likeliest match: "Voice in T3, is that right?" If two or three are close, name them and ask which. Never ask him for an exact title.',
     "Threads Thomas hides in his sidebar are left out unless they need him. If you can't find one he names, say it may be hidden.",
     "When Thomas wants to talk about one thread, call focus_thread with its handle; then leave out thread when calling get_thread_status about it.",
@@ -142,6 +150,13 @@ const FIND: RealtimeTool = {
     required: ["description"],
     additionalProperties: false,
   },
+};
+const OPEN_THREAD: RealtimeTool = {
+  type: "function",
+  name: "get_open_thread",
+  description:
+    'The thread open on Thomas\'s screen now: its handle and title. Only when he refers to it, as in "this one"; never to look around.',
+  parameters: { type: "object", properties: {}, additionalProperties: false },
 };
 const STATUS: RealtimeTool = {
   type: "function",
@@ -439,6 +454,8 @@ export interface ToolHostOptions {
   readonly thread?: { readonly key: string; readonly title: string };
   readonly timeZone: () => string;
   readonly now?: () => number;
+  /** What is open on screen now. Left out, voice isn't told it could know. */
+  readonly openThread?: () => VoiceOpenThread;
   /** The session narrowed to a thread, or a single-thread session started. */
   readonly focused?: (key: string) => void;
   readonly acting?: ToolHostActing;
@@ -482,6 +499,7 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
   const newTurnAfterReading = options.newTurnAfterReading === true;
   const actTools = acting === undefined ? [] : [proposeTool(threadMode)];
   const watchTools = options.watch === undefined ? [] : [WATCH];
+  const openThreadTools = options.openThread === undefined ? [] : [OPEN_THREAD];
   const feedbackTools = options.feedback === undefined ? [] : [FEEDBACK_TOOL];
   const definitions = (): readonly RealtimeTool[] =>
     threadMode
@@ -498,6 +516,7 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
       : [
           ATTENTION,
           FIND,
+          ...openThreadTools,
           STATUS,
           READ_THREAD,
           ACTIVITY,
@@ -560,6 +579,10 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
         return getAttention(args, reads, handles);
       case "find_threads":
         return findThreads(args, reads, handles);
+      case OPEN_THREAD.name:
+        return options.openThread === undefined
+          ? { error: "tool-not-found" }
+          : getOpenThread(args, options.openThread(), reads, handles);
       case "get_thread_status":
         if (outOfScope(args)) return { error: "other-thread" };
         return getThreadStatus(args, reads, handles, focus);
@@ -769,7 +792,13 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
     definitions,
     instructions: () =>
       options.thread === undefined
-        ? withFeedback(everythingInstructions(acting !== undefined, newTurnAfterReading))
+        ? withFeedback(
+            everythingInstructions(
+              acting !== undefined,
+              newTurnAfterReading,
+              options.openThread !== undefined,
+            ),
+          )
         : withFeedback(
             threadInstructions(options.thread.title, acting !== undefined, newTurnAfterReading),
           ),
