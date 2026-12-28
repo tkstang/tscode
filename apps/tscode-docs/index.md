@@ -26,7 +26,7 @@
   - [Scripts](docs/maintainer/scripts.md) — What each script in the fork folder does.
   - Features
     - [Features](docs/maintainer/features/index.md) — One page per feature of the web client: why it exists, the decision behind each choice, how it works, and what to check after an update.
-    - [Sidebar Inbox](docs/maintainer/features/sidebar-inbox.md) — A focused list of requests and blocked threads in the open Space.
+    - [Sidebar Inbox](docs/maintainer/features/sidebar-inbox.md) — A focused list of requests and blocked threads in the open Space, and idle threads on request.
     - [Needs Input](docs/maintainer/features/needs-input.md) — The section for threads waiting on an answer or approval, and why they go back to their place.
     - [Blocked threads](docs/maintainer/features/reply-asks.md) — Finding threads that asked for something in a reply, without a question card.
     - [Working shelf slots](docs/maintainer/features/working-shelf-slots.md) — Every working thread in one place, with its place in the list kept.
@@ -43,7 +43,7 @@
     - [Space windows](docs/maintainer/features/space-window.md) — Opening one Space in a window of its own, with its own list and chat.
     - [New-thread picker](docs/maintainer/features/new-thread-picker.md) — Choosing a new thread's group first, and seeing which Spaces it will list in.
     - [Calm sidebar](docs/maintainer/features/sidebar-calm.md) — Calm and Zen rows, and status marks that can be clicked.
-    - [Sorting and folding the sidebar](docs/maintainer/features/sidebar-sort.md) — Orders for the list, and folding every group at once.
+    - [Sorting and folding the sidebar](docs/maintainer/features/sidebar-sort.md) — Orders for the list and the Inbox, a list without groups, and folding every group at once.
     - [Nested threads](docs/maintainer/features/thread-nesting.md) — Threads listed under the thread that started them, and dragging them in and out.
     - [Captains](docs/maintainer/features/captains-list.md) — The hat in the footer that lists coordinating threads with their reports.
     - [Metas in the sidebar](docs/maintainer/features/metas-view.md) — A sidebar view of the threads that lead, help or were started by a Meta, by Meta or in their groups.

@@ -12,7 +12,10 @@ export function InboxFilters({
   inbox,
   machines,
 }: {
-  inbox: Pick<ReturnType<typeof useInbox>, "allBlocked" | "setAllBlocked">;
+  inbox: Pick<
+    ReturnType<typeof useInbox>,
+    "allBlocked" | "setAllBlocked" | "showIdle" | "setShowIdle"
+  >;
   machines: Omit<ComponentProps<typeof SidebarEnvironmentFilter>, "label" | "selectedCount">;
 }) {
   const shown = useReplyAsksStore((state) => state.shown);
@@ -36,6 +39,16 @@ export function InboxFilters({
       </PopoverTrigger>
       <PopoverPopup align="end" padding="none" aria-label="Inbox filters">
         <div className="flex w-64 flex-col gap-2 p-3 text-sm">
+          <label className="flex cursor-pointer items-center gap-2">
+            <Checkbox
+              checked={inbox.showIdle}
+              onCheckedChange={(value) => inbox.setShowIdle(value === true)}
+            />
+            Show idle threads
+          </label>
+          <p className="text-xs text-muted-foreground">
+            Threads that are not settled, not working and need nothing from you. They list last.
+          </p>
           <label className="flex cursor-pointer items-center gap-2">
             <Checkbox
               checked={shown}

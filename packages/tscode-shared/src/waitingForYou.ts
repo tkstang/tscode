@@ -49,7 +49,7 @@ export type HomeThread = Pick<
   };
 
 /** Older shells cannot identify an earlier result. Never substitute the latest quiet check. */
-export function priorReportAt(thread: HomeThread): string | undefined {
+export function priorReportAt(thread: Pick<HomeThread, "source">): string | undefined {
   const source = thread.source;
   return source?.latestRunQuiet && source.lastResultAt != null
     ? DateTime.formatIso(source.lastResultAt)

@@ -15,7 +15,9 @@ say how long you need. Click a row to answer in the thread. You can also snooze 
 choose **Not blocked on me**. Use **Undo** to put it back.
 
 - Click **Approve**, **Decide**, **Do** or **Review** to see only threads that need that. Click it again for all.
-- Click **Quickest first** to change to **Newest first**, and back.
+- Click **Quickest first** to sort by the agent's last message, your last message or name instead.
+- To also see open threads that need nothing, open **Inbox filters** (the funnel) and turn on **Show idle threads**.
+  They list last, under **Idle**. Working, snoozed and settled threads stay out.
 
 Pick a [Space](spaces.md) from the name beside **Inbox** or the dots below. Inbox and the thread
 list share it, so you stay in the same Space when you switch. Search looks through the whole Space,

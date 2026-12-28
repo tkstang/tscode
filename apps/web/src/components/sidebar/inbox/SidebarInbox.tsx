@@ -7,12 +7,22 @@ import { liveShellEnvironmentIdsAtom } from "~/state/shell";
 import { useSpaceFollow } from "../spaces/spaceFollow";
 import { toastManager } from "../../ui/toast";
 import { NEED_NAMES, needName } from "@tscode/shared/mobile-spaces/replyNeeds.logic";
+import { INBOX_SORTS, type InboxSort } from "@tscode/shared/mobile-spaces/inboxSections";
+import { THREAD_SORT_LABELS } from "@tscode/shared/mobile-spaces/listOrder";
 import { ArrowDownUpIcon, InboxIcon } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 
 import { clearSidebarSelection } from "~/groupSelectionStore";
 import { cn } from "~/lib/utils";
 import { NEEDS_INPUT_INDIGO } from "../../Sidebar.logic";
+import {
+  Menu,
+  MenuPopup,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuRadioItemIndicator,
+  MenuTrigger,
+} from "../../ui/menu";
 import { SharedTooltipTrigger } from "../../ui/shared-tooltip";
 import { SidebarMenuButton, SidebarMenuItem } from "../../ui/sidebar";
 import { TopStatusIcon } from "../SidebarThreadRow";
@@ -106,12 +116,17 @@ function InboxStatus({
   ) : null;
 }
 
+const INBOX_SORT_LABELS: Readonly<Record<InboxSort, string>> = {
+  ...THREAD_SORT_LABELS,
+  quickest: "Quickest first",
+};
+
 const NEEDS_BUTTON_CLASS =
   "flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2 text-2xs outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
 
 /** Custom (tkstang/needs-kinds): shows one kind of need, and says which order the Inbox has. */
 function InboxNeeds({ inbox }: { inbox: ReturnType<typeof useInbox> }) {
-  const { kinds, kind, newestFirst } = inbox;
+  const { kinds, kind, sort } = inbox;
   return (
     <li className="flex list-none flex-wrap items-center gap-1 px-2 pt-1.5">
       {kinds.map((listed) => (
@@ -136,21 +151,41 @@ function InboxNeeds({ inbox }: { inbox: ReturnType<typeof useInbox> }) {
           {`${NEED_NAMES[listed.kind]} ${listed.count}`}
         </button>
       ))}
-      <button
-        type="button"
-        aria-label={`Order: ${newestFirst ? "newest" : "quickest"} first`}
-        onClick={() => {
-          clearSidebarSelection();
-          inbox.setNewestFirst(!newestFirst);
-        }}
-        className={cn(
-          NEEDS_BUTTON_CLASS,
-          "ms-auto rounded-md border-transparent text-sidebar-muted-foreground",
-        )}
-      >
-        <ArrowDownUpIcon aria-hidden className="size-3" />
-        {newestFirst ? "Newest first" : "Quickest first"}
-      </button>
+      <Menu>
+        <MenuTrigger
+          render={
+            <button
+              type="button"
+              aria-label={`Sort Inbox by: ${INBOX_SORT_LABELS[sort]}`}
+              className={cn(
+                NEEDS_BUTTON_CLASS,
+                "ms-auto rounded-md border-transparent text-sidebar-muted-foreground",
+              )}
+            />
+          }
+        >
+          <ArrowDownUpIcon aria-hidden className="size-3" />
+          {INBOX_SORT_LABELS[sort]}
+        </MenuTrigger>
+        <MenuPopup align="end">
+          <MenuRadioGroup
+            value={sort}
+            onValueChange={(value: InboxSort) => {
+              clearSidebarSelection();
+              inbox.setSort(value);
+            }}
+          >
+            {INBOX_SORTS.map((option) => (
+              <MenuRadioItem key={option} value={option} closeOnClick>
+                <span className="flex items-center gap-2">
+                  {INBOX_SORT_LABELS[option]}
+                  <MenuRadioItemIndicator className="ml-auto" />
+                </span>
+              </MenuRadioItem>
+            ))}
+          </MenuRadioGroup>
+        </MenuPopup>
+      </Menu>
     </li>
   );
 }
@@ -203,7 +238,7 @@ export function SidebarInbox({
   threads: readonly EnvironmentThreadShell[];
   offline: number;
   inbox: ReturnType<typeof useInbox>;
-  row: (thread: EnvironmentThreadShell) => ReactNode;
+  row: (thread: EnvironmentThreadShell, idle: boolean) => ReactNode;
 }) {
   return (
     <>
@@ -222,7 +257,7 @@ export function SidebarInbox({
       ) : (
         inbox.sections.map((item) =>
           item.type === "thread" ? (
-            row(item.thread)
+            row(item.thread, inbox.idleKeys.has(item.key))
           ) : (
             <li key={item.key} className="px-2 pb-1 pt-4 first:pt-2">
               <h3 className="text-xs font-medium text-sidebar-muted-foreground">

@@ -25,8 +25,9 @@ Right-click a thread and choose **Superpin** to keep it at the top of Pinned eve
 
 The **Sort and fold** button, beside **Filters**, has:
 
-- **Sort threads by**: Recent activity, Your last message, Name or Your own order.
+- **Sort threads by**: Agent's last message, Your last message, Name or Your own order.
 - **Sort groups by**: Recent activity, Name or Your own order.
+- **Show groups**: turn it off for one plain list, with no group headings. The threads stay in their groups, and the headings come back when you turn it on.
 - **Collapse all groups** and **Expand all groups**.
 
 Your own order is the default for both. Sorting applies to the main list, not to Needs you, Working, Pinned, Snoozed or Settled.
@@ -74,7 +75,7 @@ In **Settings → Custom T3 → Sidebar**, under **Sidebar environment names**, 
 
 ## Good to know
 
-- Dragging to reorder is off unless both sorts are set to Your own order. Dragging to nest still works.
+- Dragging to reorder is off unless both sorts are set to Your own order and groups show. Dragging to nest still works.
 - A pinned thread never nests under another. Nests are one level deep.
 - Folding a nest never hides a thread that waits or works. It lists in **Needs you** or **Working**.
 - A thread that waits or works shows twice while finished ones are nested under it: in **Needs you** or **Working**, and in its usual place with those under it.

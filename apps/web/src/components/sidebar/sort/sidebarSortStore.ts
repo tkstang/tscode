@@ -1,6 +1,7 @@
 import { create } from "zustand";
 
-import { decodeSidebarSort, type SidebarSort } from "./sidebarSort.logic";
+import { clearSidebarSelection } from "~/groupSelectionStore";
+import { decodeSidebarSort, type SidebarSort } from "@tscode/shared/mobile-spaces/listOrder";
 
 /** Custom (tkstang/sidebar-sort). Device-local under its own key, as sidebar-calm is. */
 const SIDEBAR_SORT_STORAGE_KEY = "t3code:custom:sidebar-sort:v1";
@@ -16,6 +17,11 @@ function read(): SidebarSort {
 }
 
 export const useSidebarSortStore = create<SidebarSort>(() => read());
+
+// Without headings a selected thread can fold under another, out of sight of what acts on it.
+useSidebarSortStore.subscribe((state, before) => {
+  if (state.hideGroups !== before.hideGroups) clearSidebarSelection();
+});
 
 export function setSidebarSort(patch: Partial<SidebarSort>) {
   useSidebarSortStore.setState(patch);

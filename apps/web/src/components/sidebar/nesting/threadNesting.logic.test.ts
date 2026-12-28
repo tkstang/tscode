@@ -5,7 +5,11 @@ import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
 
 import { makeThreadFixture } from "../../../test-fixtures";
-import { GROUP_SORTS, sortSidebarThreads, THREAD_SORTS } from "../sort/sidebarSort.logic";
+import {
+  GROUP_SORTS,
+  sortSidebarThreads,
+  THREAD_SORTS,
+} from "@tscode/shared/mobile-spaces/listOrder";
 import { hideSidebarInboxRows } from "../spaces/automationThreads.logic";
 import { useLaunchLinksStore } from "./launchLinks";
 import { resolveNestParent } from "./nestDrop";

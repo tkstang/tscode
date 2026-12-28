@@ -11,6 +11,7 @@ import * as Effect from "effect/Effect";
 import * as primaryAuth from "~/environments/primary/auth";
 import { useReplyAsksStore } from "~/replyAsks/replyAsksStore";
 import { useSearchQueryHistoryStore } from "~/searchQueryHistoryStore";
+import { setSidebarSort } from "./sidebar/sort/sidebarSortStore";
 import { useSidebarSpacesStore } from "./sidebar/spaces/sidebarSpacesStore";
 import {
   answerRpc,
@@ -311,4 +312,51 @@ it("lists a thread whose last reply asks something as Blocked, until it is dismi
   await row.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Not blocked on me" }).click();
   await expect.element(heading).not.toBeInTheDocument();
+});
+
+it("lists threads without their groups, and idle ones in the Inbox, by name", async () => {
+  localStorage.clear();
+  const group = { id: "crew", name: "Crew" };
+  const threads = [
+    { ...threadWithHistory("b", 1), group },
+    threadWithHistory("c", 1),
+    { ...threadWithHistory("a", 1), group },
+  ];
+  using _sort = {
+    [Symbol.dispose]: () => setSidebarSort({ threads: "own", groups: "own", hideGroups: false }),
+  };
+  using _environment = installFakeEnvironment(threads, {
+    settings: { threadGroupsEnabled: true },
+  });
+  using _auth = vi
+    .spyOn(primaryAuth, "resolveInitialServerAuthGateState")
+    .mockResolvedValue({ status: "authenticated" });
+  await page.viewport(1400, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/${threads[1]!.id}`);
+  const rows = page.getByRole("button", { name: /^Thread [abc]\b/ });
+  const names = () => rows.elements().map((row) => row.getAttribute("aria-label")?.slice(0, 8));
+  const heading = page.getByRole("button", { name: /^Crew/ });
+  await expect.element(heading).toBeVisible();
+
+  await page.getByRole("button", { name: /^Sort and fold/ }).click();
+  await page.getByRole("menuitemradio", { name: "Name" }).first().click();
+  await page.getByRole("menuitemcheckbox", { name: "Show groups" }).click();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(heading).not.toBeInTheDocument();
+  await vi.waitFor(() => expect(names()).toEqual(["Thread a", "Thread b", "Thread c"]));
+  // Its menu still knows the group.
+  await rows.first().click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Organize" }).hover();
+  await expect.element(page.getByRole("menuitem", { name: /Remove from group/i })).toBeVisible();
+  await userEvent.keyboard("{Escape}{Escape}");
+
+  await page.getByRole("button", { name: /^Sidebar Inbox/ }).click();
+  await expect.element(page.getByText("Nothing needs you")).toBeVisible();
+  await page.getByRole("button", { name: "Inbox filters" }).click();
+  await page.getByRole("checkbox", { name: "Show idle threads" }).click();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByRole("heading", { name: "Idle · 3" })).toBeVisible();
+  await page.getByRole("button", { name: /^Sort Inbox by/ }).click();
+  await page.getByRole("menuitemradio", { name: "Name" }).click();
+  await vi.waitFor(() => expect(names()).toEqual(["Thread a", "Thread b", "Thread c"]));
 });

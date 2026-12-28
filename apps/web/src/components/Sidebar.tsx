@@ -352,7 +352,11 @@ import { HatIcon } from "./sidebar/captains/CaptainsHat";
 import { resolveCaptains } from "./sidebar/captains/captains.logic";
 import { showPickedSpace, useSidebarViewStore } from "./sidebar/sidebarViewStore";
 // custom: other orders for the main list (tkstang/sidebar-sort)
-import { isOwnOrder, sortSidebarThreads } from "./sidebar/sort/sidebarSort.logic";
+import {
+  isOwnOrder,
+  sortSidebarThreads,
+  withoutGroup,
+} from "@tscode/shared/mobile-spaces/listOrder";
 import { useSidebarSortStore } from "./sidebar/sort/sidebarSortStore";
 // custom: threads another thread started list under it (tkstang/thread-nesting)
 import {
@@ -751,6 +755,8 @@ function useSidebarThreads(input: {
   readonly inboxHiding: SidebarInboxHiding | null;
   /** Custom (tkstang/metas-view): Metas in place of thread groups. */
   readonly metaGroups: MetasAsGroups | null;
+  /** Custom (tkstang/list-order): one plain list, as if no thread had a group. */
+  readonly hideGroups: boolean;
   /** Custom (tkstang/thread-nesting): rows the filters leave out. One lists only while it is open. */
   readonly filteredKeys: ReadonlySet<string>;
   readonly filtersGroups: boolean;
@@ -833,7 +839,11 @@ function useSidebarThreads(input: {
   const scopedPartition = hideSidebarInboxRows(
     partitionSidebarThreads({
       // custom: only the sections see the stand-in groups (tkstang/metas-view)
-      threads: input.metaGroups ? threads.map(input.metaGroups.threadOf) : threads,
+      threads: input.metaGroups
+        ? threads.map(input.metaGroups.threadOf)
+        : input.hideGroups
+          ? threads.map(withoutGroup)
+          : threads,
       scopedProjectKeys,
       delegatedUnderParent,
       serverConfigs,
@@ -1295,12 +1305,14 @@ function partitionEverySpace(input: {
     workingIncludesPinnedAndGrouped: true,
     needsInputEnabled: true,
     isWorking: inboxReturns.isWorking,
-    // Only Needs Input and Working are read, so Settled is left unsorted.
+    // Settled is never read, so it is left unsorted.
     sortSettled: (settled) => settled,
   });
   return {
     needsInputThreads: partition.needsInputThreads,
     workingThreads: partition.workingThreads,
+    // custom: open threads at rest that need nothing (tkstang/list-order)
+    idleThreads: [...partition.pinnedThreads, ...partition.activeThreads],
     searchableThreads: partition.visibleThreads,
     // custom: what captains are picked from (tkstang/captains-list)
     openThreads: partition.visibleThreads.filter((thread) => thread.settledOverride !== "settled"),
@@ -2103,6 +2115,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   });
   // Search ranks by the real pins, and finds threads of no Meta.
   const metaGroups = isSearchingThreads ? null : metasView.asGroups;
+  // custom: a list without its groups, unless they are the view (tkstang/list-order)
+  const groupsHidden = useSidebarSortStore((state) => state.hideGroups) && !metasView.groups;
+  const groupedThreads = groupsHidden
+    ? new Map(listedThreads.map((thread) => [threadShellKey(thread), thread]))
+    : null;
+  /** A row's thread as it is on the server, with its own group and pin. */
+  const realThread = (thread: EnvironmentThreadShell) =>
+    metaGroups?.realThread(thread) ?? groupedThreads?.get(threadShellKey(thread)) ?? thread;
   // custom: Spaces, hidden rules and the Filters toggles (tkstang/spaces-poc, tkstang/sidebar-attention)
   const sidebarFilters = useSidebarInboxThreads({
     threads: listedThreads,
@@ -2193,6 +2213,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     threads: listedThreads,
     inboxHiding,
     metaGroups,
+    hideGroups: groupsHidden,
     // The Automations Space lists what the filters leave out.
     filteredKeys: sidebarFilters.automationsOnly ? NO_FILTERED_KEYS : sidebarFilters.filteredKeys,
     filtersGroups,
@@ -2224,8 +2245,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     open: inboxOpen,
     groups: scopeGroups,
     waiting: everySpace.needsInputThreads,
+    idle: everySpace.idleThreads,
     automationKeys: sidebarFilters.automationKeys,
     filteredKeys: sidebarFilters.filteredKeys,
+    filteredIdleKeys: sidebarFilters.filteredIdleKeys,
   });
   const threadByKey = inboxOpen ? inbox.byKey : normalThreadByKey;
   // A moved captain's source stays listed when the regular sidebar excludes its destination.
@@ -2919,7 +2942,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // order, so nothing sorts in the list.
   // custom: nor does it in an order the user did not make, whose drops would write synced order
   // keys from places that are not theirs (tkstang/sidebar-sort, tkstang/metas-view)
-  const reordersRows = inOwnOrder && projectFolders === null && metaGroups === null;
+  const reordersRows =
+    inOwnOrder && !groupsHidden && projectFolders === null && metaGroups === null;
   const isContextDrag =
     !reordersRows ||
     dragState?.contextDrag === true ||
@@ -4554,7 +4578,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       const selectionNow = new Date();
       const selectedThreads = threadKeys.flatMap((threadKey) => {
         const thread = threadByKeyRef.current.get(threadKey);
-        return thread ? [metaGroups?.realThread(thread) ?? thread] : [];
+        return thread ? [realThread(thread)] : [];
       });
       const settlingThreads = selectedThreads.filter(
         (thread) => thread.settledOverride !== "settled",
@@ -4931,7 +4955,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           // custom: a captain's threads can be in any Space (tkstang/captains-list)
           threads.find((candidate) => threadShellKey(candidate) === threadKey);
         if (!listed) return;
-        const thread = metaGroups?.realThread(listed) ?? listed;
+        const thread = realThread(listed);
         const threadWorkspacePath =
           thread.worktreePath ??
           projectByKey.get(`${thread.environmentId}:${thread.projectId}`)?.workspaceRoot ??
@@ -5860,7 +5884,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             showInbox ? (
                               <InboxNeedLine
                                 needs={thread.replyNeeds}
-                                showTime={inbox.newestFirst}
+                                showTime={inbox.sort !== "quickest"}
                                 oneLine={calm.mode === "calm" || calm.mode === "zen"}
                                 onClick={(event) =>
                                   handleThreadClickStable(
@@ -6018,7 +6042,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             ).length
                           }
                           inbox={inbox}
-                          row={(thread) => renderThreadRow(thread, "needsInput")}
+                          row={(thread, idle) =>
+                            renderThreadRow(thread, idle ? "active" : "needsInput")
+                          }
                         />
                       );
                     const from =

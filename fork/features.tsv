@@ -13,7 +13,7 @@ home-inbox	home-inbox-actions
 home-reader	home-reader-options
 overview-send	overview-send
 reply-asks	tkstang:reply-asks:v3
-needs-kinds	tkstang:inbox:newest-first
+needs-kinds	tkstang:inbox:sort
 sidebar-calm	sidebar-calm-button
 space-dots	sidebar-space-dots
 sidebar-answer	sidebar-answer-popover
@@ -41,3 +41,4 @@ catch-up	Show in Catch up
 metas-panels	tkstang:metas:reader
 home-recaps	Puts this in the reply box
 side-panel	tscode:side-panel:settings:v1
+list-order	tkstang:inbox:idle

@@ -21,32 +21,32 @@ import {
   GROUP_SORTS,
   isOwnOrder,
   type SidebarSort,
+  THREAD_SORT_LABELS,
   THREAD_SORTS,
-  type ThreadSort,
-} from "./sidebarSort.logic";
+} from "@tscode/shared/mobile-spaces/listOrder";
 import { setSidebarSort, useSidebarSortStore } from "./sidebarSortStore";
 
-const SORT_LABELS: Readonly<Record<ThreadSort, string>> = {
-  recent: "Recent activity",
-  mine: "Your last message",
-  name: "Name",
-  own: "Your own order",
-};
+// A group's newest thread can be at work, so its activity is more than an agent's message.
+const GROUP_SORT_LABELS = { ...THREAD_SORT_LABELS, recent: "Recent activity" };
 
 /** Custom (tkstang/sidebar-sort): the list's order, and folding every group or nested thread. */
 export function SidebarSortMenu(props: {
+  /** Metas by their groups always show those, so there is nothing to hide. */
+  readonly keepsGroups: boolean;
   /** Folds or unfolds every group heading listed (tkstang/bulk-send). */
   readonly onSetGroupsCollapsed: (collapsed: boolean) => void;
   /** The same for every thread with others under it (tkstang/thread-nesting). Null without any. */
   readonly onSetNestsFolded: ((folded: boolean) => void) | null;
 }) {
   const sort = useSidebarSortStore();
-  const ownOrder = isOwnOrder(sort);
+  const hideGroups = sort.hideGroups && !props.keepsGroups;
+  const ownOrder = isOwnOrder(sort) && !hideGroups;
   const nesting = useThreadNestingStore((state) => state.enabled);
-  const choices = <K extends keyof SidebarSort>(
+  const choices = <K extends "threads" | "groups">(
     field: K,
     label: string,
     options: ReadonlyArray<SidebarSort[K]>,
+    labels: Readonly<Record<SidebarSort[K], string>>,
   ) => (
     <MenuGroup>
       <MenuGroupLabel>{label}</MenuGroupLabel>
@@ -57,7 +57,7 @@ export function SidebarSortMenu(props: {
         {options.map((option) => (
           <MenuRadioItem key={option} value={option}>
             <span className="flex items-center gap-2">
-              {SORT_LABELS[option]}
+              {labels[option]}
               <MenuRadioItemIndicator className="ml-auto" />
             </span>
           </MenuRadioItem>
@@ -83,15 +83,31 @@ export function SidebarSortMenu(props: {
         <ArrowDownUpIcon className="size-3" />
       </MenuTrigger>
       <MenuPopup align="end">
-        {choices("threads", "Sort threads by", THREAD_SORTS)}
-        <MenuSeparator />
-        {choices("groups", "Sort groups by", GROUP_SORTS)}
+        {choices("threads", "Sort threads by", THREAD_SORTS, THREAD_SORT_LABELS)}
+        {hideGroups ? null : (
+          <>
+            <MenuSeparator />
+            {choices("groups", "Sort groups by", GROUP_SORTS, GROUP_SORT_LABELS)}
+          </>
+        )}
         {ownOrder ? null : (
           <p className="max-w-56 px-2 py-1 text-xs text-muted-foreground">
-            Dragging to reorder is off. Set both to Your own order to turn it on.
+            {hideGroups
+              ? "Dragging to reorder is off while groups are hidden."
+              : "Dragging to reorder is off. Set both to Your own order to turn it on."}
           </p>
         )}
         <MenuSeparator />
+        {/* custom: tkstang/list-order */}
+        {props.keepsGroups ? null : (
+          <MenuCheckboxItem
+            variant="switch"
+            checked={!sort.hideGroups}
+            onCheckedChange={(checked) => setSidebarSort({ hideGroups: checked !== true })}
+          >
+            Show groups
+          </MenuCheckboxItem>
+        )}
         {/* custom: tkstang/thread-nesting */}
         <MenuCheckboxItem
           variant="switch"
@@ -100,10 +116,10 @@ export function SidebarSortMenu(props: {
         >
           Nest started threads
         </MenuCheckboxItem>
-        <MenuItem onClick={() => props.onSetGroupsCollapsed(true)}>
+        <MenuItem disabled={hideGroups} onClick={() => props.onSetGroupsCollapsed(true)}>
           <MenuItemLabel>Collapse all groups</MenuItemLabel>
         </MenuItem>
-        <MenuItem onClick={() => props.onSetGroupsCollapsed(false)}>
+        <MenuItem disabled={hideGroups} onClick={() => props.onSetGroupsCollapsed(false)}>
           <MenuItemLabel>Expand all groups</MenuItemLabel>
         </MenuItem>
         {/* Leaves collapsed groups closed: their threads show unfolded once the group opens. */}

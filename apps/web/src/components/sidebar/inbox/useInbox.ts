@@ -1,6 +1,6 @@
 // Custom (tkstang/inbox): Inbox shares the thread list's Space and never widens that list.
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { inboxSections, inboxSectionsByTime } from "@tscode/shared/mobile-spaces/inboxSections";
+import { InboxSort, listInbox } from "@tscode/shared/mobile-spaces/inboxSections";
 import { NEED_KINDS, type NeedKind } from "@tscode/shared/mobile-spaces/replyNeeds.logic";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -22,8 +22,12 @@ export function useInbox(input: {
   readonly excludedEnvironmentIds: ReadonlySet<EnvironmentId>;
   readonly groups: readonly SidebarProjectSnapshot[];
   readonly waiting: readonly EnvironmentThreadShell[];
+  /** Open threads at rest that need nothing. */
+  readonly idle: readonly EnvironmentThreadShell[];
   readonly automationKeys: ReadonlySet<string>;
   readonly filteredKeys: ReadonlySet<string>;
+  /** What the filters leave out once nothing counts as waiting. */
+  readonly filteredIdleKeys: ReadonlySet<string>;
 }) {
   const [allBlocked, setAllBlocked] = useLocalStorage(
     "tkstang:inbox:all-blocked",
@@ -54,11 +58,9 @@ export function useInbox(input: {
         .map((thread) => ({ type: "thread" as const, key: threadKey(thread), thread }))
     : [];
   // custom: the order and the one kind to show (tkstang/needs-kinds)
-  const [newestFirst, setNewestFirst] = useLocalStorage(
-    "tkstang:inbox:newest-first",
-    false,
-    Schema.Boolean,
-  );
+  const [sort, setSort] = useLocalStorage("tkstang:inbox:sort", "quickest", InboxSort);
+  // custom: threads that need nothing, for a look at everything open (tkstang/list-order)
+  const [showIdle, setShowIdle] = useLocalStorage("tkstang:inbox:idle", false, Schema.Boolean);
   const [chosenKind, setKind] = useState<NeedKind | null>(null);
   const hasKind = (thread: EnvironmentThreadShell, kind: NeedKind) =>
     thread.replyNeeds?.some((need) => need.kinds.includes(kind)) === true;
@@ -69,7 +71,21 @@ export function useInbox(input: {
   // The last thread of a kind can go while only that kind shows.
   const kind = kinds.some((listed) => listed.kind === chosenKind) ? chosenKind : null;
   const listed = kind === null ? rows : rows.filter(({ thread }) => hasKind(thread, kind));
-  const sections = (newestFirst ? inboxSections : inboxSectionsByTime)(listed, (row) => row.thread);
+  // A blocked thread left out above is still open, so it lists here instead of nowhere.
+  const idle =
+    input.open && showIdle && kind === null
+      ? [
+          ...input.waiting.filter(
+            (thread) =>
+              includes(thread) &&
+              !isListed(thread) &&
+              (onlyAutomations || !input.filteredIdleKeys.has(threadKey(thread))),
+          ),
+          ...input.idle.filter(search),
+        ].map((thread) => ({ type: "thread" as const, key: threadKey(thread), thread }))
+      : [];
+  const sections = listInbox({ rows: listed, idle, sort, threadOf: (row) => row.thread });
+  const idleKeys = new Set(idle.map(({ key }) => key));
   const byKey = new Map(
     sections.flatMap((item) => (item.type === "thread" ? [[item.key, item.thread] as const] : [])),
   );
@@ -90,8 +106,11 @@ export function useInbox(input: {
     requests,
     allBlocked,
     setAllBlocked,
-    newestFirst,
-    setNewestFirst,
+    sort,
+    setSort,
+    showIdle,
+    setShowIdle,
+    idleKeys,
     kinds,
     kind,
     setKind,

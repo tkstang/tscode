@@ -2,7 +2,7 @@ import type { EnvironmentThreadShell, ThreadNeed } from "@t3tools/client-runtime
 import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
 import { expect, it } from "vite-plus/test";
 
-import { inboxSectionsByTime } from "./inboxSections.ts";
+import { inboxSectionsByTime, listInbox } from "./inboxSections.ts";
 import { decodeNeeds, needName, needsOfRun, parseNeeds } from "./replyNeeds.logic.ts";
 
 const said = (...texts: string[]) =>
@@ -189,4 +189,33 @@ it("lists requests, then blocked threads by the time of their most urgent need",
     "No time given 1",
     "plain",
   ]);
+});
+
+it("orders each section by the chosen sort, with idle threads last", () => {
+  const at = (minute: number) => `2026-01-01T00:${minute}:00.000Z`;
+  const row = (key: string, mine: number, ended: number, replyAsks = false) => ({
+    key,
+    thread: {
+      title: key,
+      createdAt: at(10),
+      latestUserAuthoredMessageAt: at(mine),
+      latestRun: { completedAt: at(ended) },
+      ...(replyAsks ? { replyAsks } : {}),
+    } as unknown as EnvironmentThreadShell,
+  });
+  const rows = [row("c", 12, 40), row("b", 20, 21), row("z", 30, 31, true)];
+  const idle = [row("e", 11, 50), row("d", 22, 23)];
+  const keys = (sort: "mine" | "recent" | "name") =>
+    listInbox({ rows, idle, sort, threadOf: ({ thread }) => thread }).map((item) => item.key);
+  const listed = (requests: string[], resting: string[]) => [
+    "inbox-requests",
+    ...requests,
+    "inbox-blocked",
+    "z",
+    "inbox-idle",
+    ...resting,
+  ];
+  expect(keys("mine")).toEqual(listed(["b", "c"], ["d", "e"]));
+  expect(keys("recent")).toEqual(listed(["c", "b"], ["e", "d"]));
+  expect(keys("name")).toEqual(listed(["b", "c"], ["d", "e"]));
 });

@@ -5,7 +5,7 @@ import type * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 // The thread route loads ChatView lazily; its first transform would eat the test's timeout.
 import "~/components/ChatView";
@@ -162,14 +162,28 @@ it("shares one Space between the list and Inbox and counts only real requests", 
   await dot(/^All/).click();
   await expect.element(page.getByRole("heading", { name: "A few minutes · 1" })).toBeVisible();
   expect(rows()).toEqual([key(asks.id), key(blocked.id)]);
+  // It lists with the idle ones instead, unless it is hidden.
+  await dot(/^Inbox filters/).click();
+  await page.getByRole("checkbox", { name: "Show idle threads" }).click();
+  await expect.element(page.getByRole("heading", { name: "Idle · 3" })).toBeVisible();
+  expect(rows()).toContain(key(guess.id));
+  useSidebarSpacesStore.setState({
+    hiddenThreadKeys: [key(asks.id), key(blocked.id), key(guess.id)],
+  });
+  await expect.element(page.getByRole("heading", { name: "Idle · 2" })).toBeVisible();
+  expect(rows()).not.toContain(key(guess.id));
+  await page.getByRole("checkbox", { name: "Show idle threads" }).click();
+  await userEvent.keyboard("{Escape}");
   await dot(/^Design$/).click();
   await expect.element(page.getByRole("heading", { name: "A few minutes · 1" })).toBeVisible();
   await expect.element(page.getByText("Do · Sign in")).toBeVisible();
   await expect.element(dot(/^Do 1$/)).toBeVisible();
-  // The older order says who is blocked, not for how long.
-  await dot(/^Order: quickest first/).click();
+  // The other orders say who is blocked, not for how long.
+  await dot(/^Sort Inbox by: Quickest first/).click();
+  await page.getByRole("menuitemradio", { name: "Your last message" }).click();
   await expect.element(page.getByRole("heading", { name: "Blocked · 1" })).toBeVisible();
-  await dot(/^Order: newest first/).click();
+  await dot(/^Sort Inbox by: Your last message/).click();
+  await page.getByRole("menuitemradio", { name: "Quickest first" }).click();
   expect(rows()).toEqual([key(blocked.id)]);
   useSidebarViewStore.setState({ inboxExcluded: [ENVIRONMENT_ID] });
   await expect.element(page.getByText("Nothing needs you in this Space")).toBeVisible();

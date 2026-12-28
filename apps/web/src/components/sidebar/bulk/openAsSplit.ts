@@ -9,7 +9,7 @@ import { SPLIT_COPY } from "~/splitPanes/copy";
 import { MAX_SPLIT_PANES } from "~/splitPanes/splitPanes.logic";
 import { useSplitPanesStore } from "~/splitPanes/splitPanesStore";
 import { toastManager } from "../../ui/toast";
-import { recentActivityAt } from "../sort/sidebarSort.logic";
+import { recentActivityAt } from "@tscode/shared/mobile-spaces/listOrder";
 
 /** The most recently active threads that fit in a split, in the order they were given. */
 export function threadsForSplit<T extends Parameters<typeof recentActivityAt>[0]>(
