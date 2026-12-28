@@ -20,7 +20,11 @@ import {
 } from "../../../../test/fakeEnvironment";
 import { centerOf, dragTo, mouse } from "../../../../test/mouseDrag";
 import { openApp } from "../../../../test/openApp";
-import { THREAD_CONTEXT_DROP_EVENT } from "../../chat/threadContextDrag";
+import {
+  readThreadContextDragGhost,
+  THREAD_CONTEXT_DROP_EVENT,
+} from "../../chat/threadContextDrag";
+import { setSidebarSort } from "../sort/sidebarSortStore";
 import { useSuperpins } from "../superpin/superpinStore";
 import { useThreadNestingStore } from "./threadNestingStore";
 
@@ -283,6 +287,47 @@ it("a drag held over a thread nests under it, in its group; a quick one or one m
   expect(savedPlaces()).toEqual({});
 });
 
+it("a thread or group dragged in a sorted list shows its name at once, and changes no order", async () => {
+  localStorage.clear();
+  using _nesting = freshNesting();
+  setSidebarSort({ threads: "name" });
+  using _sort = { [Symbol.dispose]: () => setSidebarSort({ threads: "own" }) };
+  const open = threadWithHistory("open", 1);
+  const lead = { ...threadWithHistory("boss", 1), group: { id: "crew", name: "Crew" } };
+  using _environment = installFakeEnvironment([open, lead], {
+    settings: { threadGroupsEnabled: true },
+    acceptCommands: true,
+  });
+  await page.viewport(1400, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/${open.id}`);
+  await vi.waitFor(() => expect(rowOf(open.id)).not.toBeNull());
+  const heading = document.querySelector<HTMLElement>('[data-sidebar-row="group:active:crew"]')!;
+  for (const [row, title] of [
+    [rowOf(open.id), open.title],
+    [heading, "Crew"],
+  ] as const) {
+    const from = centerOf(row);
+    const to = { ...from, y: from.y + 24 };
+    await dragTo(from, to);
+    await vi.waitFor(() => expect(readThreadContextDragGhost()?.title).toBe(title));
+    await mouse("mouseReleased", to, false);
+    expect(readThreadContextDragGhost()).toBeNull();
+  }
+  expect(sent()).toEqual([]);
+
+  // A row that moves needs no name, and the order can change while one is dragged.
+  const from = centerOf(rowOf(open.id));
+  await dragTo(from, { ...from, y: from.y + 24 });
+  await vi.waitFor(() => expect(readThreadContextDragGhost()?.title).toBe(open.title));
+  setSidebarSort({ threads: "own" });
+  await vi.waitFor(async () => {
+    await mouse("mouseMoved", { ...from, y: from.y + 30 }, true);
+    expect(readThreadContextDragGhost()).toBeNull();
+  });
+  await userEvent.keyboard("{Escape}");
+  await mouse("mouseReleased", from, false);
+});
+
 it("dragging a nested thread to its group's heading takes it out of the nest, and Undo puts it back", async () => {
   localStorage.clear();
   const group = { id: "crew", name: "Crew" };
@@ -306,6 +351,14 @@ it("dragging a nested thread to its group's heading takes it out of the nest, an
   await using _app = await openApp(`/${ENVIRONMENT_ID}/${open.id}`);
   const isNested = () => rowOf(child.id)?.closest("[data-nested-rows]") != null;
   await vi.waitFor(() => expect(isNested()).toBe(true));
+
+  // Its row stays put, so its name follows the pointer while it is still in the nest.
+  const parent = centerOf(rowOf(lead.id));
+  await dragTo(centerOf(rowOf(child.id)), parent);
+  await vi.waitFor(() => expect(readThreadContextDragGhost()?.title).toBe(child.title));
+  await mouse("mouseReleased", parent, false);
+  expect(readThreadContextDragGhost()).toBeNull();
+  expect(isNested()).toBe(true);
 
   const heading = document.querySelector<HTMLElement>('[data-sidebar-row="group:active:crew"]')!;
   await dragTo(centerOf(rowOf(child.id)), centerOf(heading));

@@ -1741,6 +1741,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     readonly reach: number;
   } | null>(null);
   const dragSensorRef = useRef<SidebarPointerSensor | null>(null);
+  /** Custom (tkstang/thread-nesting): the dragged row does not move with the pointer. */
+  const dragStaysRef = useRef(false);
   const contextDragKeyRef = useRef<string | null>(null);
   const folderMoveRowRef = useRef<HTMLElement | null>(null);
   const dragScrollRef = useRef<{
@@ -2944,16 +2946,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // keys from places that are not theirs (tkstang/sidebar-sort, tkstang/metas-view)
   const reordersRows =
     inOwnOrder && !groupsHidden && projectFolders === null && metaGroups === null;
-  const isContextDrag =
+  /** Whether a dragged row stays where it is, since a drag has no place to give it. */
+  const staysPut = (key: string, section: SidebarSection) =>
     !reordersRows ||
-    dragState?.contextDrag === true ||
-    dragState?.activeSection === "working" ||
-    dragState?.activeSection === "needsInput" ||
+    section === "working" ||
+    section === "needsInput" ||
     // custom: a nested row has no place to give another (tkstang/thread-nesting, tkstang/group-nesting)
-    (dragState !== null &&
-      (nesting.parentKeys.has(dragState.activeKey) ||
-        groupNesting.outerIds.has(dragState.activeKey) ||
-        groupNesting.innerKeys.has(dragState.activeKey)));
+    nesting.parentKeys.has(key) ||
+    groupNesting.outerIds.has(key) ||
+    groupNesting.innerKeys.has(key);
+  const draggedStaysPut =
+    dragState !== null && staysPut(dragState.activeKey, dragState.activeSection);
+  const isContextDrag = !reordersRows || dragState?.contextDrag === true || draggedStaysPut;
   // custom: a heading, or a thread of an inner group, can go to a group that is out of sight, so it
   // scrolls the list also while nothing sorts (tkstang/group-nesting)
   const scrollsUnsorted =
@@ -3004,13 +3008,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     enabled: !sidebarHost,
     sorts: (key) => {
       const section = sectionByThreadKey.get(key) ?? groupOutlines.get(key)?.section;
-      return (
-        reordersRows &&
-        !nesting.parentKeys.has(key) &&
-        !groupNesting.outerIds.has(key) &&
-        !groupNesting.innerKeys.has(key) &&
-        (section === "active" || section === "pinned")
-      );
+      return (section === "active" || section === "pinned") && !staysPut(key, section);
     },
     sectionOf: (key) => sectionByThreadKey.get(key),
     canNest: (key) => nesting.enabled && nestsHere(key) && threadByKey.get(key)?.pinnedAt == null,
@@ -3198,6 +3196,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const project = members.find((member) => !member.archivedAt && !member.isScratch);
     return project ? { row, thread, projectId: project.id } : null;
   };
+  const contextDragLabel = () => {
+    const dragKey = contextDragKeyRef.current ?? "";
+    const threadRef = parseScopedThreadKey(dragKey);
+    return (
+      groupDragThreads(dragKey)[0]?.group?.name ||
+      (threadRef && readThreadShell(threadRef)?.title.trim()) ||
+      gt`Thread`
+    );
+  };
   const showFolderMoveTarget = (row: HTMLElement | null) => {
     if (folderMoveRowRef.current === row) return;
     folderMoveRowRef.current?.removeAttribute("data-thread-move-over");
@@ -3282,7 +3289,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         scroll.viewport.scrollTop = scroll.top + scroll.labelHeight;
       }
       if (folderMove === null) {
-        endThreadContextDrag();
+        // custom: a row that can't sort stays where it is, so its name shows that the drag is on
+        // (tkstang/thread-nesting)
+        if (dragStaysRef.current)
+          moveThreadContextDragGhost(point, {
+            title: contextDragLabel(),
+            folderMove: true,
+            refs: [],
+            count: contextDragThreads().length,
+          });
+        else endThreadContextDrag();
         return false;
       }
       moveThreadContextDragGhost(point, {
@@ -3295,13 +3311,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     }
     restoreDragScroll();
     const threads = contextDragThreads();
-    const dragKey = contextDragKeyRef.current ?? "";
-    const threadRef = parseScopedThreadKey(dragKey);
-    const title =
-      groupDragThreads(dragKey)[0]?.group?.name ||
-      (threadRef && readThreadShell(threadRef)?.title.trim()) ||
-      gt`Thread`;
-    moveThreadContextDragGhost(point, { title, count: threads.length, refs: threads });
+    moveThreadContextDragGhost(point, {
+      title: contextDragLabel(),
+      count: threads.length,
+      refs: threads,
+    });
     return true;
   };
   const dropThreadContextDrag = (point: { x: number; y: number }) => {
@@ -3357,6 +3371,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     snoozedThreadKeysRef.current = snoozedThreadKeys;
     sectionByThreadKeyRef.current = sectionByThreadKey;
     groupOutlinesRef.current = groupOutlines;
+    // Another window can change the order during a drag.
+    if (dragState !== null) dragStaysRef.current = draggedStaysPut;
   });
   const startActionSweep = useStableCallback(
     (threadRef: ScopedThreadRef, action: SidebarSweepAction, event: PointerEvent) => {
@@ -3507,6 +3523,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const activeSection =
       sectionByThreadKey.get(activeKey) ?? groupOutlines.get(activeKey)?.section;
     if (activeSection === undefined) return;
+    dragStaysRef.current = staysPut(activeKey, activeSection);
     // custom: several threads never nest (tkstang/thread-nesting), nor groups among project folders
     // (tkstang/group-nesting)
     if (projectFolders === null && (draggedGroup || contextDragThreads().length === 1))

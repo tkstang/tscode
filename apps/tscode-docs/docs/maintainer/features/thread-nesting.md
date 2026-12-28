@@ -53,6 +53,9 @@ A thread that an agent started from another thread lists under that thread.
   other thread's group, or leaves its own if that one has none. This works for any thread, whoever
   started it, and wins over the recorded link while that other thread is there. Over a nested row it
   means that row's parent. While the pointer scrolls the list from its edge, no hold begins.
+- **A dragged row that can't move shows its name beside the pointer** from the start: a nested thread, one in Needs you
+  or Working, and any thread or heading that can be dragged in a sorted list or one without groups. The row itself
+  stays put, so Thomas took dragging for broken (2026-12-27). A row that moves with the pointer shows no name.
 - **Drag a nested thread out of its nest** to list it by itself, as Detach does. Thomas asked for a
   drop on the group's title; a drop anywhere else in the list does it too, since Working and
   ungrouped threads have no such title. Both drops have Undo.
