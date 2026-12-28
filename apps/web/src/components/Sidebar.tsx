@@ -4590,7 +4590,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       applyDrop(
         {
           target,
-          thread: rows[0],
+          // An unpinned one is no thread of Pinned to the server, which would end the hold at once.
+          thread: rows.find(({ pinnedAt }) => !pinned || pinnedAt != null) ?? rows[0],
           source: section,
           group: undefined,
           outline: outer,

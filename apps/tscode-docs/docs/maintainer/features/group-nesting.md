@@ -113,6 +113,7 @@ that a topic is part of another. He chose the design from a clickable mockup on 
 - When every thread of the pinned inner groups is in Needs you or Working, an unpinned outer group is in the main list until one returns.
 - While an outer group is in Pinned only for a pinned one inside it, dragging its own threads within the group does nothing. T3 would pin
   the dragged thread, as in any pinned group, and that pin would move the whole heading.
+  A settled or snoozed thread, or one from a machine without thread groups, can't be dropped on such a group either: drop it beside the group to pin it.
 - The phone lists the groups separately. The links are published in a [document of their own](mobile-spaces.md), which it
   doesn't read yet. [Another Mac](follow-spaces.md) can follow them.
 
