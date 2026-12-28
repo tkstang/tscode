@@ -81,6 +81,10 @@ In **Settings → Custom T3 → Sidebar**, under **Sidebar icons**, drag the ico
 
 More has a dot when something in it does. If the sidebar gets too narrow for the row, the last icons move into More until there is room.
 
+## Change the logo's color
+
+In **Settings → Custom T3 → Sidebar**, under **Logo**, choose **Green** or **Text color**. Over header artwork the logo is always white.
+
 ## Shorten machine names
 
 In **Settings → Custom T3 → Sidebar**, under **Sidebar environment names**, type a nickname beside a machine. Leave it blank to use the real name. Pickers and the rest of Settings keep the real name.
@@ -92,6 +96,6 @@ In **Settings → Custom T3 → Sidebar**, under **Sidebar environment names**, 
 - Folding a nest never hides a thread that waits or works. It lists in **Needs you** or **Working**.
 - A thread that waits or works shows twice while finished ones are nested under it: in **Needs you** or **Working**, and in its usual place with those under it.
 - A hidden thread still lists when it needs you, or when it failed and you haven't seen it.
-- Looks, sorting, nesting, hiding, icons and nicknames are saved on this device only.
+- Looks, sorting, nesting, hiding, icons, the logo's color and nicknames are saved on this device only.
 
 How it works: [Calm sidebar](../maintainer/features/sidebar-calm.md), [Sorting and folding](../maintainer/features/sidebar-sort.md), [Nested threads](../maintainer/features/thread-nesting.md), [Hidden threads and filters](../maintainer/features/sidebar-attention.md), [Sidebar icons](../maintainer/features/sidebar-icons.md), [Snooze times](../maintainer/features/snooze-last.md)

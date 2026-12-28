@@ -419,6 +419,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("zen normal one line rows compact sidebar moon"), CUSTOM_T3_LABEL],
   },
   {
+    id: "sidebar-logo",
+    title: msg("Logo"),
+    to: "/settings/sidebar",
+    searchTerms: [msg("ts mark header brand color green text"), CUSTOM_T3_LABEL],
+  },
+  {
     id: "sidebar-icons",
     title: msg("Sidebar icons"),
     to: "/settings/sidebar",

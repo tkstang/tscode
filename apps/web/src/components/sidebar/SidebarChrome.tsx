@@ -27,6 +27,7 @@ import { useWrappedUnopened } from "../../state/wrappedNotice";
 import { cn } from "../../lib/utils";
 import { useIssuesSupported, usePullRequestsSupported } from "../../state/environments";
 import { TsMark } from "../TsMark";
+import { useLogoColor } from "./logoColor";
 import {
   resolveEnvironmentIdentificationPillLabel,
   resolveSidebarStageBackdropVariant,
@@ -210,10 +211,16 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
 }
 
 function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
+  const [logoColor] = useLogoColor();
   return (
     // custom: the TS logo, centered on the text because it is taller than a line (tkstang/header-logo)
     <span className="inline-flex min-w-0 items-center gap-1.5 text-sm font-medium tracking-tight">
-      <TsMark className={cn("h-5 w-auto shrink-0", !onBackdrop && "text-ts-logo")} />
+      <TsMark
+        className={cn(
+          "h-5 w-auto shrink-0",
+          !onBackdrop && logoColor === "green" && "text-ts-logo",
+        )}
+      />
       <span
         className={cn(
           "truncate [text-box:trim-both_cap_alphabetic] supports-[text-box:trim-both_cap_alphabetic]:py-1",

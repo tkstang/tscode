@@ -15,6 +15,7 @@ import { setBlockedThreadsShown, useReplyAsksStore } from "../../replyAsks/reply
 import { useSidebarSpacesStore } from "../sidebar/spaces/sidebarSpacesStore";
 import { Button } from "../ui/button";
 import { Switch } from "../ui/switch";
+import { LogoColorSection } from "./LogoColorSection";
 import { SidebarCalmSection } from "./SidebarCalmSection";
 import { SettingsPageContainer, SettingsSection } from "./settingsLayout";
 import { SidebarIconsSection } from "./SidebarIconsSection";
@@ -30,6 +31,7 @@ export function SidebarSettingsPanel() {
     <SettingsPageContainer>
       <NeedsYouSection />
       <SidebarCalmSection />
+      <LogoColorSection />
       <SidebarIconsSection />
       <NestingSection />
       <EverySpaceSection />
