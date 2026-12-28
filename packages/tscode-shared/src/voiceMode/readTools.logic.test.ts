@@ -126,6 +126,7 @@ describe("get_attention", () => {
           ["studio:b", needs("approve", false, "Ship with token=abc123secret")],
           ["studio:h", needs("approve", false, "Something hidden")],
         ]),
+        asking: new Set(),
         unreadOn: new Set(["studio"]),
       }),
     };
@@ -153,6 +154,33 @@ describe("get_attention", () => {
     expect(host.carriesThreadText?.("get_attention", result)).toBe(true);
     const again = getAttention({ limit: 3 }, reads, handles);
     expect(host.carriesThreadText?.("get_attention", again)).toBe(false);
+  });
+
+  it("says what a thread left open while it works on, or after it failed, once", () => {
+    const need = { kinds: ["decide"], time: null, noRush: false, what: "Which day?" } as const;
+    const kinds = { a: "working", b: "working", c: "failed", d: "input" } as const;
+    const result = getAttention(
+      {},
+      {
+        ...fakeReads(Object.entries(kinds).map(([id, kind]) => item(id, { title: id, kind }))),
+        replies: () => ({
+          needs: new Map(Object.keys(kinds).map((id) => [`studio:${id}`, [need]])),
+          // What b's last reply said was before the work it does now.
+          asking: new Set(["studio:a", "studio:c", "studio:d"]),
+          unreadOn: new Set(),
+        }),
+      },
+      new HandleTable(),
+    );
+    expect(result).toMatchObject({
+      needsYou: [{ title: "d" }],
+      statedNeeds: [
+        { title: "c", status: "failed", needs: [{ what: "Which day?" }] },
+        { title: "a", status: "working", needs: [{ what: "Which day?" }] },
+      ],
+      blocked: [],
+      counts: { needsYou: 1, statedNeeds: 2, blocked: 0, working: 1 },
+    });
   });
 
   it("names the subagent asking on its parent's row, without a row of its own", () => {

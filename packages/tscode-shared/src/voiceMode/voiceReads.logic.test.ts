@@ -71,10 +71,43 @@ it("takes what a finished thread says it needs until he answers, and never a gue
     states("answered-older-server", { latestUserMessageAt: after }),
     states("agent-wrote", { latestUserAuthoredMessageAt: before, latestUserMessageAt: after }),
   ];
-  expect([...voiceStatedNeeds(marked, "2026-12-27T11:00:00Z")]).toEqual([
+  const { needs, asking } = voiceStatedNeeds(marked, "2026-12-27T11:00:00Z");
+  expect([...needs]).toEqual([
     ["studio:waits", [need]],
     ["studio:agent-wrote", [need]],
   ]);
+  expect([...asking]).toEqual([]);
+});
+
+it("takes a question left open whatever its thread does, until it is closed", () => {
+  const need = { kinds: ["decide"], time: null, noRush: false, what: "Which day?" } as const;
+  const asks = (id: string, change: Partial<EnvironmentThreadShell>) =>
+    shell(id, {
+      replyAsks: true,
+      replyNeeds: [need],
+      openQuestions: { since: "2026-12-27T10:00:00Z", version: "q@1" },
+      ...change,
+    });
+  const running = { status: "running", startedAt: "2026-12-27T09:00:00Z", completedAt: null };
+  const over = { status: "completed", completedAt: "2026-12-27T10:01:00Z" };
+  const { needs, asking } = voiceStatedNeeds(
+    [
+      asks("at-work", { latestRun: running as never }),
+      // He wrote about something else.
+      asks("told", {
+        latestRun: over as never,
+        latestUserAuthoredMessageAt: "2026-12-27T10:05:00Z",
+      }),
+      asks("snoozed", {
+        latestRun: over as never,
+        snoozedUntil: "2026-12-28T10:00:00Z",
+        snoozedAt: "2026-12-27T10:30:00Z",
+      }),
+    ],
+    "2026-12-27T11:00:00Z",
+  );
+  expect([...needs.keys()].sort()).toEqual(["studio:at-work", "studio:told"]);
+  expect(asking).toEqual(new Set(["studio:at-work", "studio:told"]));
 });
 
 it("knows a thread is held by any request the agent stopped for, a secret card included", () => {

@@ -40,7 +40,7 @@ In either kind of session you can say things like:
 A session about everything can also tell you what is waiting, find a thread from a rough description, start a
 thread in a project you name, run one of your allowed skills, and mark threads read or unread. When you talk about one thread, it opens in the main window, or comes forward if it has a window of its own.
 
-What is waiting includes finished threads whose last message says what they need from you. Voice tells you how many
+What is waiting includes finished threads whose last message says what they need from you, and questions a thread left open while it works on. Voice tells you how many
 approvals, decisions and other steps there are and how long they take.
 
 It also knows "this one" or "this thread" as the thread open in the main window, or the one you are reading in Home's Inbox,

@@ -279,7 +279,7 @@ never an exception.
 
 | Tool                    | Everything | One thread | Does                                                                                                                                                          |
 | ----------------------- | ---------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `get_attention`         | yes        | no         | What's waiting, and what finished threads say they need: 10 threads unless asked, 20 at most, with counts                                                     |
+| `get_attention`         | yes        | no         | What's waiting, and what threads say they need: 10 threads unless asked, 20 at most, with counts                                                              |
 | `find_threads`          | yes        | no         | Up to 5 matches for a spoken description                                                                                                                      |
 | `get_open_thread`       | yes        | no         | The thread open as he began to speak: its handle, title, project, machine and status. Only where the client passes `openThread`                               |
 | `get_thread_status`     | yes        | yes        | Status, open question, how the last 3 messages begin, up to the last reply                                                                                    |
@@ -300,7 +300,8 @@ even if one is named. `focus_thread` only changes a default: a focused session c
 - **The list of threads** is the page's live sidebar data, already loaded. `get_attention` makes no request.
 - **Stated needs** come from replies the client has read already. Its `replies` gives the threads marked by `markReplyAsk`,
   apart from the unmarked ones every other read uses, and those not read yet. `voiceStatedNeeds` keeps the marks with
-  `replyNeeds`, unless he has written since the run ended. Only `get_attention` asks for them, and gives them to the model as
+  `replyNeeds`, unless he has written since the run ended. A question left open (`markOpenQuestions`,
+  [needs-you-panel.md](needs-you-panel.md)) counts until it is closed, whatever its thread does. Only `get_attention` asks for them, and gives them to the model as
   `statedNeeds`, the most urgent first, for threads in `items()`. Unread replies on a connected machine, a hidden thread's too, make the coverage partial.
 - **Hidden threads** are left out by the same hook Home uses, `useHomeThreadFilter`. `VoiceModeThreadFilter` runs it
   while voice does and hands over the threads Home lists. A thread the rules haven't judged yet is left out, unless it waits on Thomas. Searches and recaps check the list again after their reads, so hiding a thread takes effect at once.

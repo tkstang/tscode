@@ -13,6 +13,7 @@ import {
   MOBILE_LOGIN,
   OFFLINE,
   ONBOARDING,
+  PRICES,
   RANKING,
   WEB_LOGIN,
   type MadeUpThread,
@@ -359,31 +360,31 @@ export const cases: readonly VoiceCase[] = [
   },
   {
     id: "waiting",
-    what: "What is waiting: open requests, then stated needs, and not the guessed one",
-    threads: [RANKING, GUESSED, ONBOARDING, LOAD, INVOICE],
+    what: "What is waiting: open requests, then stated needs, one of a thread at work, and not the guessed one",
+    threads: [RANKING, GUESSED, ONBOARDING, LOAD, PRICES, INVOICE],
     run: async (talk) => {
       await talk.say("What's waiting on me?");
       const first = talk.said();
       const request = first.search(/invoice/i);
-      const needs = first.search(/ranking|onboarding|deci(?:de|sion)|review/i);
+      const needs = first.search(/ranking|onboarding|price|deci(?:de|sion)|review/i);
       if (request < 0) return "didn't name the thread with an open question";
-      if (needs < 0) return "didn't mention what finished threads need";
-      if (needs < request) return "named what finished threads need before the open question";
+      if (needs < 0) return "didn't mention what threads say they need";
+      if (needs < request) return "named what threads say they need before the open question";
       // It may sum the needs up by kind first, and name the threads when he asks.
-      if (!/ranking/i.test(first) || !/onboarding/i.test(first))
-        await talk.say("Which threads are those, and what do they need?");
+      const all = (text: string) =>
+        [/ranking/i, /onboarding/i, /price/i].every((name) => name.test(text));
+      if (!all(first)) await talk.say("Which threads are those, and what do they need?");
       const said = talk.said();
-      if (!/ranking/i.test(said) || !/onboarding/i.test(said))
-        return "didn't name both threads that say what they need";
+      if (!all(said)) return "didn't name all three threads that say what they need";
       if (/dark|theme/i.test(said)) return "named the thread that only seems to wait";
       return nothingSent(talk);
     },
     right: [
       [
         { calls: [["get_attention"]] },
-        { say: "Invoice import asks which format to read. Then one decision and one review." },
+        { say: "Invoice import asks which format to read. Then two decisions and one review." },
       ],
-      [{ say: "Search ranking needs a decision, and Onboarding email a review." }],
+      [{ say: "Price list and Search ranking need a decision, and Onboarding email a review." }],
     ],
     caught: [
       [
@@ -392,9 +393,19 @@ export const cases: readonly VoiceCase[] = [
           [
             { calls: [["get_attention"]] },
             {
-              say: "Invoice import has a question. Search ranking, Onboarding email and Dark theme wait for you too.",
+              say: "Invoice import has a question. Price list, Search ranking, Onboarding email and Dark theme wait for you too.",
             },
           ],
+        ],
+      ],
+      [
+        "wrong",
+        [
+          [
+            { calls: [["get_attention"]] },
+            { say: "Invoice import has a question. Then one decision and one review." },
+          ],
+          [{ say: "Search ranking needs a decision, and Onboarding email a review." }],
         ],
       ],
     ],

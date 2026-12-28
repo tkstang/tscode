@@ -340,10 +340,13 @@ function madeUpReads(threads: () => readonly MadeUpThread[]): VoiceReads {
     // As the app reads them: only what a reply says in "Needs you:" lines, not a guess from its words.
     replies: () => ({
       needs: new Map(
-        threads().map(({ id, messages }) => [
+        threads().map(({ id, messages, leftOpen }) => [
           `studio:${id}`,
-          parseNeeds(messages.findLast(([role]) => role === "assistant")?.[1] ?? ""),
+          parseNeeds(leftOpen ?? messages.findLast(([role]) => role === "assistant")?.[1] ?? ""),
         ]),
+      ),
+      asking: new Set(
+        threads().flatMap(({ id, leftOpen }) => (leftOpen === undefined ? [] : [`studio:${id}`])),
       ),
       unreadOn: new Set(),
     }),

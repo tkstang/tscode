@@ -157,11 +157,18 @@ export function useThreadsWithReplyAsks(
 
 /** The threads marked, read once, and those still to be read, for voice (tkstang/voice). */
 export function readReplyAsks(threads: ReadonlyArray<EnvironmentThreadShell>) {
-  const { records, shown } = useReplyAsksStore.getState();
-  if (!shown) return { marked: [], unread: [] };
+  const { records: all, shown } = useReplyAsksStore.getState();
+  const records = shown ? all : NO_RECORDS;
+  // custom: a question left open counts whatever the switch says (tkstang/needs-you-panel)
+  const questions = useOpenQuestions.getState().byThread;
   return {
-    marked: threads.map((thread) => markReplyAsk(thread, records[replyAskKey(thread)])),
-    unread: threads.filter((thread) => needsReplyRead(thread, records[replyAskKey(thread)])),
+    marked: threads.map((thread) => {
+      const key = replyAskKey(thread);
+      return markOpenQuestions(markReplyAsk(thread, records[key]), questions.get(key));
+    }),
+    unread: shown
+      ? threads.filter((thread) => needsReplyRead(thread, records[replyAskKey(thread)]))
+      : [],
   };
 }
 

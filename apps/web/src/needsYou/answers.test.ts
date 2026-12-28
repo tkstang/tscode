@@ -67,10 +67,11 @@ afterEach(() => {
 
 async function openWindow() {
   vi.resetModules();
-  const [home, store, answers] = await Promise.all([
+  const [home, store, answers, replies] = await Promise.all([
     import("../components/home/homeReader"),
     import("./openQuestions"),
     import("./answers"),
+    import("../replyAsks/replyAsksStore"),
   ]);
   const goTo = (endpoint: string) => home.writeHomeReaderSettings({ endpoint, token: "made-up" });
   goTo(HOST);
@@ -83,6 +84,7 @@ async function openWindow() {
     open: () => open().map(({ id, revision }) => `${id}@${revision}`),
     stored: () => [...stored.values()].join(),
     look: store.readQuestionsNow,
+    replies,
     dismiss: (id: string, delay?: number) => store.dismissQuestion(find(id), delay),
     pick: (id: string, words: string) => answers.setPick(find(id), { words }),
     send: (send: (text: string, id: string) => Promise<SendOutcome>) =>
@@ -91,6 +93,16 @@ async function openWindow() {
   };
 }
 const nextRound = () => vi.advanceTimersByTimeAsync(3_000);
+
+it("gives voice the threads with open questions, also with blocked threads not shown", async () => {
+  using page = await openWindow();
+  const shell = { environmentId: "env", id: "asks", archivedAt: null, deletedAt: null } as never;
+  const asked = () =>
+    page.replies.readReplyAsks([shell]).marked.map((thread) => thread.openQuestions !== undefined);
+  expect(asked()).toEqual([true]);
+  page.replies.useReplyAsksStore.setState({ shown: false });
+  expect(asked()).toEqual([true]);
+});
 
 it("lets one window answer a question at a time, and sends a repeat under the same ID", async () => {
   using first = await openWindow();

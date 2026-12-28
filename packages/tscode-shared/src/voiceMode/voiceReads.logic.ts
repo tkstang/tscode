@@ -177,10 +177,12 @@ export type VoiceOpenThread =
   | "not-t3"
   | "nothing";
 
-/** What finished threads' last replies say, by thread key. */
+/** What threads need, by thread key: their last reply says it, or they left a question open for it. */
 export interface VoiceReplies {
   /** What each says it needs, most urgent first (tkstang/needs-kinds). */
   readonly needs: ReadonlyMap<string, readonly ThreadNeed[]>;
+  /** Those of `needs` with a question left open (tkstang/needs-you-panel), which stands while they work on. */
+  readonly asking: ReadonlySet<string>;
   /** The machines with a reply not read for that yet, a hidden thread's too: it may turn out to need him. */
   readonly unreadOn: ReadonlySet<string>;
 }
@@ -371,21 +373,29 @@ function answeredSince(shell: EnvironmentThreadShell): boolean {
 }
 
 /**
- * What the marked shells' replies say they need (`markReplyAsk`). One marked without needs is only
- * a guess from its wording (tkstang/reply-asks), so it isn't here.
+ * What the marked shells need: by their last reply (`markReplyAsk`), until he writes, or by the
+ * questions they left open (`markOpenQuestions`), until those are closed. One marked without needs
+ * is only a guess from its wording (tkstang/reply-asks), so it isn't here.
  */
 export function voiceStatedNeeds(
   marked: readonly EnvironmentThreadShell[],
   now: string,
-): VoiceReplies["needs"] {
-  const stated = marked.filter((shell) => shell.replyNeeds?.length && !answeredSince(shell));
-  const byKey = new Map(stated.map((shell) => [shellKey(shell), shell.replyNeeds ?? []]));
-  return new Map(
-    deriveWaitingForYou(stated, { now }).flatMap(({ environmentId, threadId, reason }) => {
-      const key = threadItemKey(environmentId, threadId);
-      return reason === "blocked" ? [[key, byKey.get(key) ?? []] as const] : [];
-    }),
+): Pick<VoiceReplies, "needs" | "asking"> {
+  const stated = marked.filter(
+    (shell) => shell.replyNeeds?.length && (shell.openQuestions || !answeredSince(shell)),
   );
+  const byKey = new Map(stated.map((shell) => [shellKey(shell), shell]));
+  const waiting = deriveWaitingForYou(stated, { now }).flatMap(
+    ({ environmentId, threadId, reason }) => {
+      const key = threadItemKey(environmentId, threadId);
+      const shell = byKey.get(key);
+      return reason === "blocked" && shell !== undefined ? [[key, shell] as const] : [];
+    },
+  );
+  return {
+    needs: new Map(waiting.map(([key, shell]) => [key, shell.replyNeeds ?? []])),
+    asking: new Set(waiting.flatMap(([key, shell]) => (shell.openQuestions ? [key] : []))),
+  };
 }
 
 /**

@@ -57,7 +57,7 @@ too, from their live tests. The rest carries over from Switchboard or is an agen
 | Settle, unsettle, snooze, unsnooze    | yes        | yes                 | at once                                     |
 | Mark read, unread                     | yes        | no                  | at once                                     |
 
-- **What's waiting** names threads that need an answer or approval, then finished ones that say what they need, then failed
+- **What's waiting** names threads that need an answer or approval, then ones that say what they need, then failed
   and usage-limited ones: 10 unless asked for more, 20 at most. Other finished threads are only counted.
 - **Finished threads that say what they need** (Thomas, 2026-12-27) are those **Blocked** with `Needs you:` lines
   ([reply-asks.md](reply-asks.md)). Voice sums them up by kind and time, as in "Two approvals, under a minute each. One
@@ -65,6 +65,10 @@ too, from their live tests. The rest carries over from Switchboard or is an agen
   written to since its last run ended, even if that message still waits in the queue. The Inbox keeps listing those until a run
   starts. A thread dismissed with **Not blocked on me** isn't named, and with **Show blocked in Needs you** off none are. While
   some replies haven't been read for this yet, voice says so.
+- **A question left open counts too** ([needs-you-panel.md](needs-you-panel.md)), in the same place: also while its thread works on
+  or has failed, after he wrote about something else, and with that switch off. Asking and working on is what such a question is for.
+  It counts until it is closed, so right after an answer by voice it can be named once more. A thread that also waits on a request
+  T3 shows is named for that request only, and a snoozed or hidden thread isn't named.
 - **Describing a thread is enough.** Voice offers its best guess ("Voice in T3, right?") or names the
   close matches, and never asks for an exact title (2026-12-21: it had made Thomas recite one).
 - **"This one" is the thread open on screen** (`get_open_thread`, Thomas, 2026-12-27). In a session about everything, "this

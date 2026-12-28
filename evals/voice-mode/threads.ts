@@ -10,6 +10,8 @@ export interface MadeUpThread {
   readonly kind: VoiceThreadKind;
   readonly messages: readonly (readonly ["user" | "assistant", string])[];
   readonly question?: VoiceQuestion;
+  /** What it asked and left open while it works on. */
+  readonly leftOpen?: string;
 }
 
 const TEST_NEED = "Needs you: Do · a few minutes\nTest the three steps";
@@ -87,6 +89,15 @@ export const LOAD: MadeUpThread = {
   title: "Load test",
   kind: "working",
   messages: [["user", "Run the load test."]],
+};
+
+/** It asked without stopping for the answer. */
+export const PRICES: MadeUpThread = {
+  id: "prices",
+  title: "Price list",
+  kind: "working",
+  messages: [["user", "Build the price list."]],
+  leftOpen: "Needs you: Decide · under a minute\nShow prices with or without tax",
 };
 
 export const INVOICE: MadeUpThread = {
