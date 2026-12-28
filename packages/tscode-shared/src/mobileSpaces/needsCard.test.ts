@@ -76,20 +76,21 @@ it("leaves the letter alone where a name isn't certain", () => {
   expect(named(`D1\n- **A:** ${long}`)).toEqual(["A", "B"]);
 });
 
-it("offers what the line asks for, or what its kind usually takes", () => {
+it("offers what the line asks for, or what its kind usually takes, and always the user's own words", () => {
   const choices = (kind: string, words = "") => {
     const need = only(`Needs you: ${kind} · a few minutes\nD4, look at it${words}`);
-    return [...need.choices.map(({ reply }) => reply), ...(need.takesWords ? ["…"] : [])];
+    expect(need.takesWords).toBe(true);
+    return need.choices.map(({ reply }) => reply);
   };
   expect(choices("Do")).toEqual(["done"]);
   expect(choices("Approve")).toEqual(["yes"]);
   expect(choices("Review")).toEqual(["looks good"]);
-  expect(choices("Decide")).toEqual(["…"]);
-  expect(choices("Review + Decide")).toEqual(["…"]);
+  expect(choices("Decide")).toEqual([]);
+  expect(choices("Review + Decide")).toEqual([]);
   expect(choices("Approve", ' (reply "D4 go")')).toEqual(["go"]);
-  expect(choices("Review", ' (reply "D4 yes" or what to change)')).toEqual(["yes", "…"]);
-  expect(choices("Decide", ' (reply "D4 A", "D4 B" or "D4 …")')).toEqual(["A", "B", "…"]);
-  expect(choices("Decide", " (reply with the name)")).toEqual(["…"]);
+  expect(choices("Review", ' (reply "D4 yes" or what to change)')).toEqual(["yes"]);
+  expect(choices("Decide", ' (reply "D4 A", "D4 B" or "D4 …")')).toEqual(["A", "B"]);
+  expect(choices("Decide", " (reply with the name)")).toEqual([]);
 });
 
 it("shows what a line says about replying that no button can", () => {

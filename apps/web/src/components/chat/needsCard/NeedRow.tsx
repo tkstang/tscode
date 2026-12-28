@@ -174,7 +174,11 @@ export function NeedRow(props: {
             size="sm"
             aria-label={`Your answer${label === null ? "" : ` to ${label}`}`}
             placeholder={
-              typing.always && choices.length > 0 ? "Or in your own words" : "Your answer"
+              choices.length === 0
+                ? "Your answer"
+                : typing.always
+                  ? "Or in your own words"
+                  : "In your own words"
             }
             value={typed ?? ""}
             onChange={(event) => typing.onChange(event.target.value)}

@@ -30,8 +30,10 @@ know what A and B is."
   answer to a question, or a queued message, it refuses. Until the picks change, the card then leaves sending to the box, or the answers would arrive twice.
 - **Send works as the message box does,** also with its choice to queue or steer while the thread works. It never touches what is typed
   or attached there. An open question or approval stays open: the message box would answer or decline it, and a card must not.
-- **Without a reply part,** Do offers **Done**, Approve **Yes** and Review **Looks good**. Decide takes words. A reply part that asks
-  for other words, as in "or what to change", adds **Other…** and shows those words.
+- **Without a reply part,** Do offers **Done**, Approve **Yes** and Review **Looks good**. Decide takes words.
+- **Every need takes the user's own words too** (Thomas, 2026-12-28: with only Done "I can't say like 'I can't do this until
+  tomorrow'"). **Other…** beside the buttons opens a field. Only a need answered on its own page has none. What a reply part
+  says beside its replies, as in "or what to change", still shows.
 - **A button never hides a condition.** When the reply part says more than which replies there are, as in "only after CI passes", or has
   two that would send the same, the row shows it as written and takes words.
 - **Each answer says which need it is for:** by its label, or by its words when it has none of its own.

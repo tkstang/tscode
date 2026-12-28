@@ -25,7 +25,7 @@ export interface CardNeed {
   /** What it asks for, in the message's Markdown. Empty when the message doesn't say. */
   readonly words: string;
   readonly choices: readonly NeedChoice[];
-  /** Whether it can be answered in words. */
+  /** Whether it can be answered in words, which only one with a page of its own can't. */
   readonly takesWords: boolean;
   /** What its line says about replying that the choices don't, such as "or what to change". */
   readonly note: string | null;
@@ -148,8 +148,8 @@ const QUOTED_REPLY = /["“]([^"“”]+)["”]/g;
 const JOINS = /^[\s,;:/]*(?:(?:or|and|with)?[\s,;:/]*)$/i;
 
 /**
- * The replies a line's bracket quotes, and whether it asks for other words too. Null when it can't
- * be shown as choices, and so has to be shown as written.
+ * The replies a line's bracket quotes, and what else it says. Null when it can't be shown as
+ * choices, and so has to be shown as written.
  */
 function readReplyPart(part: string, label: string | null) {
   const replies = [...part.matchAll(QUOTED_REPLY)].map(([, text = ""]) => text.trim());
@@ -167,17 +167,13 @@ function readReplyPart(part: string, label: string | null) {
   if (replies.length > 0 && !JOINS.test(rest) && !/^[,;]?\s*or\b/i.test(rest)) return null;
   const note = JOINS.test(rest) ? null : rest.replace(/^[,;\s]+/, "");
   const choices: NeedChoice[] = [];
-  let open = false;
   for (const text of replies) {
     const other = /^(D\d+)(?![\w-])/i.exec(text)?.[1]?.toUpperCase();
     // The reply to another question.
     if (other !== undefined && other !== label) return null;
     const said = label === null ? text : text.replace(new RegExp(`^${label}[\\s:,]+`, "i"), "");
     // Three dots stand for words of the user's own. After other words they can stand for anything.
-    if (/^(?:…|\.{3})$/.test(said)) {
-      open = true;
-      continue;
-    }
+    if (/^(?:…|\.{3})$/.test(said)) continue;
     if (/…|\.{3}/.test(said)) return null;
     const option = /^([A-Z])(?:\s*[:.–—-]\s*(.+))?$/.exec(said);
     const name = nameOf(option?.[2] ?? "");
@@ -191,7 +187,7 @@ function readReplyPart(part: string, label: string | null) {
       return null;
     choices.push(choice);
   }
-  return { choices, takesWords: open || note !== null || choices.length === 0, note };
+  return { choices, note };
 }
 
 const USUAL_CHOICES: Readonly<Record<NeedKind, NeedChoice | null>> = {
@@ -234,11 +230,11 @@ function cardNeed(
       ...choice,
       name: choice.name ?? names?.get(choice.reply) ?? null,
     }));
-    return { ...facts, ...said, choices, explained };
+    return { ...facts, ...said, choices, takesWords: true, explained };
   }
   // The last kind is what ends it, but a choice needs its answer.
   const usual = kinds.includes("decide") ? null : USUAL_CHOICES[kinds.at(-1)!];
-  return { ...facts, choices: usual ? [usual] : [], takesWords: usual === null, explained };
+  return { ...facts, choices: usual ? [usual] : [], takesWords: true, explained };
 }
 
 /**

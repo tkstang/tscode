@@ -73,7 +73,8 @@ it("gathers named answers, and sends them as one message that leaves the message
   await button("A · Local").click();
   await button("Yes").click();
   await expect.element(page.getByText("“D1 A”")).toBeVisible();
-  await button("Other…").click();
+  // D2 can be answered in the user's own words, as each one can.
+  await button("Other…").nth(1).click();
   await userEvent.keyboard("two columns");
   expect(sentTexts()).toEqual([]);
 
