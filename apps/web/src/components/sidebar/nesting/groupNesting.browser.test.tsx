@@ -226,13 +226,10 @@ it("keeps inner groups inside an outer one whose own threads are settled, and mo
   await expect.poll(() => reordered().toSorted()).toEqual(["a", "a", "b", "b"]);
   expect(dispatchedCommands().filter(({ type }) => type === "thread.group.set")).toEqual([]);
 
-  // Folded, it takes a thread as any folded group does. A card doesn't reach the first heading.
+  // It takes a thread on its heading, also unfolded. A card doesn't reach the first heading.
   await settled();
   await move("Move down");
   await expect.poll(() => block().at).toBe(1);
-  await settled();
-  await page.elementLocator(headingOf("compute")).click();
-  await expect.poll(listed).not.toContain("  [models]");
   await settled();
   const open = document.querySelector(`[data-sidebar-row="${ENVIRONMENT_ID}:open"]`)!;
   const onCompute = centerOf(headingOf("compute"));
@@ -245,6 +242,57 @@ it("keeps inner groups inside an outer one whose own threads are settled, and mo
       ),
     )
     .toEqual([["open", "compute"]]);
+});
+
+it("reorders the groups inside such an outer one in its place, and only those listed", async () => {
+  localStorage.clear();
+  const spaces = useSidebarSpacesStore.getState();
+  using _spaces = { [Symbol.dispose]: () => useSidebarSpacesStore.setState(spaces) };
+  useSidebarSpacesStore.setState({
+    spaces: [{ id: "lab", name: "Lab", projectKeys: [], groupIds: ["models", "tools"] }],
+  });
+  useGroupNestingStore.setState({ links: { models: "compute", disks: "compute" } });
+  const at = (thread: FakeThread, activeOrderKey: string) => ({
+    ...thread,
+    shell: { activeOrderKey },
+  });
+  using _environment = installFakeEnvironment(
+    [
+      row("open"),
+      at(row("a", "Models"), "b"),
+      at(row("d", "Tools"), "d"),
+      at(row("b", "Disks"), "f"),
+      { ...row("c", "Compute"), shell: { settledOverride: "settled" as const } },
+    ],
+    { settings: { threadGroupsEnabled: true }, acceptCommands: true },
+  );
+  await page.viewport(1400, 1000);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/open`);
+  const headings = () => listed().filter((name) => name.includes("["));
+  const reordered = () =>
+    dispatchedCommands().flatMap((command) =>
+      command.type === "thread.active.reorder" ? [String(command.threadId)] : [],
+    );
+  const moveDown = async (group: string) => {
+    await settled();
+    await page.getByRole("button", { name: `Group actions for ${group}` }).click({ force: true });
+    await page.getByRole("menuitem", { name: "Move down" }).click();
+  };
+  await expect.poll(headings).toEqual(["[compute]", "  [models]", "  [disks]", "[tools]"]);
+
+  // Disks stood after Tools, and now it is the first in Compute.
+  await moveDown("Models");
+  await expect.poll(() => reordered().toSorted()).toEqual(["a", "b"]);
+  await settled();
+  await expect.poll(headings).toEqual(["[compute]", "  [disks]", "  [models]", "[tools]"]);
+
+  await page.getByRole("button", { name: "Lab", exact: true }).click();
+  await expect.poll(headings).toEqual(["[compute]", "  [models]", "[tools]"]);
+  await moveDown("Compute");
+  await expect.poll(headings).toEqual(["[tools]", "[compute]", "  [models]"]);
+  await expect.poll(reordered).toHaveLength(3);
+  await settled();
+  expect(reordered().at(-1)).toBe("a");
 });
 
 const pinned = (thread: FakeThread, pinOrderKey: string): FakeThread => ({

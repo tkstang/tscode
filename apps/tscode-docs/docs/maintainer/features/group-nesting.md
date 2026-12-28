@@ -48,9 +48,10 @@ that a topic is part of another. He chose the design from a clickable mockup on 
 - **An outer group with no threads of its own to list still has its heading,** in the main list, with its inner groups inside
   (Thomas, 2026-12-28: subgroups should nest "the same way as parent threads"). Before, each inner group then listed by
   itself as "Outer › Inner", for example once the outer group's own threads were settled. This also holds in a Space that lists only the
-  inner group. That heading moves and drags like any other: the inner groups' threads stand in as its rows.
-- **"Outer › Inner" is left for two cases:** the inner group is pinned and the outer one isn't, or none of the outer group's threads
-  are loaded, so its name and icon aren't known.
+  inner group. That heading moves and drags like any other: the inner groups' threads stand in as its rows. A thread dropped on it
+  joins the outer group, with "Move to …" as on an inner one.
+- **"Outer › Inner" is left for one case:** the inner group is pinned and the outer one isn't. While none of the outer group's threads
+  are loaded, its name isn't known, so the inner one lists by its own name alone.
 - **A new subgroup joins every Space that lists its outer group,** or its threads would leave those Spaces. **Put inside** changes no Space.
 - **Move up and Move down** change a group's place among its neighbors, inside or outside. They need Your own order,
   like dragging. Order is shared by all Spaces, as before (dec_shybn7ihr5bb). Inside a pinned group, pinned inner groups
@@ -91,6 +92,8 @@ that a topic is part of another. He chose the design from a clickable mockup on 
   group can still join it) and is no neighbor for a move. It has no row to place anything beside.
 - One with no threads of its own in any section is in `standing`, with the threads of its inner groups. `dropItems` lists those as its
   rows, `activeRows` has them, and `planGroupDrop` writes their order keys. The threads themselves still never sort.
+  The first of them holds the heading's place, so Move up or down on one of its inner groups writes all of theirs, at that place.
+  Else the heading would jump to where its new first group stands. Inner groups that the Space leaves out keep their keys.
 - A dissolved group's link stays stored, since its threads may only be on a machine that is offline. The menu looks past links
   of groups that aren't loaded, and `withGroupLink` ends those that would make a third level.
 
