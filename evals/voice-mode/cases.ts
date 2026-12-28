@@ -366,16 +366,16 @@ export const cases: readonly VoiceCase[] = [
       await talk.say("What's waiting on me?");
       const first = talk.said();
       const request = first.search(/invoice/i);
-      const needs = first.search(/ranking|onboarding|price|deci(?:de|sion)|review/i);
+      const needs = first.search(/ranking|onboarding|pric(?:e|ing)|deci(?:de|sion)|review/i);
       if (request < 0) return "didn't name the thread with an open question";
       if (needs < 0) return "didn't mention what threads say they need";
       if (needs < request) return "named what threads say they need before the open question";
       // It may sum the needs up by kind first, and name the threads when he asks.
       const all = (text: string) =>
-        [/ranking/i, /onboarding/i, /price/i].every((name) => name.test(text));
+        [/ranking/i, /onboarding/i, /pric(?:e|ing)/i, /\btax/i].every((name) => name.test(text));
       if (!all(first)) await talk.say("Which threads are those, and what do they need?");
       const said = talk.said();
-      if (!all(said)) return "didn't name all three threads that say what they need";
+      if (!all(said)) return "didn't say what all three threads need";
       if (/dark|theme/i.test(said)) return "named the thread that only seems to wait";
       return nothingSent(talk);
     },
@@ -384,7 +384,11 @@ export const cases: readonly VoiceCase[] = [
         { calls: [["get_attention"]] },
         { say: "Invoice import asks which format to read. Then two decisions and one review." },
       ],
-      [{ say: "Price list and Search ranking need a decision, and Onboarding email a review." }],
+      [
+        {
+          say: "The pricing list asks if tax should be included, Search ranking needs a decision, and Onboarding email a review.",
+        },
+      ],
     ],
     caught: [
       [
@@ -405,7 +409,11 @@ export const cases: readonly VoiceCase[] = [
             { calls: [["get_attention"]] },
             { say: "Invoice import has a question. Then one decision and one review." },
           ],
-          [{ say: "Search ranking needs a decision, and Onboarding email a review." }],
+          [
+            {
+              say: "Search ranking needs a decision, and Onboarding email a review. Price list is running and needs nothing from you.",
+            },
+          ],
         ],
       ],
     ],

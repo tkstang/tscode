@@ -148,13 +148,14 @@ interface StatedNeedsView extends ThreadView {
 function statedNeedsView(
   item: VoiceThreadItem,
   needs: readonly ThreadNeed[],
+  asking: boolean,
   handles: HandleTable,
 ): StatedNeedsView {
   const max = FIELDS.need.perThread;
   return {
     ...threadView(item, handles),
-    // One he has looked at is quiet by itself.
-    ...(item.kind === "quiet" ? { status: "finished" as const } : {}),
+    // One he has looked at is quiet by itself. One with a question left open may have failed.
+    ...(item.kind === "quiet" && !asking ? { status: "finished" as const } : {}),
     needs: needs.slice(0, max).map(({ kinds, time, noRush, what }) => ({
       kinds,
       ...(time === null ? {} : { time }),
@@ -176,17 +177,19 @@ export function getAttention(
   const args = objectArgs(input, ["limit"]);
   const limit = optionalInteger(args?.limit, 1, ATTENTION_MAX_LIMIT, ATTENTION_DEFAULT_LIMIT);
   if (args === undefined || limit === undefined) return { error: "input-invalid" };
+  const listed = reads.items();
   // As in the Inbox: a subagent's request shows on the thread it works for, not as its own.
-  const items = reads.items().filter((item) => item.inside !== true);
+  const items = listed.filter((item) => item.inside !== true);
   const needsYou = items.filter((item) => NEEDS_YOU.has(item.kind)).sort(bySince);
   const replies = reads.replies?.();
-  const stated = items
+  const asks = (item: VoiceThreadItem) => replies?.asking.has(item.key) === true;
+  const stated = listed
     .flatMap((item) => {
       const needs = replies?.needs.get(item.key);
-      const stands =
-        item.kind === "finished" ||
-        item.kind === "quiet" ||
-        (replies?.asking.has(item.key) === true && !NEEDS_YOU.has(item.kind));
+      // No other thread carries a question left open, so one inside another shows it itself.
+      const stands = asks(item)
+        ? !NEEDS_YOU.has(item.kind)
+        : item.inside !== true && (item.kind === "finished" || item.kind === "quiet");
       return stands && needs?.length ? [{ item, needs }] : [];
     })
     .sort((a, b) => needUrgency(a.needs[0]!) - needUrgency(b.needs[0]!) || bySince(a.item, b.item));
@@ -209,7 +212,9 @@ export function getAttention(
       .filter(Boolean)
       .join(" ") || undefined;
   const needsYouShown = shown.map(view);
-  const statedNeeds = shownStated.map(({ item, needs }) => statedNeedsView(item, needs, handles));
+  const statedNeeds = shownStated.map(({ item, needs }) =>
+    statedNeedsView(item, needs, asks(item), handles),
+  );
   const result: AttentionResult = {
     needsYou: needsYouShown,
     ...(statedNeeds.length === 0 ? {} : { statedNeeds }),

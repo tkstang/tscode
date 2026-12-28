@@ -158,15 +158,22 @@ describe("get_attention", () => {
 
   it("says what a thread left open while it works on, or after it failed, once", () => {
     const need = { kinds: ["decide"], time: null, noRush: false, what: "Which day?" } as const;
-    const kinds = { a: "working", b: "working", c: "failed", d: "input" } as const;
+    const kinds = { a: "working", b: "working", c: "failed", d: "input", e: "quiet" } as const;
     const result = getAttention(
       {},
       {
-        ...fakeReads(Object.entries(kinds).map(([id, kind]) => item(id, { title: id, kind }))),
+        ...fakeReads([
+          ...Object.entries(kinds).map(([id, kind]) => item(id, { title: id, kind })),
+          // Delegated by b, which carries only what T3 itself asks.
+          item("child", { title: "child", kind: "working", inside: true }),
+          item("quiet-child", { title: "quiet-child", kind: "finished", inside: true }),
+        ]),
         replies: () => ({
-          needs: new Map(Object.keys(kinds).map((id) => [`studio:${id}`, [need]])),
+          needs: new Map(
+            [...Object.keys(kinds), "child", "quiet-child"].map((id) => [`studio:${id}`, [need]]),
+          ),
           // What b's last reply said was before the work it does now.
-          asking: new Set(["studio:a", "studio:c", "studio:d"]),
+          asking: new Set(["studio:a", "studio:c", "studio:d", "studio:e", "studio:child"]),
           unreadOn: new Set(),
         }),
       },
@@ -177,9 +184,12 @@ describe("get_attention", () => {
       statedNeeds: [
         { title: "c", status: "failed", needs: [{ what: "Which day?" }] },
         { title: "a", status: "working", needs: [{ what: "Which day?" }] },
+        { title: "child", status: "working" },
+        // Settled, it may have failed: it isn't called finished.
+        { title: "e", status: "quiet" },
       ],
       blocked: [],
-      counts: { needsYou: 1, statedNeeds: 2, blocked: 0, working: 1 },
+      counts: { needsYou: 1, statedNeeds: 4, blocked: 0, working: 1 },
     });
   });
 

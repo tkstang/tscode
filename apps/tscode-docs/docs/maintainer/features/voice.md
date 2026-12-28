@@ -68,7 +68,7 @@ too, from their live tests. The rest carries over from Switchboard or is an agen
 - **A question left open counts too** ([needs-you-panel.md](needs-you-panel.md)), in the same place: also while its thread works on
   or has failed, after he wrote about something else, and with that switch off. Asking and working on is what such a question is for.
   It counts until it is closed, so right after an answer by voice it can be named once more. A thread that also waits on a request
-  T3 shows is named for that request only, and a snoozed or hidden thread isn't named.
+  T3 shows is named for that request only. A snoozed thread isn't named. A hidden one is, as Home lists it while it waits, and so is one inside another.
 - **Describing a thread is enough.** Voice offers its best guess ("Voice in T3, right?") or names the
   close matches, and never asks for an exact title (2026-12-21: it had made Thomas recite one).
 - **"This one" is the thread open on screen** (`get_open_thread`, Thomas, 2026-12-27). In a session about everything, "this
