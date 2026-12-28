@@ -168,6 +168,8 @@ function versionOf(thread: InboxThread, reason: InboxReason, requestId: string |
       return "guest";
     case "finished":
     case "blocked": {
+      // custom: (tkstang/needs-you-panel)
+      if (thread.openQuestions) return `questions:${thread.openQuestions.version}`;
       const report = priorReportAt(thread);
       if (report != null) return `report:${report}`;
       return `run:${thread.latestRun?.runId ?? ""}`;

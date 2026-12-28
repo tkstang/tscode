@@ -7,7 +7,7 @@ description: "Home's tabs: a chosen thread's report, threads to act on, pull req
 
 Code is marked `tkstang/home-inbox`. It turns Home (see [home.md](home.md)) into several pages. The first,
 Overview, shows one picked thread's latest reply. The Inbox is a list to work through beside a reader you can act from.
-Decisions live in the `custom-t3` Meta; read them with `metas orient custom-t3 --part decisions`.
+Decisions live in the `tscode` Meta; read them with `metas orient tscode --part decisions`.
 
 **Why.** On 2026-12-19 (UTC) Thomas picked the list with a preview because it is what the Switchboard
 desktop app was for the most part. They still found the older panels useful, so Home got pages of its
@@ -15,7 +15,7 @@ own instead of losing them. Later that day they asked for Overview: their chief-
 last message is a bird's-eye view, and it should be the first thing they see when the app opens.
 
 > **Before changing anything here:** if a change would reverse or weaken a decision below, stop
-> and ask Thomas. When they agree, record the new decision in `custom-t3` with `replaces` and
+> and ask Thomas. When they agree, record the new decision in `tscode` with `replaces` and
 > update this page in the same change.
 
 ## Behavior

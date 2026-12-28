@@ -9,17 +9,20 @@ import { useComposerDraftStore, type DraftId } from "~/composerDraftStore";
 import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
 import { useQuietThreadShells } from "~/state/entities";
 import { useEnvironments } from "~/state/environments";
-import { useSidebarSpaceScope } from "../../sidebar/sidebarHost";
+import { useSidebarHost, useSidebarSpaceScope } from "../../sidebar/sidebarHost";
 import { ComposerContextLabel } from "../../ComposerContextLabel";
+import { openNewSpaceDialog } from "../../sidebar/spaces/NewSpaceDialog";
 import { resolveHeldSelection, spaceListsThread } from "../../sidebar/spaces/sidebarSpaces.logic";
 import { useSidebarSpacesStore } from "../../sidebar/spaces/sidebarSpacesStore";
 import { InlineButton } from "../../ui/button";
 import {
   Menu,
   MenuCheckboxItem,
+  MenuItem,
   MenuPopup,
   MenuRadioGroup,
   MenuRadioItem,
+  MenuSeparator,
   MenuTrigger,
 } from "../../ui/menu";
 import { Separator } from "../../ui/separator";
@@ -210,8 +213,8 @@ export function NewThreadLandsIn(props: {
 
 /** Lists the new thread in a Space directly, whatever its project and group. */
 function DraftSpaceMenu(props: { readonly threadKey: string }) {
+  const open = !useSidebarHost()?.fixedSpace;
   const spaces = useSidebarSpacesStore((state) => state.spaces).filter((space) => !space.rest);
-  if (spaces.length === 0) return null;
   return (
     <Menu>
       <MenuTrigger render={<InlineButton tone="muted" />}>Add to Space</MenuTrigger>
@@ -227,6 +230,10 @@ function DraftSpaceMenu(props: { readonly threadKey: string }) {
             {space.name}
           </MenuCheckboxItem>
         ))}
+        {spaces.length > 0 ? <MenuSeparator /> : null}
+        <MenuItem onClick={() => openNewSpaceDialog({ threadKey: props.threadKey, open })}>
+          New Space…
+        </MenuItem>
       </MenuPopup>
     </Menu>
   );

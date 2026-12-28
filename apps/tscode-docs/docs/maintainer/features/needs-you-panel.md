@@ -1,0 +1,93 @@
+---
+title: "Needs you panel"
+description: "The questions agents leave open, above the message box until the user answers them."
+---
+
+# Needs you panel
+
+Code is marked `tkstang/needs-you-panel`. Decided by Thomas on 2026-12-28; the numbers D6 to D9 are his answers.
+
+**Why.** A question card holds its thread until it is answered, and a question written in a reply scrolls away with it. Agents can now
+leave a question with Switchboard's `needs_you` tool and go on working. The question stays where Thomas looks until he answers.
+
+Switchboard keeps the questions (D6) and owns the contract: section 4 of its `needs-you.md` design page. It keeps questions, not
+conversations. T3 stays the only place where the answer is said.
+
+> **Before changing anything here:** if a change would reverse or weaken a rule below, stop and ask
+> Thomas. When they agree, record the decision and update this page in the same change. Contract questions go to Switchboard's
+> Area thread.
+
+## Behavior
+
+- **Above the message box, open on a computer** and folded to one line on a narrow window (D7). Folding is remembered per thread on the
+  device, also when only the threads under it need something. A new question changes the count and never unfolds the panel.
+- **Picks gather, and one Send sends them** (D8), as the user's own message, with each question quoted above its answer. The message box
+  and what is typed there stay as they are.
+- **A pencil opens the field for own words,** as on the card (dec_bqrbdi5t7453). At first each question had an open field, which Thomas found too much.
+- **First the message, then the close.** A question closed without its message would be lost, so a failed or unconfirmed message closes
+  nothing. A failed close is tried again, also after a restart, and never sends the message again.
+- **The same answers to the same questions are one message to T3,** whatever window or repeat they come from: its ID is made from them, and
+  T3 takes an ID once. T3 also keeps a refusal under its ID, so after one the next try gets the next ID. While one window sends, the
+  questions are taken in the others, for five minutes at most.
+- **Right before a send the list is read once more.** When a question changed or closed meanwhile, nothing goes to its thread and the
+  panel says so. A pick counts for one revision of its question only, so a changed question drops it. When Switchboard doesn't
+  answer that read, the answer still goes out.
+- **Dismiss closes a question without telling its thread.** It waits eight seconds, so that Undo can take it back.
+- **While Switchboard doesn't answer,** the last list stays, dimmed, with its time. Without an address or token nothing shows and nothing
+  complains.
+- **A lead's thread also shows what the threads under it need** (D9), as one folded line, "3 more in its threads". Under it are the threads
+  it started or delegated to and those the user nested there, at any depth. A detached one is not, and neither is a fork. The answer goes straight to the
+  thread that asked, and the lead isn't told.
+- **A thread with an open question lists in Needs you,** with its kind and time. The Inbox orders by the quickest first, as before, and the
+  section in the regular sidebar does too when the user picks that ([sidebar-sort.md](sidebar-sort.md)). A settled thread lists too, unlike with other
+  requests: the question is still open. The questions take the place of the needs its last reply wrote as text, so nothing
+  counts twice. **Not blocked on me** is gone while one is open, as it would hide a question that nobody closed.
+- **The text lines step aside** while the panel shows questions for the thread, and the hand among the message's actions shows them
+  ([needs-card.md](needs-card.md)). Without questions here they stay.
+- **Settling by hand asks first** while a thread has open questions. They stay open.
+- **An archived thread has its questions dismissed** after a minute, since Archive has an Undo, and a deleted one at once. Its own record says
+  that it is archived. For a deleted one the server gives the same answer as for a thread it never had, so only its event counts. One
+  that isn't loaded, or whose machine is offline, is never taken for gone.
+
+Agent calls, not decided by Thomas: the eight seconds and the minute above; the order within the panel (what work waits on, then the
+quickest, then the oldest); a question without options offers Yes, Done or Looks good, as the card does.
+
+## How it works
+
+- `openQuestions.ts` is the only reader. It asks `GET <endpoint>/reader/needs-you` every 3 seconds while any window, pop-out or Space
+  window is visible, with the endpoint and token that [Home](home-reader.md) saved. Nothing in the store changes unless the answer did.
+- Each question the user is done with has a `localStorage` entry of its own, `tkstang:needs-you:closing:v1:<id>`, read afresh for each change.
+  One shared list would let a window write back what another had just taken out, such as an Undo. An entry's key names the address it was read
+  at, so no other Switchboard hears of it. The entry itself names the act that made it, so a late answer can't touch a newer one.
+- A window keeps a question that is over out of sight until it has read the list again itself. Another window can have a newer list and
+  clear the entry first.
+- `markOpenQuestions` puts the questions on the client's thread shell, as `markReplyAsk` does for the text lines
+  ([reply-asks.md](reply-asks.md)), so the sidebar, the Inbox, the switcher and Home need no rules of their own.
+- `answers.ts` holds the picks outside React, so closing a pane mid-send loses nothing.
+- `deletedThreads.ts` in client-runtime keeps which threads a server said were deleted since the page loaded.
+- Parsing, order, the message and the marks are in `packages/tscode-shared/src/mobileSpaces/openQuestions.logic.ts`, for the phone too.
+
+## Known gaps
+
+- An answer by voice goes out as a message and doesn't close the question. Its agent does that when it reads the answer.
+- A question doesn't wake a snoozed thread, and an older settled thread that isn't loaded can't list. The lead's line does show the
+  question, under "A thread that isn't loaded".
+- A thread deleted while TS Code was closed can keep its questions, when the server no longer tells.
+- When a delegated thread stands between a lead and the thread that asks, and isn't loaded, the lead doesn't show the question.
+- Home's preview shows that a thread needs something but has no panel. Open the thread to answer.
+- Which assistant an answer came through isn't shown.
+
+## Updating T3
+
+Upstream files it edits: `ChatView.tsx` (the panel), `AppRoot.tsx` (starts the reader), `Sidebar.tsx`, `useThreadActions.ts`
+(settling), and `models.ts`, `threadList.ts` and `environmentShells.ts` (deletions) in client-runtime. After an update, run `needsYouPanel.browser.test.tsx` and `answers.test.ts`, which has what several windows and late answers can
+do. Both answer from a stand-in for Switchboard. Never test sending against the real one: it holds real questions.
+
+## Ports
+
+The phone app is to use `openQuestions.logic.ts`, with the panel folded at first (D7).
+
+## Key files
+
+Under `apps/web/src/needsYou/`: `openQuestions.ts`, `closings.ts`, `answers.ts`, `NeedsYouPanel.tsx`, `leadQuestions.ts`, `goneThreads.ts`,
+`confirmSettle.ts` and `panelFolds.ts`.

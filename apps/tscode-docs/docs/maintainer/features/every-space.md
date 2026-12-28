@@ -5,8 +5,8 @@ description: "Switches that bring other Spaces' waiting, blocked or working thre
 
 # Every Space
 
-Code is marked `tkstang/every-space`. Decisions live in the `custom-t3` Meta (`dec_…` IDs below); read them
-with `metas orient custom-t3 --part decisions`.
+Code is marked `tkstang/every-space`. Decisions live in the `tscode` Meta (`dec_…` IDs below); read them
+with `metas orient tscode --part decisions`.
 
 Three switches let a Space's Needs you and Working sections also list threads from other Spaces.
 Thomas asked on 2026-12-18 for waiting threads to show in every Space, not only the ones they belong
@@ -14,7 +14,7 @@ in. It is for answering every waiting thread without switching Spaces, not only 
 them, so the indigo dots don't replace it (dec_onktgfl3kqpn, in the `t3-home-design` Meta).
 
 > **Before changing anything here:** if a change would reverse or weaken a decision below, stop
-> and ask Thomas. When they agree, record the new decision in `custom-t3` with `replaces` and
+> and ask Thomas. When they agree, record the new decision in `tscode` with `replaces` and
 > update this page in the same change.
 
 ## Behavior

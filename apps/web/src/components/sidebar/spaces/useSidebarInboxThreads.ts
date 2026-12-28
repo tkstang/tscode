@@ -61,6 +61,11 @@ export function useSidebarInboxThreads(input: {
   const identity = (row: SidebarFilterThread) => row;
   // What the filters alone leave out of every Space, for the status strip and the Space badges.
   const filteredKeys = resolveSpacelessFilteredKeys(rows, toggles);
+  // The same for threads the Inbox lists as idle, though a guess says that they wait.
+  const filteredIdleKeys = resolveSpacelessFilteredKeys(
+    rows.map((row) => ({ ...row, needsUser: false })),
+    toggles,
+  );
   const filteredInSpace = resolveHiddenInboxKeys(rows, {
     options,
     routeThreadKey: input.routeThreadKey,
@@ -82,6 +87,7 @@ export function useSidebarInboxThreads(input: {
   const foldersFiltered = !options.automationsOnly && !showHiddenProjects;
   const result = {
     filteredKeys,
+    filteredIdleKeys,
     /** What the filters leave out of the held Space, search aside: rows from other Spaces too. */
     filteredInSpace,
     automationsOnly: options.automationsOnly,

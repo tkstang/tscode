@@ -14,10 +14,10 @@ goes before sending it. The group comes first because Thomas saw that a group ca
 one Space or several, so choosing it settles where the thread lands.
 
 It builds on Spaces ([spaces.md](spaces.md)). Edits in upstream files are marked
-`custom: … (tkstang/new-thread-picker)`. Decisions live in the `custom-t3` Meta.
+`custom: … (tkstang/new-thread-picker)`. Decisions live in the `tscode` Meta.
 
 > **Before changing anything here:** if a change would reverse or weaken a decision below,
-> stop and ask Thomas. When they agree, record the new decision in the `custom-t3` Meta and
+> stop and ask Thomas. When they agree, record the new decision in the `tscode` Meta and
 > update this page in the same change.
 
 Nothing new is stored. The group is upstream's draft `group` (the same field "New thread in

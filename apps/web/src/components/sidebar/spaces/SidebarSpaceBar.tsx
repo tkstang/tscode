@@ -413,6 +413,7 @@ export function SidebarSpaceBar(props: {
           {/* custom: the tree of Metas has its own order and folds (tkstang/metas-view) */}
           {metasOpen && !metasGroups ? null : (
             <SidebarSortMenu
+              keepsGroups={metasOpen && metasGroups}
               onSetGroupsCollapsed={props.onSetGroupsCollapsed}
               onSetNestsFolded={props.onSetNestsFolded}
             />

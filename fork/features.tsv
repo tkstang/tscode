@@ -13,7 +13,7 @@ home-inbox	home-inbox-actions
 home-reader	home-reader-options
 overview-send	overview-send
 reply-asks	tkstang:reply-asks:v3
-needs-kinds	tkstang:inbox:newest-first
+needs-kinds	tkstang:inbox:sort
 sidebar-calm	sidebar-calm-button
 space-dots	sidebar-space-dots
 sidebar-answer	sidebar-answer-popover
@@ -40,3 +40,11 @@ home-pull-requests	tkstang:home:pull-request-thread
 catch-up	Show in Catch up
 metas-panels	tkstang:metas:reader
 home-recaps	Puts this in the reply box
+side-panel	tscode:side-panel:settings:v1
+list-order	tkstang:inbox:idle
+edit-spaces	t3code:custom:space-editing:v1
+needs-card	data-needs-card
+header-logo	TS Code home
+sidebar-icons	tscode:sidebar-icons:v1
+needs-you-panel	data-needs-you-panel
+pinned-only	pinnedThreadsOnly

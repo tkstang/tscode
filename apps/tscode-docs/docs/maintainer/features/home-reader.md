@@ -14,7 +14,7 @@ and the [recaps](home-recaps.md), Switchboard's own desktop inbox can retire (de
 
 Switchboard owns the contract and the design: its `home-reader.md` page, which Thomas approved on
 2026-12-21, is the "design" below, and both decisions above are in the `switchboard` Meta. Decisions
-about how Home looks go to Thomas and are recorded in the `custom-t3` Meta.
+about how Home looks go to Thomas and are recorded in the `tscode` Meta.
 
 > **Before changing anything here:** if a change would reverse or weaken a decision below, stop
 > and ask Thomas. Contract questions go to Switchboard's Area thread, not here.
@@ -43,6 +43,9 @@ compared without `generatedAt`, which Switchboard renews on every refresh, and a
 sets nothing. Requests send no cookies or referrer and refuse redirects, so the token never
 follows one. `homeReader.logic.ts` holds parsing, placement, hiding and the notes;
 `homeInbox.logic.ts` ranks its rows with T3's own, so both kinds share the held list and the filter.
+
+The same endpoint and token also read and close the questions agents leave open, from another route and with its own reader:
+[needs-you-panel.md](needs-you-panel.md).
 
 ## Known gaps
 

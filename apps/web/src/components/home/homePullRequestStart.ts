@@ -34,6 +34,8 @@ import { readVisibleThreadShells } from "../../state/entities";
 import { readEnvironment } from "../../state/environments";
 import { environmentThreadShells, threadEnvironment } from "../../state/threads";
 import { stackedThreadToast, toastManager } from "../ui/toast";
+import { readPanelSettings } from "../../extensionPanel/panelSettings";
+import { draftSendGroup } from "../../lib/draftThreadGroup";
 import { type HomeThread, stillListedPullRequests } from "./homePage.logic";
 import { threadsAtWork } from "./homePullRequests.logic";
 import { pinMachine, pinModel, type StartAttempt, type StartSteps } from "./homePullRequestsStore";
@@ -183,7 +185,10 @@ export function pullRequestStartSteps(input: {
       }
       return {
         projectId: project.id,
-        runtimeMode: resolveProjectSettings(settings, project.id).settings.defaultRuntimeMode,
+        // custom: the browser side panel has its own level (tkstang/side-panel)
+        runtimeMode:
+          readPanelSettings().accessLevel ??
+          resolveProjectSettings(settings, project.id).settings.defaultRuntimeMode,
         threadId: newThreadId(),
         messageId: newMessageId(),
         commandId: CommandId.make(randomUUID()),
@@ -197,6 +202,7 @@ export function pullRequestStartSteps(input: {
     },
     launch: async (attempt) => {
       const { environmentId, threadId, projectId, title, createdAt } = attempt;
+      const group = draftSendGroup(readPanelSettings().group ?? undefined, environmentId);
       const shared = {
         modelSelection: attempt.modelSelection,
         runtimeMode: attempt.runtimeMode,
@@ -218,7 +224,14 @@ export function pullRequestStartSteps(input: {
             attachments: [],
           },
           bootstrap: {
-            createThread: { ...shared, projectId, title, branch: null, worktreePath: null },
+            createThread: {
+              ...shared,
+              projectId,
+              title,
+              branch: null,
+              worktreePath: null,
+              ...(group ? { group } : {}),
+            },
           },
         },
       });

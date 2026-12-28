@@ -1,13 +1,13 @@
 ---
 title: "Sidebar Inbox"
-description: "A focused list of requests and blocked threads in the open Space."
+description: "A focused list of requests and blocked threads in the open Space, and idle threads on request."
 ---
 
 # Sidebar Inbox
 
 The tray between Home and Captains replaces the thread list with the two things that can need a reply.
 The aim is to work through them without seeing everything that is running or finished. This follows
-the phone's Inbox (custom-t3 decision dec_jhspoe4qwgfz). [Home's Inbox](home-inbox.md) still has
+the phone's Inbox (tscode decision dec_jhspoe4qwgfz). [Home's Inbox](home-inbox.md) still has
 previews, unread results and other sections. The regular sidebar keeps [Needs you](needs-input.md).
 
 ## What counts
@@ -17,8 +17,14 @@ previews, unread results and other sections. The regular sidebar keeps [Needs yo
   (dec_ivd3v4sgkddl). Neither section folds. Each follows the last user message or creation time,
   newest first. **Quickest first**, the order it starts with, splits Blocked by the time of each thread's most urgent
   need (dec_dczjdx7apvsv, [what a blocked thread needs](reply-asks.md#what-a-blocked-thread-needs)), "no rush" last in
-  each. The buttons above the list show one kind of need. The order is kept per device, the kind until a reload.
-  Neither section borrows the regular sidebar's folders, pins, groups or sort.
+  each. The menu above the list also offers the agent's last message, his last message and name, which order the rows
+  within each section (dec_zapobhrg77ov). The buttons show one kind of need. The order is kept per device, the kind
+  until a reload. Neither section borrows the regular sidebar's folders, pins, groups or sort.
+- **Show idle threads**, in the filters and off by default, adds an **Idle** section at the end: open threads in the
+  same Space and machines that are not working, snoozed or settled and need nothing (dec_zapobhrg77ov). Before it, an
+  Inbox couldn't show an open thread unless it was blocked. A blocked thread left out above, such as a guess in All,
+  lists here, so none goes missing. The visibility switches apply to it. It never counts on the tray, and it goes
+  while the buttons show one kind.
 - The tray counts real requests on every machine, before filtering. Inbox's Space dots and menu
   count them on selected machines. Only the Blocked heading counts guesses. Hidden items that
   need a reply still appear (dec_qaklr4zcd3ht). Settled, snoozed and archived threads stay out.

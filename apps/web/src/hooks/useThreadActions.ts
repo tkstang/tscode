@@ -80,6 +80,7 @@ import {
 } from "../spaceWindowStore";
 import { splitTakesRouteOnRemoval } from "../splitPanes/splitPanesStore";
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
+import { confirmSettleWithQuestions } from "~/needsYou/confirmSettle";
 import { isSuperpinned, removeSuperpin } from "~/components/sidebar/superpin/superpinStore";
 import { refuseFollowedEdit } from "~/components/sidebar/spaces/spaceFollow";
 import { showThreadUndoNotice } from "./showThreadUndoNotice";
@@ -1032,7 +1033,11 @@ export function useThreadActions() {
     return result;
   };
 
-  const unpinThread = async (target: ScopedThreadRef) => {
+  const unpinThread = async (
+    target: ScopedThreadRef,
+    // custom: part of a change that has one Undo for all of it (tkstang/thread-nesting)
+    custom: { ownUndo?: boolean } = {},
+  ) => {
     if (!readEnvironmentServerConfigLoaded(target.environmentId)) {
       return AsyncResult.failure(
         Cause.fail(
@@ -1061,6 +1066,10 @@ export function useThreadActions() {
       if (localOnly && !restore) {
         action.finish();
         return AsyncResult.failure(Cause.interrupt());
+      }
+      if (custom.ownUndo) {
+        action.finish();
+        return result;
       }
       showThreadUndoNotice({
         action: "Unpinned",
@@ -1092,6 +1101,8 @@ export function useThreadActions() {
         ),
       );
     }
+    // custom: its questions stay open, so it asks first (tkstang/needs-you-panel)
+    if (!(await confirmSettleWithQuestions(target))) return AsyncResult.failure(Cause.interrupt());
     const resolved = resolveThreadTarget(target);
     const nowIso = new Date().toISOString();
     const wokeAt = resolved ? threadWokeAt(resolved.thread, { now: nowIso }) : null;

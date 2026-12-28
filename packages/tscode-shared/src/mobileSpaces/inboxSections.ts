@@ -2,7 +2,9 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { isThreadAwaitingUser } from "@t3tools/client-runtime/state/thread-list";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
+import * as Schema from "effect/Schema";
 
+import { orderThreads } from "./listOrder.ts";
 import { NEED_TIMES } from "./replyNeeds.logic.ts";
 
 /** Questions and approvals in every Space, for the Inbox tab. Blocked is a guess, so it isn't counted. */
@@ -14,8 +16,9 @@ export function countInboxRequests(
   for (const thread of threads)
     if (
       thread.archivedAt === null &&
-      thread.settledOverride !== "settled" &&
-      !thread.replyAsks &&
+      // custom: an open question is a request, also of a settled thread (tkstang/needs-you-panel)
+      (thread.openQuestions !== undefined ||
+        (thread.settledOverride !== "settled" && !thread.replyAsks)) &&
       isThreadAwaitingUser(thread) &&
       !effectiveSnoozed(thread, { now })
     )
@@ -94,5 +97,60 @@ export function inboxSectionsByTime<Row extends { readonly key: string }>(
         entries.sort((a, b) => Number(a.noRush) - Number(b.noRush)).map(({ row }) => row),
       ),
     ),
+  ];
+}
+
+/** Custom (tkstang/needs-you-panel): threads as the Inbox's Quickest first lists them, without its headings. */
+export const quickestNeedsFirst = (
+  threads: readonly EnvironmentThreadShell[],
+): readonly EnvironmentThreadShell[] =>
+  inboxSectionsByTime(
+    threads.map((thread) => ({ key: thread.id, thread })),
+    ({ thread }) => thread,
+  ).flatMap((row) => ("thread" in row ? [row.thread] : []));
+
+/** Custom (tkstang/list-order): Quickest first splits Blocked by time. The others order each section. */
+export const INBOX_SORTS = ["quickest", "recent", "mine", "name"] as const;
+export const InboxSort = Schema.Literals(INBOX_SORTS);
+export type InboxSort = typeof InboxSort.Type;
+
+/**
+ * The whole Inbox. `idle` are open threads at rest that need nothing, for whoever asks to see them;
+ * they come last under a heading of their own and never count as waiting.
+ */
+export function listInbox<Row extends { readonly key: string }>(input: {
+  readonly rows: readonly Row[];
+  readonly idle: readonly Row[];
+  readonly sort: InboxSort;
+  readonly threadOf: (row: Row) => EnvironmentThreadShell | null;
+}): InboxSection<Row>[] {
+  const { sort, threadOf } = input;
+  const ordered = (rows: readonly Row[], by: Exclude<InboxSort, "quickest">) =>
+    orderThreads(
+      rows.flatMap((row) => {
+        const thread = threadOf(row);
+        return thread === null ? [] : [{ row, thread }];
+      }),
+      by,
+      ({ thread }) => thread,
+    ).map(({ row }) => row);
+  const idle = ordered(input.idle, sort === "quickest" ? "recent" : sort);
+  return [
+    ...(sort === "quickest"
+      ? inboxSectionsByTime(input.rows, threadOf)
+      : inboxSections(ordered(input.rows, sort), threadOf)),
+    ...(idle.length === 0
+      ? []
+      : [
+          {
+            type: "inbox-section" as const,
+            key: "inbox-idle",
+            /* oxlint-disable-next-line t3code/no-untranslated-copy -- English-only fork */
+            title: "Idle",
+            blocked: false,
+            count: idle.length,
+          },
+          ...idle,
+        ]),
   ];
 }

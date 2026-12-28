@@ -127,7 +127,9 @@ export function useShownThreads(input: {
         openThreadKey,
         parentKeys,
         busyKeys,
-        groupCollapsed: outlines.get(key)?.collapsed === true,
+        // One carried from another section has no outline there, and folds with its parent's.
+        groupCollapsed:
+          (outlines.get(key) ?? outlines.get(parentKeys.get(key) ?? ""))?.collapsed === true,
         isUnfolded: (parentKey) => unfolded.has(parentKey),
       }),
     ),

@@ -8,7 +8,7 @@ description: "Answering the report on Overview, or messaging any thread it menti
 Code is marked `tkstang/overview-send`. It lets Thomas answer the report on Home's Overview, now shown as **Catch up** (see
 [home-inbox.md](home-inbox.md)) without leaving it: send a choice, cite a line to the thread it is about, ask
 about it in that thread's side chat, or message the captain or any thread the report links to. Decisions about
-how it looks go to Thomas and are recorded in the `custom-t3` Meta.
+how it looks go to Thomas and are recorded in the `tscode` Meta.
 
 The report lists what many threads need, often as lettered choices. Thomas asked on 2026-12-22 (UTC) to
 ⌘-click a choice and send it, and to cite and ask follow-ups from there. Later that day they asked

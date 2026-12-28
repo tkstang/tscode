@@ -15,15 +15,17 @@ say how long you need. Click a row to answer in the thread. You can also snooze 
 choose **Not blocked on me**. Use **Undo** to put it back.
 
 - Click **Approve**, **Decide**, **Do** or **Review** to see only threads that need that. Click it again for all.
-- Click **Quickest first** to change to **Newest first**, and back.
+- Click **Quickest first** to sort by the agent's last message, your last message or name instead.
+- To also see open threads that need nothing, open **Inbox filters** (the funnel) and turn on **Show idle threads**.
+  They list last, under **Idle**. Working, snoozed and settled threads stay out.
 
 Pick a [Space](spaces.md) from the name beside **Inbox** or the dots below. Inbox and the thread
 list share it, so you stay in the same Space when you switch. Search looks through the whole Space,
 even threads that need no answer. The tray counts real requests across all Spaces and machines, so it can show a number even in an empty Space.
 
 In **All**, a blocked thread appears when its reply says what it needs, or when it is a captain. The others are
-guesses from the wording: open **Inbox filters** to include them, or to choose machines. Turning off blocked threads also hides them in the
-regular list.
+guesses from the wording: open **Inbox filters** to include them, or to choose machines. Turning off blocked threads also takes them out
+of **Needs you** in the regular list, where they keep their usual place and icon.
 
 Click the tray again, click **‹ Inbox**, or press Esc in the sidebar to go back. For previews and
 unread results, open **Home → Inbox**.
@@ -44,15 +46,43 @@ A thread that is working and waiting lists only here.
 
 When a blocked thread's reply ends by saying what it needs, its label and icon say so in place of **Blocked**:
 
-| Label       | Icon     | What it wants                                     |
-| ----------- | -------- | ------------------------------------------------- |
-| **Approve** | Thumb up | Your yes to one thing it proposes.                |
-| **Decide**  | Fork     | A choice, or an answer.                           |
-| **Do**      | Hand     | Something only you can do, such as signing in.    |
-| **Review**  | Eye      | For you to read, watch or try something first.    |
+| Label       | Icon     | What it wants                                  |
+| ----------- | -------- | ---------------------------------------------- |
+| **Approve** | Thumb up | Your yes to one thing it proposes.             |
+| **Decide**  | Fork     | A choice, or an answer.                        |
+| **Do**      | Hand     | Something only you can do, such as signing in. |
+| **Review**  | Eye      | For you to read, watch or try something first. |
 
 A thread that needs several things shows the most urgent one. What work waits on comes before what has no rush, then
 in the order of this table. The Inbox names the others below the row.
+
+## Answer from the card in the chat
+
+When a reply ends by saying what it needs, the chat shows a **Needs you** card in its place. What work waits on comes first, then **No rush**.
+
+1. Click an answer in each row you want to deal with. Click it again to take it back. To write your own answer, click the pencil (**Write in**).
+2. Read the message your picks make at the bottom of the card, such as "D1 A, D4 done".
+3. Click **Send**, or **Edit first** to put it in the message box, after anything you typed there.
+
+Nothing is sent before that. A button shows the option's name when the reply gives one. Click a row's underlined words to go to where the reply explains it, and **Back to D1** to return. Once you have written in the thread, the card loses its buttons.
+
+Only the newest **Needs you** in a thread shows. To see an older one again, point at its message and click the hand among the actions below it.
+
+## Answer the questions above the message box
+
+An agent can leave a question open and go on working. It shows above the thread's message box until you deal with it, however far the chat has moved on.
+
+1. Pick an answer for each question you want to deal with, or click the pencil (**Write in**) to write your own. Click a pick again to take it back.
+2. Click **Send**. Your answers go to the thread as one message from you, with each question quoted, and those questions close.
+
+- Click the panel's heading to fold it to one line. It stays folded in that thread, also when a new question arrives.
+- To close a question without an answer, click its ✕. The agent isn't told. **Undo** shows for a few seconds.
+- If a question changes after you picked, the panel says so and your pick is gone.
+- A thread that leads others also has a line such as **3 more in its threads**. Open it to answer them there. Each answer goes to the thread that asked.
+- A thread with an open question stays in **Needs you**, even when you settle it.
+- When Switchboard can't be reached, the list is dimmed and shows when it was last read.
+
+This needs Switchboard's address and token in **Settings → Custom T3 → Home**.
 
 ## Answer without opening the thread
 
@@ -75,7 +105,7 @@ For the other labels, and for a few requests that can't be answered in the box, 
 
 **Blocked** is mostly a guess from the wording of the reply. When it is wrong, right-click the thread and choose **Not blocked on me**. **Blocked on me** brings it back.
 
-To stop listing blocked threads, right-click or ⌘-click the **Needs you** heading and turn off **Show blocked in Needs you**. It is on by default. The same switch is in the sidebar's **Filters** menu and in **Settings → Custom T3 → Sidebar**.
+To stop listing blocked threads, right-click or ⌘-click the **Needs you** heading and turn off **Show blocked in Needs you**. Each goes back to its usual place, where its icon still says what it needs. If its group is closed or it is folded under another thread, the group's heading shows a **Needs you** mark, or the arrow turns indigo. The switch is on by default. The same one is in the sidebar's **Filters** menu and in **Settings → Custom T3 → Sidebar**.
 
 ## Follow what is working
 
@@ -97,7 +127,7 @@ Find them under **Every Space** in the **Filters** menu, or in **Settings → Cu
 
 - A sent answer can't be undone.
 - A thread with a plan ready doesn't list here. It stays in its place.
-- Snoozed and settled threads stay in their own sections, even when they wait. A new question can wake a snoozed one.
+- Snoozed and settled threads stay in their own sections, even when they wait. A new question can wake a snoozed one. A settled thread with a question above its message box lists in **Needs you**.
 - **Blocked** reads English wording and can be wrong both ways. Old threads count too, so the first look may list many.
 - **Boring sidebar (group by project)**, in **Settings → Labs**, has neither section.
 

@@ -2,6 +2,7 @@ import "~/index.css";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
 import type * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -20,7 +21,11 @@ import {
 } from "../../../../test/fakeEnvironment";
 import { centerOf, dragTo, mouse } from "../../../../test/mouseDrag";
 import { openApp } from "../../../../test/openApp";
-import { THREAD_CONTEXT_DROP_EVENT } from "../../chat/threadContextDrag";
+import {
+  readThreadContextDragGhost,
+  THREAD_CONTEXT_DROP_EVENT,
+} from "../../chat/threadContextDrag";
+import { setSidebarSort } from "../sort/sidebarSortStore";
 import { useSuperpins } from "../superpin/superpinStore";
 import { useThreadNestingStore } from "./threadNestingStore";
 
@@ -283,6 +288,47 @@ it("a drag held over a thread nests under it, in its group; a quick one or one m
   expect(savedPlaces()).toEqual({});
 });
 
+it("a thread or group dragged in a sorted list shows its name at once, and changes no order", async () => {
+  localStorage.clear();
+  using _nesting = freshNesting();
+  setSidebarSort({ threads: "name" });
+  using _sort = { [Symbol.dispose]: () => setSidebarSort({ threads: "own" }) };
+  const open = threadWithHistory("open", 1);
+  const lead = { ...threadWithHistory("boss", 1), group: { id: "crew", name: "Crew" } };
+  using _environment = installFakeEnvironment([open, lead], {
+    settings: { threadGroupsEnabled: true },
+    acceptCommands: true,
+  });
+  await page.viewport(1400, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/${open.id}`);
+  await vi.waitFor(() => expect(rowOf(open.id)).not.toBeNull());
+  const heading = document.querySelector<HTMLElement>('[data-sidebar-row="group:active:crew"]')!;
+  for (const [row, title] of [
+    [rowOf(open.id), open.title],
+    [heading, "Crew"],
+  ] as const) {
+    const from = centerOf(row);
+    const to = { ...from, y: from.y + 24 };
+    await dragTo(from, to);
+    await vi.waitFor(() => expect(readThreadContextDragGhost()?.title).toBe(title));
+    await mouse("mouseReleased", to, false);
+    expect(readThreadContextDragGhost()).toBeNull();
+  }
+  expect(sent()).toEqual([]);
+
+  // A row that moves needs no name, and the order can change while one is dragged.
+  const from = centerOf(rowOf(open.id));
+  await dragTo(from, { ...from, y: from.y + 24 });
+  await vi.waitFor(() => expect(readThreadContextDragGhost()?.title).toBe(open.title));
+  setSidebarSort({ threads: "own" });
+  await vi.waitFor(async () => {
+    await mouse("mouseMoved", { ...from, y: from.y + 30 }, true);
+    expect(readThreadContextDragGhost()).toBeNull();
+  });
+  await userEvent.keyboard("{Escape}");
+  await mouse("mouseReleased", from, false);
+});
+
 it("dragging a nested thread to its group's heading takes it out of the nest, and Undo puts it back", async () => {
   localStorage.clear();
   const group = { id: "crew", name: "Crew" };
@@ -306,6 +352,14 @@ it("dragging a nested thread to its group's heading takes it out of the nest, an
   await using _app = await openApp(`/${ENVIRONMENT_ID}/${open.id}`);
   const isNested = () => rowOf(child.id)?.closest("[data-nested-rows]") != null;
   await vi.waitFor(() => expect(isNested()).toBe(true));
+
+  // Its row stays put, so its name follows the pointer while it is still in the nest.
+  const parent = centerOf(rowOf(lead.id));
+  await dragTo(centerOf(rowOf(child.id)), parent);
+  await vi.waitFor(() => expect(readThreadContextDragGhost()?.title).toBe(child.title));
+  await mouse("mouseReleased", parent, false);
+  expect(readThreadContextDragGhost()).toBeNull();
+  expect(isNested()).toBe(true);
 
   const heading = document.querySelector<HTMLElement>('[data-sidebar-row="group:active:crew"]')!;
   await dragTo(centerOf(rowOf(child.id)), centerOf(heading));
@@ -398,4 +452,98 @@ it("letting go over a thread that went away during the hold does nothing", async
   await expect.element(page.getByText(/^Nest under/)).not.toBeInTheDocument();
   expect(savedPlaces()).toEqual({});
   expect(sent()).toEqual([]);
+});
+
+const pinned = (thread: FakeThread): FakeThread => ({
+  ...thread,
+  shell: { pinnedAt: DateTime.makeUnsafe("2026-01-01T00:00:00.000Z"), pinOrderKey: "a5" },
+});
+
+it("a pinned thread held over another says why it stays, and can be unpinned and nested", async () => {
+  localStorage.clear();
+  using _nesting = freshNesting();
+  const open = threadWithHistory("open", 1);
+  const boss = threadWithHistory("boss", 1);
+  const mine = pinned(threadWithHistory("mine", 1));
+  using _environment = installFakeEnvironment([open, boss, mine], { acceptCommands: true });
+  await page.viewport(1400, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/${open.id}`);
+  await vi.waitFor(() => expect(rowOf(mine.id)).not.toBeNull());
+  const redPin = () => rowOf(mine.id).querySelector("[data-pin-refused]");
+  const why = page.getByText("Pinned threads can't be nested");
+
+  const [from, target] = [centerOf(rowOf(mine.id)), centerOf(rowOf(boss.id))];
+  await dragTo(from, target);
+  await expect.element(why).toBeVisible();
+  expect(redPin()).not.toBeNull();
+  // Moved on, it is a plain drag again.
+  await mouse("mouseMoved", centerOf(rowOf(open.id)), true);
+  await expect.element(why).not.toBeInTheDocument();
+  expect(redPin()).toBeNull();
+  await userEvent.keyboard("{Escape}");
+  await mouse("mouseReleased", centerOf(rowOf(open.id)), false);
+  await vi.waitFor(() => expect(centerOf(rowOf(mine.id))).toEqual(from));
+
+  await dragTo(from, target);
+  await expect.element(why).toBeVisible();
+  await mouse("mouseReleased", target, false);
+  await expect.element(page.getByRole("button", { name: "Unpin and nest" })).toBeVisible();
+  expect(redPin()).not.toBeNull();
+  expect(sent()).toEqual([]);
+  await page.getByRole("button", { name: "Unpin and nest" }).click();
+  await vi.waitFor(() => expect(sent()).toEqual(["thread.unpin"]));
+  await vi.waitFor(() => expect(rowOf(mine.id)?.closest("[data-nested-rows]")).toBeTruthy());
+  expect(redPin()).toBeNull();
+});
+
+it("Nest under… in the menu finds a thread by name, and offers a pinned one the way out", async () => {
+  localStorage.clear();
+  using _nesting = freshNesting();
+  const open = threadWithHistory("open", 1);
+  const boss = { ...threadWithHistory("boss", 1), group: { id: "crew", name: "Crew" } };
+  const other = threadWithHistory("other", 1);
+  const mine = pinned(threadWithHistory("mine", 1));
+  using _environment = installFakeEnvironment([open, boss, other, mine], {
+    settings: { threadGroupsEnabled: true },
+    acceptCommands: true,
+  });
+  await page.viewport(1400, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/${open.id}`);
+  await vi.waitFor(() => expect(rowOf(mine.id)).not.toBeNull());
+  await userEvent.click(rowOf(mine.id), { button: "right" });
+  await page.getByRole("menuitem", { name: "Unpin and nest under…" }).click();
+  await page.getByPlaceholder("Search threads").fill("Crew");
+  await expect.element(page.getByRole("option")).toHaveLength(1);
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(sent()).toEqual(["thread.unpin", "thread.group.set"]));
+  await vi.waitFor(() => expect(rowOf(mine.id)?.closest("[data-nested-rows]")).toBeTruthy());
+
+  // One Undo, for all of it.
+  await page.getByRole("button", { name: "Undo" }).click();
+  await vi.waitFor(() =>
+    expect(sent()).toEqual(["thread.unpin", "thread.group.set", "thread.group.set", "thread.pin"]),
+  );
+  expect(dispatchedCommands().at(-1)).toMatchObject({ orderKey: "a5" });
+  expect(savedPlaces()).toEqual({});
+});
+
+it("a drag in the Inbox says that nothing moves there, also with the message box in focus", async () => {
+  localStorage.clear();
+  localStorage.setItem("tkstang:inbox:idle", "true");
+  using _nesting = freshNesting();
+  using _environment = installFakeEnvironment([
+    threadWithHistory("open", 1),
+    threadWithHistory("other", 1),
+  ]);
+  await page.viewport(1400, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/open`);
+  await page.getByRole("button", { name: /^Sidebar Inbox/ }).click();
+  await vi.waitFor(() => expect(rowOf("other")).not.toBeNull());
+  await userEvent.click(document.querySelector(".composer-tiptap")!);
+  const from = centerOf(rowOf("other"));
+  const hint = page.getByText("Nothing moves by dragging in the Inbox");
+  await dragTo(from, { ...from, y: from.y + 60 });
+  await expect.element(hint).toBeVisible();
+  await mouse("mouseReleased", from, false);
+  await expect.element(hint).not.toBeInTheDocument();
 });

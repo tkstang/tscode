@@ -3,9 +3,9 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   canPutInside,
   decodeGroupLinks,
-  lendToPinned,
   liveGroupLinks,
   nestGroups,
+  pinnedHeadings,
   withGroupLink,
   withKeysInPlace,
   withoutGroupLinkChange,
@@ -17,8 +17,8 @@ const t = (key: string, group?: string) => ({
   ...(group ? { group: { id: group, name: group } } : {}),
 });
 type Row = ReturnType<typeof t>;
-const nest = (threads: Row[], away: Row[] = [], elsewhere: string[] = []) =>
-  nestGroups({ threads, links: { models: "compute" }, away, elsewhere: new Set(elsewhere) });
+const nest = (threads: Row[], away: Row[] = []) =>
+  nestGroups({ threads, links: { models: "compute" }, away });
 const keys = (rows: readonly Row[]) => rows.map((row) => row.key);
 
 describe("group links", () => {
@@ -80,71 +80,74 @@ describe("nestGroups", () => {
     ]);
   });
 
-  it("lists it by itself when the outer group isn't there, or lists in another section", () => {
+  it("lists it by itself when the outer group isn't there", () => {
     const threads = [t("m1", "models"), t("x")];
     expect(nest(threads).inner.size).toBe(0);
-    expect(nest(threads, [t("c1", "compute")], ["compute"]).inner.size).toBe(0);
     expect(nest(threads).threads).toBe(threads);
   });
 });
 
-describe("lendToPinned", () => {
-  const [c1, x, y, m1, o1] = [
+it("keeps an outer group in its place in Pinned while its own threads are away", () => {
+  const [c1, x, m1, m2, y] = [
     t("c1", "compute"),
     t("x"),
-    t("y"),
     t("m1", "models"),
-    t("o1", "other"),
+    t("m2", "models"),
+    t("y"),
   ];
-  const lend = (pinned: Row[], away: Row[] = [], active = [o1, m1]) => {
-    const result = lendToPinned({
-      pinned,
-      active,
-      links: { models: "compute" },
-      away,
-      places: [x, c1, y],
-    });
-    return [keys(result.pinned), keys(result.active), keys(result.lent)];
-  };
+  const listed = (places: Row[]) =>
+    keys(
+      nestGroups({
+        threads: places.filter((thread) => thread !== c1),
+        links: { models: "compute" },
+        away: [c1],
+        places,
+      }).threads,
+    );
+  expect(listed([c1, x, m1, m2, y])).toEqual(["m1", "m2", "x", "y"]);
+  expect(listed([m1, m2, x, c1, y])).toEqual(["x", "m1", "m2", "y"]);
+  expect(listed([m1, m2, x, c1])).toEqual(["x", "m1", "m2"]);
+});
 
-  it("lists a group where its outer one stands, also while that one's threads are away", () => {
-    expect(lend([x, c1, y])).toEqual([["x", "c1", "y", "m1"], ["o1"], ["m1"]]);
-    expect(lend([x, y], [c1])).toEqual([["x", "m1", "y"], ["o1"], ["m1"]]);
+it("keeps outer groups whose threads are away in their order, before a plain row of a subgroup", () => {
+  const [a1, b1, a, b, s1, x] = [
+    t("a1", "a"),
+    t("b1", "b"),
+    t("a-sub", "sub-a"),
+    t("b-sub", "sub-b"),
+    t("s1", "storage"),
+    t("x"),
+  ];
+  const result = nestGroups({
+    threads: [b, a, s1, x],
+    links: { "sub-a": "a", "sub-b": "b", storage: "a" },
+    away: [a1, b1],
+    places: [b, a, a1, b1, s1, x],
+    hasHeading: (id) => id !== "storage",
   });
+  expect(keys(result.threads)).toEqual(["a-sub", "b-sub", "s1", "x"]);
+});
 
-  it("keeps pinned inner groups before lent ones while the outer one's threads are away", () => {
-    const p1 = t("p1", "disks");
-    const lendAll = (pinned: Row[], away: Row[]) =>
-      keys(
-        lendToPinned({
-          pinned,
-          active: [m1],
-          links: { models: "compute", disks: "compute" },
-          away,
-          places: [x, c1, y, p1],
-        }).pinned,
-      );
-    expect(lendAll([x, c1, y, p1], [])).toEqual(["x", "c1", "y", "p1", "m1"]);
-    expect(lendAll([x, y, p1], [c1])).toEqual(["x", "p1", "m1", "y"]);
+it("in Pinned, only a group with several pinned threads has a heading, inside its outer one", () => {
+  const [c1, m1, m2, o1, x] = [
+    t("c1", "compute"),
+    t("m1", "models"),
+    t("m2", "models"),
+    t("o1", "other"),
+    t("x"),
+  ];
+  const links = { models: "compute" };
+  expect([...pinnedHeadings([c1, m1, o1, x], links)]).toEqual([]);
+  const headings = pinnedHeadings([x, o1, m1, m2, c1], links);
+  expect([...headings].toSorted()).toEqual(["compute", "models"]);
+  const result = nestGroups({
+    threads: [x, o1, m1, m2, c1],
+    links: { ...links, other: "compute" },
+    away: [],
+    hasHeading: (id) => headings.has(id),
   });
-
-  it("lists outer groups that are both away in their own order, not that of what they hold", () => {
-    const s1 = t("s1", "site");
-    const d1 = t("d1", "drafts");
-    const result = lendToPinned({
-      pinned: [x],
-      active: [d1, m1],
-      links: { models: "compute", drafts: "site" },
-      away: [c1, s1],
-      places: [c1, s1, x],
-    });
-    expect(keys(result.pinned)).toEqual(["m1", "d1", "x"]);
-  });
-
-  it("lends nothing when the outer group isn't in Pinned", () => {
-    expect(lend([x, y])).toEqual([["x", "y"], ["o1", "m1"], []]);
-    expect(lend([x, y], [], [c1, m1])).toEqual([["x", "y"], ["c1", "m1"], []]);
-  });
+  expect(keys(result.threads)).toEqual(["x", "o1", "m1", "m2", "c1"]);
+  expect(result.inner.get("compute")?.map(({ id }) => id)).toEqual(["models"]);
 });
 
 it("reorders siblings in the places they hold", () => {

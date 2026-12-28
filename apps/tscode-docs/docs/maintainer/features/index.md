@@ -16,6 +16,8 @@ to check after an update. Read the page before changing the feature, and change 
 - [Sidebar Inbox](sidebar-inbox.md) - Just requests and blocked threads, with a Space of its own.
 - [Needs Input](needs-input.md) - The section for threads waiting on an answer or approval, and why they go back to their place.
 - [Blocked threads](reply-asks.md) - Finding threads that asked for something in a reply, without a question card.
+- [Needs you card in chat](needs-card.md) - The needs an agent's reply closes with, as a card whose answers go out as one message.
+- [Needs you panel](needs-you-panel.md) - The questions agents leave open, above the message box until the user answers them.
 - [Working shelf slots](working-shelf-slots.md) - Every working thread in one place, with its place in the list kept.
 - [Sidebar attention, hidden threads and filters](sidebar-attention.md) - Status totals, unread marks, rules that hide threads, nicknames and the Automations Space.
 - [Every Space](every-space.md) - Switches that bring other Spaces' waiting, blocked or working threads into the open one.
@@ -23,9 +25,11 @@ to check after an update. Read the page before changing the feature, and change 
 ### Keep threads apart
 
 - [Spaces](spaces.md) - Named sets of projects, groups and threads, and how the sidebar shows one at a time.
-- [Publish Spaces](mobile-spaces.md) - How one desktop profile shares permanent Spaces with a phone.
+- [The shared copy of your Spaces](mobile-spaces.md) - What Macs and a phone share through the private service.
 - [Two versions](two-versions.md) - T3's version and TS Code's, shown apart, with a warning when they differ.
-- [Follow another Mac](follow-spaces.md) - How a second desktop shows the Spaces one Mac publishes.
+- [Follow your other Macs](follow-spaces.md) - How a desktop only shows the shared Spaces.
+- [Edit Spaces on each Mac](edit-spaces.md) - How several Macs change the same Spaces, also offline.
+- [Pinned](pinned-only.md) - A heading for Pinned, and only the pinned threads under it.
 - [Superpins](superpin.md) - Keep a thread at the top of Pinned while its usual row follows the work.
 - [Groups inside groups](group-nesting.md) - Two levels of thread groups: how they list, fold and move, and where the link is kept.
 - [Proposed Spaces in chat](space-proposals.md) - A box in a chat message that lists Space changes an agent suggests, with Apply and Undo.
@@ -37,6 +41,8 @@ to check after an update. Read the page before changing the feature, and change 
 
 - [Calm sidebar](sidebar-calm.md) - Calm and Zen rows, and status marks that can be clicked.
 - [Sorting and folding the sidebar](sidebar-sort.md) - Orders for the list, and folding every group at once.
+- [Sidebar icons](sidebar-icons.md) - The order of the icons at the bottom, and which ones are in the More menu.
+- [Header logo](header-logo.md) - The TS logo at the top of the sidebar, and its color.
 - [Nested threads](thread-nesting.md) - Threads listed under the thread that started them, and dragging them in and out.
 - [Captains](captains-list.md) - The hat in the footer that lists coordinating threads with their reports.
 - [Metas in the sidebar](metas-view.md) - Only the threads that belong to Metas, by Meta or in their groups.
@@ -63,6 +69,10 @@ to check after an update. Read the page before changing the feature, and change 
 - [Home Reader](home-reader.md) - Waiting sessions from other coding apps in Home's Inbox.
 - [Metas panels](metas-panels.md) - Read a thread’s Meta and browse its files beside the chat.
 - [Home](home.md) - What Home may list, opening it at startup, and its history.
+
+### In the browser
+
+- [Browser side panel](side-panel.md) - An extension that chats with T3 beside the page you are on, and what its threads start with.
 
 ### Across features
 

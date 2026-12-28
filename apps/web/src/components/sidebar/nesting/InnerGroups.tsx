@@ -1,5 +1,11 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
-import { ArrowDownIcon, ArrowUpIcon, CornerDownRightIcon, CornerLeftUpIcon } from "lucide-react";
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  CornerDownRightIcon,
+  CornerLeftUpIcon,
+  FolderTreeIcon,
+} from "lucide-react";
 import type { ReactNode, SyntheticEvent } from "react";
 
 import { cn } from "~/lib/utils";
@@ -58,6 +64,8 @@ export interface GroupPlacement {
   readonly outerName: string | null;
   readonly canMoveUp: boolean;
   readonly canMoveDown: boolean;
+  /** Null where a group can't hold another: inside one itself, or with no thread to put in it. */
+  readonly onNewSubgroup: (() => void) | null;
   readonly onPutInside: (outerId: string) => void;
   readonly onTakeOut: () => void;
   readonly onMove: (step: -1 | 1) => void;
@@ -77,6 +85,12 @@ export function GroupPlacementItems({ placement }: { readonly placement: GroupPl
         <ArrowDownIcon />
         Move down
       </MenuItem>
+      {placement.onNewSubgroup === null ? null : (
+        <MenuItem onClick={placement.onNewSubgroup}>
+          <FolderTreeIcon />
+          New subgroup…
+        </MenuItem>
+      )}
       {choices.length > 0 ? (
         <MenuSub>
           <MenuSubTrigger>

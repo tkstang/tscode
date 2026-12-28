@@ -419,6 +419,21 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("zen normal one line rows compact sidebar moon"), CUSTOM_T3_LABEL],
   },
   {
+    id: "sidebar-logo",
+    title: msg("Logo"),
+    to: "/settings/sidebar",
+    searchTerms: [msg("ts mark header brand color green text"), CUSTOM_T3_LABEL],
+  },
+  {
+    id: "sidebar-icons",
+    title: msg("Sidebar icons"),
+    to: "/settings/sidebar",
+    searchTerms: [
+      msg("reorder arrange footer icons more menu home inbox captains metas voice usage wrapped"),
+      CUSTOM_T3_LABEL,
+    ],
+  },
+  {
     id: "sidebar-every-space",
     title: msg("Every Space"),
     to: "/settings/sidebar",
@@ -449,10 +464,13 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("swipe trackpad gesture switch spaces keyboard"), CUSTOM_T3_LABEL],
   },
   {
-    id: "publish-spaces",
-    title: msg("Publish Spaces"),
+    id: "share-spaces",
+    title: msg("Share Spaces between your Macs"),
     to: "/settings/spaces",
-    searchTerms: [msg("phone sync snapshot endpoint write token"), CUSTOM_T3_LABEL],
+    searchTerms: [
+      msg("phone sync publish follow edit off endpoint read write token"),
+      CUSTOM_T3_LABEL,
+    ],
   },
   {
     id: "home-reader-endpoint",

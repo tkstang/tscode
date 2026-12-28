@@ -1,9 +1,7 @@
 import { parseSpaceSnapshot, type SpaceSnapshot } from "@tscode/shared/mobile-spaces/snapshot";
-import type { SuperpinsDocument } from "@tscode/shared/mobile-spaces/superpins";
-import type { GroupLinksDocument } from "@tscode/shared/mobile-spaces/groupLinks";
+import type { SpaceDocument } from "@tscode/shared/mobile-spaces/spaceEditing";
 import type { ProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import { publisherEndpoint } from "@tscode/shared/mobile-spaces/endpoint";
-import * as Hex from "effect/encoding/Hex";
 import * as Equal from "effect/Equal";
 import type { SidebarSpace, SidebarSpacesState } from "./sidebarSpaces.logic";
 import { splitStoredSpaces } from "./spaceDots.logic";
@@ -67,69 +65,38 @@ export function storedSpaceSnapshot(
   });
 }
 
-export { publisherEndpoint };
+export interface SpaceService {
+  readonly endpoint: string;
+  readonly token: string;
+}
+
+/** What he typed, or null when it can't be a service's address and token. */
+export function parseService({ endpoint, token }: SpaceService): SpaceService | null {
+  const url = publisherEndpoint(endpoint);
+  return url && /^[a-zA-Z0-9._~+/-]+=*$/.test(token) ? { endpoint: url, token } : null;
+}
 
 /** The service keeps group links apart: iPhone builds reject a snapshot with fields they don't know. */
-export type SpaceDocument = "spaces" | "groups" | "superpins";
-
 export function documentUrl(endpoint: string, name: SpaceDocument) {
   return new URL(`/${name}`, endpoint).href;
 }
 
-interface PublishAttempt {
-  readonly last: string;
-  readonly force?: boolean;
-  readonly save: (checkpoint: string) => void;
-  readonly readProfile: () => Promise<{ endpoint: string; token: string } | null>;
-  readonly signal: AbortSignal;
-  readonly stale: () => boolean;
-  readonly sending: () => void;
-}
+export const MAX_DOCUMENT_BYTES = 1024 * 1024;
 
-export async function publishSpaceSnapshot(snapshot: SpaceSnapshot, attempt: PublishAttempt) {
-  if (snapshot.spaces.length === 0 && attempt.last === "new") return "empty";
-  return publishDocument("spaces", snapshot, attempt);
-}
-
-/** Sends nothing until there is a first link, so a new profile can't clear the published ones. */
-export async function publishGroupLinks(
-  outer: GroupLinksDocument["outer"],
-  attempt: PublishAttempt,
-) {
-  if (Object.keys(outer).length === 0 && attempt.last === "new") return "published";
-  return publishDocument("groups", { version: 1, outer }, attempt);
-}
-
-export async function publishSuperpins(threadKeys: readonly string[], attempt: PublishAttempt) {
-  if (threadKeys.length === 0 && attempt.last === "new") return "published";
-  return publishDocument("superpins", { version: 1, threadKeys }, attempt);
-}
-
-async function publishDocument(
+/** Null without an answer. The service may have taken the document all the same. */
+export function putDocument(
+  profile: SpaceService,
   name: SpaceDocument,
-  value: SpaceSnapshot | GroupLinksDocument | SuperpinsDocument,
-  attempt: PublishAttempt,
-) {
-  const { last, signal } = attempt;
-  const body = JSON.stringify(value);
-  const bytes = new TextEncoder().encode(body);
-  if (bytes.byteLength > 1024 * 1024) return "oversized";
-  const fingerprint = Hex.encode(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
-  if (attempt.stale()) return null;
-  if (!attempt.force && fingerprint === last) return "published";
-  const profile = await attempt.readProfile();
-  if (attempt.stale()) return null;
-  if (!profile || !publisherEndpoint(profile.endpoint)) return "storage";
-
-  // A lost response may still have replaced the remote document. Even reverting
-  // to the last acknowledged value must send again after an uncertain PUT.
-  attempt.save("pending");
-  attempt.sending();
-  const response = await fetch(documentUrl(profile.endpoint, name), {
+  body: string,
+  signal: AbortSignal,
+  headers: Readonly<Record<string, string>> = {},
+): Promise<Response | null> {
+  return fetch(documentUrl(profile.endpoint, name), {
     method: "PUT",
     headers: {
       "Content-Type": "application/json",
       Authorization: "Bearer " + profile.token,
+      ...headers,
     },
     redirect: "error",
     credentials: "omit",
@@ -138,10 +105,4 @@ async function publishDocument(
     signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
     body,
   }).catch(() => null);
-  if (signal.aborted) return null;
-  if (response?.ok && !response.redirected) {
-    attempt.save(fingerprint);
-    return "published";
-  }
-  return response && response.status < 500 ? "rejected" : "unavailable";
 }

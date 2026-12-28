@@ -6,11 +6,11 @@ Set these environment variables privately before launching.
 
 - `SPACES_FILE` is an absolute file path in an existing private directory outside the checkout. Group links and superpins are kept beside it, in `spaces.groups.json` and `spaces.superpins.json` for `spaces.json`.
 - `SPACES_READ_TOKEN` and `SPACES_WRITE_TOKEN` are distinct, fixed secrets. Generate each independently with `openssl rand -hex 32` and store them securely.
-- `SPACES_ORIGINS` is a comma-separated list of exact browser origins (scheme, host and optional port, no trailing slash). Include `t3code://app` for the packaged desktop publisher. The desktop shell can strip its Origin header, so this also allows Chromium to accept the reply in that window. By default only requests without an Origin header are accepted.
+- `SPACES_ORIGINS` is a comma-separated list of exact browser origins (scheme, host and optional port, no trailing slash). Include `t3code://app` for the packaged desktop app. The desktop shell can strip its Origin header, so this also allows Chromium to accept the reply in that window. By default only requests without an Origin header are accepted.
 - `SPACES_PORT` defaults to 8787. The listener binds only to 127.0.0.1. Use private HTTPS for remote access and keep authorization headers out of logs.
 
 Launch with `node fork/mobile-sync/server.ts`. Send credentials as `Authorization: Bearer <token>`.
-The publisher uses the write token for `PUT /spaces` with a complete version 1 JSON snapshot
+The desktop app uses the write token for `PUT /spaces` with a complete version 1 JSON snapshot
 (up to 1 MiB). Success returns 204. A changed document is replaced in one step
 by a file with mode 0600. Sending the same content again leaves the file and its mode alone.
 Invalid or oversized uploads return 400 or 413 and preserve the previous snapshot.
@@ -37,7 +37,7 @@ Then use `server.mjs` and `restore.mjs` wherever this page names the `.ts` files
 ## Versions
 
 Each of the three documents has a version of its own, so an app can make sure it doesn't overwrite a change it
-hasn't seen. No released app sends these headers yet. Apps that don't know them keep working, and the JSON is the same.
+hasn't seen. The app sends these headers while **Edit** is chosen in Settings › Spaces. Apps that don't know them keep working, and the JSON is the same.
 
 | Request | Headers                                                                                                       | Answer                                                                                                                                                                                                                                                                                                                                                            |
 | ------- | ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

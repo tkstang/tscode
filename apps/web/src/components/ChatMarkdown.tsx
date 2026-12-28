@@ -278,6 +278,8 @@ interface ChatMarkdownProps {
   renderInsights?: boolean;
   speechOffsets?: boolean;
   previewMarkdownFences?: boolean;
+  /** custom: what a message closes with, inside it so a copied selection covers both (tkstang/needs-card) */
+  footer?: ReactNode;
   /** Compact markdown transforms remove blocks before rendering inside a label. */
   inline?: boolean;
   text: string;
@@ -2660,6 +2662,7 @@ function ChatMarkdown({
   extensions = NO_EXTENSIONS,
   renderInsights = false,
   speechOffsets = false,
+  footer,
   ...props
 }: ChatMarkdownProps) {
   const { isStreaming, streamingId } = props;
@@ -2750,6 +2753,7 @@ function ChatMarkdown({
       onDoubleClick={selectInlineCode}
     >
       <ChatMarkdownRendererContext value={componentState}>{sources}</ChatMarkdownRendererContext>
+      {footer}
       {localMediaPreview ? (
         <ExpandedImageDialog preview={localMediaPreview} onClose={closeLocalMediaPreview} />
       ) : null}

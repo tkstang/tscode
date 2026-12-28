@@ -177,6 +177,7 @@ import {
 } from "@t3tools/client-runtime/environment";
 import { formatModelSlugName, resolveSelectableModel } from "@t3tools/shared/model";
 import { projectScriptCwd, resolveProjectScripts } from "@t3tools/shared/projectScripts";
+import { usePanelSettings } from "../extensionPanel/panelSettings";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { orchestrationV2WorktreePending } from "@t3tools/shared/orchestrationV2ThreadError";
@@ -466,6 +467,8 @@ import {
 } from "./ChatView.logic";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { useComposerHandleContext } from "../composerHandleContext";
+import { useNeedsReply } from "./chat/needsCard/needsReply";
+import { NeedsYouPanel } from "../needsYou/NeedsYouPanel";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { assetEnvironment } from "../state/assets";
 import {
@@ -1218,8 +1221,11 @@ export default function ChatView(props: ChatViewProps) {
   const [, setThreadErrorBannerDismissTick] = useState(0);
   const threadErrorIsServerRuntimeError =
     localServerError === null && visibleThreadError === serverRuntime?.lastError;
-  const defaultRuntimeMode = resolveProjectSettings(settings, activeThread?.projectId ?? null)
-    .settings.defaultRuntimeMode;
+  // custom: the browser side panel's own access level for new threads (tkstang/side-panel)
+  const [{ accessLevel }] = usePanelSettings();
+  const defaultRuntimeMode =
+    accessLevel ??
+    resolveProjectSettings(settings, activeThread?.projectId ?? null).settings.defaultRuntimeMode;
   const runtimeMode =
     composerRuntimeMode ??
     (isServerThread ? activeThread?.runtimeMode : undefined) ??
@@ -1838,6 +1844,14 @@ export default function ChatView(props: ChatViewProps) {
     ...steerInput,
     stopRequested:
       steerInput.activeRunId != null && stopRequestedRunIds.includes(steerInput.activeRunId),
+  });
+  // custom: answers from the card under a reply (tkstang/needs-card)
+  const needsReply = useNeedsReply({
+    threadRef: routeThreadRef,
+    composerRef,
+    running: phase === "running" || phase === "connecting",
+    canSteer,
+    boxTaken: activePendingUserInput !== null || queuedRunEdit.isEditing,
   });
   const isWorking = deriveTimelineWorking({
     phase,
@@ -4412,6 +4426,8 @@ export default function ChatView(props: ChatViewProps) {
                   onRevertToTurnCount={onRevertTimelineTurnStable}
                   onUseArtifactTemplate={insertArtifactTemplateStable}
                   onSendAppMessage={sendAppMessageStable}
+                  // custom: (tkstang/needs-card)
+                  {...(isServerThread && !isProviderSubagent ? { needsReply } : {})}
                   isRevertingCheckpoint={isRevertingCheckpoint}
                   onImageExpand={onExpandTimelineImageStable}
                   onFileOpen={openFileAttachmentStable}
@@ -4499,6 +4515,14 @@ export default function ChatView(props: ChatViewProps) {
                         "in-data-[mobile-composer-route-transition=true]:[view-transition-name:t3-mobile-composer]",
                     )}
                   >
+                    {/* custom: (tkstang/needs-you-panel) */}
+                    <NeedsYouPanel
+                      threadRef={isServerThread ? activeThreadRef : null}
+                      reply={
+                        composerMounted && canOperateThread ? needsReply(routeThreadRef) : null
+                      }
+                      onOpenThread={onOpenRelatedThreadStable}
+                    />
                     <ChildThreadApprovals
                       threadRef={activeThreadRef}
                       onOpenThread={onOpenRelatedThreadStable}

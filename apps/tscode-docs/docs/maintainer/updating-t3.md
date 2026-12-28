@@ -19,6 +19,8 @@ can't go back to match an older build. To keep the gap short:
   **View → Restore Bundled Frontend** always matches; he then has to pick the `ts-code` folder again.
 - Read the version that was installed. If it is newer than the one merged, merge that tag too: it is a small step.
 - Finish with step 4 and install the build. He picks nothing: the folder is the same one.
+- That install also updates the [browser side panel](features/side-panel.md#building-and-updating) on each Mac that has one.
+  See that it says so.
 
 1. `fork/dry-run.sh <tag>` shows what will conflict. The daily check does the same for the newest nightly, in the
    issue "Nightly dry run".

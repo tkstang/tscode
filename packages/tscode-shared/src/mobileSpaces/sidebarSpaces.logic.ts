@@ -13,7 +13,7 @@ export {
  */
 
 export const ALL_SPACE_ID = "all";
-/** The built-in Automations Space. Its colon keeps it apart from any id `makeSpaceId` makes. */
+/** The built-in Automations Space. Its colon keeps it apart from ids older builds made from names. */
 export const AUTOMATIONS_SPACE_ID = "builtin:automations";
 
 export interface SidebarSpace {
@@ -416,20 +416,6 @@ export function stepSpace(
   if (activeId === null) return direction < 0 ? ALL_SPACE_ID : (order[1] ?? null);
   const index = order.indexOf(activeId);
   return index < 0 ? ALL_SPACE_ID : (order[index + direction] ?? null);
-}
-
-export function makeSpaceId(name: string, existing: ReadonlyArray<SidebarSpace>): string {
-  const base =
-    name
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "") || "space";
-  const taken = new Set([ALL_SPACE_ID, ...existing.map((space) => space.id)]);
-  if (!taken.has(base)) return base;
-  let suffix = 2;
-  while (taken.has(`${base}-${suffix}`)) suffix += 1;
-  return `${base}-${suffix}`;
 }
 
 /**

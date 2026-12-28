@@ -209,6 +209,9 @@ import {
 } from "../../lib/attachmentUploadQueue";
 import { attachmentUploadBlockReason } from "../../lib/attachmentUploadState";
 import { useDictationShortcut } from "../../speech/useDictationShortcut";
+// custom: the browser side panel (tkstang/side-panel)
+import { AttachPageButton } from "../../extensionPanel/AttachPageButton";
+import { isExtensionPage } from "../../extensionPanel/extensionPage";
 // custom: voice mode (tkstang/voice)
 import { VoiceModeThreadButton } from "../voiceMode/VoiceModeThreadButton";
 import { useDictationSubmissionShortcut } from "../../speech/useDictationSubmissionShortcut";
@@ -3505,6 +3508,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       : expandedControlsIconOnlyBlockCount;
   const composerControls = (
     <RuntimeModeLimitsTargetContext value={runtimeModeLimitsFor}>
+      {/* custom: the browser side panel (tkstang/side-panel) */}
+      {isExtensionPage ? <AttachPageButton target={composerDraftTarget} /> : null}
       <ComposerControlsBar
         environmentId={environmentId}
         workspaceCwd={gitCwd}

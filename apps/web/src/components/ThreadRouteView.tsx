@@ -21,6 +21,9 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "
 import { SidebarInset } from "./ui/sidebar";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { isElectron } from "../env";
+// custom: the browser side panel (tkstang/side-panel)
+import { isExtensionPage } from "../extensionPanel/extensionPage";
+import { PanelThreadPending } from "../extensionPanel/PanelThreadPending";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
 import { useThreadPopout } from "../threadPopoutStore";
 import { useAnyEnvironmentHiding, useQuietThreadShell } from "../state/entities";
@@ -274,6 +277,10 @@ export function ThreadRouteView({
         routeKind="server"
       />
     );
+  }
+
+  if (isExtensionPage && view === null && redirect === null && target.kind === "server") {
+    view = <PanelThreadPending environmentId={target.threadRef.environmentId} />;
   }
 
   return (

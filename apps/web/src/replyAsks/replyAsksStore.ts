@@ -6,7 +6,13 @@ import { create } from "zustand";
 
 import type { SectionMenu } from "../components/sidebar/bulk/openAsSplit";
 import { decodeNeeds } from "@tscode/shared/mobile-spaces/replyNeeds.logic";
+import { markOpenQuestions } from "@tscode/shared/mobile-spaces/openQuestions.logic";
 import { readLocalApi } from "../localApi";
+import {
+  readThreadQuestions,
+  useOpenQuestions,
+  useThreadQuestions,
+} from "../needsYou/openQuestions";
 import {
   isCurrentRecord,
   markReplyAsk,
@@ -52,7 +58,7 @@ function readShown(): boolean {
 interface ReplyAsksState {
   readonly records: ReplyAskRecords;
   readonly unavailable: ReadonlySet<string>;
-  /** Off leaves only real requests in Needs you, and stops reading replies. */
+  /** Off leaves only real requests in Needs you and Home. Rows still say what they need. */
   readonly shown: boolean;
 }
 
@@ -121,12 +127,31 @@ export const replyAskKey = (thread: Pick<EnvironmentThreadShell, "environmentId"
 
 const NO_RECORDS: ReplyAskRecords = {};
 
-/** The threads, with those whose last reply waits on the user marked. */
+/** The sidebar's threads, marked. With blocked threads not shown in Needs you, in their places. */
+export function useSidebarThreadsWithReplyAsks(
+  threads: ReadonlyArray<EnvironmentThreadShell>,
+): ReadonlyArray<EnvironmentThreadShell> {
+  const records = useReplyAsksStore((state) => state.records);
+  const shown = useReplyAsksStore((state) => state.shown);
+  // custom: a question left open counts whatever the switch says (tkstang/needs-you-panel)
+  const questions = useOpenQuestions((state) => state.byThread);
+  const marked = threads.map((thread) => {
+    const key = replyAskKey(thread);
+    return markOpenQuestions(markReplyAsk(thread, records[key], !shown), questions.get(key));
+  });
+  return marked.some((thread, index) => thread !== threads[index]) ? marked : threads;
+}
+
+/** The threads, with those whose last reply waits on the user marked while Needs you lists them. */
 export function useThreadsWithReplyAsks(
   threads: ReadonlyArray<EnvironmentThreadShell>,
 ): ReadonlyArray<EnvironmentThreadShell> {
   const records = useReplyAsksStore((state) => (state.shown ? state.records : NO_RECORDS));
-  const marked = threads.map((thread) => markReplyAsk(thread, records[replyAskKey(thread)]));
+  const questions = useOpenQuestions((state) => state.byThread);
+  const marked = threads.map((thread) => {
+    const key = replyAskKey(thread);
+    return markOpenQuestions(markReplyAsk(thread, records[key]), questions.get(key));
+  });
   return marked.some((thread, index) => thread !== threads[index]) ? marked : threads;
 }
 
@@ -146,9 +171,13 @@ export function useThreadWithReplyAsk(
 ): EnvironmentThreadShell | null;
 export function useThreadWithReplyAsk(thread: EnvironmentThreadShell | null) {
   const record = useReplyAsksStore((state) =>
-    thread === null || !state.shown ? undefined : state.records[replyAskKey(thread)],
+    thread === null ? undefined : state.records[replyAskKey(thread)],
   );
-  return thread === null ? null : markReplyAsk(thread, record);
+  const shown = useReplyAsksStore((state) => state.shown);
+  const questions = useThreadQuestions(thread === null ? null : replyAskKey(thread));
+  return thread === null
+    ? null
+    : markOpenQuestions(markReplyAsk(thread, record, !shown), questions);
 }
 
 type ReplyAskActionId = "reply-ask-dismiss" | "reply-ask-restore";
@@ -156,10 +185,13 @@ type ReplyAskActionId = "reply-ask-dismiss" | "reply-ask-restore";
 /** The row menu's way out of a wrong guess, and back. No item when the reply asks nothing. */
 export function replyAskActions(thread: EnvironmentThreadShell) {
   const key = replyAskKey(thread);
-  const { records, shown } = useReplyAsksStore.getState();
+  const { records } = useReplyAsksStore.getState();
   const record = records[key];
   const item: { id: ReplyAskActionId; label: string } | null =
-    !shown || !isCurrentRecord(thread, record) || !record.asks
+    !isCurrentRecord(thread, record) ||
+    !record.asks ||
+    // custom: its questions list it, whatever its reply says (tkstang/needs-you-panel)
+    readThreadQuestions(key).length > 0
       ? null
       : record.dismissed
         ? { id: "reply-ask-restore", label: "Blocked on me" }

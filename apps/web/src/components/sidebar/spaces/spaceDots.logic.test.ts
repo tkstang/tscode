@@ -163,6 +163,27 @@ describe("the two stored keys", () => {
       decodeSpaceDots(json(dots)),
     );
 
+  it("read back the same after a group is moved to and fro, and once more", () => {
+    const [one, other] = [
+      { ...reading, color: "#111111" },
+      { ...launch, color: "#222222" },
+    ];
+    const moved = ["launch", "reading", "reading"].reduce((now, id) => takeGroups(now, id, taken), [
+      one,
+      other,
+    ] as readonly SidebarSpace[]);
+    const { permanent, dots } = splitStoredSpaces(moved);
+    expect(joinStoredSpaces(permanent, dots)).toEqual(moved);
+
+    // With a second Space it came from, that one doesn't get it back.
+    const more = ["work", "launch", "launch"].reduce((now, id) => takeGroups(now, id, taken), [
+      work,
+      { ...reading },
+      { ...launch, groupIds: ["launch"] },
+    ] as readonly SidebarSpace[]);
+    expect(more.filter((space) => space.groupIds?.includes("launch"))).toHaveLength(1);
+  });
+
   it("come back whole after an older build, which never sees a temporary Space", () => {
     expect(permanent.map((space) => space.id)).toEqual(["work", "reading", "launch"]);
     // A Space without a color is given one that no other Space has.

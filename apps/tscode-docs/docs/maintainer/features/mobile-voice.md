@@ -48,7 +48,7 @@ They are options that the web client leaves off.
 
 ## Hidden threads
 
-The phone gets the hide rules from [Publish Spaces](mobile-spaces.md). Each session about everything reads them again as
+The phone gets the hide rules from [the shared copy](mobile-spaces.md). Each session about everything reads them again as
 it starts. Until that answer arrives, or without Space sync, only threads that need you come up, which no hide rule
 covers on the desktop either. A cached copy doesn't count, because a thread may have been hidden since. Until then every
 answer about all threads says it is partial, and the phone asks for the rules again every 20 seconds.

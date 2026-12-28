@@ -27,7 +27,7 @@ A captain is a thread whose title starts with `[Capt]` or `[Captain]`, in any le
 sidebar view, opened from the hat (dec_uiz2cztxn3hv). There is no Captains Space and no section for
 them, and they stay in their usual places in the list (dec_j6h7p3nvhi7g).
 
-- **The hat** sits after the [Inbox](sidebar-inbox.md) tray, before the [Metas](metas-view.md) button, and says how many captains need you and how many need approval. Its
+- **The hat** sits after the [Inbox](sidebar-inbox.md) tray, before the [Metas](metas-view.md) button, unless you [arranged the icons](sidebar-icons.md), and says how many captains need you and how many need approval. Its
   mark is indigo when one has a question or is Blocked on a reply, amber when approvals are all that
   wait. It is hidden while no thread is a captain, unless the Captains view is open, and always in a Space window.
 - **A click swaps the list for Captains.** A second click, "‹ Captains" in the Space drop-down's
@@ -47,9 +47,9 @@ them, and they stay in their usual places in the list (dec_j6h7p3nvhi7g).
   to guess which threads belong to a captain.
 - **The status line with the totals of every Space hides in this view,** where it read as a wrong count
   of the list below it. Thomas found both confusing and chose these changes on 2026-12-24
-  (dec_eitxcqyrscqi in `custom-t3`).
+  (dec_eitxcqyrscqi in `tscode`).
 - **Keep it small.** T3 is working on its own coordinator, so Captains gets small, reversible changes only,
-  and no state of its own about who works for whom (dec_tj3hjob67ubh in `custom-t3`).
+  and no state of its own about who works for whom (dec_tj3hjob67ubh in `tscode`).
 
 Agent calls, not decided by Thomas: a captain's link to itself is left out; a linked thread that is
 archived or not loaded shows as a plain link; these rows have no Rename, drag or multi-select, as

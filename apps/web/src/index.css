@@ -295,6 +295,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --color-info: var(--info);
   --color-guest: var(--guest);
   --color-metas: var(--metas);
+  --color-ts-logo: var(--ts-logo);
   --color-guest-foreground: var(--guest-foreground);
   --color-guest-surface: var(--guest-surface);
   --color-destructive-foreground: var(--destructive-foreground);
@@ -1372,6 +1373,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --guest: var(--color-fuchsia-500);
   /* custom: the icon of Metas (tkstang/metas-view) */
   --metas: var(--color-blue-800);
+  /* custom: the TS logo in the sidebar header (tkstang/header-logo) */
+  --ts-logo: var(--color-green-700);
   --guest-foreground: var(--color-fuchsia-600);
   --guest-surface: color-mix(in srgb, var(--guest) 14%, var(--message-surface));
   --success: var(--color-emerald-500);
@@ -1435,6 +1438,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     }
     --guest-foreground: var(--color-fuchsia-300);
     --metas: var(--color-blue-700);
+    --ts-logo: var(--color-green-500);
     --success-foreground: var(--color-emerald-400);
     --warning-foreground: var(--color-amber-400);
     --warning-surface: color-mix(in srgb, var(--warning) 16%, transparent);

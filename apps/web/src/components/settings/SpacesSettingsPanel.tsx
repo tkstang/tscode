@@ -1,22 +1,41 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
+import { describeDifference } from "@tscode/shared/mobile-spaces/spaceEditing";
 import { ArrowDownIcon, ArrowUpIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { useState } from "react";
+import { cn } from "~/lib/utils";
 import { useSidebarProjectGroups } from "~/hooks/useSidebarProjectGroups";
 import { useQuietThreadShells } from "~/state/entities";
 import { threadIdOfKey } from "../sidebar/spaces/sidebarSpaces.logic";
 import { useSidebarSpacesStore } from "../sidebar/spaces/sidebarSpacesStore";
 import { moveSpaceBy } from "../sidebar/spaces/spaceDots.logic";
+import type { SpaceService } from "../sidebar/spaces/spacePublisher.logic";
+import { useSavedToken } from "../sidebar/spaces/spacePublisherProfile";
+import { followMessages, useSpaceFollow } from "../sidebar/spaces/spaceFollow";
 import {
-  configureSpacePublisher,
-  republishSpaces,
-  usePublisherStatus,
-} from "../sidebar/spaces/spacePublisher";
-import { useSpaceFollow } from "../sidebar/spaces/spaceFollow";
-import { configureSpaceFollower, refreshFollowedSpaces } from "../sidebar/spaces/spaceFollower";
+  canEditSpaces,
+  answerSpaces,
+  describeQuestion,
+  putSpacesBack,
+  spaceEditingMessages,
+  startSpaceEditing,
+  stopSpaceEditing,
+  syncSpaces,
+  useSpaceEditing,
+} from "../sidebar/spaces/spaceEditor";
+import { refreshFollowedSpaces, stopFollowing } from "../sidebar/spaces/spaceFollower";
+import {
+  changeSpaceToken,
+  describeFailure,
+  describeReplacement,
+  followSpaces,
+  forgetSpaceToken,
+  type Replacement,
+} from "../sidebar/spaces/spaceSharing";
 import { Input } from "../ui/input";
 import { SpaceDotChoices } from "../sidebar/spaces/SpaceDotSettings";
 import { Button } from "../ui/button";
+import { Radio, RadioGroup } from "../ui/radio-group";
 import { Switch } from "../ui/switch";
 import { SettingsPageContainer, SettingsSection } from "./settingsLayout";
 
@@ -44,8 +63,7 @@ export function SpacesSettingsPanel() {
       <SpaceDotsSection />
       <AutomationsSpaceSection />
       <SpaceSwitchingSection />
-      <SpacePublisherSection />
-      <SpaceFollowerSection />
+      <SpaceSharingSection />
     </SettingsPageContainer>
   );
 }
@@ -390,177 +408,361 @@ function SpaceSwitchingSection() {
   );
 }
 
-const publishingMessages = {
-  off: "Publishing is off.",
-  waiting: "Waiting for settings to load.",
-  incomplete:
-    "Publishing paused. Reload this window and check your saved Spaces and filters. If they look right, edit a Space to save them again.",
-  empty: "Publishing paused. Add a permanent Space to publish from this profile.",
-  publishing: "Publishing…",
-  published: "Published. Changes will be sent automatically.",
-  unavailable: "Can’t reach the endpoint. Retrying automatically.",
-  rejected: "The endpoint rejected the update. Check its address, permissions and write token.",
-  storage: "Can’t access publishing settings on this device.",
-  invalid:
-    "Enter an HTTPS URL ending in /spaces without credentials, query or fragment, and a valid write token. HTTP is allowed on loopback only.",
-  oversized:
-    "This update exceeds the 1 MiB snapshot limit. Reduce the saved Spaces or filter rules.",
-  unsupported: "Use the desktop app or a secure browser with Web Locks to publish.",
-};
+const MODES = [
+  { mode: "off", name: "Off", does: "This Mac keeps its own Spaces. Nothing is sent or received." },
+  {
+    mode: "follow",
+    name: "Follow",
+    does: "Changes from your other Macs appear here. You can’t change Spaces on this Mac.",
+  },
+  {
+    mode: "edit",
+    name: "Edit",
+    does: "Changes go both ways, also after working offline. If two Macs changed something apart, you choose which copy to keep.",
+  },
+] as const;
+type Mode = (typeof MODES)[number]["mode"];
 
-function SpacePublisherSection() {
+/** What he is trying to turn on, while it isn't yet. */
+interface Attempt {
+  readonly to: Mode | "token";
+  readonly problem?: string | null;
+  readonly replaces?: Replacement;
+  /** What he typed before the question. It is saved only after his yes. */
+  readonly entered?: SpaceService | undefined;
+  readonly asksToken?: boolean;
+}
+
+/** Custom (tkstang/spaces-modes): Off, Follow or Edit, with one saved token for all of them. */
+function SpaceSharingSection() {
   const following = useSpaceFollow((state) => state.following);
-  const { enabled, status } = usePublisherStatus();
-  const [saving, setSaving] = useState(false);
+  const editing = useSpaceEditing((state) => state.on);
+  const saved = useSavedToken((state) => state.endpoint);
+  const [busy, setBusy] = useState(false);
+  const [attempt, setAttempt] = useState<Attempt | null>(null);
+  const mode: Mode = editing ? "edit" : following ? "follow" : "off";
+
+  const run = async (action: () => Promise<Attempt | null | void>) => {
+    setBusy(true);
+    setAttempt((await action()) ?? null);
+    setBusy(false);
+  };
+  const switchTo = async (
+    to: Mode,
+    entered?: SpaceService,
+    agreed?: Replacement,
+  ): Promise<Attempt | null> => {
+    if (to === "off") {
+      await (editing ? stopSpaceEditing() : stopFollowing());
+      return null;
+    }
+    if (!saved && !entered) return { to, asksToken: true };
+    if (to === "edit") {
+      const failed = await startSpaceEditing(entered);
+      const asksToken = !!entered || failed === "readOnly" || failed === "rejected";
+      return failed && { to, asksToken, problem: describeFailure(failed) };
+    }
+    const failed = await followSpaces(entered, agreed);
+    if (typeof failed === "object") return failed && { to, replaces: failed, entered };
+    return { to, asksToken: !!entered || failed === "rejected", problem: followMessages[failed] };
+  };
+
+  if (!window.isSecureContext || !navigator.locks) return null;
   return (
     <SettingsSection
-      id="publish-spaces"
-      title="Publish Spaces"
-      description="Use one profile to send permanent Spaces and their members, project paths, grouping settings, hidden items and rules, the Automations Space setting, group nesting and superpins to a trusted endpoint. This profile saves the write token. Stopping leaves the last published copy in place."
+      id="share-spaces"
+      title="Share Spaces between your Macs"
+      description="Choose what this Mac does. You can switch at any time, and the token stays saved here."
     >
-      <div className="grid gap-3 p-3 text-sm">
-        <p role="status" className="text-muted-foreground">
-          {following
-            ? "Not available while this Mac follows another one."
-            : publishingMessages[status]}
-        </p>
-        {enabled ? (
-          <div className="flex gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={saving || status === "publishing"}
-              onClick={republishSpaces}
-            >
-              Publish now
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost-destructive"
-              disabled={saving}
-              onClick={async () => {
-                setSaving(true);
-                await configureSpacePublisher(null);
-                setSaving(false);
-              }}
-            >
-              Stop and forget token
-            </Button>
-          </div>
-        ) : status !== "unsupported" ? (
-          following ? null : (
+      <div className="grid gap-1 p-2 text-sm">
+        <RadioGroup
+          aria-label="What this Mac does with shared Spaces"
+          value={mode}
+          disabled={busy}
+          onValueChange={(to) => run(() => switchTo(to as Mode))}
+        >
+          {MODES.map(({ mode: each, name, does }) =>
+            each === "edit" && !canEditSpaces() ? null : (
+              <div
+                key={each}
+                className={cn("grid gap-2 rounded-lg p-2.5", each === mode && "bg-accent/50")}
+              >
+                <label className="flex cursor-pointer gap-3">
+                  <Radio className="mt-0.5" value={each} />
+                  <span>
+                    <span className="block font-medium">{name}</span>
+                    <span className="text-muted-foreground">{does}</span>
+                  </span>
+                </label>
+                <div className="grid gap-2 pl-7 empty:hidden">
+                  {each !== mode ? null : each === "follow" ? (
+                    <FollowingStatus busy={busy} />
+                  ) : each === "edit" ? (
+                    <EditingStatus busy={busy} run={run} />
+                  ) : null}
+                  {attempt?.to !== each ? null : attempt.replaces ? (
+                    <ReplaceQuestion
+                      replaces={attempt.replaces}
+                      busy={busy}
+                      onAgree={(agreed) => run(() => switchTo("follow", attempt.entered, agreed))}
+                      onCancel={() => setAttempt(null)}
+                    />
+                  ) : attempt.problem && !attempt.asksToken ? (
+                    <p role="alert">
+                      {stillOn[mode]} {attempt.problem}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+            ),
+          )}
+        </RadioGroup>
+        <details className="px-2.5 py-1 text-muted-foreground">
+          <summary className="cursor-pointer">What is shared</summary>
+          <p className="pt-1">
+            Your Spaces, project grouping, hidden items and rules, the Automations Space setting,
+            groups inside groups and superpins. Temporary Spaces, the open Space and the other
+            options on this page stay this Mac’s. A Mac that never had Spaces takes over the shared
+            ones when you choose Edit, and they replace all of this on it.
+          </p>
+        </details>
+        <div className="border-t px-2.5 pt-3 pb-1.5">
+          {attempt?.asksToken ? (
             <ServiceForm
-              tokenLabel="Write token"
-              submitLabel="Start publishing"
-              onSubmit={configureSpacePublisher}
+              to={attempt.to}
+              // Another service has other Spaces, so its address only changes while this Mac is off.
+              fixed={mode === "off" ? null : saved}
+              saved={saved}
+              problem={attempt.problem}
+              note={attempt.to === "token" ? null : stillOn[mode]}
+              busy={busy}
+              onCancel={() => setAttempt(null)}
+              onSubmit={(entered) =>
+                run(async () => {
+                  const { to } = attempt;
+                  if (to !== "token") return switchTo(to, entered);
+                  const problem = await changeSpaceToken(entered);
+                  return problem === null ? null : { to, asksToken: true, problem };
+                })
+              }
             />
-          )
-        ) : null}
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="min-w-0 flex-1 truncate text-muted-foreground">
+                {saved ? (
+                  <>
+                    <span className="font-medium text-foreground">
+                      {editing ? "Write token saved" : "Token saved"}
+                    </span>{" "}
+                    · {saved.replace(/^https?:\/\//, "")}
+                  </>
+                ) : (
+                  "No token saved"
+                )}
+              </p>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setAttempt({ to: "token", asksToken: true })}
+              >
+                {saved ? "Change" : "Add token"}
+              </Button>
+              {saved ? (
+                <Button
+                  size="sm"
+                  variant="ghost-destructive"
+                  disabled={busy}
+                  onClick={() =>
+                    run(async () => {
+                      const problem = await forgetSpaceToken();
+                      return problem === null ? null : { to: "token", problem };
+                    })
+                  }
+                >
+                  Forget token
+                </Button>
+              ) : null}
+              {attempt?.to === "token" ? <p role="alert">{attempt.problem}</p> : null}
+            </div>
+          )}
+        </div>
       </div>
     </SettingsSection>
   );
 }
 
-const followMessages = {
-  off: "This Mac keeps its own Spaces.",
-  waiting: "Waiting for settings to load.",
-  loading: "Getting the Spaces…",
-  current: "Up to date. Checks every minute while this window is visible.",
-  empty: "Nothing is published there yet. This Mac’s Spaces stay as they are until then.",
-  unavailable: "Can’t reach the endpoint. Showing the last copy and retrying automatically.",
-  rejected: "The endpoint refused. Check its address and the read token. Showing the last copy.",
-  damaged: "The published copy can’t be read by this version. Showing the last good copy.",
-  storage: "Can’t access the settings for following on this device.",
-  invalid:
-    "Enter an HTTPS URL ending in /spaces without credentials, query or fragment, and a valid read token. HTTP is allowed on loopback only.",
+const stillOn: Record<Mode, string> = {
+  off: "Still off.",
+  follow: "Still following.",
+  edit: "Still editing.",
 };
 
-/** Custom (tkstang/follow-spaces): this Mac shows the Spaces another one publishes. */
-function SpaceFollowerSection() {
-  const { following, status } = useSpaceFollow();
-  const publishing = usePublisherStatus((state) => state.enabled);
-  const unsupported = usePublisherStatus((state) => state.status === "unsupported");
-  const [saving, setSaving] = useState(false);
-  if (publishing || unsupported) return null;
+function FollowingStatus({ busy }: { readonly busy: boolean }) {
+  const status = useSpaceFollow((state) => state.status);
+  const last = ["unavailable", "rejected", "damaged"].includes(status);
   return (
-    <SettingsSection
-      id="follow-spaces"
-      title="Follow another Mac"
-      description="Show the Spaces, project grouping, hidden items and rules, groups inside groups and superpins that another Mac publishes. They replace this Mac’s own, and you change them on that Mac. Temporary Spaces, the open Space and the other options on this page stay this Mac’s. Stopping keeps the last copy here."
-    >
-      <div className="grid gap-3 p-3 text-sm">
-        <p role="status" className="text-muted-foreground">
-          {followMessages[status]}
-        </p>
-        {following ? (
-          <div className="flex gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={saving || status === "loading"}
-              onClick={refreshFollowedSpaces}
-            >
-              Check now
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost-destructive"
-              disabled={saving}
-              onClick={async () => {
-                setSaving(true);
-                await configureSpaceFollower(null);
-                setSaving(false);
-              }}
-            >
-              Stop and forget token
-            </Button>
-          </div>
-        ) : (
-          <ServiceForm
-            tokenLabel="Read token"
-            submitLabel="Start following"
-            onSubmit={configureSpaceFollower}
-          />
-        )}
+    <>
+      <p role="status" className={status === "current" ? "text-success-foreground" : undefined}>
+        {followMessages[status]}
+        {last ? " Showing the last copy, and trying again by itself." : null}
+      </p>
+      <div>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={busy || status === "loading"}
+          onClick={() => void refreshFollowedSpaces()}
+        >
+          Check now
+        </Button>
       </div>
-    </SettingsSection>
+    </>
   );
 }
+
+function EditingStatus({
+  busy,
+  run,
+}: {
+  readonly busy: boolean;
+  readonly run: (action: () => Promise<void>) => Promise<void>;
+}) {
+  const { status, question, aside, left } = useSpaceEditing();
+  const asked = question && describeQuestion(question);
+  return (
+    <>
+      <p role="status" className={status === "shared" ? "text-success-foreground" : undefined}>
+        {spaceEditingMessages[status]}
+      </p>
+      {asked ? (
+        <div role="group" aria-label={asked.title} className="grid gap-2">
+          <p>
+            {asked.title}. {asked.text}
+          </p>
+          <div className="flex gap-2">
+            {(["theirs", "mine"] as const).map((side) => (
+              <Button
+                key={side}
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={() => run(() => answerSpaces(side, question))}
+              >
+                {asked[side]}
+              </Button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {aside && status === "shared" ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="min-w-0 flex-1 text-muted-foreground">
+            The copy you didn’t keep last time is still on this Mac.{" "}
+            {describeDifference(aside.mine, aside.theirs)} Using it replaces the whole shared copy.
+          </p>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={() => run(() => putSpacesBack(aside))}
+          >
+            Use it after all
+          </Button>
+        </div>
+      ) : null}
+      {left ? <p role="alert">Editing stays on. {left}</p> : null}
+      <div>
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => run(syncSpaces)}>
+          Check now
+        </Button>
+      </div>
+    </>
+  );
+}
+
+function ReplaceQuestion(props: {
+  readonly replaces: Replacement;
+  readonly busy: boolean;
+  readonly onAgree: (agreed: Replacement) => void;
+  readonly onCancel: () => void;
+}) {
+  const { title, text } = describeReplacement(props.replaces);
+  return (
+    <div role="group" aria-label={title} className="grid gap-2">
+      <p>
+        <span className="font-medium">{title}</span> {text}
+      </p>
+      <div className="flex gap-2">
+        <Button size="sm" variant="outline" disabled={props.busy} onClick={props.onCancel}>
+          Keep this Mac’s
+        </Button>
+        <Button
+          size="sm"
+          variant="destructive-outline"
+          disabled={props.busy}
+          onClick={() => props.onAgree(props.replaces)}
+        >
+          Replace and follow
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+const formTexts = {
+  token: { about: "Follow works with the read token. Edit needs the write token.", submit: "Save" },
+  follow: { about: "Follow needs a token. The read token is enough.", submit: "Start following" },
+  edit: { about: "Edit needs the write token.", submit: "Start editing" },
+};
 
 function ServiceForm(props: {
-  readonly tokenLabel: string;
-  readonly submitLabel: string;
-  readonly onSubmit: (config: { endpoint: string; token: string }) => Promise<void>;
+  readonly to: Attempt["to"];
+  readonly saved: string | null;
+  readonly fixed: string | null;
+  readonly note: string | null;
+  readonly problem: string | null | undefined;
+  readonly busy: boolean;
+  readonly onCancel: () => void;
+  readonly onSubmit: (entered: SpaceService) => void;
 }) {
-  const [saving, setSaving] = useState(false);
+  const { about, submit } = formTexts[props.to === "off" ? "token" : props.to];
   return (
     <form
       autoComplete="off"
       className="grid gap-3"
-      onSubmit={async (event) => {
+      onSubmit={(event) => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
-        setSaving(true);
-        await props.onSubmit({
-          endpoint: String(data.get("endpoint") ?? ""),
+        props.onSubmit({
+          endpoint: props.fixed ?? String(data.get("endpoint") ?? ""),
           token: String(data.get("token") ?? "").trim(),
         });
-        setSaving(false);
       }}
     >
+      {props.problem ? (
+        <p role="alert">
+          {props.note} {props.problem}
+        </p>
+      ) : (
+        <p className="text-muted-foreground">{about}</p>
+      )}
+      {props.fixed ? null : (
+        <label className="grid gap-1">
+          Endpoint URL ending in /spaces
+          <Input
+            name="endpoint"
+            type="url"
+            required
+            defaultValue={props.saved ?? ""}
+            spellCheck={false}
+            autoCapitalize="none"
+            font="mono"
+          />
+        </label>
+      )}
       <label className="grid gap-1">
-        Endpoint URL ending in /spaces
-        <Input
-          name="endpoint"
-          type="url"
-          required
-          spellCheck={false}
-          autoCapitalize="none"
-          font="mono"
-        />
-      </label>
-      <label className="grid gap-1">
-        {props.tokenLabel}
+        {props.to === "edit" ? "Write token" : "Token"}
         <Input
           name="token"
           type="password"
@@ -569,9 +771,12 @@ function ServiceForm(props: {
           spellCheck={false}
         />
       </label>
-      <div>
-        <Button type="submit" size="sm" disabled={saving}>
-          {props.submitLabel}
+      <div className="flex gap-2">
+        <Button type="submit" size="sm" disabled={props.busy}>
+          {submit}
+        </Button>
+        <Button size="sm" variant="outline" disabled={props.busy} onClick={props.onCancel}>
+          Cancel
         </Button>
       </div>
     </form>

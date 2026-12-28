@@ -49,6 +49,8 @@ Right-click selected threads to use **Open N threads as split**, **Mark read (N)
 
 **Delete (N)** is different: it deletes the threads and their conversations for good. T3 asks first, unless you turned that off in its settings.
 
+**New subgroup…** puts the selected threads of one group into a new group inside it. **Nest under…** lists all of them under a thread you pick. If some are pinned it says **Unpin and nest under…**, because pinned threads can't be nested.
+
 ## Do something else with groups
 
 Right-click a heading, or use its ⋯ button:
@@ -56,6 +58,7 @@ Right-click a heading, or use its ⋯ button:
 - **Show only this group** or **Show only these (N)** hides the rest of the list. Click the **Only** button beside the Space's name to show it again.
 - **Add to Space**, **New Space from these (N)** and **New temporary Space from these (N)** file the groups in a [Space](spaces.md).
 - **Collapse** or **Expand**, **Open N threads as split** and **Mark all as read** do what they say. See [Split panes](split-panes.md).
+- **New subgroup…** makes a group inside this one. Give it a name and tick the threads that go in. At least one stays in the outer group.
 - **Settle N finished threads** skips any thread that is working, waiting, snoozed, or has a failure you haven't seen.
 
 ## Good to know

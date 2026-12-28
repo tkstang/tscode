@@ -109,6 +109,8 @@ interface Outline extends NestedOutline {
 const HEADING_STATUS_RANK: Partial<Record<ThreadListStatus, number>> = {
   input: 0,
   approval: 1,
+  // custom: a member that waits without a card, such as a blocked one (tkstang/reply-asks)
+  action: 1.5,
   request: 2,
   limited: 2,
   failed: 3,
@@ -153,12 +155,12 @@ export const outlineSection = (rowId: string) => /^group:([a-z]+):/.exec(rowId)?
 // Snoozed and Settled hold threads set aside, so their groups start collapsed.
 const startsCollapsed = (section: SidebarSection) => section === "snoozed" || section === "settled";
 
-// A saved key is a group toggled away from how its section starts. Pinned and Active cannot
-// list the same group together, so sharing the bare group id preserves the state across
-// pin/unpin and keeps existing saved entries working. Parked shelves keep section-scoped keys
-// so toggling there never collapses or expands the same group above the viewport.
+// A saved key is a group toggled away from how its section starts. The main list has the bare group
+// id, which keeps existing saved entries working. Other sections have keys of their own, so toggling
+// there never collapses or expands the same group elsewhere.
+// custom: Pinned too, since a group can list in both (tkstang/pinned-only)
 function collapseKey(section: SidebarSection, groupId: string) {
-  return startsCollapsed(section) ? `${section}:${groupId}` : groupId;
+  return startsCollapsed(section) || section === "pinned" ? `${section}:${groupId}` : groupId;
 }
 
 // One outline for each group in each section. `toggled` holds collapse keys.
@@ -304,7 +306,7 @@ export function useSidebarOutlines(input: {
     ),
     /** By group id. A group with rows in two sections has two outlines; either names it. */
     groupOutlinesByGroup: new Map(
-      [...outlines.values()].map((outline) => [outline.group.id, outline]),
+      [...emptyOutlines, ...outlines.values()].map((outline) => [outline.group.id, outline]),
     ),
     toggleGroup,
     // A collapsed group still shows the open thread's row, so settling it finds the thread after it.
@@ -348,8 +350,7 @@ export function SidebarThreadGroup(props: {
   const { group, active, members, id, section, innerMembers = NO_THREADS } = props.outline;
   const collapsed = props.outline.folded ?? props.outline.collapsed;
   const isInner = props.outline.outerId !== undefined;
-  // custom: an unpinned group can list in Pinned with its outer one (tkstang/group-nesting)
-  const isPinned = section === "pinned" && !props.outline.lent;
+  const isPinned = section === "pinned";
   const allMembers = innerMembers.length === 0 ? members : [...innerMembers, ...members];
   // Read on every render while the menu shows, so an action never works from an older list.
   const [readsPlacement, setReadsPlacement] = useState(false);

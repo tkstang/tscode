@@ -33,6 +33,9 @@ import { startMainAppLocationTracking } from "./components/sidebar/mainAppLocati
 import { APP_BASE_NAME, APP_DISPLAY_NAME, APP_STAGE_LABEL } from "./branding";
 import { resolveServerBackedAppDisplayName, resolveWindowTitle } from "./branding.logic";
 import { isElectron } from "./env";
+// custom: the browser side panel (tkstang/side-panel)
+import { isExtensionPage } from "./extensionPanel/extensionPage";
+import { startPanelSession } from "./extensionPanel/panelSession";
 import {
   subscribeComposerDraftModelReconciliation,
   subscribeDraftThreadPromotion,
@@ -294,7 +297,10 @@ export function startAppServices(): AppRouter {
   startProviderAuthDelivery();
 
   // Electron loads the app from a file-backed shell, so hash history avoids path resolution issues.
-  const router = getRouter(isElectron ? createHashHistory() : createBrowserHistory());
+  const router = getRouter(
+    isElectron || isExtensionPage ? createHashHistory() : createBrowserHistory(),
+  );
+  if (isExtensionPage) startPanelSession(router);
   // Custom build: the Home page's "Open on start" needs the location this document loaded at.
   captureHomeStartupLocation(router.state.location.pathname);
 

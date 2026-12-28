@@ -25,10 +25,12 @@ import { AddProjectToMachineDialogHost } from "../components/AddProjectToMachine
 import { ThreadHandoffDialogHost } from "../components/chat/ThreadHandoffDialog";
 import { ThreadGroupDialogHost } from "../components/ThreadGroupDialog";
 import { BulkSendDialogHost } from "../components/sidebar/bulk/BulkSendDialog";
+import { NestDialogHost } from "../components/sidebar/nesting/NestDialogs";
+import { NewSpaceDialogHost } from "../components/sidebar/spaces/NewSpaceDialog";
 import { ThreadPopoutHost } from "../components/ThreadPopoutHost";
 import { TsCodeVersionNotice } from "../components/settings/TsCodeVersion";
 import { SpaceFollower } from "../components/sidebar/spaces/spaceFollower";
-import { SpacePublisher } from "../components/sidebar/spaces/spacePublisher";
+import { SpaceEditor } from "../components/sidebar/spaces/spaceEditor";
 // custom: a Space in its own window (tkstang/space-window)
 import { SpaceWindowHost } from "../components/SpaceWindowHost";
 import { VoiceModePanel } from "../components/voiceMode/VoiceModePanel";
@@ -228,6 +230,10 @@ function RootRouteBranch() {
       <ThreadGroupDialogHost />
       {/* custom: one message to several threads (tkstang/bulk-send) */}
       <BulkSendDialogHost />
+      {/* custom: Nest under… and New subgroup… (tkstang/thread-nesting, tkstang/group-nesting) */}
+      <NestDialogHost />
+      {/* custom: New Space… in a thread's Add to Space menu (tkstang/space-threads) */}
+      <NewSpaceDialogHost />
       <GuestShareDialogHost />
       <ThreadHandoffDialogHost />
       <ThreadWorkspaceDialogHost />
@@ -258,8 +264,8 @@ function RootRouteBranch() {
   return (
     <>
       <ChatGptWelcomeCoordinator />
-      <SpacePublisher />
       <SpaceFollower />
+      <SpaceEditor />
       <TsCodeVersionNotice />
       {/* Outside the Welcome/app branch: leaving Welcome remounts that subtree, which would drop
           an activation in flight, such as the one that opens a project from Welcome. */}

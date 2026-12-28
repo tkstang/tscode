@@ -1,7 +1,10 @@
+import { isThreadAwaitingUser } from "@t3tools/client-runtime/state/thread-list";
+import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
 import { RunId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { replyInTextAnswers } from "@tscode/shared/answer-notes";
+import { automationThreadNeedsUser } from "@tscode/shared/mobile-spaces/automationThreads.logic";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -189,6 +192,17 @@ it("gives way to what the thread is known to be doing", () => {
   const thread = makeThreadFixture({ latestRun, runtime, settledOverride: null });
   const record = { runId: latestRun.runId, asks: true };
   expect(markReplyAsk(thread, record).replyAsks).toBe(true);
+  expect(isThreadAwaitingUser(markReplyAsk(thread, record))).toBe(true);
+  // Kept out of Needs you, its row says the same, and a hidden automation isn't brought back.
+  const inPlace = markReplyAsk(thread, record, true);
+  expect(resolveThreadListRowStatus(inPlace)).toBe("action");
+  expect(isThreadAwaitingUser(inPlace)).toBe(false);
+  expect(automationThreadNeedsUser(inPlace)).toBe(false);
+  // A session that fails afterwards records no run, and its failure must not hide behind the mark.
+  const failed = { ...thread, runtime: { ...runtime, status: "failed" as const } };
+  expect(resolveThreadListRowStatus(markReplyAsk(failed, record, true))).toBe("failed");
+  expect(automationThreadNeedsUser(markReplyAsk(failed, record, true))).toBe(true);
+  expect(isThreadAwaitingUser(markReplyAsk(thread, record))).toBe(true);
   // Home lists a waiting thread even when settled, so the mark itself has to go.
   expect(markReplyAsk({ ...thread, settledOverride: "settled" }, record).replyAsks).toBeUndefined();
   expect(markReplyAsk(thread, { ...record, runId: "older-run" }).replyAsks).toBeUndefined();

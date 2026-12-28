@@ -5,11 +5,15 @@ import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
 
 import { makeThreadFixture } from "../../../test-fixtures";
-import { GROUP_SORTS, sortSidebarThreads, THREAD_SORTS } from "../sort/sidebarSort.logic";
+import {
+  GROUP_SORTS,
+  sortSidebarThreads,
+  THREAD_SORTS,
+} from "@tscode/shared/mobile-spaces/listOrder";
 import { hideSidebarInboxRows } from "../spaces/automationThreads.logic";
 import { useLaunchLinksStore } from "./launchLinks";
-import { resolveNestParent } from "./nestDrop";
 import { threadNestActions } from "./nestMenuActions";
+import { type NestPlace, resolveNest } from "./nestRefusal";
 import {
   decodeLaunchLinks,
   decodeNestingSettings,
@@ -297,26 +301,44 @@ it("keeps what it can read of stored settings and links", () => {
   expect(decodeLaunchLinks(["a"])).toEqual({});
 });
 
-it("a drop nests under the row's own parent, never under what the dragged thread started", () => {
+it("a drop nests under the row's own parent, or says why it can't", () => {
   const links: Record<string, string> = { b: "a", c: "b", loop: "loop2", loop2: "loop" };
-  const drop = (dragged: string, over: string, pinned = "") =>
-    resolveNestParent(dragged, over, {
-      canNest: (key) => key !== pinned,
-      canHold: () => true,
+  const places: Record<string, NestPlace> = { old: "settled", later: "snoozed", far: "elsewhere" };
+  const drop = (dragged: string, over: string, off: "off" | null = null) => {
+    const found = resolveNest(dragged, over, {
+      off,
+      placeOf: (key) => (key.startsWith("group:") ? undefined : (places[key] ?? "here")),
+      isPinned: (key) => key === "pin",
+      isHidden: (key) => key === "hidden",
       parentKeys: new Map([["b", "a"]]),
       startedBy: (key) => links[key] ?? null,
     });
-  expect(drop("x", "a")).toBe("a");
-  expect(drop("x", "b")).toBe("a");
-  expect(drop("x", "loop")).toBe("loop");
-  // Itself, its own nested row, one further down its chain, the thread it is already under.
-  expect([drop("a", "a"), drop("a", "b"), drop("a", "c"), drop("b", "a")]).toEqual([
-    null,
-    null,
-    null,
-    null,
+    return found && (found.reason ?? `under ${found.parentKey}`);
+  };
+  expect([drop("x", "a"), drop("x", "b"), drop("x", "loop")]).toEqual([
+    "under a",
+    "under a",
+    "under loop",
   ]);
-  expect(drop("x", "a", "x")).toBeNull();
+  // Over itself or a heading a hold has nothing to say.
+  expect([drop("a", "a"), drop("x", "group:active:crew")]).toEqual([null, null]);
+  // Its own nested row, one further down its chain, the thread it is already under.
+  expect([drop("a", "b"), drop("a", "c"), drop("b", "a")]).toEqual(["below", "below", "same"]);
+  expect([drop("old", "x"), drop("later", "x"), drop("far", "x")]).toEqual([
+    "settled",
+    "snoozed",
+    "elsewhere",
+  ]);
+  expect(["old", "later", "far", "hidden"].map((over) => drop("x", over))).toEqual([
+    "holder-settled",
+    "holder-snoozed",
+    "elsewhere",
+    "holder-hidden",
+  ]);
+  expect(drop("x", "a", "off")).toBe("off");
+  // The pin only where it is all that is in the way, since unpinning is offered then.
+  expect([drop("pin", "a"), drop("pin", "old")]).toEqual(["pinned", "holder-settled"]);
+  expect(drop("x", "pin")).toBe("under pin");
 });
 
 it("putting a thread back under another ends the newest place that would close a circle", () => {
@@ -327,7 +349,12 @@ it("putting a thread back under another ends the newest place that would close a
   ) => {
     useLaunchLinksStore.setState({ links });
     useThreadNestingStore.setState({ detached, placed });
-    threadNestActions({ key: "key", title: "Key", parentKey: undefined }).handle("nest-thread");
+    threadNestActions({
+      key: "key",
+      title: "Key",
+      parentKey: undefined,
+      nestUnder: null,
+    }).handle("nest-thread");
     const after = useThreadNestingStore.getState();
     useLaunchLinksStore.setState({ links: {} });
     useThreadNestingStore.setState({ detached: [], placed: {} });

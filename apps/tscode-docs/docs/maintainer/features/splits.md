@@ -23,12 +23,12 @@ had been following each conflicted in many upstream files, so this was built fre
 chat, which upstream maintains.
 
 The feature lives in `apps/web/src/splitPanes/`. Upstream edits that need a comment are marked `Fork: split
-panes`; the smaller ones carry no marker. Decisions live in the `custom-t3` Meta; each one below carries its
-ID (`dec_…`). Read them there with `metas orient custom-t3 --part decisions`. Some rows cite a stated
+panes`; the smaller ones carry no marker. Decisions live in the `tscode` Meta; each one below carries its
+ID (`dec_…`). Read them there with `metas orient tscode --part decisions`. Some rows cite a stated
 preference (`mem_…`) instead; read it with `metas record get <id>`.
 
 > **Before changing anything here:** if a change would reverse or weaken a decision or stated
-> preference below, stop and ask Thomas. When they agree, record the new decision in `custom-t3`
+> preference below, stop and ask Thomas. When they agree, record the new decision in `tscode`
 > with `replaces` and update this page in the same change.
 
 Saved splits are stored per browser profile in localStorage under

@@ -12,7 +12,6 @@ import {
   escapeRegExp,
   INITIAL_SWIPE_TRACKER,
   isHeldSpaceEmpty,
-  makeSpaceId,
   planSpaceSync,
   resolveActiveSpaceId,
   resolveEnvironmentNickname,
@@ -193,14 +192,6 @@ describe("sanitizeSidebarSpacesState", () => {
     ]);
     expect(state.selection?.spaceId).toBe(AUTOMATIONS_SPACE_ID);
     expect(state.automationsSpaceEnabled).toBe(true);
-  });
-});
-
-describe("makeSpaceId", () => {
-  it("slugs the name and avoids taken and reserved ids", () => {
-    expect(makeSpaceId("Side Projects!", [])).toBe("side-projects");
-    expect(makeSpaceId("Work", spaces)).toBe("work-2");
-    expect(makeSpaceId("All", [])).toBe("all-2");
   });
 });
 

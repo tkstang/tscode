@@ -1,6 +1,8 @@
 import { Navigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
 
+import { isExtensionPage } from "../../extensionPanel/extensionPage";
+import { ExtensionPanelStart } from "../../extensionPanel/ExtensionPanelStart";
 import { useAllEnvironmentShellsBootstrapped, useProjects } from "../../state/entities";
 import {
   homeStartupAction,
@@ -14,6 +16,11 @@ import {
  * goes to Home instead, but only once a project exists: the no-projects setup screen still shows.
  */
 export function HomeStartupGate(props: { readonly children: ReactNode }) {
+  // The browser side panel has its own start page (tkstang/side-panel).
+  return isExtensionPage ? <ExtensionPanelStart /> : <AppStartupGate {...props} />;
+}
+
+function AppStartupGate(props: { readonly children: ReactNode }) {
   // Decided once per mount from where this document loaded; StrictMode keeps this state.
   const [startup] = useState(() => readHomeStartup(readOpenHomeOnStart()));
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- closes the once-per-session startup window after this mount's decision

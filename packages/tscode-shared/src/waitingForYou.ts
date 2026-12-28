@@ -24,6 +24,7 @@ export type HomeThread = Pick<
   | "hasPendingUserInput"
   | "pendingUserInputAt"
   | "replyAsks"
+  | "openQuestions"
   | "pendingSubagentRequest"
   | "pendingGuestMessageCount"
   | "runtime"
@@ -49,7 +50,7 @@ export type HomeThread = Pick<
   };
 
 /** Older shells cannot identify an earlier result. Never substitute the latest quiet check. */
-export function priorReportAt(thread: HomeThread): string | undefined {
+export function priorReportAt(thread: Pick<HomeThread, "source">): string | undefined {
   const source = thread.source;
   return source?.latestRunQuiet && source.lastResultAt != null
     ? DateTime.formatIso(source.lastResultAt)
@@ -127,6 +128,8 @@ function waitingSince(thread: HomeThread, reason: WaitingReason): string | null 
     const requestedAt = pendingRequestAt(thread, false);
     if (requestedAt) return requestedAt;
   }
+  // custom: (tkstang/needs-you-panel)
+  if (reason === "blocked" && thread.openQuestions) return thread.openQuestions.since;
   if (reason === "finished" || reason === "blocked")
     return priorReportAt(thread) ?? thread.latestRun?.completedAt ?? null;
   // A runtime failure without a failed run: the run on record is older than the failure.
@@ -151,7 +154,7 @@ export function deriveWaitingForYou(
     if (reason === "finished" && options.includeFinished === false) continue;
     if (effectiveSnoozed(thread, { now: options.now })) continue;
     const blocking = reason === "approval" || reason === "input" || reason === "request";
-    if (!blocking && thread.settledOverride === "settled") continue;
+    if (!blocking && !thread.openQuestions && thread.settledOverride === "settled") continue;
     items.push({
       environmentId: thread.environmentId,
       threadId: thread.id,

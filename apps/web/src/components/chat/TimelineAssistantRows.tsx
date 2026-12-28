@@ -24,6 +24,7 @@ import { responseContextRecord } from "~/lib/composerContextRecords";
 import { Button } from "../ui/button";
 import { ProposedPlanCard } from "./ProposedPlanCard";
 import { ThreadFindTimelineContext } from "./ThreadFindProvider";
+import { ShowNeedsButton, useMessageNeeds } from "./needsCard/MessageNeeds";
 import { HtmlRenderFrame } from "./HtmlRenderFrame";
 import { McpAppFrame } from "./McpAppFrame";
 import { readResponseSubagents, useAssistantMessageText } from "../../state/entities";
@@ -50,6 +51,13 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
   const readAloudId = `${ctx.routeThreadKey}:${row.message.id}`;
   const emptyResponse = !row.message.streaming && text.trim().length === 0;
   const messageText = emptyResponse && !row.suppressEmptyResponse ? gt`(empty response)` : text;
+  // custom: the needs it closes with, as a card (tkstang/needs-card)
+  const needs = useMessageNeeds(
+    ctx,
+    { ...row.message, text: messageText },
+    row.projectedItem?.item.status,
+    row.showAssistantMeta || row.assistantMetaBelow === true,
+  );
 
   return (
     <>
@@ -74,7 +82,8 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
             listRef={ctx.listRef}
           >
             <ChatMarkdown
-              text={messageText}
+              text={needs.text}
+              footer={needs.footer}
               // Adding offsets only at completion replaces static list HTML and clears selections.
               speechOffsets={ctx.readAloudEnabled && !emptyResponse}
               renderInsights
@@ -305,6 +314,8 @@ function AssistantMessageMeta({
       {!message.streaming && projectedItem ? (
         <AssistantReplyButton message={message} itemId={projectedItem.sourceItemId} />
       ) : null}
+      {/* custom: (tkstang/needs-card) */}
+      <ShowNeedsButton chat={ctx} message={message} status={projectedItem?.item.status} />
       {!copyStreaming && message.text?.trim() && (
         <ReadAloudButton
           id={`${ctx.routeThreadKey}:${message.id}`}

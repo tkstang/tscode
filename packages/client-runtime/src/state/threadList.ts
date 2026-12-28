@@ -51,6 +51,7 @@ type AwaitingUserInput = Pick<
   | "pendingGuestMessageCount"
   | "pendingSubagentRequest"
   | "replyAsks"
+  | "replyAsksInPlace"
 >;
 
 /**
@@ -60,7 +61,8 @@ type AwaitingUserInput = Pick<
  */
 export function isThreadAwaitingUser(thread: AwaitingUserInput): boolean {
   if (thread.hasPendingApprovals || thread.hasPendingUserInput) return true;
-  if (thread.pendingSubagentRequest != null || thread.replyAsks) return true;
+  if (thread.pendingSubagentRequest != null) return true;
+  if (thread.replyAsks && !thread.replyAsksInPlace) return true;
   return (thread.pendingGuestMessageCount ?? 0) > 0;
 }
 
@@ -216,7 +218,9 @@ export type PartitionableThread = Pick<
   | "pinnedAt"
   | "projectId"
   | "remoteWorking"
+  | "openQuestions"
   | "replyAsks"
+  | "replyAsksInPlace"
   | "runtime"
   | "settledAt"
   | "settledOverride"
@@ -243,6 +247,8 @@ export interface PartitionThreadListInput<T extends PartitionableThread> {
    * place in Pinned or its group while it works, so it returns to that exact place.
    */
   readonly workingIncludesPinnedAndGrouped?: boolean | undefined;
+  /** Pinned lists pinned threads only. Without it, one pinned member brings its whole group. */
+  readonly pinnedThreadsOnly?: boolean | undefined;
   /**
    * Threads waiting on the user list in a Needs Input section above Pinned. Each keeps its place in
    * Pinned, its group or Active while it waits, so it returns to that exact place.
@@ -322,7 +328,12 @@ export function partitionThreadList<T extends PartitionableThread>(
     const isSnoozed = effectiveSnoozed(thread, { now: input.now });
     const isSettled = thread.settledOverride === "settled" && queuedThreadKeys?.has(key) !== true;
     const isPinned = thread.pinnedAt != null;
-    const isAwaiting = needsInputEnabled && !isSnoozed && !isSettled && checkAwaiting(thread);
+    // custom: T3 can settle a thread while a question is open (tkstang/needs-you-panel)
+    const isAwaiting =
+      needsInputEnabled &&
+      !isSnoozed &&
+      (!isSettled || thread.openQuestions !== undefined) &&
+      checkAwaiting(thread);
     const isWorking = isAwaiting
       ? false
       : workingTakesAll
@@ -336,7 +347,7 @@ export function partitionThreadList<T extends PartitionableThread>(
           checkWorking(thread);
     const section = resolveThreadListSection({
       snoozed: isSnoozed,
-      settled: isSettled,
+      settled: isSettled && !isAwaiting,
       pinned: isPinned && !isWorking,
       working: isWorking,
       needsInput: isAwaiting,
@@ -347,12 +358,17 @@ export function partitionThreadList<T extends PartitionableThread>(
   // A working or waiting thread keeps its place: it holds its pinned group in Pinned, and it is
   // sorted with the section it left, then left out, so its group and the rows around it do not move.
   const workingAway = workingTakesAll ? working : [];
-  const away = [...workingAway, ...needsInput];
+  // custom: a settled one left no place (tkstang/needs-you-panel)
+  const away = [
+    ...workingAway,
+    ...needsInput.filter((thread) => thread.settledOverride !== "settled"),
+  ];
   const pinnedElsewhere = away.filter((thread) => thread.pinnedAt != null);
-  placePinnedGroups(pinned, active, pinnedElsewhere);
-  const pinnedGroups = new Set(
-    [...pinned, ...pinnedElsewhere].flatMap((thread) => (thread.group ? [thread.group.id] : [])),
-  );
+  const pinnedGroups = new Set<string>();
+  if (input.pinnedThreadsOnly !== true) {
+    placePinnedGroups(pinned, active, pinnedElsewhere);
+    for (const { group } of [...pinned, ...pinnedElsewhere]) if (group) pinnedGroups.add(group.id);
+  }
   const holdsPinnedPlace = (thread: T) =>
     thread.pinnedAt != null || (thread.group != null && pinnedGroups.has(thread.group.id));
   // An unpinned member of a pinned group holds a place in that group too.

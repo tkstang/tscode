@@ -1,4 +1,20 @@
-import { publisherEndpoint } from "./spacePublisher.logic";
+import { publisherEndpoint } from "@tscode/shared/mobile-spaces/endpoint";
+import { create } from "zustand";
+
+/** Every switch between Off, Follow and Edit, and every round of editing, runs alone. */
+export const SPACES_LOCK = "t3code:custom:space-publisher:v1";
+
+/** The address the saved token is for. Null without a token, and until it has been read. */
+export const useSavedToken = create<{ readonly endpoint: string | null }>(() => ({
+  endpoint: null,
+}));
+
+/** Publishing went away. It kept these beside the token, which stays. */
+export function forgetPublishing() {
+  for (const key of ["", "-superpins", "-groups"]) {
+    window.localStorage.removeItem(`t3code:custom:space-publisher${key}:v1`);
+  }
+}
 
 interface Profile {
   readonly endpoint: string;
@@ -46,10 +62,12 @@ export async function savePublisherProfile(endpoint: string, token: string) {
     encoder.encode(token),
   );
   await profile({ endpoint, key, iv, encrypted });
+  useSavedToken.setState({ endpoint });
 }
 
 export async function readPublisherProfile() {
   const saved = await profile();
+  useSavedToken.setState({ endpoint: saved?.endpoint ?? null });
   if (!saved || !publisherEndpoint(saved.endpoint)) return null;
   const { key, iv, endpoint, encrypted } = saved;
   const bytes = await crypto.subtle.decrypt(
@@ -60,6 +78,7 @@ export async function readPublisherProfile() {
   return { endpoint, token: new TextDecoder().decode(bytes) };
 }
 
-export function forgetPublisherProfile() {
-  return profile(null);
+export async function forgetPublisherProfile() {
+  await profile(null);
+  useSavedToken.setState({ endpoint: null });
 }

@@ -43,6 +43,8 @@ export interface ThreadContextDragGhost {
   readonly count: number;
   readonly refs: ReadonlyArray<ScopedThreadRef>;
   readonly folderMove?: boolean;
+  /** custom: `title` says why the drag can't go there (tkstang/thread-nesting) */
+  readonly refused?: boolean;
 }
 
 let ghost: ThreadContextDragGhost | null = null;

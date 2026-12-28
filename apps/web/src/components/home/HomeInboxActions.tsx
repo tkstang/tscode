@@ -30,7 +30,7 @@ import {
 
 import { useClientSettings } from "../../hooks/useSettings";
 import { useThreadActions } from "../../hooks/useThreadActions";
-import { replyAskActions } from "../../replyAsks/replyAsksStore";
+import { replyAskActions, useReplyAsksStore } from "../../replyAsks/replyAsksStore";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { readThreadShell } from "../../state/entities";
 import { useEnvironmentScope } from "../../state/session";
@@ -104,6 +104,7 @@ export function useRowActions(entry: PassRow | null, live: LiveInbox) {
       row !== null &&
       keys.includes(scopedThreadKey(scopeThreadRef(row.environmentId, row.threadId))),
   );
+  const blockedShown = useReplyAsksStore((state) => state.shown);
   const shell = row === null ? undefined : live.threads.get(row.key);
   if (entry === null || row === null || shell === undefined) return null;
   const ref = scopeThreadRef(row.environmentId, row.threadId);
@@ -127,7 +128,7 @@ export function useRowActions(entry: PassRow | null, live: LiveInbox) {
   const snoozed = effectiveSnoozed(shell, { now });
   const canSettle = !superseded && threadTriagePermitted(row.environmentId);
   const unread = hasUnseenHomeResult(shell);
-  const blockedItem = superseded ? null : replyAskActions(shell).item;
+  const blockedItem = superseded || !blockedShown ? null : replyAskActions(shell).item;
   const readAction =
     !canOperate || superseded || settled || snoozed
       ? null

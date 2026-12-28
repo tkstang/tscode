@@ -215,6 +215,24 @@ it("lists the new thread itself in a Space from the hint or the Add to Space men
   await page.getByRole("menuitemcheckbox", { name: "Personal" }).click();
   await expect.element(page.getByText("Lands in: Unspaced")).toBeVisible();
   expect(useSidebarSpacesStore.getState().spaces[0]?.threadKeys).toEqual([]);
+
+  // New Space… makes nothing until it has a name of its own, then lists the thread and opens.
+  await page.getByRole("menuitem", { name: "New Space…" }).click();
+  const name = page.getByRole("textbox", { name: "Space name" });
+  await expect.element(name).toHaveFocus();
+  await name.fill("personal");
+  await expect.element(page.getByText("There is already a Space named personal.")).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Create Space" })).toBeDisabled();
+  expect(useSidebarSpacesStore.getState().spaces).toHaveLength(1);
+  await name.fill("Garden");
+  await userEvent.keyboard("{Enter}");
+  await expect.element(page.getByText("Lands in: Garden")).toBeVisible();
+  const { spaces, selection } = useSidebarSpacesStore.getState();
+  expect(spaces[1]).toMatchObject({
+    name: "Garden",
+    threadKeys: [`${ENVIRONMENT_ID}:${threadId}`],
+  });
+  expect(selection?.spaceId).toBe(spaces[1]?.id);
 });
 
 it("a draft in a fixed Personal window filters and adds there while the main window holds Work", async () => {

@@ -93,6 +93,16 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
+/**
+ * Custom (tkstang/needs-you-panel): the address and token for another of Switchboard's reader routes.
+ * Only for the request itself: neither may reach the UI, storage or a log.
+ */
+export const readReaderAccess = (): { readonly endpoint: string; readonly token: string } => {
+  const { endpoint, token } = readSettings();
+  return { endpoint, token: token.trim() };
+};
+export const subscribeReaderAccess = subscribe;
+
 /** What the UI may see: never the token, only whether one is saved. */
 export function useHomeReaderSettings() {
   const settings = useSyncExternalStore(subscribe, readSettings, () => EMPTY);

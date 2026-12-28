@@ -7,7 +7,7 @@
   - [Start here](docs/consumer/start-here.md) — Load TS Code in the T3 Code desktop app, check which build you are on, and go back to T3's own version.
   - [What needs you](docs/consumer/needs-you.md) — Find the threads that wait on you, answer them from the sidebar, and follow what is still working.
   - [Spaces](docs/consumer/spaces.md) — Split the sidebar into Spaces, switch between them, and choose where new threads land.
-  - [The thread list](docs/consumer/thread-list.md) — Make the sidebar's thread list calmer, sort and nest it, hide threads, and shorten machine names.
+  - [The thread list](docs/consumer/thread-list.md) — Make the sidebar's thread list calmer, sort and nest it, hide threads, arrange the icons at the bottom, and shorten machine names.
   - [Home](docs/consumer/home.md) — See one thread's report, everything waiting on you, your pull requests and your automations.
   - [Split panes](docs/consumer/split-panes.md) — Open up to six threads side by side, arrange and resize them, and get back to one thread.
   - [Acting on many threads](docs/consumer/many-threads.md) — Select several threads or groups, send them all one message, and settle or mark them together.
@@ -26,16 +26,20 @@
   - [Scripts](docs/maintainer/scripts.md) — What each script in the fork folder does.
   - Features
     - [Features](docs/maintainer/features/index.md) — One page per feature of the web client: why it exists, the decision behind each choice, how it works, and what to check after an update.
-    - [Sidebar Inbox](docs/maintainer/features/sidebar-inbox.md) — A focused list of requests and blocked threads in the open Space.
+    - [Sidebar Inbox](docs/maintainer/features/sidebar-inbox.md) — A focused list of requests and blocked threads in the open Space, and idle threads on request.
     - [Needs Input](docs/maintainer/features/needs-input.md) — The section for threads waiting on an answer or approval, and why they go back to their place.
     - [Blocked threads](docs/maintainer/features/reply-asks.md) — Finding threads that asked for something in a reply, without a question card.
+    - [Needs you card in chat](docs/maintainer/features/needs-card.md) — The needs an agent's reply closes with, as a card whose answers go out as one message.
+    - [Needs you panel](docs/maintainer/features/needs-you-panel.md) — The questions agents leave open, above the message box until the user answers them.
     - [Working shelf slots](docs/maintainer/features/working-shelf-slots.md) — Every working thread in one place, with its place in the list kept.
     - [Sidebar attention, hidden threads and filters](docs/maintainer/features/sidebar-attention.md) — Status totals, unread marks, rules that hide threads, nicknames and the Automations Space.
     - [Every Space](docs/maintainer/features/every-space.md) — Switches that bring other Spaces' waiting, blocked or working threads into the open one.
     - [Spaces](docs/maintainer/features/spaces.md) — Named sets of projects, groups and threads, and how the sidebar shows one at a time.
-    - [Publish Spaces](docs/maintainer/features/mobile-spaces.md) — How one desktop profile shares Space definitions with a phone and protects the last complete copy.
+    - [The shared copy of your Spaces](docs/maintainer/features/mobile-spaces.md) — What Macs and a phone share through the private service, and how the last complete copy is protected.
     - [Two versions](docs/maintainer/features/two-versions.md) — Why Settings shows T3's version and TS Code's apart, and warns when they don't match.
-    - [Follow another Mac](docs/maintainer/features/follow-spaces.md) — How a second desktop shows the Spaces one Mac publishes, and why it can't edit them.
+    - [Follow your other Macs](docs/maintainer/features/follow-spaces.md) — How a desktop only shows the shared Spaces, and why it can't edit them.
+    - [Edit Spaces on each Mac](docs/maintainer/features/edit-spaces.md) — How several Macs change the same Spaces, also offline, and why no edit is lost without asking.
+    - [Pinned](docs/maintainer/features/pinned-only.md) — Pinned has a heading and lists only pinned threads. The rest of their groups stay in the main list.
     - [Superpins](docs/maintainer/features/superpin.md) — Keep a thread at the top of Pinned while its usual row follows the work.
     - [Groups inside groups](docs/maintainer/features/group-nesting.md) — Two levels of thread groups: how they list, fold and move, and where the link is kept.
     - [Proposed Spaces in chat](docs/maintainer/features/space-proposals.md) — A box in a chat message that lists Space changes an agent suggests, with Apply and Undo.
@@ -43,7 +47,9 @@
     - [Space windows](docs/maintainer/features/space-window.md) — Opening one Space in a window of its own, with its own list and chat.
     - [New-thread picker](docs/maintainer/features/new-thread-picker.md) — Choosing a new thread's group first, and seeing which Spaces it will list in.
     - [Calm sidebar](docs/maintainer/features/sidebar-calm.md) — Calm and Zen rows, and status marks that can be clicked.
-    - [Sorting and folding the sidebar](docs/maintainer/features/sidebar-sort.md) — Orders for the list, and folding every group at once.
+    - [Sorting and folding the sidebar](docs/maintainer/features/sidebar-sort.md) — Orders for the list and the Inbox, a list without groups, and folding every group at once.
+    - [Sidebar icons](docs/maintainer/features/sidebar-icons.md) — The order of the icons at the bottom of the sidebar and the More menu.
+    - [Header logo](docs/maintainer/features/header-logo.md) — The TS logo at the top of the sidebar, and its color.
     - [Nested threads](docs/maintainer/features/thread-nesting.md) — Threads listed under the thread that started them, and dragging them in and out.
     - [Captains](docs/maintainer/features/captains-list.md) — The hat in the footer that lists coordinating threads with their reports.
     - [Metas in the sidebar](docs/maintainer/features/metas-view.md) — A sidebar view of the threads that lead, help or were started by a Meta, by Meta or in their groups.
@@ -64,6 +70,7 @@
     - [Home Reader](docs/maintainer/features/home-reader.md) — Waiting sessions from other coding apps in Home's Inbox.
     - [Metas panels](docs/maintainer/features/metas-panels.md) — Read a thread’s Meta, follow related work and browse its files beside the chat.
     - [Home](docs/maintainer/features/home.md) — What Home may list, opening it at startup, and its history.
+    - [Browser side panel](docs/maintainer/features/side-panel.md) — An extension that chats with T3 beside the page you are on, and what its threads start with.
     - [One build](docs/maintainer/features/one-build.md) — The edits that make features fit each other and belong to none of them.
 - Contributor Guides
   - [Contributor Guides](docs/contributing/index.md) — Local toolchain setup and contributor resources.

@@ -15,8 +15,10 @@ import { setBlockedThreadsShown, useReplyAsksStore } from "../../replyAsks/reply
 import { useSidebarSpacesStore } from "../sidebar/spaces/sidebarSpacesStore";
 import { Button } from "../ui/button";
 import { Switch } from "../ui/switch";
+import { LogoColorSection } from "./LogoColorSection";
 import { SidebarCalmSection } from "./SidebarCalmSection";
 import { SettingsPageContainer, SettingsSection } from "./settingsLayout";
+import { SidebarIconsSection } from "./SidebarIconsSection";
 
 const inputStyle =
   "h-8 min-w-0 rounded-md border border-input bg-background px-2.5 text-sm outline-none focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-ring";
@@ -29,6 +31,8 @@ export function SidebarSettingsPanel() {
     <SettingsPageContainer>
       <NeedsYouSection />
       <SidebarCalmSection />
+      <LogoColorSection />
+      <SidebarIconsSection />
       <NestingSection />
       <EverySpaceSection />
       <HiddenThreadsSection projectGroups={projectGroups} threads={threads} />
@@ -44,7 +48,7 @@ function NeedsYouSection() {
     <SettingsSection
       id="sidebar-blocked-threads"
       title="Needs you"
-      description="A thread is Blocked when its last reply asks you something without opening a question. When this is off, it keeps its usual place and isn't marked Blocked in Needs you or Home. Also on the section's right-click menu and in the sidebar's Filters menu."
+      description="A thread is Blocked when its last reply asks you something without opening a question. When this is off, it stays in its usual place, where its icon still says what it needs, and Needs you and Home leave it out. Also on the section's right-click menu and in the sidebar's Filters menu."
     >
       <label className="flex items-center justify-between gap-3 p-3 text-sm">
         Show blocked in Needs you

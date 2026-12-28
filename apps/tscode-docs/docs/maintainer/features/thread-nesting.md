@@ -22,11 +22,11 @@ had the context (2026-12-22).
 A thread that an agent started from another thread lists under that thread.
 
 - The starting thread's row starts with **the same arrow as a group heading**, and shows no number
-  (dec_5avsacjgoxmj in `custom-t3`: a small count at the end of the row was easy to miss). A click
+  (dec_5avsacjgoxmj in `tscode`: a small count at the end of the row was easy to miss). A click
   shows the threads below it, indented. They are folded by default, and the choice is stored per
   device.
 - **The line beside nested threads is a group's curve, but dashed,** inside groups and outside them
-  (dec_3u7rlskfdqaa in `custom-t3`, 2026-12-25). Thomas asked why nested threads outside a group had a plain line, which was
+  (dec_3u7rlskfdqaa in `tscode`, 2026-12-25). Thomas asked why nested threads outside a group had a plain line, which was
   a shortcut, and wanted them to look slightly different from a group's threads.
 - **While folded, the arrow takes the color of the most urgent state** it hides, such as a failed or
   unread thread. Started threads listed in Needs you or Working show their own.
@@ -37,22 +37,38 @@ A thread that an agent started from another thread lists under that thread.
   link (`launchedFrom`), or without one the sender of the first message. That covers threads started
   before nightly 6627, and tasks an agent on another machine delegated here.
 - **A quiet started thread stays where it is** while its parent waits or works (dec_6ursa3esa54p
-  in `custom-t3`, 2026-12-26). The parent then has two rows: one in Needs you or Working, and one in its own place
+  in `tscode`, 2026-12-26). The parent then has two rows: one in Needs you or Working, and one in its own place
   with the quiet threads under it. Before, those went along to Working, where Thomas asked why
   finished threads were listed. The parent has to keep its row, or they would have nowhere to be.
   With no quiet thread under it, it lists only in Needs you or Working.
 - **Both rows are the same thread:** opening, selecting, answering or dragging either does the same.
   The arrow is on the one in its place, which counts and folds the quiet ones.
 - **A started thread that itself waits or works** lists under its parent in Needs you or Working while
-  both are in the same one, and is never folded there (dec_wjzdymsfvujt in `custom-t3`, 2026-12-24).
+  both are in the same one, and is never folded there (dec_wjzdymsfvujt in `tscode`, 2026-12-24).
   With its parent elsewhere it keeps its own row in its section, or lists under an earlier ancestor
   there. It counts in its section's heading either way.
 - **Hold a dragged thread over another** for half a second and it nests there when let go
-  (dec_ydsgqv2b62lt in `custom-t3`, 2026-12-24). The row lights up and the drag says "Nest under …".
+  (dec_ydsgqv2b62lt in `tscode`, 2026-12-24). The row lights up and the drag says "Nest under …".
   Moving on makes it a plain drag again, and a drag that doesn't stop still reorders. It joins the
   other thread's group, or leaves its own if that one has none. This works for any thread, whoever
   started it, and wins over the recorded link while that other thread is there. Over a nested row it
   means that row's parent. While the pointer scrolls the list from its edge, no hold begins.
+- **Nest under…** in a thread's menu, also for several selected ones, lists the threads that can hold it, with search by
+  name or group, so nesting doesn't depend on dragging (dec_3kfppeprh5ss in `tscode`, 2026-12-28). It can go to other groups as a hold can.
+  A pinned one has **Unpin and nest under…** in its place. One Undo takes all of them back, with their groups and pins.
+- **A hold that can't nest says why** (dec_3kfppeprh5ss). It did nothing, and Thomas couldn't tell that a pin was the reason. They asked
+  for the pin on the thread in red, and for the same in other cases. The drag's label gives the reason. The row that is in
+  the way gets a red ring, and a pin turns red on the dragged thread's own row.
+  - **Held for its pin, a drag means nesting**, as any hold does: the row goes back to its place, and letting go moves nothing. The pin
+    stays red for six seconds and a notice offers **Unpin and nest**. Moving on first makes it a plain drag again.
+  - **Every other refusal only adds the reason.** Letting go still does what it did: a place in the order, or Settle.
+    Those are: nesting is off or the list shows project folders, several threads, one that is settled, snoozed or in another
+    Space, a thread that lists only because it is open, one under the dragged thread, and the thread it is already under.
+    Dropping into Settled in your own order shows **Settle** and no reason, since it does something.
+  - Nothing can be dragged in the Inbox, a Space's own window or the Metas. There a drag shows that.
+- **A dragged row that can't move shows its name beside the pointer** from the start: a nested thread, one in Needs you
+  or Working, and any thread or heading that can be dragged in a sorted list or one without groups. The row itself
+  stays put, so Thomas took dragging for broken (2026-12-27). A row that moves with the pointer shows no name.
 - **Drag a nested thread out of its nest** to list it by itself, as Detach does. Thomas asked for a
   drop on the group's title; a drop anywhere else in the list does it too, since Working and
   ungrouped threads have no such title. Both drops have Undo.
@@ -81,7 +97,7 @@ Agent calls, not decided by Thomas: a pinned thread is never nested, since foldi
 was pinned; a thread whose direct parent is listed elsewhere still nests under an earlier ancestor;
 project folders, Snoozed and Settled don't nest; quiet threads stay out of Needs you as they do out of
 Working, though Thomas spoke of Working only; dragging a thread to another group leaves the ones it started behind; several selected
-threads, rows from other Spaces and threads that would end up under one they started themselves
+threads (the menu can), rows from other Spaces and threads that would end up under one they started themselves
 don't nest by dragging.
 
 ## How it works
@@ -121,6 +137,13 @@ don't nest by dragging.
   `Sidebar.tsx` treats the drag like one outside the list, so the rows go back to their places and
   nothing sorts. In Pinned and Active the rows have moved aside by then, so the row dnd-kit has the
   drag over is the target there, not the one under the pointer.
+- `resolveNest` in `nestRefusal.ts` decides for the drag, its notice and the menu alike. It returns the parent or the reason. A pin
+  comes last, so it is the reason only where taking it away is enough.
+- A refusal that leaves the drag alone must also leave the sorting alone: `moveThreadContextDrag` claims the move, and hides it
+  from dnd-kit, only for a pin.
+- A superpin counts as a pin where the thread would list on its own for it: outside a group, or under a thread in no group. Undo puts it
+  back at its place among the superpins.
+- Unpinning for a nest shows no Undo of its own (`ownUndo`), or ⌘Z would bring back the pin alone.
 - Sorting shows section labels that the list loses during a hold. The scroll position is set back by
   their height, not to where the drag began, which would jump a list that has scrolled since.
 - Where the user put a thread is saved per device as `placed`, and `startedBy` answers with it first.
@@ -139,8 +162,14 @@ Checks after a T3 update:
 - Open a nested thread, then collapse its group: the open row and its parent stay.
 - Reload: no thread is read again.
 - Hold a thread over another, in Active and in Working: it lights up and nests. Drag it back out.
+- Hold a pinned thread over another: its pin turns red, and letting go offers **Unpin and nest**.
 - Send a message to a thread with a finished one under it: it shows in Working too, and the finished
   one doesn't move there.
+
+## Known gaps
+
+- A superpin's own card only moves among the superpins, in a drag of its own, so holding it over a thread says nothing. Its menu has
+  **Unpin and nest under…**.
 
 ## Ports
 
@@ -150,7 +179,8 @@ None yet.
 
 Under `apps/web/src/components/sidebar/nesting/`: `threadNesting.logic.ts` (the rules),
 `useThreadNesting.ts` (the list and what is shown), `launchLinks.ts` (the reads),
-`threadNestingStore.ts`, `nestDrop.ts` (dragging), `ThreadNestArrow.tsx`, `NestedRows.tsx`,
+`threadNestingStore.ts`, `nestDrop.ts` (dragging), `nestRefusal.ts` (what can nest, and the reasons), `NestDialogs.tsx`,
+`NoDragHint.tsx`, `ThreadNestArrow.tsx`, `NestedRows.tsx`,
 `nestMenuActions.ts`. Tests:
 `threadNesting.logic.test.ts`, which checks over many generated lists that no thread is lost or
 listed twice, and `threadNesting.browser.test.tsx` for the reads, the menu, what folding keeps in

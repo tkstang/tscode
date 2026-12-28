@@ -1,0 +1,224 @@
+// Custom (tkstang/needs-you-panel): questions agents leave open with Switchboard's `needs_you`: its
+// list, their order, and the message that answers them. The contract is Switchboard's needs-you page.
+import type { EnvironmentThreadShell, ThreadNeed } from "@t3tools/client-runtime/state/models";
+
+import { type NeedKind, NEED_KINDS, type NeedTime, NEED_TIMES } from "./replyNeeds.logic.ts";
+
+export interface QuestionOption {
+  readonly name: string;
+  readonly detail: string | null;
+}
+
+export interface OpenQuestion {
+  readonly id: string;
+  /** Goes up with each change. An answer counts for the one the user saw. */
+  readonly revision: number;
+  readonly environmentId: string;
+  readonly threadId: string;
+  readonly kind: NeedKind;
+  readonly time: NeedTime | null;
+  readonly noRush: boolean;
+  /** Such as D1. */
+  readonly label: string | null;
+  readonly question: string;
+  readonly background: string | null;
+  readonly options: readonly QuestionOption[];
+  readonly recommendation: string | null;
+  readonly askedAt: string;
+  readonly changedAt: string | null;
+}
+
+export interface QuestionList {
+  readonly questions: readonly OpenQuestion[];
+  readonly truncated: boolean;
+}
+
+/** `<endpoint>/reader/needs-you`, or undefined when the address is not http(s). */
+export function questionsUrl(endpoint: string): string | undefined {
+  let url: URL;
+  try {
+    url = new URL(endpoint.trim());
+  } catch {
+    return undefined;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return undefined;
+  url.pathname = `${url.pathname.replace(/\/+$/, "")}/reader/needs-you`;
+  url.search = "";
+  url.hash = "";
+  return url.toString();
+}
+
+const text = (value: unknown): string | null =>
+  typeof value === "string" && value.trim() !== "" ? value : null;
+
+function readQuestion(entry: unknown): OpenQuestion[] {
+  if (typeof entry !== "object" || entry === null) return [];
+  const item = entry as Record<string, unknown>;
+  const [id, environmentId, threadId] = [
+    text(item.id),
+    text(item.environmentId),
+    text(item.threadId),
+  ];
+  const [question, askedAt] = [text(item.question), text(item.askedAt)];
+  const kind = NEED_KINDS.find((known) => known === item.kind);
+  const { revision } = item;
+  if (!id || !environmentId || !threadId || !question || !askedAt || !kind) return [];
+  if (typeof revision !== "number" || !Number.isInteger(revision)) return [];
+  return [
+    {
+      id,
+      revision,
+      environmentId,
+      threadId,
+      kind,
+      time: NEED_TIMES.find((known) => known === item.time) ?? null,
+      noRush: item.noRush === true,
+      label: text(item.label),
+      question,
+      background: text(item.background),
+      options: (Array.isArray(item.options) ? item.options : []).flatMap((option) => {
+        const name = text(option?.name);
+        return name === null ? [] : [{ name, detail: text(option?.detail) }];
+      }),
+      recommendation: text(item.recommendation),
+      askedAt,
+      changedAt: text(item.changedAt),
+    },
+  ];
+}
+
+/** Switchboard's list, checked field by field, or null when it isn't a version 1 answer. */
+export function parseQuestions(body: unknown): QuestionList | null {
+  if (typeof body !== "object" || body === null) return null;
+  const { v, questions, truncated } = body as Record<string, unknown>;
+  if (v !== 1 || !Array.isArray(questions)) return null;
+  const read = questions.flatMap(readQuestion);
+  // An ID that comes twice can't say which thread an answer belongs to.
+  const counts = new Map<string, number>();
+  for (const entry of questions) {
+    const id = text((entry as { id?: unknown } | null)?.id);
+    if (id !== null) counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  return {
+    questions: read.filter(({ id }) => counts.get(id) === 1),
+    truncated: truncated === true || [...counts.values()].some((count) => count > 1),
+  };
+}
+
+const speed = (time: NeedTime | null) =>
+  time === null ? NEED_TIMES.length : NEED_TIMES.indexOf(time);
+
+/** What work waits on first, then the quickest, then the longest waiting. */
+export const orderQuestions = (questions: readonly OpenQuestion[]): readonly OpenQuestion[] =>
+  [...questions].sort(
+    (a, b) =>
+      Number(a.noRush) - Number(b.noRush) ||
+      speed(a.time) - speed(b.time) ||
+      a.askedAt.localeCompare(b.askedAt),
+  );
+
+/** The option an agent recommends, when its recommendation starts with the option's whole name. */
+export function recommendedOption({ options, recommendation }: OpenQuestion): string | null {
+  const said = recommendation?.trim().toLowerCase() ?? "";
+  const named = options
+    .map(({ name }) => name)
+    .filter((name) => {
+      const start = name.trim().toLowerCase();
+      return said.startsWith(start) && !/^[\p{L}\p{N}]/u.test(said.slice(start.length));
+    });
+  // "Monday" and "Monday evening" can both fit. The longer one says more.
+  return named.sort((a, b) => b.length - a.length)[0] ?? null;
+}
+
+const USUAL_ANSWERS: Readonly<Record<NeedKind, string | null>> = {
+  approve: "Yes",
+  do: "Done",
+  review: "Looks good",
+  decide: null,
+};
+
+/** What a question can be answered with by a click: its options, or what its kind usually takes. */
+export function questionChoices(question: OpenQuestion): readonly QuestionOption[] {
+  if (question.options.length > 0) return question.options;
+  const usual = USUAL_ANSWERS[question.kind];
+  return usual === null ? [] : [{ name: usual, detail: null }];
+}
+
+export interface QuestionAnswer {
+  readonly question: Pick<OpenQuestion, "label" | "question">;
+  /** An option's name, or the user's own words. */
+  readonly answer: string;
+}
+
+/** The user's message: each question as they saw it, quoted, with their answer under it. */
+export const answerMessage = (answers: readonly QuestionAnswer[]): string =>
+  answers
+    .map(({ question: { label, question }, answer }) => {
+      const asked = label === null ? question.trim() : `${label}: ${question.trim()}`;
+      const quote = asked.split(/\r\n?|\n/).map((line) => `> ${line}`.trimEnd());
+      return `${quote.join("\n")}\n\n${answer.trim()}`;
+    })
+    .join("\n\n");
+
+/**
+ * What Switchboard says to closing a question. "open" shows it again as it is now, since a repeat
+ * can't close it. "retry" is safe: it closes a question once.
+ */
+export function closeOutcome(status: number): "closed" | "open" | "retry" {
+  if (status === 200 || status === 404) return "closed";
+  if (status === 409 || status === 400 || status === 413) return "open";
+  return "retry";
+}
+
+/** Of `keys`, the threads somewhere under `leadKey`. `parentOf` can lead in a circle. */
+export function threadsUnder(
+  leadKey: string,
+  keys: readonly string[],
+  parentOf: (key: string) => string | null,
+): string[] {
+  return keys.filter((key) => {
+    const seen = new Set([key]);
+    for (let next = parentOf(key); next !== null && !seen.has(next); next = parentOf(next)) {
+      if (next === leadKey) return true;
+      seen.add(next);
+    }
+    return false;
+  });
+}
+
+const markedThreads = new WeakMap<
+  EnvironmentThreadShell,
+  { readonly questions: readonly OpenQuestion[]; readonly marked: EnvironmentThreadShell }
+>();
+
+/**
+ * The thread as one that waits on the user for its open questions, given in order. They stand in for
+ * what its last reply says it needs, which mostly says the same.
+ */
+export function markOpenQuestions(
+  thread: EnvironmentThreadShell,
+  questions: readonly OpenQuestion[] | undefined,
+): EnvironmentThreadShell {
+  if (!questions?.length || thread.archivedAt !== null || thread.deletedAt !== null) return thread;
+  const known = markedThreads.get(thread);
+  // One copy per shell, so memoized rows and sorted lists keep their identity.
+  if (known?.questions === questions) return known.marked;
+  const { replyAsksInPlace: _inPlace, ...shell } = thread;
+  const marked: EnvironmentThreadShell = {
+    ...shell,
+    replyAsks: true,
+    replyNeeds: questions.map(({ kind, time, noRush, question, label }): ThreadNeed => ({
+      kinds: [kind],
+      time,
+      noRush,
+      what: question,
+      ...(label === null ? {} : { label }),
+    })),
+    openQuestions: {
+      since: questions.map(({ askedAt }) => askedAt).sort()[0]!,
+      version: questions.map(({ id, revision }) => `${id}@${revision}`).join(),
+    },
+  };
+  markedThreads.set(thread, { questions, marked });
+  return marked;
+}

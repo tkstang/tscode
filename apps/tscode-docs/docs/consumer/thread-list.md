@@ -1,6 +1,6 @@
 ---
 title: "The thread list"
-description: "Make the sidebar's thread list calmer, sort and nest it, hide threads, and shorten machine names."
+description: "Make the sidebar's thread list calmer, sort and nest it, hide threads, arrange the icons at the bottom, and shorten machine names."
 ---
 
 # The thread list
@@ -19,17 +19,25 @@ Right-click the button to pick one. In any look, point at a row for its details.
 
 A green check means finished and unread; click it to mark the thread read. An empty green circle means finished and read; click it to mark the thread unread. Not every read thread has one.
 
+## Pin threads
+
+Right-click a thread and choose **Pin thread**. It moves to **Pinned** at the top of the list. The other threads of its group stay under **Active**. Pin several from one group and they sit together under the group's name. **Pin group**, in a group's menu, pins the threads listed under it. One that joins later starts under **Active**.
+
+Drag pinned threads into the order you like. They stay in their group, unless you drop them on another one. Drag one down to **Active** to unpin it.
+
 Right-click a thread and choose **Superpin** to keep it at the top of Pinned even while it appears in its group or Working. Drag superpins into order. **Unpin** clears both kinds of pin.
 
 ## Sort and fold
 
 The **Sort and fold** button, beside **Filters**, has:
 
-- **Sort threads by**: Recent activity, Your last message, Name or Your own order.
+- **Sort threads by**: Agent's last message, Your last message, Name or Your own order.
 - **Sort groups by**: Recent activity, Name or Your own order.
+- **Sort Needs you by**: Latest sent first, or Quickest first, which goes by how long the agent says you need.
+- **Show groups**: turn it off for one plain list, with no group headings. The threads stay in their groups, and the headings come back when you turn it on.
 - **Collapse all groups** and **Expand all groups**.
 
-Your own order is the default for both. Sorting applies to the main list, not to Needs you, Working, Pinned, Snoozed or Settled.
+Your own order is the default for threads and groups, and they apply to the main list only. Working, Pinned, Snoozed and Settled keep an order of their own.
 
 ## Nest threads
 
@@ -38,23 +46,29 @@ A thread that another thread started lists under it, folded, when both are in th
 - **Unfold one:** click the arrow at the start of the row. While folded, the arrow takes the color of the most urgent thread inside.
 - **Fold or unfold them all:** use **Collapse all nested threads** and **Expand all nested threads** in **Sort and fold**.
 - **Nest a thread yourself:** drag it over another and hold still for half a second. The row lights up and the drag says "Nest under". Let go. It joins that thread's group.
+- **Or pick the thread from a list:** right-click a thread and choose **Nest under…**, then search by name or group. This also works for several selected threads.
+- **If it can't nest, the drag says why.** For a pinned thread, its pin turns red. Let go and choose **Unpin and nest**, or move on to keep dragging. In the menu it is **Unpin and nest under…**.
 - **Take one out:** drag it out of its nest, or right-click it and choose **Detach from**. **Put back under** returns a started thread.
 
 After each drop, the notice has **Undo**. To list every thread by itself, turn off **Nest started threads**.
 
 ## Put a group inside another
 
+To start a new one, open a group's menu (**⋯**, or right-click its heading) and choose **New subgroup…**. Give it a name and tick the threads that go in. At least one thread stays in the outer group. Threads you selected in one group have the same choice in their menu.
+
+To put in a group you already have:
+
 Drag a group's heading over another group and hold still until that group's heading lights up, then let go. It then lists under that group and folds with it. To take it out, drag its heading out of the group. It goes back to its own place in the list.
 
 You can also use the group's menu (**⋯**, or right-click its heading): choose **Put inside** or **Take out of**. After each change, the notice has **Undo**. Groups go two levels deep, so a group that holds others can't go inside another.
 
 - **Move a thread into an inner group:** drag it onto the group's heading or one of its threads. The heading lights up and the drag says "Move to". Drag it onto another group to move it out again.
-- **Pinned groups:** a group that isn't pinned can go inside a pinned one. It lists in Pinned with it, but isn't pinned itself. A pinned group can only go inside another pinned one.
+- **Pinned threads:** a group with pinned threads can still go inside another. It then lists inside that one in both places.
 - **Fold everything under a group:** Shift-click its heading.
 - **Move a group:** choose **Move up** or **Move down**, or drag an outer group. Both sorts must be **Your own order**.
-- In a Space, both groups have to be in it. Otherwise the inner one lists by itself, with the outer name in front.
+- The outer group keeps its heading while it has a group inside, also when all of its own threads are settled.
 
-This is saved on this device, and [another Mac can follow it](spaces.md#use-the-same-spaces-on-another-mac). Your phone still lists the groups separately.
+This is saved on this device, and [your other Macs can share it](spaces.md#share-spaces-between-your-macs). Your phone still lists the groups separately.
 
 ## Hide threads you don't want to see
 
@@ -68,17 +82,27 @@ To see hidden threads again, turn on **Show hidden projects** or **Show hidden t
 
 After you snooze a thread with **Custom…**, every snooze menu also offers **Last**, with that day and time, until it has passed. In **Custom…**, a date you pick starts at 8:00 AM. A time you typed yourself stays when you change the date.
 
+## Arrange the icons at the bottom
+
+In **Settings → Custom T3 → Sidebar**, under **Sidebar icons**, drag the icons into the order you want, or press the arrow keys on a handle. Icons under the **More menu** line move into a **More** (**⋯**) menu at the end of the row. **Move to More** and **Move to bar** do the same with a click, and the arrow beside the heading resets everything.
+
+More has a dot when something in it does. If the sidebar gets too narrow for the row, the last icons move into More until there is room.
+
+## Change the logo's color
+
+In **Settings → Custom T3 → Sidebar**, under **Logo**, choose **Green** or **Text color**. Over header artwork the logo is always white.
+
 ## Shorten machine names
 
 In **Settings → Custom T3 → Sidebar**, under **Sidebar environment names**, type a nickname beside a machine. Leave it blank to use the real name. Pickers and the rest of Settings keep the real name.
 
 ## Good to know
 
-- Dragging to reorder is off unless both sorts are set to Your own order. Dragging to nest still works.
-- A pinned thread never nests under another. Nests are one level deep.
+- Dragging to reorder is off unless both sorts are set to Your own order and groups show. Dragging to nest still works.
+- A pinned thread only nests once you take its pin off. Nests are one level deep.
 - Folding a nest never hides a thread that waits or works. It lists in **Needs you** or **Working**.
 - A thread that waits or works shows twice while finished ones are nested under it: in **Needs you** or **Working**, and in its usual place with those under it.
 - A hidden thread still lists when it needs you, or when it failed and you haven't seen it.
-- Looks, sorting, nesting, hiding and nicknames are saved on this device only.
+- Looks, sorting, nesting, hiding, icons, the logo's color and nicknames are saved on this device only.
 
-How it works: [Calm sidebar](../maintainer/features/sidebar-calm.md), [Sorting and folding](../maintainer/features/sidebar-sort.md), [Nested threads](../maintainer/features/thread-nesting.md), [Hidden threads and filters](../maintainer/features/sidebar-attention.md), [Snooze times](../maintainer/features/snooze-last.md)
+How it works: [Calm sidebar](../maintainer/features/sidebar-calm.md), [Sorting and folding](../maintainer/features/sidebar-sort.md), [Nested threads](../maintainer/features/thread-nesting.md), [Hidden threads and filters](../maintainer/features/sidebar-attention.md), [Sidebar icons](../maintainer/features/sidebar-icons.md), [Snooze times](../maintainer/features/snooze-last.md)

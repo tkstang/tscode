@@ -1,0 +1,134 @@
+// Custom (tkstang/needs-you-panel): picks for open questions, and sending them. Outside React, so a
+// pane that closes loses nothing, and a second click finds the first already sending.
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { hashTelemetryId as sha256Hex } from "@t3tools/shared/telemetryId";
+import { answerMessage, type OpenQuestion } from "@tscode/shared/mobile-spaces/openQuestions.logic";
+import { create } from "zustand";
+
+import type { SendOutcome } from "../components/home/overviewSend";
+import {
+  questionThreadKey,
+  readQuestionsNow,
+  readThreadQuestions,
+  takeQuestions,
+  threadKeyOf,
+  useOpenQuestions,
+} from "./openQuestions";
+
+type Pick = { readonly option: string } | { readonly words: string };
+
+interface Picked {
+  /** Made for one revision of one thread's question: it says nothing about any other. */
+  readonly revision: number;
+  readonly threadKey: string;
+  readonly pick: Pick;
+}
+
+interface Answers {
+  readonly picks: Readonly<Record<string, Picked>>;
+  readonly sending: boolean;
+  /** Why the last send, or part of it, did not go out, by thread. */
+  readonly problems: Readonly<Record<string, string>>;
+}
+
+export const useAnswers = create<Answers>(() => ({ picks: {}, sending: false, problems: {} }));
+
+const without = <T>(record: Readonly<Record<string, T>>, keys: readonly string[]) =>
+  Object.fromEntries(Object.entries(record).filter(([key]) => !keys.includes(key)));
+
+// Another Switchboard's questions are others, whatever their IDs.
+useOpenQuestions.subscribe((state, previous) => {
+  if (state.reader !== previous.reader) useAnswers.setState({ picks: {}, problems: {} });
+});
+
+export function setPick(question: OpenQuestion, pick: Pick | null): void {
+  const { id, revision } = question;
+  const { picks, sending } = useAnswers.getState();
+  if (sending) return;
+  const rest = without(picks, [id]);
+  useAnswers.setState({
+    picks:
+      pick === null
+        ? rest
+        : { ...rest, [id]: { revision, threadKey: questionThreadKey(question), pick } },
+  });
+}
+
+/** What the user has answered, or null. Empty words are no answer. */
+export function pickedAnswer(question: OpenQuestion, picks: Answers["picks"]): string | null {
+  const picked = picks[question.id];
+  if (picked?.revision !== question.revision || picked.threadKey !== questionThreadKey(question))
+    return null;
+  const answer = "option" in picked.pick ? picked.pick.option : picked.pick.words;
+  return answer.trim() === "" ? null : answer.trim();
+}
+
+const PROBLEMS: Readonly<Record<Exclude<SendOutcome, "sent">, string>> = {
+  failed: "Couldn’t send it. Try again.",
+  unknown: "T3 didn’t confirm it. Check the thread before sending again.",
+};
+const CHANGED = "A question changed or closed since. Look again, then send.";
+
+/** The same answers to the same questions are one message, so a repeat can't put it there twice. */
+const messageId = (threadKey: string, questions: readonly OpenQuestion[], text: string) =>
+  `needs-you:${sha256Hex(
+    JSON.stringify([threadKey, questions.map(({ id, revision }) => [id, revision]), text]),
+  )}`;
+
+/**
+ * Sends each thread the answers to its questions, in one message. First looks whether a question
+ * changed: then nothing goes to its thread. While Switchboard is down the answers still go out.
+ */
+export async function sendAnswers(
+  threads: ReadonlyArray<{
+    readonly ref: ScopedThreadRef;
+    readonly send: (text: string, id: string) => Promise<SendOutcome>;
+  }>,
+): Promise<void> {
+  const { sending, picks } = useAnswers.getState();
+  if (sending) return;
+  // What the user sees now, before the list is read again.
+  const seen = threads.flatMap(({ ref, send }) => {
+    const key = threadKeyOf(ref);
+    const answers = readThreadQuestions(key).flatMap((question) => {
+      const answer = pickedAnswer(question, picks);
+      return answer === null ? [] : [{ question, answer }];
+    });
+    return answers.length === 0 ? [] : [{ key, send, answers, taken: takeQuestions(answers) }];
+  });
+  if (seen.length === 0) return;
+  const keys = seen.map(({ key }) => key);
+  useAnswers.setState(({ problems }) => ({ sending: true, problems: without(problems, keys) }));
+  const setProblem = (key: string, problem: string) =>
+    useAnswers.setState(({ problems }) => ({ problems: { ...problems, [key]: problem } }));
+  try {
+    await readQuestionsNow();
+    for (const { key, send, answers, taken } of seen) {
+      if (!taken?.isCurrent()) {
+        taken?.failed();
+        setProblem(key, CHANGED);
+        continue;
+      }
+      const questions = answers.map(({ question }) => question);
+      const text = answerMessage(answers);
+      const outcome = await send(text, messageId(key, questions, text)).catch(
+        () => "unknown" as const,
+      );
+      if (outcome !== "sent") {
+        taken.failed();
+        setProblem(key, PROBLEMS[outcome]);
+        continue;
+      }
+      // Only now: a question closed without its message would be lost.
+      taken.sent();
+      useAnswers.setState((state) => ({
+        picks: without(
+          state.picks,
+          questions.map((question) => question.id),
+        ),
+      }));
+    }
+  } finally {
+    useAnswers.setState({ sending: false });
+  }
+}

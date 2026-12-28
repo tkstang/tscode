@@ -15,12 +15,14 @@ import {
   type FakeDriver,
   type FakeThread,
   installFakeEnvironment,
+  rejectPendingCommand,
   threadWithHistory,
 } from "../../../../test/fakeEnvironment";
 import { centerOf, dragTo, mouse } from "../../../../test/mouseDrag";
 import { openApp } from "../../../../test/openApp";
 import { useGroupNestingStore } from "./groupNestingStore";
 import { useThreadNestingStore } from "./threadNestingStore";
+import { useSidebarSpacesStore } from "../spaces/sidebarSpacesStore";
 
 // The socket is the only fake layer.
 // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- the same fake as upstream's ChatView browser tests, which its config exempts by name
@@ -183,6 +185,127 @@ it("moves an outer group from its menu with its inner groups inside, and orders 
     .toEqual(inner.toReversed());
 });
 
+it("keeps inner groups inside an outer one whose own threads are settled, and moves it by them", async () => {
+  localStorage.clear();
+  useGroupNestingStore.setState({ links: { models: "compute", disks: "compute" } });
+  const settledRow = { ...row("c", "Compute"), shell: { settledOverride: "settled" as const } };
+  using _environment = installFakeEnvironment(
+    [row("open"), row("a", "Models"), row("b", "Disks"), settledRow, row("d", "Tools")],
+    { settings: { threadGroupsEnabled: true }, acceptCommands: true },
+  );
+  await page.viewport(1400, 1000);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/open`);
+  await expect.poll(listed).toContain("[compute]");
+  await settled();
+  const block = () => {
+    const names = listed().filter((name) => name.includes("["));
+    return { at: names.indexOf("[compute]"), names };
+  };
+  expect(block().names.toSorted()).toEqual(["  [disks]", "  [models]", "[compute]", "[tools]"]);
+  const reordered = () =>
+    dispatchedCommands().flatMap((command) =>
+      command.type === "thread.active.reorder" ? [String(command.threadId)] : [],
+    );
+
+  const move = async (name: string) => {
+    await page.getByRole("button", { name: "Group actions for Compute" }).click({ force: true });
+    await page.getByRole("menuitem", { name }).click();
+  };
+  expect(block().at).toBe(0);
+  await move("Move down");
+  await expect.poll(() => block().at).toBe(1);
+  expect(block().names.filter((name) => name.startsWith("  "))).toHaveLength(2);
+  await expect.poll(() => reordered().toSorted()).toEqual(["a", "b"]);
+
+  await settled();
+  // By its heading too, back past the other group.
+  const tools = centerOf(headingOf("tools"));
+  const past = { ...tools, y: tools.y - 12 };
+  await dragTo(centerOf(headingOf("compute")), past);
+  await mouse("mouseReleased", past, false);
+  await expect.poll(() => block().at).toBe(0);
+  await expect.poll(() => reordered().toSorted()).toEqual(["a", "a", "b", "b"]);
+  expect(dispatchedCommands().filter(({ type }) => type === "thread.group.set")).toEqual([]);
+
+  // It takes a thread on its heading, also unfolded. A card doesn't reach the first heading.
+  await settled();
+  await move("Move down");
+  await expect.poll(() => block().at).toBe(1);
+  await settled();
+  const open = document.querySelector(`[data-sidebar-row="${ENVIRONMENT_ID}:open"]`)!;
+  const onCompute = centerOf(headingOf("compute"));
+  await dragTo(centerOf(open), onCompute);
+  await mouse("mouseReleased", onCompute, false);
+  await expect
+    .poll(() =>
+      dispatchedCommands().flatMap((command) =>
+        command.type === "thread.group.set" ? [[String(command.threadId), command.group?.id]] : [],
+      ),
+    )
+    .toEqual([["open", "compute"]]);
+});
+
+it("reorders the groups inside such an outer one in its place, and only those listed", async () => {
+  localStorage.clear();
+  const spaces = useSidebarSpacesStore.getState();
+  using _spaces = { [Symbol.dispose]: () => useSidebarSpacesStore.setState(spaces) };
+  useSidebarSpacesStore.setState({
+    spaces: [{ id: "lab", name: "Lab", projectKeys: [], groupIds: ["models", "tools"] }],
+  });
+  useGroupNestingStore.setState({
+    links: { models: "compute", disks: "compute", wires: "compute" },
+  });
+  const at = (thread: FakeThread, activeOrderKey: string) => ({
+    ...thread,
+    shell: { activeOrderKey },
+  });
+  using _environment = installFakeEnvironment(
+    [
+      row("open"),
+      at(row("a", "Models"), "b"),
+      at(row("d", "Tools"), "d"),
+      at(row("b", "Disks"), "f"),
+      at(row("e", "Wires"), "h"),
+      { ...row("c", "Compute"), shell: { settledOverride: "settled" as const } },
+    ],
+    { settings: { threadGroupsEnabled: true }, acceptCommands: true },
+  );
+  await page.viewport(1400, 1000);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/open`);
+  const headings = () => listed().filter((name) => name.includes("["));
+  const reordered = () =>
+    dispatchedCommands().flatMap((command) =>
+      command.type === "thread.active.reorder" ? [String(command.threadId)] : [],
+    );
+  const moveDown = async (group: string) => {
+    await settled();
+    await page.getByRole("button", { name: `Group actions for ${group}` }).click({ force: true });
+    await page.getByRole("menuitem", { name: "Move down" }).click();
+  };
+  const inside = (...names: string[]) => ["[compute]", ...names.map((n) => `  [${n}]`), "[tools]"];
+  await expect.poll(headings).toEqual(inside("models", "disks", "wires"));
+
+  // Only that one gets a key, so another on a machine that is away doesn't keep it from moving.
+  await moveDown("Disks");
+  await expect.poll(reordered).toEqual(["b"]);
+  await settled();
+  await expect.poll(headings).toEqual(inside("models", "wires", "disks"));
+
+  // Wires stands after Tools, and now becomes the first in Compute.
+  await moveDown("Models");
+  await expect.poll(() => reordered().slice(1).toSorted()).toEqual(["a", "b", "e"]);
+  await settled();
+  await expect.poll(headings).toEqual(inside("wires", "models", "disks"));
+
+  await page.getByRole("button", { name: "Lab", exact: true }).click();
+  await expect.poll(headings).toEqual(["[compute]", "  [models]", "[tools]"]);
+  await moveDown("Compute");
+  await expect.poll(headings).toEqual(["[tools]", "[compute]", "  [models]"]);
+  await expect.poll(reordered).toHaveLength(5);
+  await settled();
+  expect(reordered().at(-1)).toBe("a");
+});
+
 const pinned = (thread: FakeThread, pinOrderKey: string): FakeThread => ({
   ...thread,
   shell: { pinnedAt: DateTime.makeUnsafe("2026-01-01T00:00:00.000Z"), pinOrderKey },
@@ -205,67 +328,192 @@ const settled = () =>
 const sent = () =>
   dispatchedCommands().flatMap(({ type }) => (type === "thread.visit" ? [] : [type]));
 
-it("lists an unpinned group inside a pinned one, in Pinned, without pinning it", async () => {
+const rowOf = (id: string) =>
+  centerOf(document.querySelector(`[data-sidebar-row="${ENVIRONMENT_ID}:${id}"]`)!);
+
+it("lists only pinned threads in Pinned, under a heading, and leaves the rest of their groups be", async () => {
   localStorage.clear();
-  useGroupNestingStore.setState({ links: { disks: "compute" } });
+  useGroupNestingStore.setState({ links: { models: "compute" } });
   using _environment = installFakeEnvironment(
     [
       row("open"),
-      pinned(row("c1", "Compute"), "a1"),
-      pinned(row("solo"), "a2"),
-      row("m1", "Models"),
-      row("d1", "Disks"),
+      pinned(row("c1", "Compute"), "d"),
+      row("c2", "Compute"),
+      pinned(row("m1", "Models"), "h"),
+      row("m2", "Models"),
+      pinned(row("g1", "Gizmo"), "p"),
+      pinned(row("g2", "Gizmo"), "r"),
+      row("g3", "Gizmo"),
     ],
     { settings: { threadGroupsEnabled: true }, acceptCommands: true },
   );
   await page.viewport(1400, 1000);
   await using _app = await openApp(`/${ENVIRONMENT_ID}/open`);
-  await expect.poll(listed).toContain("m1");
-  const before = listed();
-  expect(before).toEqual([
+  const gizmo = ["[gizmo]", "g1", "g2"];
+  const compute = ["[compute]", "  [models]", "  m2", "c2"];
+  const main = () => listed().slice(listed().lastIndexOf("[compute]"));
+  await expect.poll(listed).toHaveLength(12);
+  expect(listed().slice(0, 5)).toEqual(["c1", "m1", ...gizmo]);
+  expect(main()).toEqual(expect.arrayContaining(compute));
+  expect(listed().at(-1)).toBe("open");
+  const label = (name: string) =>
+    document.querySelector<HTMLElement>(`[data-testid="sidebar-pinned-${name}"]`)!.innerText;
+  expect(label("header").split(/\s+/)).toEqual(["Pinned", "4"]);
+  expect(label("divider").split(/\s+/)).toEqual(["Active", "4"]);
+
+  // Its heading in one section folds alone.
+  await settled();
+  await userEvent.click(document.querySelector('[data-sidebar-row="group:pinned:gizmo"]')!);
+  await expect.poll(listed).not.toContain("g1");
+  expect(listed()).toContain("g3");
+  await userEvent.click(document.querySelector('[data-sidebar-row="group:pinned:gizmo"]')!);
+  await expect.poll(listed).toContain("g1");
+
+  // Pins change places, and none leaves its group.
+  await settled();
+  const below = { ...rowOf("m1"), y: rowOf("m1").y + 8 };
+  await dragTo(rowOf("c1"), below);
+  await mouse("mouseReleased", below, false);
+  await expect.poll(() => listed().slice(0, 5)).toEqual(["m1", "c1", ...gizmo]);
+  await expect.poll(sent).toEqual(["thread.pin.reorder"]);
+
+  // A thread of a group in the main list keeps it when pinned by a drop.
+  await settled();
+  const onFirst = { ...rowOf("m1"), y: rowOf("m1").y - 8 };
+  await dragTo(rowOf("g3"), onFirst);
+  await mouse("mouseReleased", onFirst, false);
+  await expect.poll(listed).toEqual(["[gizmo]", "g3", "g1", "g2", "m1", "c1", ...compute, "open"]);
+  await expect.poll(sent).toEqual(["thread.pin.reorder", "thread.pin"]);
+
+  // Let go among the threads of no group, it is unpinned and back in its own.
+  await settled();
+  const onOpen = { ...rowOf("open"), y: rowOf("open").y + 8 };
+  await dragTo(rowOf("c1"), onOpen);
+  await mouse("mouseReleased", onOpen, false);
+  await expect.poll(main).toEqual(expect.arrayContaining([...compute, "c1"]));
+  expect(listed().at(-1)).toBe("open");
+  await settled();
+  expect(sent()).toEqual(["thread.pin.reorder", "thread.pin", "thread.unpin"]);
+});
+
+it("nests a heading in Pinned too, where the outer one moves by the pinned threads inside it", async () => {
+  localStorage.clear();
+  useGroupNestingStore.setState({ links: { models: "compute", disks: "compute" } });
+  let holds = false;
+  using _environment = installFakeEnvironment(
+    [
+      row("open"),
+      pinned(row("m1", "Models"), "d"),
+      pinned(row("m2", "Models"), "e"),
+      pinned(row("t1", "Tools"), "h"),
+      pinned(row("t2", "Tools"), "j"),
+      pinned(row("d1", "Disks"), "p"),
+      pinned(row("d2", "Disks"), "r"),
+      row("c1", "Compute"),
+    ],
+    {
+      holdCommand: ({ type }) => holds && type === "thread.pin.reorder",
+      settings: { threadGroupsEnabled: true },
+      acceptCommands: true,
+    },
+  );
+  await page.viewport(1400, 1000);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/open`);
+  const inside = (...names: string[]) => [
     "[compute]",
-    "  [disks]",
-    "  d1",
-    "c1",
-    "solo",
-    "[models]",
-    "m1",
-    "open",
-  ]);
-  const openMenu = async (group: string) => {
+    ...names.flatMap((name) => [`  [${name}]`, `  ${name[0]}1`, `  ${name[0]}2`]),
+  ];
+  const tools = ["[tools]", "t1", "t2"];
+  const rest = ["[compute]", "c1", "open"];
+  await expect.poll(listed).toEqual([...inside("models", "disks"), ...tools, ...rest]);
+  const choose = async (group: string, name: string) => {
     await settled();
-    await page.getByRole("button", { name: `Group actions for ${group}` }).click({ force: true });
+    await page
+      .getByRole("button", { name: `Group actions for ${group}` })
+      .first()
+      .click({ force: true });
+    await page.getByRole("menuitem", { name, exact: true }).click();
   };
-  const item = (name: string) => page.getByRole("menuitem", { name, exact: true });
-  const putModelsInside = async () => {
-    await openMenu("Models");
-    await item("Put inside").click();
-    await item("Compute").click();
-    await expect.poll(listed).toContain("  m1");
-    await expect.poll(listed).not.toContain("m1");
-  };
+  const moved = () =>
+    dispatchedCommands().flatMap((command) =>
+      command.type === "thread.pin.reorder" ? [String(command.threadId)] : [],
+    );
 
-  // Inside an unpinned group a pinned one would list by itself, so none is offered.
-  await openMenu("Compute");
-  await expect.element(item("Unpin group")).toBeVisible();
-  await expect.element(item("Put inside")).not.toBeInTheDocument();
-  await userEvent.keyboard("{Escape}");
+  await choose("Compute", "Move down");
+  await expect.poll(listed).toEqual([...tools, ...inside("models", "disks"), ...rest]);
+  await expect.poll(() => moved().toSorted()).toEqual(["d1", "d2", "m1", "m2"]);
+  await settled();
+  const onTools = centerOf(headingOf("tools"));
+  const above = { ...onTools, y: onTools.y - 12 };
+  await dragTo(centerOf(headingOf("compute")), above);
+  await mouse("mouseReleased", above, false);
+  await expect.poll(listed).toEqual([...inside("models", "disks"), ...tools, ...rest]);
+  await expect.poll(moved).toHaveLength(8);
 
-  await putModelsInside();
-  await openMenu("Models");
-  await expect.element(item("Pin group")).toBeEnabled();
-  await item("Take out of Compute").click();
-  await expect.poll(listed).toEqual(before);
-  expect(sent()).toEqual([]);
+  await choose("Models", "Move down");
+  await expect.poll(listed).toEqual([...inside("disks", "models"), ...tools, ...rest]);
+  await expect.poll(moved).toHaveLength(12);
+  await settled();
+  expect(new Set(sent())).toEqual(new Set(["thread.pin.reorder"]));
 
-  // Two unpinned ones change places in the main list's order, which needs no pin.
-  await putModelsInside();
-  const inner = () => listed().filter((name) => name.startsWith("  ["));
-  const [first, second] = inner();
-  await openMenu(first === "  [models]" ? "Models" : "Disks");
-  await item("Move down").click();
-  await expect.poll(inner).toEqual([second, first]);
-  await vi.waitFor(() => expect(new Set(sent())).toEqual(new Set(["thread.active.reorder"])));
+  // Until the server has the keys, the list stays as it was dropped.
+  holds = true;
+  await choose("Compute", "Move down");
+  await expect.poll(listed).toEqual([...tools, ...inside("disks", "models"), ...rest]);
+  await settled();
+  expect(listed().slice(0, 3)).toEqual(tools);
+  holds = false;
+  await rejectPendingCommand("No.");
+  await expect.poll(listed).toEqual([...inside("disks", "models"), ...tools, ...rest]);
+
+  await choose("Models", "Unpin group");
+  await expect
+    .poll(listed)
+    .toEqual([
+      ...inside("disks"),
+      ...tools,
+      "[compute]",
+      "  [models]",
+      expect.stringMatching(/ {2}m[12]/),
+      expect.stringMatching(/ {2}m[12]/),
+      "c1",
+      "open",
+    ]);
+});
+
+it("folds what is nested under a pinned thread with the heading in Pinned", async () => {
+  localStorage.clear();
+  useGroupNestingStore.setState({ links: {} });
+  useThreadNestingStore.setState({
+    enabled: true,
+    unfolded: [`${ENVIRONMENT_ID}:g1`],
+    detached: [],
+    placed: { [`${ENVIRONMENT_ID}:g3`]: `${ENVIRONMENT_ID}:g1` },
+  });
+  using _nesting = { [Symbol.dispose]: () => useThreadNestingStore.setState({ placed: {} }) };
+  using _environment = installFakeEnvironment(
+    [
+      row("open"),
+      pinned(row("g1", "Gizmo"), "d"),
+      pinned(row("g2", "Gizmo"), "h"),
+      row("g3", "Gizmo"),
+    ],
+    { settings: { threadGroupsEnabled: true }, acceptCommands: true },
+  );
+  await page.viewport(1400, 1000);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/open`);
+  await expect.poll(listed).toEqual(["[gizmo]", "g1", "g3", "g2", "open"]);
+  await settled();
+  await userEvent.click(headingOf("gizmo"));
+  await expect.poll(listed).toEqual(["[gizmo]", "open"]);
+  await settled();
+  await userEvent.click(headingOf("gizmo"));
+  await expect.poll(listed).toEqual(["[gizmo]", "g1", "g3", "g2", "open"]);
+  await settled();
+  await userEvent.click(document.querySelector(`[data-sidebar-row="${ENVIRONMENT_ID}:g3"]`)!);
+  await userEvent.click(headingOf("gizmo"));
+  // The open one keeps its row, and its heading.
+  await expect.poll(listed).toEqual(["[gizmo]", "g1", "g3", "open"]);
 });
 
 it("a group held over another goes inside it, also from the main list into Pinned", async () => {
@@ -275,6 +523,7 @@ it("a group held over another goes inside it, also from the main list into Pinne
     [
       row("open"),
       pinned(row("c1", "Compute"), "a1"),
+      pinned(row("c2", "Compute"), "a2"),
       row("m1", "Models"),
       row("t1", "Tools"),
       row("d1", "Disks"),
@@ -406,10 +655,13 @@ it("a thread dropped on an inner group joins it, pinned or not, and can be dragg
     );
 
   // Escape leaves it where it was.
+  await dragTo(rowAt("c2"), centerOf(headingOf("models")));
+  // The rows make room during the drag.
+  await settled();
   const onModels = centerOf(headingOf("models"));
-  await dragTo(rowAt("c2"), onModels);
+  await mouse("mouseMoved", onModels, true);
   await expect.element(hint("Models")).toBeVisible();
-  expect(lit()).toEqual(["group:pinned:models"]);
+  expect(lit()).toEqual(["group:active:models"]);
   await userEvent.keyboard("{Escape}");
   await mouse("mouseReleased", onModels, false);
   await expect.element(hint("Models")).not.toBeInTheDocument();
@@ -417,14 +669,16 @@ it("a thread dropped on an inner group joins it, pinned or not, and can be dragg
   await settled();
 
   // A pinned thread nests under none, so a row of the group means the group.
+  await dragTo(rowAt("c2"), rowAt("m2"));
+  await settled();
   const onRow = rowAt("m2");
-  await dragTo(rowAt("c2"), onRow);
+  await mouse("mouseMoved", onRow, true);
   await expect.element(hint("Models")).toBeVisible();
-  expect(lit()).toEqual(["group:pinned:models"]);
+  expect(lit()).toEqual(["group:active:models"]);
   await mouse("mouseReleased", onRow, false);
   await expect.poll(joined).toEqual([["c2", "models"]]);
-  // Its pin and its place stay as they were.
-  expect(sent()).toEqual(["thread.group.set"]);
+  // Out of Pinned it loses its pin, as with any drop in the main list.
+  expect(sent()).toEqual(["thread.unpin", "thread.group.set"]);
   await expect.poll(listed).toContain("  c2");
   await page.getByRole("button", { name: "Undo" }).click();
   await expect.poll(joined).toEqual([
@@ -432,6 +686,7 @@ it("a thread dropped on an inner group joins it, pinned or not, and can be dragg
     ["c2", "compute"],
   ]);
   await expect.poll(listed).toContain("c2");
+  await expect.poll(sent).toHaveLength(4);
   await settled();
 
   // From the main list, let go at once: held, it nests under the row. It takes no pin, so none shows.
@@ -458,7 +713,7 @@ it("a thread dropped on an inner group joins it, pinned or not, and can be dragg
   await mouse("mouseReleased", onOuter, false);
   await expect.poll(() => joined().at(-1)).toEqual(["m1", "compute"]);
   await expect.poll(listed).toContain("m1");
-  expect(new Set(sent())).toEqual(new Set(["thread.group.set"]));
+  expect(new Set(sent().slice(4))).toEqual(new Set(["thread.group.set"]));
 });
 
 it("a pinned thread dropped on an inner group of the main list joins that one, without its pin", async () => {
@@ -501,8 +756,9 @@ it("a drop after the list scrolled joins the group now under the pointer", async
   using _environment = installFakeEnvironment(
     [
       row("open"),
-      pinned(row("c1", "Compute"), "a1"),
-      row("m1", "Models"),
+      row("c1", "Compute"),
+      pinned(row("m1", "Models"), "d"),
+      pinned(row("m2", "Models"), "e"),
       ...["Alpha", "Beta", "Gamma"].flatMap((group) =>
         Array.from({ length: 6 }, (_, index) => row(`${group}${index}`, group)),
       ),
@@ -571,4 +827,60 @@ it("an inner heading held at the list's edge scrolls it, to a group that was out
   await expect.element(page.getByText("Put inside Last", { exact: true })).toBeVisible();
   await mouse("mouseReleased", target, false);
   await expect.poll(() => useGroupNestingStore.getState().links).toEqual({ models: "last" });
+});
+
+it("New subgroup… moves the picked threads into a group inside theirs, and Undo takes it back", async () => {
+  localStorage.clear();
+  useGroupNestingStore.setState({ links: {} });
+  const spaces = useSidebarSpacesStore.getState().spaces;
+  using _spaces = {
+    [Symbol.dispose]: () => useSidebarSpacesStore.setState({ spaces }),
+  };
+  useSidebarSpacesStore.setState({
+    spaces: [
+      { id: "lab", name: "Lab", projectKeys: [], groupIds: ["compute"] },
+      { id: "home", name: "Home", projectKeys: [], groupIds: ["garden"] },
+    ],
+  });
+  const groupCounts = () =>
+    useSidebarSpacesStore.getState().spaces.map(({ groupIds }) => groupIds?.length);
+  using _environment = installFakeEnvironment(
+    [row("open"), row("c1", "Compute"), row("c2", "Compute"), row("c3", "Compute")],
+    { settings: { threadGroupsEnabled: true }, acceptCommands: true },
+  );
+  await page.viewport(1400, 1000);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/open`);
+  await expect.poll(listed).toContain("c3");
+  await settled();
+  const before = listed();
+  await page.getByRole("button", { name: "Group actions for Compute" }).click({ force: true });
+  await page.getByRole("menuitem", { name: "New subgroup…" }).click();
+  const create = page.getByRole("button", { name: /^Create/ });
+  await page.getByPlaceholder("Subgroup name").fill("Models");
+  await expect.element(create).toBeDisabled();
+  for (const name of ["c1", "c2", "c3"]) await page.getByRole("checkbox", { name }).click();
+  // The outer group is only as long as a thread is in it.
+  await expect.element(create).toBeDisabled();
+  await page.getByRole("checkbox", { name: "c3" }).click();
+  await create.click();
+  await expect.poll(listed).toEqual(expect.arrayContaining(["[compute]", "  c1", "  c2", "c3"]));
+  expect(Object.values(useGroupNestingStore.getState().links)).toEqual(["compute"]);
+  // Also in the Spaces that list the outer group, or its threads would leave them.
+  expect(groupCounts()).toEqual([2, 1]);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(listed).toEqual(before);
+  await expect.poll(() => useGroupNestingStore.getState().links).toEqual({});
+  expect(groupCounts()).toEqual([1, 1]);
+
+  // From a selection, those are picked already.
+  const at = (id: string) =>
+    document.querySelector<HTMLElement>(`[data-sidebar-row="${ENVIRONMENT_ID}:${id}"]`)!;
+  await settled();
+  for (const id of ["c1", "c3"]) await userEvent.click(at(id), { modifiers: ["ControlOrMeta"] });
+  await userEvent.click(at("c1"), { button: "right" });
+  await page.getByRole("menuitem", { name: "New subgroup…" }).click();
+  await page.getByPlaceholder("Subgroup name").fill("Models");
+  await expect.element(create).toHaveTextContent("Create with 2 threads");
+  await create.click();
+  await expect.poll(listed).toEqual(expect.arrayContaining(["  c1", "  c3", "c2"]));
 });

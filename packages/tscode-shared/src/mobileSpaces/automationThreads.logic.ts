@@ -170,7 +170,8 @@ export function automationThreadNeedsUser(thread: AutomationAttentionInput): boo
   return (
     status === "approval" ||
     status === "input" ||
-    status === "action" ||
+    // Blocked while that is kept out of Needs you: the filters decide (tkstang/reply-asks).
+    (status === "action" && !thread.replyAsksInPlace) ||
     status === "request" ||
     status === "failed" ||
     status === "limited"

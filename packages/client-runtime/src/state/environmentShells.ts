@@ -36,6 +36,7 @@ import * as ConnectionWakeups from "../connection/wakeups.ts";
 import { safeErrorLogAttributes } from "../errors/safeLog.ts";
 import * as Persistence from "../platform/persistence.ts";
 import { runCachePersistence } from "./cachePersistence.ts";
+import { noteThreadDeleted } from "./deletedThreads.ts";
 import * as EnvironmentThreads from "./environmentThreads.ts";
 import {
   type EnvironmentRpcInput,
@@ -740,6 +741,8 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
       yield* Ref.set(origin, nextOrigin);
     }
     if (deletedThreads.size > 0) {
+      // custom: (tkstang/needs-you-panel)
+      for (const threadId of deletedThreads.keys()) noteThreadDeleted({ environmentId, threadId });
       yield* Effect.forEach(
         deletedThreads,
         ([threadId, sequence]) => threads.forget({ environmentId, threadId }, sequence),

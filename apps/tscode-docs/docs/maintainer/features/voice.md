@@ -23,7 +23,7 @@ for a side chat that sends when told to, with no click: "The whole point is that
 > change to `gate.logic.ts` also needs a review by a different model before it ships.
 
 V1 to V7 below are the design decisions of 2026-12-18 (dec_dfnii3uai4kv of the `switchboard` Meta;
-dec_f5p464jrlz4w of `custom-t3` covers voice in this fork). Anything marked "2026-12-21" is Thomas's
+dec_f5p464jrlz4w of `tscode` covers voice in this fork). Anything marked "2026-12-21" is Thomas's
 too, from their live tests. The rest carries over from Switchboard or is an agent call.
 
 ## Starting and ending
@@ -198,7 +198,7 @@ read mark is reversed by asking for the opposite.
 
 **There is no card or button to confirm** (dec_xbm6ikjfegbp). This replaced two
 earlier forms: V3's word-for-word spoken read-back, which failed on long messages, and a card with a Send
-button (dec_qakjlm6ylgx2 of `custom-t3`), which was friction in a conversation. Don't bring either back
+button (dec_qakjlm6ylgx2 of `tscode`), which was friction in a conversation. Don't bring either back
 without asking.
 
 ### What the page enforces
@@ -386,7 +386,7 @@ The settings page is `components/settings/VoiceModeSettingsPanel.tsx`.
 
 ## Updating T3
 
-Voice has been in the one shared build since 2026-12-23 (dec_zpxah5cgdcwh of `custom-t3`,
+Voice has been in the one shared build since 2026-12-23 (dec_zpxah5cgdcwh of `tscode`,
 [one-build.md](one-build.md)). Its button sits beside Home
 ([home.md](home.md)), and its panel draws in Space windows ([space-window.md](space-window.md)).
 

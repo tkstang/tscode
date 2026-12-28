@@ -91,34 +91,35 @@ export interface NestedSection<T> {
 }
 
 /**
- * Nests the groups of one section. An inner group lists inside its outer one when that has a thread
- * here, or when all of the outer group's are away in Needs you or Working, so the inner one doesn't
- * jump out and back. Otherwise, as in a Space without the outer group, it lists by itself.
+ * Nests the groups of one section, whatever the others list. An inner group lists inside its outer
+ * one when that has a thread here, when all of the outer group's are away in Needs you or Working, or
+ * when `outers` has it. Otherwise it lists by itself.
  */
 export function nestGroups<T extends Grouped>(input: {
   readonly threads: readonly T[];
   readonly links: GroupLinks;
   /** Threads of the same Space that left their section for Needs you or Working. */
   readonly away: readonly T[];
-  /** Groups that list in another section, which then holds their heading. */
-  readonly elsewhere: ReadonlySet<string>;
-  /** Custom (tkstang/metas-view): outer groups to show even with no thread of their own anywhere. */
+  /** The section in order with those, so an outer group keeps its place while all of its own are away. */
+  readonly places?: readonly T[] | undefined;
+  /** Outer groups to show even with no thread of their own here. */
   readonly outers?: ReadonlyMap<string, ThreadGroup> | undefined;
+  /** Whether a group has a heading here. The threads of one without list as plain rows. */
+  readonly hasHeading?: ((groupId: string) => boolean) | undefined;
 }): NestedSection<T> {
   if (Object.keys(input.links).length === 0)
     return { threads: input.threads, inner: new Map(), emptyOuter: new Map() };
+  const { hasHeading = () => true } = input;
   const byGroup = new Map<string, T[]>();
   for (const thread of input.threads) {
-    if (!thread.group) continue;
+    if (!thread.group || !hasHeading(thread.group.id)) continue;
     const members = byGroup.get(thread.group.id);
     if (members) members.push(thread);
     else byGroup.set(thread.group.id, [thread]);
   }
   const awayGroups = new Map([
     ...(input.outers ?? []),
-    ...input.away.flatMap(({ group }) =>
-      group && !input.elsewhere.has(group.id) ? [[group.id, group] as const] : [],
-    ),
+    ...input.away.flatMap(({ group }) => (group ? [[group.id, group] as const] : [])),
   ]);
   const inner = new Map<string, Array<{ readonly id: string; readonly threads: readonly T[] }>>();
   for (const [id, threads] of byGroup) {
@@ -138,9 +139,33 @@ export function nestGroups<T extends Grouped>(input: {
     placed.add(outerId);
     for (const group of inner.get(outerId) ?? []) threads.push(...group.threads);
   };
+  const placeEmpty = (outerId: string) => {
+    if (placed.has(outerId)) return;
+    emptyOuter.set(inner.get(outerId)![0]!.threads[0]!, awayGroups.get(outerId)!);
+    place(outerId);
+  };
+  // Outer groups that keep an away thread's place, by the thread listed after them.
+  const held = new Map<T | undefined, string[]>();
+  const holds = new Set<string>();
+  const { places = [] } = input;
+  const listed = new Set(input.threads);
+  const isAway = new Set(input.away);
+  for (const [at, thread] of places.entries()) {
+    const outerId = thread.group?.id;
+    if (outerId === undefined || !isAway.has(thread) || !inner.has(outerId)) continue;
+    if (byGroup.has(outerId) || holds.has(outerId)) continue;
+    // Not one drawn inside this heading.
+    const next = places.slice(at + 1).find((other) => {
+      const id = other.group?.id ?? "";
+      return listed.has(other) && !(innerIds.has(id) && input.links[id] === outerId);
+    });
+    holds.add(outerId);
+    held.set(next, [...(held.get(next) ?? []), outerId]);
+  }
   for (const thread of input.threads) {
+    held.get(thread)?.forEach(placeEmpty);
     const id = thread.group?.id;
-    if (id === undefined) {
+    if (id === undefined || !hasHeading(id)) {
       threads.push(thread);
     } else if (!innerIds.has(id)) {
       place(id);
@@ -148,59 +173,34 @@ export function nestGroups<T extends Grouped>(input: {
     } else {
       // With no thread of its own here, the outer group stands where its first inner one does.
       const outerId = input.links[id]!;
-      if (byGroup.has(outerId)) continue;
-      if (!placed.has(outerId))
-        emptyOuter.set(inner.get(outerId)![0]!.threads[0]!, awayGroups.get(outerId)!);
-      place(outerId);
+      if (!byGroup.has(outerId) && !holds.has(outerId)) placeEmpty(outerId);
     }
   }
+  held.get(undefined)?.forEach(placeEmpty);
   return { threads, inner, emptyOuter };
 }
 
 /**
- * Pinned and the main list, with the unpinned groups inside a pinned one lent to Pinned. They only
- * list there: they keep their own pins, order keys and place in the main list.
+ * Custom (tkstang/pinned-only): the groups with a heading in Pinned. Those with several pinned threads,
+ * and the outer groups around them. The only pinned thread of another group lists there as a plain row.
  */
-export function lendToPinned<T extends Grouped>(input: {
-  readonly pinned: readonly T[];
-  readonly active: readonly T[];
-  readonly links: GroupLinks;
-  /** Threads of pinned groups that are in Needs you or Working. */
-  readonly away: readonly T[];
-  /** Pinned in stored order, with those threads. */
-  readonly places: readonly T[];
-}): { readonly pinned: readonly T[]; readonly active: readonly T[]; readonly lent: readonly T[] } {
-  const { links, places } = input;
-  const listed = new Set(input.pinned.map(({ group }) => group?.id));
-  const outerIds = new Set([...listed, ...input.away.map(({ group }) => group?.id)]);
-  for (const { group } of input.active) outerIds.delete(group?.id);
-  const outerOf = ({ group }: T) => {
-    const outerId = group ? links[group.id] : undefined;
-    return outerId !== undefined && outerIds.has(outerId) ? outerId : undefined;
-  };
-  const lent = input.active.filter((thread) => outerOf(thread) !== undefined);
-  const active = input.active.filter((thread) => outerOf(thread) === undefined);
-  const rows: T[] = [];
-  const absent = new Map<string, T[]>();
-  // Pinned inner groups before lent ones, whether their outer group has a thread here or not.
-  for (const thread of [...input.pinned, ...lent]) {
-    const outerId = outerOf(thread);
-    if (outerId === undefined || listed.has(outerId)) rows.push(thread);
-    else absent.set(outerId, [...(absent.get(outerId) ?? []), thread]);
+export function pinnedHeadings<T extends Grouped>(
+  /** Pinned, with its threads that are in Needs you or Working. */
+  places: readonly T[],
+  links: GroupLinks,
+): ReadonlySet<string> {
+  const seen = new Set<string>();
+  const headings = new Set<string>();
+  for (const { group } of places) {
+    if (!group) continue;
+    if (seen.has(group.id)) {
+      headings.add(group.id);
+      const outerId = links[group.id];
+      if (outerId !== undefined) headings.add(outerId);
+    }
+    seen.add(group.id);
   }
-  if (absent.size === 0) return { pinned: rows, active, lent };
-  // With its own threads all away, an outer group still stands at their stored place.
-  const placeOf = new Map(places.map((thread, index) => [thread, index]));
-  const placed = rows.map((thread) => ({
-    threads: [thread],
-    place: placeOf.get(thread) ?? Number.POSITIVE_INFINITY,
-  }));
-  for (const [outerId, threads] of absent) {
-    const place = places.findIndex(({ group }) => group?.id === outerId);
-    const at = placed.findIndex((other) => other.place > place);
-    placed.splice(at < 0 ? placed.length : at, 0, { threads, place });
-  }
-  return { pinned: placed.flatMap(({ threads }) => threads), active, lent };
+  return headings;
 }
 
 /**

@@ -1,8 +1,14 @@
+import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
-import { decodeSidebarSort, type SidebarSort, sortSidebarThreads } from "./sidebarSort.logic";
+import {
+  decodeSidebarSort,
+  type SidebarSort,
+  sortSidebarThreads,
+  withoutGroup,
+} from "./listOrder.ts";
 
-const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 0, minute)).toISOString();
+const at = (minute: number) => `2026-01-01T00:${String(minute).padStart(2, "0")}:00.000Z`;
 
 function thread(
   id: string,
@@ -38,7 +44,7 @@ function thread(
 
 function order(
   threads: ReadonlyArray<ReturnType<typeof thread>>,
-  sort: SidebarSort,
+  sort: Pick<SidebarSort, "threads" | "groups">,
   options: { places?: typeof threads; flat?: boolean } = {},
 ) {
   return sortSidebarThreads(threads as never[], sort, {
@@ -94,9 +100,45 @@ describe("sortSidebarThreads", () => {
   });
 });
 
+it("sorts a list without its groups as one, and keeps a row's copy", () => {
+  const grouped = [thread("b", { group: "Beta" }), thread("a"), thread("c", { group: "Alpha" })];
+  const plain = grouped.map((row) => withoutGroup(row as never)) as typeof grouped;
+  expect(order(plain, { threads: "name", groups: "own" })).toEqual(["a", "b", "c"]);
+  expect(withoutGroup(grouped[0] as never)).toBe(plain[0]);
+});
+
+it("dates an agent's last message by its reply, not by a silent check or his own message", () => {
+  const silent = {
+    ...thread("silent", { ended: 50 }),
+    source: { latestRunQuiet: true, lastResultAt: DateTime.makeUnsafe(at(20)) },
+  };
+  const never = {
+    ...thread("never", { ended: 55 }),
+    source: { latestRunQuiet: true, lastResultAt: null },
+  };
+  const list = [
+    never,
+    silent,
+    thread("sent", { ended: 10, mine: 40 }),
+    thread("replied", { ended: 30 }),
+  ];
+  expect(order(list, { threads: "recent", groups: "own" })).toEqual([
+    "replied",
+    "silent",
+    "sent",
+    "never",
+  ]);
+});
+
 it("reads each stored choice on its own", () => {
-  expect(decodeSidebarSort({ threads: "name", groups: "mine" })).toEqual({
+  expect(
+    decodeSidebarSort({ threads: "name", groups: "mine", needs: "quickest", hideGroups: 1 }),
+  ).toEqual({
     threads: "name",
     groups: "own",
+    needs: "quickest",
+    hideGroups: false,
   });
+  // Saved before the section had a choice.
+  expect(decodeSidebarSort({ threads: "name" }).needs).toBe("sent");
 });

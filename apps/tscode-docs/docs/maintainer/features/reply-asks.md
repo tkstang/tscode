@@ -9,7 +9,7 @@ Code is marked `tkstang/reply-asks`.
 
 A thread that asks something in its reply, without T3's question card, looks finished. This feature
 reads each finished thread's last reply and lists the thread under **Needs you** as **Blocked** when the
-reply asks the user something, or when its last question closed for another agent's message and wasn't asked again. Decisions live in the `custom-t3` Meta.
+reply asks the user something, or when its last question closed for another agent's message and wasn't asked again. Decisions live in the `tscode` Meta.
 
 It began on 2026-12-23 as a stopgap for Cursor, after a finished pull request that only needed Thomas's
 go-ahead to merge looked the same as a thread that was done. They then asked for a state that covers every
@@ -54,10 +54,16 @@ them to, so for those this is a safety net.
 - What T3 knows for certain wins over the wording: an open card, an approval, a request from a thread's
   subagent, a guest's message, work still
   running in the background, or a plan the same run proposed.
-- **Show blocked in Needs you**, on by default and per device, turns all of it off, so only real requests
-  list: right-click or ⌘-click the Needs you heading, or use Settings › Custom T3 › Sidebar, as Thomas asked,
+- **Show blocked in Needs you**, on by default and per device, decides whether blocked threads list there. Off, only
+  real requests do: right-click or ⌘-click the Needs you heading, or use Settings › Custom T3 › Sidebar, as Thomas asked,
   or the sidebar's Filters menu (dec_ic3qo4xnb7wc). Filters has it because the heading goes away when only
-  blocked threads were listed. Off lights the Filters dot, clears Home and stops the reads.
+  blocked threads were listed. Off lights the Filters dot and takes blocked threads out of Home
+  and every count.
+- **Off, a blocked thread keeps its icon in its usual place** (dec_lgyudmunt5rd, 2026-12-27). It used to lose the mark
+  too, so with the switch off nothing told it from a finished thread. A closed group's heading and a folded parent's
+  arrow show it as well, since the list no longer lifts it out of them. The replies are read either way. Hidden
+  threads and automations stay hidden: only Needs you brings them back. A session that fails after the reply shows its
+  failure instead of the mark, which also keeps a hidden automation listed.
 - **Needs you from all Spaces** brings in other Spaces' real requests only. **Blocked from all Spaces** is its
   own switch, off by default (dec_yaygzmsxodlc), in the Filters menu, the Space drop-down and Settings
   ([every-space.md](every-space.md)).
@@ -76,6 +82,8 @@ Needs you: Review + Decide · 10+ minutes · no rush
 D1, pick a layout (reply "D1 A" or "D1 B")
 ```
 
+- **In the chat** the lines show as a card to answer from: [needs-card.md](needs-card.md).
+- **Questions left with Switchboard** take the place of these needs while they are open: [needs-you-panel.md](needs-you-panel.md).
 - **Label and icon** come from the most urgent need, one icon per thread (dec_pzcibr5kzdyl): thumb for Approve, fork
   for Decide, hand for Do, eye for Review, all in the indigo of Needs you (dec_dczjdx7apvsv). A need that joins two
   kinds shows the first, which is what the user does first. This applies wherever a row shows its status.
@@ -114,6 +122,8 @@ reply.
 
 The mark is `replyAsks` on the client's thread shell, set by `markReplyAsk` where the sidebar, its row, the
 recent-thread switcher and Home read their threads. `isThreadAwaitingUser` and `resolveThreadRequest` in client-runtime honor it.
+With the switch off the sidebar also sets `replyAsksInPlace`, which `isThreadAwaitingUser` (sections and counts) and
+`automationThreadNeedsUser` (filters) leave out while the row's status stays; Home and voice get no mark at all.
 
 Whether to show it is `localStorage["tkstang:reply-asks:shown"]` (`"false"`, absent when on).
 
