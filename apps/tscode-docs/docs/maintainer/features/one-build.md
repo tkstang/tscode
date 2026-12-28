@@ -5,7 +5,7 @@ description: "The edits that make features fit each other and belong to none of 
 
 # One build
 
-Since 2026-12-23 everything ships in one build (dec_zpxah5cgdcwh, in the `custom-t3` Meta). Blocked threads,
+Since 2026-12-23 everything ships in one build (dec_zpxah5cgdcwh, in the `tscode` Meta). Blocked threads,
 the new sidebar and voice each had a build of their own, and Thomas had too many to work through and test at
 once. They asked for everything in one build, to iterate from there. This replaced the 2026-12-20 decision to
 keep voice in a separate build while Thomas tested it. Since 2026-12-24 that build is `main`

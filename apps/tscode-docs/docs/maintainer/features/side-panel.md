@@ -10,7 +10,7 @@ threads, on the subscriptions a T3 server already has, and can attach the open p
 in the `t3-side-panel` Meta (`dec_…` below).
 
 **Why.** Thomas uses Ardia as his non-work browser and missed a side panel that runs on his own subscriptions
-(dec_taestp26xwre in `custom-t3`).
+(dec_taestp26xwre in `tscode`).
 
 > **Before changing anything here:** if a change would reverse or weaken a decision below, stop and ask
 > Thomas. When he agrees, record the new decision in the Meta and update this page in the same change.

@@ -6,7 +6,7 @@ description: "The shortcut that opens a new thread next to the one on screen."
 # New thread beside this one
 
 It builds on [splits](splits.md) and Home's shortcut setting. Edits in upstream-style split files are marked
-`custom: … (tkstang/new-beside)`. Decisions live in the `custom-t3` Meta.
+`custom: … (tkstang/new-beside)`. Decisions live in the `tscode` Meta.
 
 **Why.** Thomas wanted a shortcut on 2026-12-13 that opens a new thread next to the current one, as a split
 view, to start something related without leaving it (approved 2026-12-24, dec_r4mshj4veaqh).

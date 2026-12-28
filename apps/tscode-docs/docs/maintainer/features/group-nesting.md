@@ -12,7 +12,7 @@ under the thread that started them ([thread-nesting.md](thread-nesting.md)) say 
 that a topic is part of another. He chose the design from a clickable mockup on 2026-12-25.
 
 > **Before changing anything here:** if a change would reverse or weaken a rule below, stop and ask
-> Thomas. When they agree, record the decision in the `custom-t3` Meta and update this page in the same change.
+> Thomas. When they agree, record the decision in the `tscode` Meta and update this page in the same change.
 
 ## Behavior
 

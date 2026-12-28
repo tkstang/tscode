@@ -7,7 +7,7 @@ description: "A focused list of requests and blocked threads in the open Space, 
 
 The tray between Home and Captains replaces the thread list with the two things that can need a reply.
 The aim is to work through them without seeing everything that is running or finished. This follows
-the phone's Inbox (custom-t3 decision dec_jhspoe4qwgfz). [Home's Inbox](home-inbox.md) still has
+the phone's Inbox (tscode decision dec_jhspoe4qwgfz). [Home's Inbox](home-inbox.md) still has
 previews, unread results and other sections. The regular sidebar keeps [Needs you](needs-input.md).
 
 ## What counts

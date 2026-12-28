@@ -25,7 +25,7 @@ and asked for it, from a group or from several selected threads.
   working threads at once (2026-12-23). The split keeps its threads: one that finishes stays in it,
   and one that starts later does not join.
 - Six is the most a split holds (`MAX_SPLIT_PANES`), and a notice says how many
-  were left out (dec_yypeppg432fc of the `custom-t3` Meta). "Most recent" is the time the sidebar's
+  were left out (dec_yypeppg432fc of the `tscode` Meta). "Most recent" is the time the sidebar's
   Recent activity order uses. The item first offered 7, which a split can't hold, so it now says 6
   (dec_ukxelsa246zg of the `t3-home-design` Meta).
 - A notice also counts threads the menu offered that were archived or deleted before the click.

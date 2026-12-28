@@ -21,11 +21,11 @@ requests that need attention and questions waiting for them, perhaps with Switch
 > - [overview-send.md](overview-send.md): answering from Overview.
 
 Code comments on the upstream edits start with `Custom build:` (the
-`SidebarChrome.tsx` edits carry none). Decisions live in the `custom-t3` Meta; read them with
-`metas orient custom-t3 --part decisions`.
+`SidebarChrome.tsx` edits carry none). Decisions live in the `tscode` Meta; read them with
+`metas orient tscode --part decisions`.
 
 > **Before changing anything here:** if a change would reverse or weaken a decision
-> below, stop and ask Thomas. When they agree, record the new decision in `custom-t3`
+> below, stop and ask Thomas. When they agree, record the new decision in `tscode`
 > with `replaces` and update this page in the same change.
 
 ## Updating T3

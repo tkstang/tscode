@@ -16,11 +16,11 @@ other working threads went to Working. They wanted every working thread in one p
 whatever its pin or group, and then back exactly where it was.
 
 Code is marked with a `Fork:` comment on `WORKING_INCLUDES_PINNED_AND_GROUPED` in `Sidebar.tsx`; the rest of
-the change has plain comments. Decisions live in the `custom-t3` Meta; each one below carries its ID
-(`dec_…`). Read them there with `metas orient custom-t3 --part decisions`.
+the change has plain comments. Decisions live in the `tscode` Meta; each one below carries its ID
+(`dec_…`). Read them there with `metas orient tscode --part decisions`.
 
 > **Before changing anything here:** if a change would reverse or weaken a decision
-> below, stop and ask Thomas. When they agree, record the new decision in `custom-t3`
+> below, stop and ask Thomas. When they agree, record the new decision in `tscode`
 > with `replaces` and update this page in the same change.
 
 Nothing on this page is a setting. The behavior is a constant in the web sidebar

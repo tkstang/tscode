@@ -34,7 +34,7 @@ Your own order is the default for both and is exactly the order the sidebar had 
 - The choice orders the main list, which is every open thread not in another section, and the
   threads inside its groups. Groups stay above ungrouped threads.
 - **Other sections keep their order.** Needs you and Working list the latest send first (for
-  Working, dec_okkmikt65lmi of the `custom-t3` Meta). Pinned is arranged by hand, Snoozed lists the
+  Working, dec_okkmikt65lmi of the `tscode` Meta). Pinned is arranged by hand, Snoozed lists the
   next to wake and Settled pages by when a thread settled.
 - **Agent's last message** goes by when the agent last finished, since T3 sends no time for the message itself. A
   scheduled check that ended without a reply counts from the result before it, or from the thread's creation if there was none. A thread at its first work

@@ -47,9 +47,9 @@ them, and they stay in their usual places in the list (dec_j6h7p3nvhi7g).
   to guess which threads belong to a captain.
 - **The status line with the totals of every Space hides in this view,** where it read as a wrong count
   of the list below it. Thomas found both confusing and chose these changes on 2026-12-24
-  (dec_eitxcqyrscqi in `custom-t3`).
+  (dec_eitxcqyrscqi in `tscode`).
 - **Keep it small.** T3 is working on its own coordinator, so Captains gets small, reversible changes only,
-  and no state of its own about who works for whom (dec_tj3hjob67ubh in `custom-t3`).
+  and no state of its own about who works for whom (dec_tj3hjob67ubh in `tscode`).
 
 Agent calls, not decided by Thomas: a captain's link to itself is left out; a linked thread that is
 archived or not loaded shows as a plain link; these rows have no Rename, drag or multi-select, as

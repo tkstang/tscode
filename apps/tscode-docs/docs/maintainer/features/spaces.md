@@ -27,11 +27,11 @@ filter, swipes and keys, and the Settings page.
 - [new-thread-picker.md](new-thread-picker.md): where a new thread lands.
 
 Edits in `Sidebar.tsx` are marked `custom: … (tkstang/spaces-poc)`, or with `space-dropdown`, `space-delete-confirm`,
-`space-threads` or `space-visitor` for its later parts; edits in other upstream files are unmarked. Decisions live in the `custom-t3` Meta; each
-one below carries its ID (`dec_…`). Read them there with `metas orient custom-t3 --part decisions`.
+`space-threads` or `space-visitor` for its later parts; edits in other upstream files are unmarked. Decisions live in the `tscode` Meta; each
+one below carries its ID (`dec_…`). Read them there with `metas orient tscode --part decisions`.
 
 > **Before changing anything here:** if a change would reverse or weaken a decision
-> below, stop and ask Thomas. When they agree, record the new decision in `custom-t3`
+> below, stop and ask Thomas. When they agree, record the new decision in `tscode`
 > with `replaces` and update this page in the same change.
 
 ## How it is stored

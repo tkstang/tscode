@@ -22,11 +22,11 @@ had the context (2026-12-22).
 A thread that an agent started from another thread lists under that thread.
 
 - The starting thread's row starts with **the same arrow as a group heading**, and shows no number
-  (dec_5avsacjgoxmj in `custom-t3`: a small count at the end of the row was easy to miss). A click
+  (dec_5avsacjgoxmj in `tscode`: a small count at the end of the row was easy to miss). A click
   shows the threads below it, indented. They are folded by default, and the choice is stored per
   device.
 - **The line beside nested threads is a group's curve, but dashed,** inside groups and outside them
-  (dec_3u7rlskfdqaa in `custom-t3`, 2026-12-25). Thomas asked why nested threads outside a group had a plain line, which was
+  (dec_3u7rlskfdqaa in `tscode`, 2026-12-25). Thomas asked why nested threads outside a group had a plain line, which was
   a shortcut, and wanted them to look slightly different from a group's threads.
 - **While folded, the arrow takes the color of the most urgent state** it hides, such as a failed or
   unread thread. Started threads listed in Needs you or Working show their own.
@@ -37,18 +37,18 @@ A thread that an agent started from another thread lists under that thread.
   link (`launchedFrom`), or without one the sender of the first message. That covers threads started
   before nightly 6627, and tasks an agent on another machine delegated here.
 - **A quiet started thread stays where it is** while its parent waits or works (dec_6ursa3esa54p
-  in `custom-t3`, 2026-12-26). The parent then has two rows: one in Needs you or Working, and one in its own place
+  in `tscode`, 2026-12-26). The parent then has two rows: one in Needs you or Working, and one in its own place
   with the quiet threads under it. Before, those went along to Working, where Thomas asked why
   finished threads were listed. The parent has to keep its row, or they would have nowhere to be.
   With no quiet thread under it, it lists only in Needs you or Working.
 - **Both rows are the same thread:** opening, selecting, answering or dragging either does the same.
   The arrow is on the one in its place, which counts and folds the quiet ones.
 - **A started thread that itself waits or works** lists under its parent in Needs you or Working while
-  both are in the same one, and is never folded there (dec_wjzdymsfvujt in `custom-t3`, 2026-12-24).
+  both are in the same one, and is never folded there (dec_wjzdymsfvujt in `tscode`, 2026-12-24).
   With its parent elsewhere it keeps its own row in its section, or lists under an earlier ancestor
   there. It counts in its section's heading either way.
 - **Hold a dragged thread over another** for half a second and it nests there when let go
-  (dec_ydsgqv2b62lt in `custom-t3`, 2026-12-24). The row lights up and the drag says "Nest under …".
+  (dec_ydsgqv2b62lt in `tscode`, 2026-12-24). The row lights up and the drag says "Nest under …".
   Moving on makes it a plain drag again, and a drag that doesn't stop still reorders. It joins the
   other thread's group, or leaves its own if that one has none. This works for any thread, whoever
   started it, and wins over the recorded link while that other thread is there. Over a nested row it

@@ -16,13 +16,13 @@ filled with the threads that need input.
 ([reply-asks.md](reply-asks.md), dec_ivd3v4sgkddl). This page and the code keep the older name.
 
 The code has no `custom:` markers; search for `needsInput`, `needs-input` and
-`isThreadAwaitingUser`. Decisions and preferences live in the `custom-t3` Meta; each one below
-carries its ID. Read them with `metas orient custom-t3 --part decisions` or
+`isThreadAwaitingUser`. Decisions and preferences live in the `tscode` Meta; each one below
+carries its ID. Read them with `metas orient tscode --part decisions` or
 `metas record get <id>`.
 
 > **Before changing anything here:** if a change would reverse or weaken a decision
 > or preference below, stop and ask Thomas. When they agree, record the new decision in
-> `custom-t3` with `replaces` and update this page in the same change.
+> `tscode` with `replaces` and update this page in the same change.
 
 The section's styling (bold titles colored by kind, amber approvals and indigo
 questions, the hairline divider) and the rule that hidden threads still list here

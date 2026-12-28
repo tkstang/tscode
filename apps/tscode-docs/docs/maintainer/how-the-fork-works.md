@@ -27,12 +27,12 @@ service if you enable it. The T3 server stays unchanged.
 - **Work on a short branch from `main`, in its own worktree.** Squash a feature or fix into one commit that says
   what it does, so it can be reverted, and merge it once its checks and review pass. Delete the branch after.
 - **Pushing doesn't wait for Thomas to test** (dec_pyvzhfi2wm2d). What he hasn't tried goes on the testing list in
-  the `custom-t3` Meta. **Ask him before each install** (dec_42oof4gbnn33): T3 reloads its window when a build lands.
+  the `tscode` Meta. **Ask him before each install** (dec_42oof4gbnn33): T3 reloads its window when a build lands.
 - **Feature pages change with the code,** in the same commit. Before changing how a feature behaves, read its
   page and check the decision it cites. Many pages name a `tkstang/<feature>-<nightly>` branch: until 2026-12-24
   each feature had one per nightly. Those branches are history; the `custom: … (tkstang/<feature>)` comments in
   the code still mark what belongs to a feature.
-- **Decisions live in Metas,** Thomas's private decision record: `custom-t3` for the fork, `t3-home-design`
+- **Decisions live in Metas,** Thomas's private decision record: `tscode` for the fork, `t3-home-design`
   for the December 2026 sidebar redesign and Home's next design, `switchboard` for the services voice and Home
   read. The `dec_…` IDs on each page point there. Ask Thomas before reversing one.
 - **Keep upstream's files close to upstream's.** New code goes in the fork's own files, and an edit in an

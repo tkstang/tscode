@@ -16,7 +16,7 @@ implementation they had found patched Electron, which a web-only fork can't do, 
 the desktop app's thread pop-outs (dec_okvytyjffyeu).
 
 > **Before changing anything here:** if a change would reverse or weaken a decision below,
-> stop and ask Thomas. When they agree, record the new decision in the `custom-t3` Meta and
+> stop and ask Thomas. When they agree, record the new decision in the `tscode` Meta and
 > update this page in the same change.
 
 Only the sidebar's width is stored, in `localStorage["t3code:custom:space-window-sidebar-width:v1"]`. Which windows are open, and the thread each shows, live only in memory;

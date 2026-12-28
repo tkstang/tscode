@@ -15,11 +15,11 @@ second hides what they don't want to look at.
   projects with theme CSS, from before the custom frontend existed, and asked to make that a real
   filter in the build.
 
-Code is marked `custom (tkstang/sidebar-attention)`. Decisions live in the `custom-t3` Meta; each one below
-carries its ID (`dec_…`). Read them there with `metas orient custom-t3 --part decisions`.
+Code is marked `custom (tkstang/sidebar-attention)`. Decisions live in the `tscode` Meta; each one below
+carries its ID (`dec_…`). Read them there with `metas orient tscode --part decisions`.
 
 > **Before changing anything here:** if a change would reverse or weaken a decision
-> below, stop and ask Thomas. When they agree, record the new decision in `custom-t3`
+> below, stop and ask Thomas. When they agree, record the new decision in `tscode`
 > with `replaces` and update this page in the same change.
 
 > **Changed on 2026-12-23.** Space pills became dots ([space-dots.md](space-dots.md)): a dot turns

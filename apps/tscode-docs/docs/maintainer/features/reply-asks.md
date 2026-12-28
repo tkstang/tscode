@@ -9,7 +9,7 @@ Code is marked `tkstang/reply-asks`.
 
 A thread that asks something in its reply, without T3's question card, looks finished. This feature
 reads each finished thread's last reply and lists the thread under **Needs you** as **Blocked** when the
-reply asks the user something, or when its last question closed for another agent's message and wasn't asked again. Decisions live in the `custom-t3` Meta.
+reply asks the user something, or when its last question closed for another agent's message and wasn't asked again. Decisions live in the `tscode` Meta.
 
 It began on 2026-12-23 as a stopgap for Cursor, after a finished pull request that only needed Thomas's
 go-ahead to merge looked the same as a thread that was done. They then asked for a state that covers every

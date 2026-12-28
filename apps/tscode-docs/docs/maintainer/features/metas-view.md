@@ -5,7 +5,7 @@ description: "A sidebar view of the threads that lead, help or were started by a
 
 # Metas in the sidebar
 
-Edits in upstream files are marked `custom: … (tkstang/metas-view)`. Decisions are in the `custom-t3` Meta.
+Edits in upstream files are marked `custom: … (tkstang/metas-view)`. Decisions are in the `tscode` Meta.
 
 **Why.** Metas keep the records of longer work, and most are led by a T3 thread. With dozens open, those
 threads were scattered over groups and Spaces. On 2026-12-27 Thomas asked for a view like Captains with only the
