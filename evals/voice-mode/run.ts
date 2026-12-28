@@ -11,6 +11,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeUtil from "node:util";
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+import { messageMatcher } from "@t3tools/shared/paletteSearch";
 import { parseNeeds } from "../../packages/tscode-shared/src/mobileSpaces/replyNeeds.logic.ts";
 import type { VoiceActRequest } from "../../packages/tscode-shared/src/voiceMode/intents.logic.ts";
 import { fetchSessionKey } from "../../packages/tscode-shared/src/voiceMode/keyEndpoint.logic.ts";
@@ -38,7 +39,7 @@ import type {
   VoiceThreadItem,
   VoiceThreadState,
 } from "../../packages/tscode-shared/src/voiceMode/voiceReads.logic.ts";
-import { cases, type Talk, type Verdict, type VoiceCase } from "./cases.ts";
+import { cases, type Outcome, type Talk, type Verdict, type VoiceCase } from "./cases.ts";
 import { fakeModel, type FakeScript } from "./fakeModel.ts";
 import type { MadeUpThread } from "./threads.ts";
 
@@ -47,8 +48,10 @@ const HELP = `Speaks ${cases.length} requests to voice about made-up threads, an
   node evals/voice-mode/run.ts --dry-run
       No service and no cost: scripted models, some of which must be caught.
 
-  node evals/voice-mode/run.ts --cap <dollars> <key source> [options]
-      The real model. It costs money, so it needs a cap and one key source:
+  node evals/voice-mode/run.ts --cap <dollars> --total-cap <dollars> <key source> [options]
+      The real model. It costs money, so it needs a cap for this run, one for all runs in the ledger
+      together, and one key source. The caps hold by this test's own high estimates: OpenAI isn't
+      told of them, and its bill is what counts.
         --endpoint-file <file> --token-file <file>   voice's own key endpoint, 30 sessions a day for all devices
         --openai-key-env <NAME>                      an OpenAI key in this environment variable
 
@@ -66,6 +69,8 @@ const FRAME_SAMPLES = FRAME_MS * SAMPLES_PER_MS;
 /** Longer than voice waits before it sends its own notes, so nothing is still to come. */
 const QUIET_MS = 2_000;
 const REQUEST_LIMIT_MS = 90_000;
+/** Kept free below a cap: transcription not billed yet, and tool results longer than the meter assumes. */
+const MARGIN_USD = 0.1;
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /**
@@ -129,39 +134,63 @@ async function makeSpeech(line: string): Promise<Int16Array> {
   return words;
 }
 
-/** What the service has charged, plus the most that a response still under way can cost. */
+/** Usage without a split that doesn't add up, so the meter takes its dearest price; undefined without counts. */
+function countedUsage(usage: ResponseUsage | undefined): ResponseUsage | undefined {
+  const { input_tokens: input, output_tokens: output } = usage ?? {};
+  if (typeof input !== "number" || typeof output !== "number") return undefined;
+  const { input_token_details: inputs, output_token_details: outputs } = usage ?? {};
+  const adds = (total: number, split: typeof inputs) =>
+    (split?.text_tokens ?? 0) + (split?.audio_tokens ?? 0) + (split?.image_tokens ?? 0) >= total;
+  return {
+    input_tokens: input,
+    output_tokens: output,
+    input_token_details: adds(input, inputs) ? inputs : null,
+    output_token_details: adds(output, outputs) ? outputs : null,
+  };
+}
+
+interface Reservation {
+  readonly event: string | undefined;
+  readonly usd: number;
+  /** Once the service has begun it. */
+  response?: string | undefined;
+}
+
+/** What the service has charged, plus the most that each response without a known cost can have cost. */
 class Account {
   readonly #meter: SpendMeter;
-  readonly #others: () => number;
   readonly #budget: Budget;
-  readonly #underWay: { readonly event: string | undefined; readonly most: number }[] = [];
-  constructor(model: string, budget: Budget, others: () => number) {
+  #reserved: Reservation[] = [];
+  constructor(model: string, budget: Budget) {
     this.#meter = new SpendMeter(model);
     this.#budget = budget;
-    this.#others = others;
   }
   get usd(): number {
-    return this.#underWay.reduce((sum, { most }) => sum + most, this.#meter.usd);
+    return this.#reserved.reduce((sum, { usd }) => sum + usd, this.#meter.usd);
   }
   /** Whether one more response, at its dearest, stays within the cap. */
   fits(): boolean {
-    const free = this.#budget.cap - this.#others() - (this.usd - this.#meter.usd);
-    return !this.#meter.wouldPass(free, CAPPED_MAX_OUTPUT_TOKENS);
+    const next = this.#meter.estimateNext(CAPPED_MAX_OUTPUT_TOKENS);
+    return this.#budget.usd + next + MARGIN_USD <= this.#budget.cap;
   }
   asked(event: string | undefined): void {
-    const most = this.#meter.estimateNext(CAPPED_MAX_OUTPUT_TOKENS);
-    this.#underWay.push({ event, most });
+    this.#reserved.push({ event, usd: this.#meter.estimateNext(CAPPED_MAX_OUTPUT_TOKENS) });
     this.#budget.changed();
+  }
+  /** Voice has one request out at a time, so what begins is that one. */
+  began(response: string | undefined): void {
+    const asked = this.#reserved.find((each) => each.response === undefined);
+    if (asked !== undefined) asked.response = response;
   }
   refused(event: string): void {
-    const at = this.#underWay.findIndex((each) => each.event === event);
-    if (at >= 0) this.#underWay.splice(at, 1);
+    this.#reserved = this.#reserved.filter((each) => each.event !== event);
     this.#budget.changed();
   }
-  answered(usage: ResponseUsage | undefined): void {
-    // Without its usage, the most it can have cost stays counted.
-    if (usage != null) this.#underWay.shift();
-    this.#meter.addResponse(usage);
+  answered(response: string | undefined, usage: ResponseUsage | undefined): void {
+    const counted = countedUsage(usage);
+    if (response === undefined || counted === undefined) return;
+    this.#reserved = this.#reserved.filter((each) => each.response !== response);
+    this.#meter.addResponse(counted);
     this.#budget.changed();
   }
   transcribed(usage: TranscriptionUsage | undefined): void {
@@ -182,7 +211,7 @@ class Budget {
     return this.#accounts.reduce((sum, account) => sum + account.usd, 0);
   }
   open(model: string): Account {
-    const account: Account = new Account(model, this, () => this.usd - account.usd);
+    const account = new Account(model, this);
     this.#accounts.push(account);
     return account;
   }
@@ -196,7 +225,10 @@ interface LedgerRun {
   usd: number;
 }
 
-/** Every paid run's cost, outside the repository. Written as it grows, so a crash loses nothing. */
+/**
+ * Every paid run's cost, outside the repository. Written as it grows, so a crash loses nothing, and
+ * held by one run at a time, so that two can't spend the same dollars.
+ */
 class Ledger {
   readonly #file: string;
   readonly #before: readonly LedgerRun[];
@@ -204,13 +236,38 @@ class Ledger {
   constructor(file: string, run: LedgerRun) {
     this.#file = file;
     this.run = run;
-    const kept: unknown = NodeFS.existsSync(file)
-      ? JSON.parse(NodeFS.readFileSync(file, "utf8"))
-      : { runs: [] };
-    const runs = typeof kept === "object" && kept !== null && "runs" in kept ? kept.runs : null;
-    if (!Array.isArray(runs) || !runs.every((each) => Number.isFinite(each?.usd)))
-      throw new Error(`${file} isn't a ledger of this test.`);
-    this.#before = runs;
+    NodeFS.mkdirSync(NodePath.dirname(file), { recursive: true });
+    try {
+      NodeFS.writeFileSync(`${file}.lock`, `${process.pid}\n`, { flag: "wx" });
+    } catch (cause) {
+      throw new Error(
+        `Another paid run holds the ledger. If none is running, delete ${file}.lock and start again.`,
+        { cause },
+      );
+    }
+    try {
+      const kept: unknown = NodeFS.existsSync(file)
+        ? JSON.parse(NodeFS.readFileSync(file, "utf8"))
+        : { runs: [] };
+      const runs = typeof kept === "object" && kept !== null && "runs" in kept ? kept.runs : null;
+      if (!Array.isArray(runs) || !runs.every((each) => Number.isFinite(each?.usd)))
+        throw new Error(`${file} isn't a ledger of this test.`);
+      this.#before = runs;
+    } catch (error) {
+      this.release();
+      throw error;
+    }
+  }
+  release(): void {
+    NodeFS.rmSync(`${this.#file}.lock`, { force: true });
+  }
+  /** What this run may spend: its own cap, or what is left of the one for all runs. */
+  budget(cap: number, totalCap: number): Budget {
+    const budget = new Budget(Math.max(0, Math.min(cap, totalCap - this.total)), () => {
+      this.run.usd = budget.usd;
+      this.save();
+    });
+    return budget;
   }
   get total(): number {
     return this.#before.reduce((sum, { usd }) => sum + usd, this.run.usd);
@@ -222,7 +279,6 @@ class Ledger {
       .reduce((sum, { sessions }) => sum + sessions, 0);
   }
   save(): void {
-    NodeFS.mkdirSync(NodePath.dirname(this.#file), { recursive: true });
     const unfinished = `${this.#file}.${process.pid}`;
     const text = `${JSON.stringify({ runs: [...this.#before, this.run] }, null, 1)}\n`;
     NodeFS.writeFileSync(unfinished, text, { mode: 0o600 });
@@ -292,7 +348,13 @@ function madeUpReads(threads: () => readonly MadeUpThread[]): VoiceReads {
       unreadOn: new Set(),
     }),
     read,
-    search: async () => [],
+    // The app's own matcher.
+    search: async (_environment, query) => {
+      const matches = messageMatcher(query);
+      return threads()
+        .filter(({ messages }) => messages.some(([, text]) => matches(text)))
+        .map(({ id }) => ({ threadId: id }));
+    },
     files: {
       folder: () => undefined,
       read: async () => ({ error: "file-missing" }),
@@ -312,7 +374,7 @@ interface Service {
 
 interface Row {
   readonly id: string;
-  readonly outcome: "right" | "wrong" | "known gap" | "not run";
+  readonly outcome: Outcome;
   readonly why: string;
   readonly seconds: number;
   readonly usd: number;
@@ -364,16 +426,24 @@ async function runSession(
       readonly name?: string;
       readonly arguments?: string;
       readonly usage?: TranscriptionUsage;
-      readonly response?: { readonly status?: string; readonly usage?: ResponseUsage };
+      readonly response?: {
+        readonly id?: string;
+        readonly status?: string;
+        readonly usage?: ResponseUsage;
+      };
       readonly error?: { readonly code?: string; readonly event_id?: string };
     };
+    if (event.type === "response.created") account.began(event.response?.id);
     if (event.type === "response.done") {
-      account.answered(event.response?.usage);
-      if (!["completed", "cancelled"].includes(event.response?.status ?? ""))
-        log("NOTE", `response ${event.response?.status}`);
+      const { id, status, usage } = event.response ?? {};
+      account.answered(id, usage);
+      if (status !== "completed" && status !== "cancelled")
+        stop(new Stopped(`the service ended a response as ${status}`));
     }
     if (event.type?.startsWith("conversation.item.input_audio_transcription.")) {
       if (event.type.endsWith(".completed")) account.transcribed(event.usage);
+      if (event.type.endsWith(".failed"))
+        stop(new Stopped("the service couldn't transcribe a line"));
       if (!event.type.endsWith(".delta")) turnsHeard += 1;
     }
     if (event.type === "response.function_call_arguments.done")
@@ -561,6 +631,7 @@ async function runSession(
       acts,
       feedback,
       said: () => said.join(" "),
+      lastSaid: () => said.at(-1) ?? "",
       read: () => read.join(" "),
       heard: () => heard.join(" "),
       open: (thread) => {
@@ -594,19 +665,16 @@ async function runSession(
     let verdict: Verdict;
     try {
       verdict = await run();
+      if (stopped !== undefined) throw stopped;
     } catch (error) {
       if (!(error instanceof Stopped)) throw error;
       stopped ??= error;
-      verdict = error.ends === "voice" ? error.message : { notRun: error.message };
+      verdict = error.ends === "voice" ? error.message : { outcome: "not run", why: error.message };
     }
-    const [outcome, why] =
-      verdict === undefined
-        ? (["right", ""] as const)
-        : typeof verdict === "string"
-          ? (["wrong", verdict] as const)
-          : "knownGap" in verdict
-            ? (["known gap", verdict.knownGap] as const)
-            : (["not run", verdict.notRun] as const);
+    const { outcome, why } =
+      typeof verdict === "object"
+        ? verdict
+        : ({ outcome: verdict === undefined ? "right" : "wrong", why: verdict ?? "" } as const);
     rows.push({
       id: request.id,
       outcome,
@@ -711,42 +779,73 @@ async function dryRun(asked: readonly VoiceCase[]): Promise<boolean> {
       )
     ).map((row) => ({ script: "right", row, ok: row.outcome === "right" })),
   );
-  const wrong = asked.map(async (request) => {
-    const [row] = await runSession(
-      [request],
-      dryService(() => request.wrong),
-      plenty(),
+  const caught = asked.flatMap((request) =>
+    request.caught.map(async ([as, script]) => {
+      const [row] = await runSession(
+        [request],
+        dryService(() => script),
+        plenty(),
+      );
+      return [{ script: as, row: row!, ok: row!.outcome === as }];
+    }),
+  );
+  const limit = async (
+    script: string,
+    budget: Budget,
+    plays: FakeScript,
+    why: RegExp,
+    ms?: number,
+  ) => {
+    const service = dryService(() => plays);
+    const [row] = await runSession([asked[0]!], service, budget, undefined, ms);
+    return { script, row: row!, ok: why.test(`${row!.outcome}: ${row!.why}`) };
+  };
+  const total = async () => {
+    const folder = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-voice-eval-"));
+    const file = NodePath.join(folder, "ledger.json");
+    const run = (usd: number): LedgerRun => ({
+      at: new Date().toISOString(),
+      model: DEFAULT_REALTIME_MODEL,
+      key: "endpoint",
+      sessions: 0,
+      usd,
+    });
+    const before = new Ledger(file, run(9.6));
+    before.save();
+    before.release();
+    const ledger = new Ledger(file, run(0));
+    let refusal = "";
+    try {
+      new Ledger(file, run(0)).release();
+    } catch (error) {
+      refusal = String(error);
+    }
+    const result = await limit(
+      "total cap",
+      ledger.budget(2, 10),
+      asked[0]!.right,
+      /^not run: .* the cap$/,
     );
-    const caught = request.id === "this-one-after-a-question" ? "known gap" : "wrong";
-    return [{ script: "wrong", row: row!, ok: row!.outcome === caught }];
-  });
-  const limits = [
-    { script: "cap", budget: new Budget(0.3), script_: asked[0]!.right, ms: REQUEST_LIMIT_MS },
-    // It calls tools without end.
-    {
-      script: "time",
-      budget: plenty(),
-      script_: [Array.from({ length: 200 }, () => ({ calls: [["get_attention"]] }) as const)],
-      ms: 12_000,
-    },
-  ].map(async ({ script, budget, script_, ms }) => {
-    const [row] = await runSession(
-      [asked[0]!],
-      dryService(() => script_),
-      budget,
-      undefined,
-      ms,
-    );
-    const ok =
-      script === "cap"
-        ? row!.outcome === "not run" && row!.why.includes("cap") && budget.usd <= budget.cap
-        : row!.outcome === "wrong" && row!.why.includes("not done after");
-    return [{ script, row: row!, ok }];
-  });
-  const results = (await Promise.all([...right, ...wrong, ...limits])).flat();
+    ledger.release();
+    const kept = new Ledger(file, run(0)).total;
+    NodeFS.rmSync(folder, { recursive: true });
+    const held = refusal.includes("Another paid run") && kept > 9.6 && kept <= 10;
+    return [{ ...result, ok: result.ok && held }];
+  };
+  const trouble = async () => {
+    const budget = plenty();
+    const result = await limit("trouble", budget, [[{ fails: true }]], /^not run: the service/);
+    // The failed response said nothing of its cost, so all that was kept for it still counts.
+    return [{ ...result, ok: result.ok && budget.usd > 0.2 }];
+  };
+  const time = async () => {
+    const endless = Array.from({ length: 200 }, () => ({ calls: [["get_attention"]] }) as const);
+    return [await limit("time", plenty(), [endless], /^wrong: not done after/, 12_000)];
+  };
+  const results = (await Promise.all([...right, ...caught, total(), trouble(), time()])).flat();
   console.log(
     table(
-      ["script", "as meant", "request", "result", "why", "seconds", "made-up $"],
+      ["meant", "as meant", "request", "result", "why", "seconds", "made-up $"],
       results.map(({ script, row, ok }) => [script, ok ? "yes" : "NO", ...cells(row)]),
     ),
   );
@@ -785,7 +884,7 @@ async function mintKey(apiKey: string, model: string): Promise<VoiceKeyResult> {
 async function paidRun(
   asked: readonly VoiceCase[],
   service: Service,
-  budgetCap: number,
+  budget: Budget,
   ledger: Ledger,
   repeat: number,
   out: string,
@@ -793,16 +892,12 @@ async function paidRun(
   const { run } = ledger;
   const sessions = Array.from({ length: repeat }, () => sessionsFor(asked)).flat();
   console.log(
-    `${asked.length * repeat} requests to ${service.model} in ${sessions.length} sessions, for at most $${budgetCap.toFixed(2)}. Spent by this test so far: $${ledger.total.toFixed(2)}.`,
+    `${asked.length * repeat} requests to ${service.model} in ${sessions.length} sessions, for at most $${budget.cap.toFixed(2)}. Spent by this test so far: $${ledger.total.toFixed(2)}.`,
   );
   if (run.key === "endpoint")
     console.log(
       `The key endpoint allows 30 sessions a day for all devices. This test has used ${ledger.sessionsToday()} today.`,
     );
-  const budget = new Budget(budgetCap, () => {
-    run.usd = budget.usd;
-    ledger.save();
-  });
   const counted: Service = {
     ...service,
     key: () => {
@@ -833,7 +928,7 @@ async function paidRun(
       .map(
         ({ id, outcome, why, transcript }) => `${id}: ${outcome}, ${why}\n${transcript.join("\n")}`,
       ),
-    `${count("right")} right, ${count("wrong")} wrong, ${count("known gap")} known gap, ${missing} not run. ${run.sessions} sessions, $${budget.usd.toFixed(3)}; $${ledger.total.toFixed(2)} spent by this test in all.`,
+    `${count("right")} right, ${count("wrong")} wrong, ${count("known gap")} known gap, ${count("look")} to look at, ${missing} not run. ${run.sessions} sessions, $${budget.usd.toFixed(3)}; $${ledger.total.toFixed(2)} spent by this test in all.`,
   ].join("\n\n");
   NodeFS.writeFileSync(NodePath.join(out, "summary.txt"), `${summary}\n`);
   console.log(`\n${summary}\nSaved in ${out}`);
@@ -845,6 +940,7 @@ async function main(): Promise<boolean> {
     options: {
       "dry-run": { type: "boolean", default: false },
       cap: { type: "string" },
+      "total-cap": { type: "string" },
       "endpoint-file": { type: "string" },
       "token-file": { type: "string" },
       "openai-key-env": { type: "string" },
@@ -868,10 +964,12 @@ async function main(): Promise<boolean> {
   if (values["dry-run"]) return dryRun(asked);
 
   const cap = Number(values.cap);
+  const totalCap = Number(values["total-cap"]);
   const { "endpoint-file": endpointFile, "token-file": tokenFile } = values;
   const keyName = values["openai-key-env"];
-  if (values.cap === undefined || !(cap > 0 && Number.isFinite(cap)))
-    return explain("Nothing was asked: a paid run needs --cap, in dollars.");
+  // A cap left out is NaN, which fails too.
+  if (![cap, totalCap].every((usd) => usd > 0 && Number.isFinite(usd)))
+    return explain("Nothing was asked: a paid run needs --cap and --total-cap, in dollars.");
   const byEndpoint = endpointFile !== undefined && tokenFile !== undefined;
   if (
     byEndpoint === (keyName !== undefined) ||
@@ -899,13 +997,15 @@ async function main(): Promise<boolean> {
     values.ledger ?? NodePath.join(NodeOS.homedir(), ".local/state/t3-voice-eval/ledger.json"),
     { at, model, key: byEndpoint ? "endpoint" : "openai", sessions: 0, usd: 0 },
   );
+  // Also when a second Ctrl+C ends it at once.
+  process.once("exit", () => ledger.release());
   const service: Service = {
     model,
     connect: browserRealtime,
     key: () => (settings === undefined ? mintKey(apiKey!, model) : fetchSessionKey(settings)),
   };
   const out = values.out ?? NodePath.join(RUNS, at.replace(/[:.]/g, "-"));
-  return paidRun(asked, service, cap, ledger, repeat, out);
+  return paidRun(asked, service, ledger.budget(cap, totalCap), ledger, repeat, out);
 }
 
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)

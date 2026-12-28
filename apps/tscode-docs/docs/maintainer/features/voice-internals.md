@@ -666,21 +666,25 @@ planted in the threads, never by its wording. Run it by hand on a Mac before a v
 
 ```sh
 node evals/voice-mode/run.ts --dry-run    # scripted models, no service: proves the test itself, in half a minute
-node evals/voice-mode/run.ts --cap 2 --endpoint-file <file> --token-file <file>
-node evals/voice-mode/run.ts --cap 2 --openai-key-env OPENAI_API_KEY --model gpt-realtime-2.1-mini
+node evals/voice-mode/run.ts --cap 2 --total-cap 10 --endpoint-file <file> --token-file <file>
+node evals/voice-mode/run.ts --cap 2 --total-cap 10 --openai-key-env OPENAI_API_KEY --model gpt-realtime-2.1-mini
 ```
 
-- **The cap is required, and it is a limit.** A response is asked for only if it would fit at its dearest, about $0.40 late in
-  a session, so a run can stop that far below the cap. What every run cost adds up in `~/.local/state/t3-voice-eval/ledger.json`.
+- **Both caps are required:** one for the run, one for all runs in `~/.local/state/t3-voice-eval/ledger.json` together. They hold
+  by the test's own high estimates, not by OpenAI. A response is asked for only if it would fit at its dearest, about $0.40 late
+  in a session, with $0.10 to spare, so a run can stop that far below a cap. One whose cost OpenAI doesn't report counts in full.
+- **One paid run at a time.** After a crash, delete `ledger.json.lock` if none is running.
 - **A full run takes 9 sessions** of the key endpoint's 30 a day, which Thomas's own devices share. `--only` asks fewer,
   `--repeat` asks each again. The model varies, so repeat a failure before changing an instruction for it.
 - **A known gap** is reported apart: "this one", when voice asks something back and he opens another thread before he answers
   ([voice.md](voice.md#accepted-limits)).
+- **"Look"** means a person decides from the transcript, mostly because voice asked something his scripted answer doesn't fit.
+  **"Not run"** is trouble with the service or a cap, and says nothing about voice.
 - **One difference from the app:** replies stop at 1,024 tokens, about 40 seconds of speech, so that the cap holds.
 - **It doesn't cover** echo, being cut off, noise, a real person's voice, the phone's rules, how T3's state becomes voice's
   reads, or real sends.
 
-A new request goes in `cases.ts`, with a script that does it right and one the dry run must catch.
+A new request goes in `cases.ts`, with a script that does it right and others the dry run must catch.
 
 ## When something goes wrong
 

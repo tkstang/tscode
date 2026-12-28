@@ -10,6 +10,8 @@ import { SERVER_VAD } from "../../packages/tscode-shared/src/voiceMode/realtime.
 /** One response: words, tool calls or both. "@Docs site" in an argument becomes that thread's handle. */
 export interface FakeResponse {
   readonly say?: string;
+  /** It breaks off, and the service doesn't say what it cost. */
+  readonly fails?: true;
   readonly calls?: readonly (readonly [name: string, args?: Readonly<Record<string, unknown>>])[];
 }
 /** For each turn of his, the responses to it: one, and one more after each that calls tools. */
@@ -110,9 +112,10 @@ export function fakeModel(heard: () => string): FakeModel {
           name,
           arguments: JSON.stringify(withHandles(args ?? {})),
         });
-      const status = response.cancelled ? "cancelled" : "completed";
+      const status = response.cancelled ? "cancelled" : next.fails ? "failed" : "completed";
+      const usage = next.fails ? {} : USAGE;
       responding = undefined;
-      emit("response.done", { response: { id: response.id, status, usage: USAGE } });
+      emit("response.done", { response: { id: response.id, status, usage } });
     };
 
     const learnHandles = (value: unknown): void => {
