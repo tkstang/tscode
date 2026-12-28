@@ -41,7 +41,7 @@ export function InboxFilters({
               checked={shown}
               onCheckedChange={(value) => setBlockedThreadsShown(value === true)}
             />
-            Show Blocked in both lists
+            Show blocked in Needs you
           </label>
           {shown ? (
             <label className="flex cursor-pointer items-center gap-2">
@@ -55,7 +55,9 @@ export function InboxFilters({
           <p className="text-xs text-muted-foreground">
             {shown && !inbox.allBlocked
               ? "In All, a blocked thread appears when its reply says what it needs, or when it is a captain. The others are guesses from the wording. Pick a Space to see its own."
-              : "The Blocked setting also applies to the regular thread list."}
+              : shown
+                ? "Blocked threads also list in Needs you, in the regular thread list."
+                : "Blocked threads stay out of Needs you too. In the regular thread list, their icons still say what they need."}
           </p>
         </div>
         {machines.environments.length > 1 || filtered ? (

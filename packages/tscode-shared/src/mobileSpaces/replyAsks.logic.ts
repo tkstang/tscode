@@ -247,17 +247,32 @@ const sameNeeds = (a: readonly ThreadNeed[] = [], b: readonly ThreadNeed[] = [])
 
 const markedThreads = new WeakMap<EnvironmentThreadShell, EnvironmentThreadShell>();
 
-/** The thread with `replyAsks` set while its latest reply waits on the user. */
+/**
+ * The thread with `replyAsks` set while its latest reply waits on the user. `inPlace` keeps it out
+ * of Needs you.
+ */
 export function markReplyAsk(
   thread: EnvironmentThreadShell,
   record: ReplyAskRecord | undefined,
+  inPlace = false,
 ): EnvironmentThreadShell {
   if (!isCurrentRecord(thread, record) || !record.asks || record.dismissed) return thread;
+  // In place it lifts nothing, so a session that failed since then still says so.
+  if (inPlace && thread.runtime?.status === "failed") return thread;
   // One copy per shell, so memoized rows and sorted lists keep their identity.
   let marked = markedThreads.get(thread);
-  if (marked === undefined || !sameNeeds(marked.replyNeeds, record.needs)) {
+  if (
+    marked === undefined ||
+    (marked.replyAsksInPlace === true) !== inPlace ||
+    !sameNeeds(marked.replyNeeds, record.needs)
+  ) {
     const { needs } = record;
-    marked = { ...thread, replyAsks: true, ...(needs?.length ? { replyNeeds: needs } : {}) };
+    marked = {
+      ...thread,
+      replyAsks: true,
+      ...(inPlace ? { replyAsksInPlace: true } : {}),
+      ...(needs?.length ? { replyNeeds: needs } : {}),
+    };
     markedThreads.set(thread, marked);
   }
   return marked;

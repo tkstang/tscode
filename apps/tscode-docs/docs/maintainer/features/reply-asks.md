@@ -54,10 +54,16 @@ them to, so for those this is a safety net.
 - What T3 knows for certain wins over the wording: an open card, an approval, a request from a thread's
   subagent, a guest's message, work still
   running in the background, or a plan the same run proposed.
-- **Show blocked in Needs you**, on by default and per device, turns all of it off, so only real requests
-  list: right-click or ⌘-click the Needs you heading, or use Settings › Custom T3 › Sidebar, as Thomas asked,
+- **Show blocked in Needs you**, on by default and per device, decides whether blocked threads list there. Off, only
+  real requests do: right-click or ⌘-click the Needs you heading, or use Settings › Custom T3 › Sidebar, as Thomas asked,
   or the sidebar's Filters menu (dec_ic3qo4xnb7wc). Filters has it because the heading goes away when only
-  blocked threads were listed. Off lights the Filters dot, clears Home and stops the reads.
+  blocked threads were listed. Off lights the Filters dot and takes blocked threads out of Home
+  and every count.
+- **Off, a blocked thread keeps its icon in its usual place** (dec_lgyudmunt5rd, 2026-12-27). It used to lose the mark
+  too, so with the switch off nothing told it from a finished thread. A closed group's heading and a folded parent's
+  arrow show it as well, since the list no longer lifts it out of them. The replies are read either way. Hidden
+  threads and automations stay hidden: only Needs you brings them back. A session that fails after the reply shows its
+  failure instead of the mark, which also keeps a hidden automation listed.
 - **Needs you from all Spaces** brings in other Spaces' real requests only. **Blocked from all Spaces** is its
   own switch, off by default (dec_yaygzmsxodlc), in the Filters menu, the Space drop-down and Settings
   ([every-space.md](every-space.md)).
@@ -114,6 +120,8 @@ reply.
 
 The mark is `replyAsks` on the client's thread shell, set by `markReplyAsk` where the sidebar, its row, the
 recent-thread switcher and Home read their threads. `isThreadAwaitingUser` and `resolveThreadRequest` in client-runtime honor it.
+With the switch off the sidebar also sets `replyAsksInPlace`, which `isThreadAwaitingUser` (sections and counts) and
+`automationThreadNeedsUser` (filters) leave out while the row's status stays; Home and voice get no mark at all.
 
 Whether to show it is `localStorage["tkstang:reply-asks:shown"]` (`"false"`, absent when on).
 

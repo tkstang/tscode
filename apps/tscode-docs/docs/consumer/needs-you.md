@@ -22,8 +22,8 @@ list share it, so you stay in the same Space when you switch. Search looks throu
 even threads that need no answer. The tray counts real requests across all Spaces and machines, so it can show a number even in an empty Space.
 
 In **All**, a blocked thread appears when its reply says what it needs, or when it is a captain. The others are
-guesses from the wording: open **Inbox filters** to include them, or to choose machines. Turning off blocked threads also hides them in the
-regular list.
+guesses from the wording: open **Inbox filters** to include them, or to choose machines. Turning off blocked threads also takes them out
+of **Needs you** in the regular list, where they keep their usual place and icon.
 
 Click the tray again, click **‹ Inbox**, or press Esc in the sidebar to go back. For previews and
 unread results, open **Home → Inbox**.
@@ -44,12 +44,12 @@ A thread that is working and waiting lists only here.
 
 When a blocked thread's reply ends by saying what it needs, its label and icon say so in place of **Blocked**:
 
-| Label       | Icon     | What it wants                                     |
-| ----------- | -------- | ------------------------------------------------- |
-| **Approve** | Thumb up | Your yes to one thing it proposes.                |
-| **Decide**  | Fork     | A choice, or an answer.                           |
-| **Do**      | Hand     | Something only you can do, such as signing in.    |
-| **Review**  | Eye      | For you to read, watch or try something first.    |
+| Label       | Icon     | What it wants                                  |
+| ----------- | -------- | ---------------------------------------------- |
+| **Approve** | Thumb up | Your yes to one thing it proposes.             |
+| **Decide**  | Fork     | A choice, or an answer.                        |
+| **Do**      | Hand     | Something only you can do, such as signing in. |
+| **Review**  | Eye      | For you to read, watch or try something first. |
 
 A thread that needs several things shows the most urgent one. What work waits on comes before what has no rush, then
 in the order of this table. The Inbox names the others below the row.
@@ -75,7 +75,7 @@ For the other labels, and for a few requests that can't be answered in the box, 
 
 **Blocked** is mostly a guess from the wording of the reply. When it is wrong, right-click the thread and choose **Not blocked on me**. **Blocked on me** brings it back.
 
-To stop listing blocked threads, right-click or ⌘-click the **Needs you** heading and turn off **Show blocked in Needs you**. It is on by default. The same switch is in the sidebar's **Filters** menu and in **Settings → Custom T3 → Sidebar**.
+To stop listing blocked threads, right-click or ⌘-click the **Needs you** heading and turn off **Show blocked in Needs you**. Each goes back to its usual place, where its icon still says what it needs. If its group is closed or it is folded under another thread, the group's heading shows a **Needs you** mark, or the arrow turns indigo. The switch is on by default. The same one is in the sidebar's **Filters** menu and in **Settings → Custom T3 → Sidebar**.
 
 ## Follow what is working
 

@@ -300,7 +300,7 @@ import { projectHideActions, threadHideActions } from "./sidebar/spaces/hideMenu
 import {
   openNeedsYouMenu,
   replyAskActions,
-  useThreadsWithReplyAsks,
+  useSidebarThreadsWithReplyAsks,
 } from "../replyAsks/replyAsksStore";
 import { SidebarSpaceBar } from "./sidebar/spaces/SidebarSpaceBar";
 import { SidebarStatusStrip } from "./sidebar/SidebarStatusStrip";
@@ -1808,7 +1808,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const showInbox = inboxOpen && !searching;
   // Inbox and the hat use independent machine filters on the same partition.
   const shells = useQuietThreadShells(isSearchingThreads);
-  const allThreads = useThreadsWithReplyAsks(shells);
+  const allThreads = useSidebarThreadsWithReplyAsks(shells);
   const threads =
     inboxOpen || excludedEnvironmentIds.size === 0
       ? allThreads

@@ -52,7 +52,7 @@ function readShown(): boolean {
 interface ReplyAsksState {
   readonly records: ReplyAskRecords;
   readonly unavailable: ReadonlySet<string>;
-  /** Off leaves only real requests in Needs you, and stops reading replies. */
+  /** Off leaves only real requests in Needs you and Home. Rows still say what they need. */
   readonly shown: boolean;
 }
 
@@ -121,7 +121,19 @@ export const replyAskKey = (thread: Pick<EnvironmentThreadShell, "environmentId"
 
 const NO_RECORDS: ReplyAskRecords = {};
 
-/** The threads, with those whose last reply waits on the user marked. */
+/** The sidebar's threads, marked. With blocked threads not shown in Needs you, in their places. */
+export function useSidebarThreadsWithReplyAsks(
+  threads: ReadonlyArray<EnvironmentThreadShell>,
+): ReadonlyArray<EnvironmentThreadShell> {
+  const records = useReplyAsksStore((state) => state.records);
+  const shown = useReplyAsksStore((state) => state.shown);
+  const marked = threads.map((thread) =>
+    markReplyAsk(thread, records[replyAskKey(thread)], !shown),
+  );
+  return marked.some((thread, index) => thread !== threads[index]) ? marked : threads;
+}
+
+/** The threads, with those whose last reply waits on the user marked while Needs you lists them. */
 export function useThreadsWithReplyAsks(
   threads: ReadonlyArray<EnvironmentThreadShell>,
 ): ReadonlyArray<EnvironmentThreadShell> {
@@ -146,9 +158,10 @@ export function useThreadWithReplyAsk(
 ): EnvironmentThreadShell | null;
 export function useThreadWithReplyAsk(thread: EnvironmentThreadShell | null) {
   const record = useReplyAsksStore((state) =>
-    thread === null || !state.shown ? undefined : state.records[replyAskKey(thread)],
+    thread === null ? undefined : state.records[replyAskKey(thread)],
   );
-  return thread === null ? null : markReplyAsk(thread, record);
+  const shown = useReplyAsksStore((state) => state.shown);
+  return thread === null ? null : markReplyAsk(thread, record, !shown);
 }
 
 type ReplyAskActionId = "reply-ask-dismiss" | "reply-ask-restore";
@@ -156,10 +169,10 @@ type ReplyAskActionId = "reply-ask-dismiss" | "reply-ask-restore";
 /** The row menu's way out of a wrong guess, and back. No item when the reply asks nothing. */
 export function replyAskActions(thread: EnvironmentThreadShell) {
   const key = replyAskKey(thread);
-  const { records, shown } = useReplyAsksStore.getState();
+  const { records } = useReplyAsksStore.getState();
   const record = records[key];
   const item: { id: ReplyAskActionId; label: string } | null =
-    !shown || !isCurrentRecord(thread, record) || !record.asks
+    !isCurrentRecord(thread, record) || !record.asks
       ? null
       : record.dismissed
         ? { id: "reply-ask-restore", label: "Blocked on me" }

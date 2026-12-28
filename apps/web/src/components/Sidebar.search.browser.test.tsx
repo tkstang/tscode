@@ -204,8 +204,8 @@ it("widens the header icon buttons' touch targets without covering each other", 
 // Custom (tkstang/reply-asks): guards the seams a nightly port can drop: the reader, the sidebar's list, its row and its menu.
 it("lists a thread whose last reply asks something as Blocked, until it is dismissed", async () => {
   localStorage.clear();
-  useReplyAsksStore.setState({ records: {}, shown: true });
-  const asks = threadWithHistory("asks", 1);
+  useReplyAsksStore.setState({ records: {}, shown: false });
+  const asks = { ...threadWithHistory("asks", 1), group: { id: "crew", name: "Crew" } };
   const done = threadWithHistory("done", 1);
   const spaces = useSidebarSpacesStore.getState();
   using _spaces = { [Symbol.dispose]: () => useSidebarSpacesStore.setState(spaces) };
@@ -224,7 +224,9 @@ it("lists a thread whose last reply asks something as Blocked, until it is dismi
     done: "Merged.\n\n**Needs you:** nothing.",
   };
   const reads: string[] = [];
-  using _environment = installFakeEnvironment([asks, done]);
+  using _environment = installFakeEnvironment([asks, done], {
+    settings: { threadGroupsEnabled: true },
+  });
   using _reads = answerRpc(
     ORCHESTRATION_V2_WS_METHODS.getThreadProjection,
     ({ threadId }: { readonly threadId: string }) => {
@@ -254,8 +256,16 @@ it("lists a thread whose last reply asks something as Blocked, until it is dismi
   await using _app = await openApp(`/${ENVIRONMENT_ID}/${done.id}`);
 
   const heading = page.getByTestId("sidebar-needs-input-shelf-toggle");
+  // Kept out of Needs you, replies are still read and the row says so in its place. Its name does
+  // too, where hovering swaps the label for buttons.
+  const blockedRow = page.getByRole("button", { name: /^Thread asks, Blocked/ });
+  await expect.element(blockedRow).toBeVisible();
+  await expect.element(heading).not.toBeInTheDocument();
+  await page.getByRole("button", { name: /^Filters/ }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Show blocked in Needs you" }).click();
+  await userEvent.keyboard("{Escape}");
   await expect.element(heading).toBeVisible();
-  await expect.element(page.getByText("Blocked", { exact: true })).toBeVisible();
+  await expect.element(blockedRow).toBeVisible();
   // Each finished run is read once.
   expect(reads.toSorted()).toEqual(["asks", "done"]);
 
@@ -271,6 +281,13 @@ it("lists a thread whose last reply asks something as Blocked, until it is dismi
   );
   await choice.click();
   await expect.element(heading).not.toBeInTheDocument();
+  // Back in its place it still says so, and so does its group once that is closed.
+  await expect.element(blockedRow).toBeVisible();
+  const group = page.getByRole("button", { name: /^Crew/ });
+  await group.click();
+  await expect.element(blockedRow).not.toBeInTheDocument();
+  await expect.element(group).toHaveAccessibleName(/Needs you/);
+  await group.click();
   await page.getByRole("button", { name: /^Filters/ }).click();
   await page.getByRole("menuitemcheckbox", { name: "Show blocked in Needs you" }).click();
   await userEvent.keyboard("{Escape}");

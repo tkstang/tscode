@@ -95,8 +95,7 @@ export function startReplyAskReads(registry: AtomRegistry.AtomRegistry): () => v
 
   const update = () => {
     const live = registry.get(liveShellEnvironmentIdsAtom);
-    const { records, shown } = useReplyAsksStore.getState();
-    if (!shown) return;
+    const { records } = useReplyAsksStore.getState();
     for (const thread of registry.get(quietThreadShellsAtom)) {
       if (reading.size >= MAX_READS_AT_ONCE) return;
       if (!live.has(thread.environmentId)) continue;
@@ -113,7 +112,7 @@ export function startReplyAskReads(registry: AtomRegistry.AtomRegistry): () => v
     registry.subscribe(quietThreadShellsAtom, update),
     useReplyAsksStore.subscribe((state, previous) => {
       // Records change when one is read, and when one goes so that it is read again.
-      if (state.shown && (!previous.shown || state.records !== previous.records)) update();
+      if (state.records !== previous.records) update();
     }),
     registry.subscribe(liveShellEnvironmentIdsAtom, () => {
       // A reconnect gives runs that ran out of attempts another go.

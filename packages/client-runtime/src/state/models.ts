@@ -250,6 +250,8 @@ export interface EnvironmentThreadShell {
   readonly pendingUserInputAt?: string | null;
   /** Custom (tkstang/reply-asks): the last reply asks the user something in prose. Set by the web client. */
   readonly replyAsks?: true;
+  /** Custom (tkstang/reply-asks): set with it to keep the thread out of Needs you; its row still says so. */
+  readonly replyAsksInPlace?: true;
   /** Custom (tkstang/needs-kinds): what that reply says it needs, most urgent first. */
   readonly replyNeeds?: ReadonlyArray<ThreadNeed>;
   readonly pendingSubagentRequest?: PendingSubagentRequest | null;

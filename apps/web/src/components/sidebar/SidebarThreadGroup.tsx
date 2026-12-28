@@ -109,6 +109,8 @@ interface Outline extends NestedOutline {
 const HEADING_STATUS_RANK: Partial<Record<ThreadListStatus, number>> = {
   input: 0,
   approval: 1,
+  // custom: a member that waits without a card, such as a blocked one (tkstang/reply-asks)
+  action: 1.5,
   request: 2,
   limited: 2,
   failed: 3,
