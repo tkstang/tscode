@@ -64,7 +64,9 @@ When a reply ends by saying what it needs, the chat shows a **Needs you** card i
 2. Read the message your picks make at the bottom of the card, such as "D1 A, D4 done".
 3. Click **Send**, or **Edit first** to put it in the message box, after anything you typed there.
 
-Nothing is sent before that. A button shows the option's name when the reply gives one. Click a row's underlined words to go to where the reply explains it, and **Back to D1** to return. Once you have written in the thread, older cards lose their buttons.
+Nothing is sent before that. A button shows the option's name when the reply gives one. Click a row's underlined words to go to where the reply explains it, and **Back to D1** to return. Once you have written in the thread, the card loses its buttons.
+
+Only the newest **Needs you** in a thread shows. To see an older one again, point at its message and click the hand among the actions below it.
 
 ## Answer without opening the thread
 

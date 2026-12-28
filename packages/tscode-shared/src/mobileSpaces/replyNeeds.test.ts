@@ -3,7 +3,14 @@ import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchest
 import { expect, it } from "vite-plus/test";
 
 import { inboxSectionsByTime, listInbox } from "./inboxSections.ts";
-import { decodeNeeds, needName, needsOfRun, parseNeeds } from "./replyNeeds.logic.ts";
+import {
+  aroundClosingNeeds,
+  decodeNeeds,
+  needName,
+  needsOfRun,
+  newestWithNeeds,
+  parseNeeds,
+} from "./replyNeeds.logic.ts";
 
 const said = (...texts: string[]) =>
   ({
@@ -78,6 +85,8 @@ it("reads the closing block alone, not a quote, an example or an earlier one", (
     ),
   ).toEqual([need]);
   expect(parseNeeds(`${closing}\r\n\r\n> Needs you: Approve · under a minute`)).toEqual([need]);
+  // Only spaces and tabs make a blank line.
+  expect(parseNeeds("Needs you: Review\n\u00a0\nOn it.\nNeeds you: Do\nrun")).toHaveLength(2);
   expect(parseNeeds("Needs you: Do · a few minutes\rSign in")).toEqual([need]);
   expect(parseNeeds("Needs you: Do · a few minutes\n> Needs you: Approve")).toEqual([
     { ...need, what: "" },
@@ -219,4 +228,72 @@ it("orders each section by the chosen sort, with idle threads last", () => {
   expect(keys("mine")).toEqual(listed(["b", "c"], ["d", "e"]));
   expect(keys("recent")).toEqual(listed(["c", "b"], ["e", "d"]));
   expect(keys("name")).toEqual(listed(["b", "c"], ["d", "e"]));
+});
+
+it("finds where the needs a message closes with start and end, whatever their form", () => {
+  const said = "All checks pass.\n\n";
+  for (const needs of [
+    'Needs you: Decide · under a minute\nD1, pick one (reply "D1 A" or "D1 B")',
+    "Needs you: nothing",
+    "Needs you: your approval to merge",
+    "**Needs you:** pick one\n- A: local\n- B: cheaper",
+    "Needs you: Decide · under a minute\nD1, pick\n- A: local\n- B: cheaper",
+    "Needs you: Do · a few minutes\nsign in\n\nNeeds you: your approval",
+  ])
+    expect(aroundClosingNeeds(`${said}${needs}\n`)).toEqual({
+      before: said,
+      after: expect.stringMatching(/^\s*$/),
+    });
+  expect(aroundClosingNeeds("- **Done:** all\n- **Needs you:** nothing")).toEqual({
+    before: "- **Done:** all\n",
+    after: "",
+  });
+  // What follows stays.
+  expect(
+    aroundClosingNeeds("Needs you: Do · a few minutes\nsign in\n\nThe branch is open."),
+  ).toEqual({
+    before: "",
+    after: "\nThe branch is open.",
+  });
+});
+
+it("leaves needs alone when anything else can be among them", () => {
+  const code = "```sh\nrun\n```";
+  for (const needs of [
+    `Needs you: run this\n\n${code}`,
+    `Needs you: nothing\n${code}`,
+    `Needs you: Do · a few minutes\nrun this:\n${code}`,
+    `Needs you: Do · a few minutes\nrun\n\n${code}\n\nNeeds you: Approve · under a minute\nmerge`,
+    "- **Needs you:** your approval\n- **Next:** the merge",
+    "- Needs you: Review · under a minute\n- Next: publish",
+    "Needs you: nothing\n- **Next:** the merge",
+    "Needs you: your approval\n- **Next:** the merge",
+    "Needs you: nothing\nTomorrow I go on.",
+    "Needs you: your approval\n## Next",
+    "Needs you: Do · a few minutes\n## Results\nAll checks pass.",
+    "Needs you: Approve · merge\n> The report",
+    "Needs you: Do · a few minutes\n| a | b |",
+  ])
+    expect([needs, aroundClosingNeeds(needs)]).toEqual([needs, "unclear"]);
+  for (const text of [
+    "Needs you: is what the line says.\n\nIt closes a reply.",
+    "> Needs you: nothing",
+    "```\nNeeds you: nothing\n```",
+    "~~~\nNeeds you: nothing\n~~~",
+    "An example:\n\n    Needs you: nothing",
+  ])
+    expect([text, aroundClosingNeeds(text)]).toEqual([text, null]);
+});
+
+it("takes the newest reply with needs, in any form", () => {
+  const message = (id: string, text: string) => ({ id, text });
+  const old = message("old", "Needs you: Do · a few minutes\nsign in");
+  const plain = message("plain", "- **Needs you:** your approval\n- **Next:** the merge");
+  const other = message("other", "Done.");
+  const newest = (...entries: Array<{ readonly id: string; readonly text: string }>) =>
+    newestWithNeeds(entries, (entry) => entry)?.id;
+  expect(newest(old, other)).toBe("old");
+  expect(newest(old, plain, other)).toBe("plain");
+  expect(newest(other)).toBeUndefined();
+  expect(newestWithNeeds([old, plain], (entry) => (entry === plain ? null : entry))).toBe(old);
 });

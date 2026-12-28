@@ -1,3 +1,4 @@
+import { newestNeedsMessageId } from "./needsCard/newestNeeds";
 import type { ProviderMentionSkill } from "@t3tools/client-runtime/providerSkills";
 import { readAloudController } from "../../speech/readAloud";
 import { setReadAloudRevealer } from "../../speech/readAloudHighlight";
@@ -1515,6 +1516,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
       .filter(isVisiblePendingApproval)
       .map((approval) => [approval.requestId, approval]),
   );
+  // custom: (tkstang/needs-card)
+  const newestNeedsId = newestNeedsMessageId(timelineEntries);
   const sharedState: TimelineRowSharedState = {
     pendingApprovals: pendingApprovalsByRequestId,
     respondingRequestIds,
@@ -1540,6 +1543,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     onRevertToTurnCount,
     onRunShellCommand,
     needsReply,
+    newestNeedsId,
     findActive,
     onImageExpand,
     onFileOpen,

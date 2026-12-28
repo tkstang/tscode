@@ -42,6 +42,8 @@ export function NeedRow(props: {
   } | null;
   /** It can't be answered here any more: the choices show as text. */
   readonly quiet: boolean;
+  /** It can't be answered, but keeps its size. */
+  readonly disabled: boolean;
 }) {
   const { need, label, words, onExplain, choices, picked, typing, quiet } = props;
   const name = needName(need);
@@ -122,6 +124,7 @@ export function NeedRow(props: {
               size="xs-multiline"
               variant={picked === choice.id ? "default" : "outline"}
               aria-pressed={picked === choice.id}
+              disabled={props.disabled}
               onClick={() => props.onPick(choice.id)}
             >
               <span className="min-w-0 text-start wrap-anywhere">{choice.label}</span>
@@ -132,6 +135,7 @@ export function NeedRow(props: {
               size="xs-multiline"
               variant={typed === null ? "outline" : "default"}
               aria-pressed={typed !== null}
+              disabled={props.disabled}
               onClick={() => typing.onChange(typed === null ? "" : null)}
             >
               {typeLabel}
@@ -142,7 +146,8 @@ export function NeedRow(props: {
       {!quiet && typing && typed !== null ? (
         <div className="col-start-2 @md:col-end-[-1]">
           <Input
-            autoFocus
+            autoFocus={!props.disabled}
+            readOnly={props.disabled}
             size="sm"
             aria-label={`Your answer${label === null ? "" : ` to ${label}`}`}
             placeholder="Your answer"

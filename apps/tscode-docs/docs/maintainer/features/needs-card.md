@@ -40,8 +40,21 @@ know what A and B is."
 - **Nothing is lost.** A line of another form stays text above the card. When a list or code stands among the needs, all of them stay
   text. "Answer on the page with Send: …" is a row with its link and no buttons. The message's copy button, and a copied selection,
   give the lines as written.
-- **It goes quiet once the user has written after it,** queued messages included, or once the same run said its needs again, as a stop
-  check can make an agent do. It stays readable, without buttons.
+- **Only the newest block of a thread shows** (dec_32odm3ym2s2i, 2026-12-28). Older ones kept coming back while Thomas scrolled up
+  through a thread. That covers every finished reply that closes with "Needs you:" lines, also those from before the card and those in a form
+  it can't show. "Needs you: nothing" counts as a block too. A reply with nothing else in it keeps one faint line, **Needs you, replaced
+  below**.
+- **The newest stays after the user has written,** queued messages included, but goes quiet: readable, without buttons.
+- **The hand among a message's actions** shows its hidden needs again, and hides them. They come back without buttons. The copy button
+  always gives the message as written.
+- **Hiding never moves what is being read.** Needs on the screen when a newer reply replaces them keep their size, with controls that do
+  nothing, until their message is out of sight or the user is back at the end of the chat. In a page loaded later they are hidden from
+  the start.
+- **Hiding anything else would be worse than leaving old needs,** so they stay as text when anything else can be among them: code among or
+  right under them, a heading, a table or a quote, further items of a list that a need is one of, items with a name of their own such as
+  "Next:", and more words under "Needs you: nothing". Text after the needs stays. Lines of another form in the middle of a reply are no
+  closing block at all.
+- **A reply with text after its needs counts as the newest too,** since the sidebar also says that it needs the user.
 
 Agent calls, not decided by Thomas: a fork has the same reply with a card of its own, which can be answered there; answers in the user's own
 words put each answer on a line of its own; picks are kept until the app restarts.
@@ -50,7 +63,9 @@ words put each answer on a line of its own; picks are kept until the app restart
 
 - `replyNeeds.logic.ts` finds the needs for the sidebar and the card alike, so both always agree on which there are.
   `readClosingNeeds` also gives what is around them. `needsCard.logic.ts` adds the answers, the names and the message they make.
-- `readMessageNeeds` decides per message. The text before the needs goes to `ChatMarkdown` as its text and the card as its
+- `newestWithNeeds` in `replyNeeds.logic.ts` says which reply counts, and `aroundClosingNeeds` where its lines start and end. The phone is to
+  use the same two. The timeline asks once for all its messages, so a row knows from its first render.
+- `useMessageNeeds` decides per message. The text before the needs goes to `ChatMarkdown` as its text and the card as its
   `footer`, so a selection across both is copied by one handler. `data-markdown-copy` holds the lines.
 - `NeedRow.tsx` knows nothing of messages or Markdown, for other places that will show a need.
 - `useNeedsReply` in `ChatView.tsx` is how the card reaches the thread and the message box. Scrolling goes through the chat's list, which would take back an element's own scroll.

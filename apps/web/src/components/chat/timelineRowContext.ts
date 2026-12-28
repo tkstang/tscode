@@ -80,6 +80,8 @@ export interface TimelineRowSharedState {
   onAppFullscreenChange: (rowId: string, fullscreen: boolean) => void;
   onRunShellCommand: ((command: string) => void) | undefined;
   /** custom: answers the needs a message closes with (tkstang/needs-card) */
+  /** custom: the message whose needs count, null without any (tkstang/needs-card) */
+  newestNeedsId?: MessageId | null;
   needsReply?: ((threadRef: ScopedThreadRef) => NeedsReply) | undefined;
   findActive: boolean;
   onImageExpand: (preview: ExpandedImagePreview) => void;

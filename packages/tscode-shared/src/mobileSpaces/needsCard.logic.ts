@@ -102,6 +102,8 @@ const OPTIONS_CAPTION = /^\W*(?:the\s+)?(?:options?|choices?)\W*$/i;
 function optionsAfter(lines: readonly string[], at: number, label: string) {
   const first = lines[at]!;
   const isItem = LIST_ITEM.test(first);
+  // Under a title everything is about it. After a sentence, another question can follow.
+  const isTitle = HEADING.test(first) || isItem || /^\s*(\*\*|__).+\1[\s:.]*$/.test(first);
   const options: Array<{ readonly key: string; readonly name: string | null }> = [];
   let indent = 0;
   for (const line of lines.slice(at + 1)) {
@@ -119,6 +121,7 @@ function optionsAfter(lines: readonly string[], at: number, label: string) {
       const isSetApart = HEADING.test(line) || LIST_ITEM.test(line) || /^\s*(?:\*\*|__)/.test(line);
       if (others.some((other) => other.toUpperCase() !== label)) break;
       if (isSetApart && !OPTIONS_CAPTION.test(line)) break;
+      if (!isTitle && line.includes("?")) break;
     }
   }
   return options;
@@ -168,16 +171,20 @@ function readReplyPart(part: string, label: string | null) {
   for (const text of replies) {
     const other = /^(D\d+)(?![\w-])/i.exec(text)?.[1]?.toUpperCase();
     // The reply to another question.
-    if (label !== null && other !== undefined && other !== label) return null;
+    if (other !== undefined && other !== label) return null;
     const said = label === null ? text : text.replace(new RegExp(`^${label}[\\s:,]+`, "i"), "");
-    // Three dots stand for words of the user's own.
-    if (/…|\.\.\./.test(said)) {
+    // Three dots stand for words of the user's own. After other words they can stand for anything.
+    if (/^(?:…|\.{3})$/.test(said)) {
       open = true;
       continue;
     }
+    if (/…|\.{3}/.test(said)) return null;
     const option = /^([A-Z])(?:\s*[:.–—-]\s*(.+))?$/.exec(said);
+    const name = nameOf(option?.[2] ?? "");
+    // Too long for a button, and it can hold a condition.
+    if (option?.[2] && name === null) return null;
     const choice = option
-      ? { reply: option[1]!, short: option[1]!, name: nameOf(option[2] ?? "") }
+      ? { reply: option[1]!, short: option[1]!, name }
       : { reply: said, short: capitalized(said), name: null };
     // Two that would send the same.
     if (choices.some(({ reply }) => reply.toLowerCase() === choice.reply.toLowerCase()))
@@ -193,6 +200,18 @@ const USUAL_CHOICES: Readonly<Record<NeedKind, NeedChoice | null>> = {
   review: { reply: "looks good", short: "Looks good", name: null },
   decide: null,
 };
+
+/** Its own label, or the one its quoted replies all start with. */
+function withLabel(need: NeedLine): NeedLine {
+  if (need.label !== null || need.replyPart === null) return need;
+  const quoted = new Set(
+    [...need.replyPart.matchAll(QUOTED_REPLY)].map(
+      ([, text = ""]) => /^\s*(D\d+)(?![\w-])/i.exec(text)?.[1]?.toUpperCase() ?? null,
+    ),
+  );
+  const [label = null] = quoted;
+  return quoted.size === 1 ? { ...need, label } : need;
+}
 
 /** `earlier` are lines of messages before this one. */
 function cardNeed(
@@ -230,21 +249,23 @@ export function readNeedsCard(
   message: string,
   readEarlier: () => readonly string[] = () => [],
 ): NeedsCard | null {
+  if (!/needs you/i.test(message)) return null;
   let earlier: readonly string[] = [];
   const closing = readClosingNeeds(message, () => (earlier = readEarlier()));
   if (closing === null) return null;
   // Code can hold examples of options.
   const linesOf = (text: string) => text.replace(/```[\s\S]*?(?:```|$)/g, "").split(/\r\n?|\n/);
   const [before, linesBefore] = [linesOf(closing.before), earlier.flatMap(linesOf)];
+  const needs = closing.needs.map(withLabel);
   const isShared = (label: string | null) =>
-    label !== null && closing.needs.filter((need) => need.label === label).length > 1;
+    label !== null && needs.filter((need) => need.label === label).length > 1;
   const speed = ({ time }: CardNeed) =>
     time === null ? NEED_TIMES.length : NEED_TIMES.indexOf(time);
   return {
     before: [closing.before.trimEnd(), ...closing.others].filter(Boolean).join("\n\n"),
     after: closing.after.trim(),
     source: closing.source,
-    needs: closing.needs
+    needs: needs
       .map((need) => cardNeed(need, isShared(need.label), before, linesBefore))
       .sort((a, b) => Number(a.noRush) - Number(b.noRush) || speed(a) - speed(b)),
   };
@@ -269,7 +290,6 @@ export function replyFor(
       return [`${label}${isWords(answer) ? ":" : ""} ${text}`];
     // Alone, or with a label of its own, it says which need it is for.
     if (needs.length === 1 && label === null) return [text];
-    if (label === null && !isWords(answer) && /^D\d+(?![\w-])/i.test(text)) return [text];
     const which = [label, words].filter(Boolean).join(", ");
     return [which === "" ? text : `${which}: ${text}`];
   });

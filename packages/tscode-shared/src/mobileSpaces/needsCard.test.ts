@@ -62,6 +62,14 @@ it("leaves the letter alone where a name isn't certain", () => {
   ]);
   expect(named("D1\n- A: Local\n\nThe sign is next.\n- B: Green")).toEqual(["A · Local", "B"]);
   expect(named("D1\n```\n- A: Red\n```\n- B: Cheaper")).toEqual(["A", "B · Cheaper"]);
+  expect(named("D1: Choose a host.\n\nWhich color should it be?\n- A: Red\n- B: Blue")).toEqual([
+    "A",
+    "B",
+  ]);
+  expect(named("### D1: Host\n\nWhich of the two?\n- A: Near\n- B: Far")).toEqual([
+    "A · Near",
+    "B · Far",
+  ]);
   expect(named("D1 is open.\nA. Smith asked for it.")).toEqual(["A", "B"]);
   const long =
     "it is in stock and arrives today and nobody has to do anything else about it at all";
@@ -98,6 +106,8 @@ it("shows what a line says about replying that no button can", () => {
     'reply "D1 A" if it is cheap or "D1 B" if not',
     'reply "D1 A: Merge" or "D1 A: Wait"',
     'reply "D2 yes"',
+    'reply "D1 A: Merge after CI…" or "D1 B"',
+    `reply "D1 A: ${"merge once every check has passed, ".repeat(3)}" or "D1 B"`,
   ])
     expect(read(`(${part})`)).toEqual([[], true, part]);
 });
@@ -128,7 +138,9 @@ it("keeps everything the message says around its needs", () => {
     ["D3", "read [the plan](https://x.invalid/plan) and the notes"],
   ]);
   expect(readNeedsCard("Needs you: nothing")).toBeNull();
-  // A list or code among them would get lost.
+  // A list, code or the next item of a status among them would get lost.
+  expect(readNeedsCard("- Needs you: Review · under a minute\n- Next: publish")).toBeNull();
+  expect(readNeedsCard("Needs you: Do · a few minutes\n## Results\nAll pass.")).toBeNull();
   expect(readNeedsCard(decide("D1, pick\n- A\n- B"))).toBeNull();
   expect(
     readNeedsCard(
@@ -178,4 +190,11 @@ it("makes one reply that says which need each answer is for", () => {
     );
   expect(alike("the design", "the docs")).toBe("the docs: looks good");
   expect(alike("D1, the design", "D1, the docs")).toBe("D1, the docs: looks good");
+  // One without a label whose replies name the other's.
+  const shared = readNeedsCard(
+    `${decide('D1, the release (reply "D1 A" or "D1 B")')}\n\n${decide('the region (reply "D1 A" or "D1 B")')}`,
+  )!.needs;
+  expect(replyFor(shared, { 0: { reply: "A" }, 1: { reply: "B" } })).toBe(
+    "D1, the release: A, D1, the region: B",
+  );
 });

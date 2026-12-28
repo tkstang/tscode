@@ -58,17 +58,20 @@ interface Line {
   readonly at: number;
 }
 
-/** Stands for each character of code while lines are read. It is in no message. */
-const CODE = "\uE000";
-
 /** The lines without their code, so an example names no need, each with its place in the message. */
 function linesOf(message: string): Line[] {
-  const text = message.replace(/```[\s\S]*?(?:```|$)/g, (code) => CODE.repeat(code.length));
+  // Stands for each character of code. One the message doesn't have.
+  let mark = 0xe000;
+  while (message.includes(String.fromCharCode(mark))) mark += 1;
+  const code = String.fromCharCode(mark);
+  const text = message.replace(/```[\s\S]*?(?:```|$)/g, (found) => code.repeat(found.length));
   return [...text.matchAll(/([^\r\n]*)(?:\r\n?|\n|$)/g)].map((line) => ({
-    text: line[1]!.replaceAll(CODE, ""),
+    text: line[1]!.replaceAll(code, ""),
     at: line.index,
   }));
 }
+
+const isBlank = (text: string) => /^[ \t]*$/.test(text);
 
 /**
  * The lines of a message's last block of needs, each paragraph's with a blank one after it. A
@@ -87,7 +90,7 @@ function lastBlock(message: string): Line[] {
     paragraph = [];
   };
   for (const line of linesOf(message)) {
-    if (line.text.trim() === "") endParagraph(line);
+    if (isBlank(line.text)) endParagraph(line);
     else paragraph.push(line);
   }
   endParagraph({ text: "", at: message.length });
@@ -264,7 +267,12 @@ export function readClosingNeeds(message: string, readEarlier: () => readonly st
     } else if (need) {
       current = need;
       own.push(text);
-      if (need.below) own.push(block[++index]?.text ?? "");
+      if (need.below) {
+        const words = block[++index]?.text ?? "";
+        // Of something else, as the next item of a status is.
+        if (LISTED.test(words)) return null;
+        own.push(words);
+      }
     } else if (text.trim() === "") {
       current = null;
       own.push("");
@@ -308,6 +316,76 @@ export function readClosingNeeds(message: string, readEarlier: () => readonly st
     }),
   };
 }
+
+/** "Needs you: nothing", whose next line is no word of it. */
+const NEEDS_NOTHING = /^(?:nothing|none|no\b)/i;
+const LIST_MARK = /^(\s*)(?:[-*+]|\d+[.)])\s/;
+/** "- **Next:** …", an item with a name of its own. An option's letter is none. */
+const NAMED_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+(?:\*\*|__)?\p{L}{2}[^:*]{0,30}:/u;
+/** A heading, a table, a quote or indented code: never the words of a need. */
+const OTHER_THING = /^(?: {0,3}(?:#{1,6}\s|\||>)| {4}|\t)/;
+
+/** Whether nothing but needs and their words stands on these lines. */
+function areOnlyNeeds(lines: readonly Line[]): boolean {
+  let item: number | null = null;
+  let nothing = false;
+  for (const { text } of lines) {
+    const need = NEEDS_LINE.exec(plainLine(text))?.[1];
+    const indent = LIST_MARK.exec(text)?.[1]?.length;
+    if (need !== undefined) {
+      item = indent ?? null;
+      nothing = NEEDS_NOTHING.test(need);
+    } else if (isBlank(text)) {
+      item = null;
+      nothing = false;
+    } else if (nothing || NAMED_ITEM.test(text)) return false;
+    // An item's own words and lists are indented under it.
+    else if (item !== null) {
+      if (indent !== undefined && indent <= item) return false;
+      if (OTHER_THING.test(text.trimStart())) return false;
+    } else if (OTHER_THING.test(text)) return false;
+  }
+  return true;
+}
+
+/**
+ * Custom (tkstang/needs-card): the text around the "Needs you" lines a message closes with, whatever
+ * their form. Null without such lines, "unclear" when it isn't certain that nothing else is among
+ * them: hiding anything else would be worse than leaving them.
+ */
+export function aroundClosingNeeds(
+  message: string,
+): { readonly before: string; readonly after: string } | "unclear" | null {
+  if (!/needs you/i.test(message)) return null;
+  // The other way to fence code. As long, so every place stays the same.
+  const text = message.replace(/^([ \t]*)~~~/gm, "$1```");
+  const block = lastBlock(text);
+  const first = block.findIndex((line) => NEEDS_LINE.test(line.text));
+  // Indented this far, it is an example in code.
+  if (first < 0 || /^(?: {4}|\t)/.test(block[first]!.text)) return null;
+  const isKnown = readNeeds(block).length > 0;
+  const [start, end] = [block[first]!.at, block.at(-1)!.at];
+  const after = message.slice(end);
+  // In the middle of a message, lines of another form can be about something else.
+  if (!isKnown && after.trim() !== "") return /^\s*```/.test(text.slice(end)) ? "unclear" : null;
+  // Code among them, or right under the last one.
+  if (text.slice(start, end).includes("```") || text.startsWith("```", end)) return "unclear";
+  return areOnlyNeeds(block.slice(first)) ? { before: message.slice(0, start), after } : "unclear";
+}
+
+/**
+ * Custom (tkstang/needs-card): the message whose "Needs you" lines count. Only the newest finished
+ * one that closes with some does, in any form. The others are out of date. `read` gives the finished
+ * message of the agent that an entry holds, if it holds one.
+ */
+export const newestWithNeeds = <Entry>(
+  entries: readonly Entry[],
+  read: (entry: Entry) => { readonly text: string } | null,
+): Entry | undefined =>
+  entries.findLast((entry) => {
+    const text = read(entry)?.text;
+    return text !== undefined && aroundClosingNeeds(text) !== null;
+  });
 
 export const needName = ({ kinds }: Pick<ThreadNeed, "kinds">) =>
   kinds.map((kind) => NEED_NAMES[kind]).join(" + ");

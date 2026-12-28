@@ -1,4 +1,5 @@
 import "~/index.css";
+import { EventId, MessageId, RunId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import type * as Context from "effect/Context";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -11,6 +12,7 @@ import {
   type FakeDriver,
   type FakeThread,
   installFakeEnvironment,
+  pushThreadEvent,
   threadWithHistory,
 } from "../../../../test/fakeEnvironment";
 import { openApp } from "../../../../test/openApp";
@@ -99,16 +101,116 @@ it("gathers named answers, and sends them as one message that leaves the message
   expect(copy.clipboardData!.getData("text/plain")).toContain(NEEDS);
 });
 
-it("leaves a card without buttons once the user wrote after it", async () => {
+/** Each reply of the thread closes with other text. */
+const replying = (thread: FakeThread, replies: readonly string[]): FakeThread => {
+  let next = 0;
+  return {
+    ...thread,
+    items: thread.items.map((item) =>
+      item.type === "assistant_message" ? { ...item, text: replies[next++]! } : item,
+    ),
+  };
+};
+const showButtons = () =>
+  [...document.querySelectorAll<HTMLElement>("button")].filter((element) =>
+    /^(?:Show|Hide) what it needed/.test(element.ariaLabel ?? ""),
+  );
+
+it("shows only the newest needs, whatever their form, and older ones on request", async () => {
   localStorage.clear();
-  using _environment = installFakeEnvironment([saying(threadWithHistory("open", 2), REPLY)], {
-    acceptCommands: true,
-  });
+  const old = "Needs you: Do · a few minutes\nsign in";
+  using _environment = installFakeEnvironment(
+    [
+      replying(threadWithHistory("older", 4), [
+        `First, the plan.\n\n${REPLY}`,
+        "The list is next.\n\nNeeds you: your approval of the list",
+        old,
+        `Last, the shop.\n\n${NEEDS}`,
+      ]),
+    ],
+    { acceptCommands: true },
+  );
   await page.viewport(1200, 1600);
-  await using _app = await openApp(`/${ENVIRONMENT_ID}/open`);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/older`);
+  await expect.element(page.getByText("First, the plan.")).toBeVisible();
+  await expect.element(page.getByText("The list is next.")).toBeVisible();
+  await expect.element(page.getByText("Needs you, replaced below")).toBeVisible();
+  expect(cards()).toHaveLength(1);
+  expect(cards()[0]!.closest(".chat-markdown")!.textContent).toContain("Last, the shop.");
+  expect(document.body.innerText).not.toContain("your approval of the list");
+
+  // With the keyboard: the plain one comes back as written, and the first one as a card to read.
+  expect(showButtons()).toHaveLength(3);
+  showButtons()[1]!.focus();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(page.getByText("Needs you: your approval of the list")).toBeVisible();
+  showButtons()[0]!.focus();
+  await userEvent.keyboard("{Enter}");
   await expect.poll(() => cards().length).toBe(2);
-  const [old, latest] = cards();
-  await expect.poll(() => latest!.querySelectorAll("[aria-pressed]").length).toBe(4);
-  expect(old!.querySelectorAll("[aria-pressed]")).toHaveLength(0);
-  expect(old!.innerText).toContain("A · Local");
+  expect(cards()[0]!.querySelectorAll("[aria-pressed]")).toHaveLength(0);
+  expect(cards()[0]!.innerText).toContain("A · Local");
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => cards().length).toBe(1);
+});
+
+it("a reply that replaces needs in sight moves nothing, and they go once out of sight", async () => {
+  localStorage.clear();
+  const long = Array.from({ length: 12 }, (_, index) => `Line ${index} of the report.`).join(
+    "\n\n",
+  );
+  const thread = replying(
+    threadWithHistory("reading", 6),
+    Array.from({ length: 6 }, (_, index) => `Report ${index}.\n\n${long}\n\n${REPLY}`),
+  );
+  using _environment = installFakeEnvironment([thread], { acceptCommands: true });
+  await page.viewport(1200, 700);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/reading`);
+  await expect.element(button("Yes")).toBeVisible();
+  const view = document.querySelector<HTMLElement>(".messages-timeline-scroll")!;
+  const scrollBy = (by: number) => {
+    view.dispatchEvent(new WheelEvent("wheel", { deltaY: by, bubbles: true }));
+    view.scrollTop += by;
+  };
+  scrollBy(-260);
+  const card = cards().at(-1)!;
+  const top = () => Math.round(card.getBoundingClientRect().top);
+  await expect
+    .poll(() => view.scrollHeight - view.scrollTop - view.clientHeight)
+    .toBeGreaterThan(200);
+  const [before, height] = [top(), card.offsetHeight];
+
+  const [run, item] = [thread.runs.at(-1)!, thread.items.at(-1)!];
+  const push = (type: string, payload: object) =>
+    pushThreadEvent({
+      id: EventId.make(`event-${type}`),
+      type,
+      threadId: thread.id,
+      occurredAt: item.updatedAt,
+      payload,
+    } as never);
+  push("run.created", { ...run, id: RunId.make("next"), ordinal: run.ordinal + 1 });
+  push("turn-item.updated", {
+    ...item,
+    id: TurnItemId.make("next"),
+    messageId: MessageId.make("next"),
+    runId: RunId.make("next"),
+    ordinal: item.ordinal + 1,
+    text: `The newest.\n\n${NEEDS}`,
+  });
+  // The one in sight keeps its place and its size, to read, and can't be answered.
+  await expect.poll(() => card.querySelectorAll("[aria-pressed]:enabled").length).toBe(0);
+  expect(top()).toBe(before);
+  expect(card.offsetHeight).toBe(height);
+
+  // Out of sight it goes, and what is on the screen stays where it is.
+  scrollBy(-900);
+  await expect.poll(() => document.body.innerText).toContain("Line 3 of the report.");
+  await expect.poll(() => card.isConnected).toBe(false);
+  const line = [...document.querySelectorAll<HTMLElement>(".chat-markdown p")].find((element) => {
+    const { top: at } = element.getBoundingClientRect();
+    return at > 150 && at < 400;
+  })!;
+  const at = line.getBoundingClientRect().top;
+  scrollBy(-40);
+  await expect.poll(() => Math.round(line.getBoundingClientRect().top - at)).toBe(40);
 });

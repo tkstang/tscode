@@ -81,10 +81,12 @@ export function NeedsCard(props: {
   readonly cwd: string | undefined;
   /** Null once the user has written after it, or where they can't write. */
   readonly reply: NeedsReply | null;
+  /** Replaced while the user can see it: nothing can be answered, and nothing moves. */
+  readonly frozen: boolean;
   /** Brings a part of the message into view. */
   readonly scrollTo: (element: HTMLElement) => void;
 }) {
-  const { id, card, reply } = props;
+  const { id, card, reply, frozen } = props;
   const { needs } = card;
   const { answers, state, sent, edited } = useCards((cards) => cards[id]) ?? UNTOUCHED;
   const cardRef = useRef<HTMLElement>(null);
@@ -165,6 +167,7 @@ export function NeedsCard(props: {
             : null
         }
         quiet={active === null}
+        disabled={frozen}
       />
     );
   };
@@ -224,6 +227,7 @@ export function NeedsCard(props: {
                 <Button
                   size="xs"
                   variant="outline"
+                  disabled={frozen}
                   onClick={() => changeCard(id, { edited: null })}
                 >
                   Send from here instead
@@ -234,7 +238,7 @@ export function NeedsCard(props: {
                 <Button
                   size="xs"
                   variant="outline"
-                  disabled={text === "" || state === "sending"}
+                  disabled={frozen || text === "" || state === "sending"}
                   onClick={() => {
                     if (active.edit(text)) return changeCard(id, { edited: text });
                     toastManager.add({
@@ -250,7 +254,7 @@ export function NeedsCard(props: {
                 <Button
                   ref={sendRef}
                   size="xs"
-                  disabled={text === "" || state === "sending"}
+                  disabled={frozen || text === "" || state === "sending"}
                   onClick={() => void sendCard(id, text, active)}
                 >
                   {state === "sending" ? "Sending…" : state === "unknown" ? "Send again" : "Send"}
