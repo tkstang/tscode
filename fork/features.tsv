@@ -47,3 +47,4 @@ needs-card	data-needs-card
 header-logo	TS Code home
 sidebar-icons	tscode:sidebar-icons:v1
 needs-you-panel	data-needs-you-panel
+pinned-only	pinnedThreadsOnly

@@ -247,6 +247,8 @@ export interface PartitionThreadListInput<T extends PartitionableThread> {
    * place in Pinned or its group while it works, so it returns to that exact place.
    */
   readonly workingIncludesPinnedAndGrouped?: boolean | undefined;
+  /** Pinned lists pinned threads only. Without it, one pinned member brings its whole group. */
+  readonly pinnedThreadsOnly?: boolean | undefined;
   /**
    * Threads waiting on the user list in a Needs Input section above Pinned. Each keeps its place in
    * Pinned, its group or Active while it waits, so it returns to that exact place.
@@ -362,10 +364,11 @@ export function partitionThreadList<T extends PartitionableThread>(
     ...needsInput.filter((thread) => thread.settledOverride !== "settled"),
   ];
   const pinnedElsewhere = away.filter((thread) => thread.pinnedAt != null);
-  placePinnedGroups(pinned, active, pinnedElsewhere);
-  const pinnedGroups = new Set(
-    [...pinned, ...pinnedElsewhere].flatMap((thread) => (thread.group ? [thread.group.id] : [])),
-  );
+  const pinnedGroups = new Set<string>();
+  if (input.pinnedThreadsOnly !== true) {
+    placePinnedGroups(pinned, active, pinnedElsewhere);
+    for (const { group } of [...pinned, ...pinnedElsewhere]) if (group) pinnedGroups.add(group.id);
+  }
   const holdsPinnedPlace = (thread: T) =>
     thread.pinnedAt != null || (thread.group != null && pinnedGroups.has(thread.group.id));
   // An unpinned member of a pinned group holds a place in that group too.

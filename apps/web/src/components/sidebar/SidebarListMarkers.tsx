@@ -148,17 +148,21 @@ export function SidebarDragBoundary(props: {
   label: string;
   visible: boolean;
   isDropTarget: boolean;
+  /** Custom (tkstang/pinned-only): shows the label at rest too, with this count. */
+  count?: number | undefined;
   /** Custom (tkstang/sidebar-attention): the hairline closing the Needs Input section above. */
   closesNeedsInput?: boolean;
 }) {
-  const divider = props.closesNeedsInput === true && !props.visible;
+  const atRest = props.count !== undefined;
+  const visible = props.visible || atRest;
+  const divider = props.closesNeedsInput === true && !visible;
   return (
     <SortableSidebarMarker
       marker={props.marker}
       data-testid={`sidebar-${props.marker}`}
       className={cn(
         "pointer-events-none relative mx-0.5 -mb-px",
-        props.visible ? "h-6" : divider ? "h-3" : "h-0",
+        atRest ? "h-8" : visible ? "h-6" : divider ? "h-3" : "h-0",
       )}
     >
       {divider ? (
@@ -168,12 +172,22 @@ export function SidebarDragBoundary(props: {
           className={cn("absolute inset-x-2 top-1.5", NEEDS_INPUT_SECTION_STYLE.dividerClassName)}
         />
       ) : null}
-      {props.visible ? (
-        <div className="sidebar-drag-boundary-label absolute inset-x-2 top-1 flex h-4 items-center gap-2">
+      {visible ? (
+        <div
+          className={cn(
+            "sidebar-drag-boundary-label absolute inset-x-2 flex h-4 items-center gap-2",
+            atRest ? "top-2" : "top-1",
+          )}
+          style={atRest ? { animation: "none" } : undefined}
+        >
           <span
             className={cn(
               "shrink-0 text-xs font-medium",
-              props.isDropTarget ? "text-primary" : "text-sidebar-foreground/80",
+              props.isDropTarget
+                ? "text-primary"
+                : props.visible
+                  ? "text-sidebar-foreground/80"
+                  : "text-sidebar-muted-foreground",
             )}
           >
             {props.label}
@@ -182,9 +196,18 @@ export function SidebarDragBoundary(props: {
             aria-hidden
             className={cn(
               "h-px flex-1",
-              props.isDropTarget ? "bg-primary/50" : "bg-sidebar-foreground/25",
+              props.isDropTarget
+                ? "bg-primary/50"
+                : props.visible
+                  ? "bg-sidebar-foreground/25"
+                  : "bg-sidebar-border/50",
             )}
           />
+          {atRest ? (
+            <span className="shrink-0 text-xs text-sidebar-muted-foreground tabular-nums">
+              {props.count}
+            </span>
+          ) : null}
         </div>
       ) : null}
     </SortableSidebarMarker>

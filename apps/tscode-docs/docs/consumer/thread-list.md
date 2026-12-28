@@ -19,6 +19,12 @@ Right-click the button to pick one. In any look, point at a row for its details.
 
 A green check means finished and unread; click it to mark the thread read. An empty green circle means finished and read; click it to mark the thread unread. Not every read thread has one.
 
+## Pin threads
+
+Right-click a thread and choose **Pin thread**. It moves to **Pinned** at the top of the list. The other threads of its group stay under **Active**. Pin several from one group and they sit together under the group's name. **Pin group**, in a group's menu, pins the threads listed under it. One that joins later starts under **Active**.
+
+Drag pinned threads into the order you like. They stay in their group, unless you drop them on another one. Drag one down to **Active** to unpin it.
+
 Right-click a thread and choose **Superpin** to keep it at the top of Pinned even while it appears in its group or Working. Drag superpins into order. **Unpin** clears both kinds of pin.
 
 ## Sort and fold
@@ -57,7 +63,7 @@ Drag a group's heading over another group and hold still until that group's head
 You can also use the group's menu (**⋯**, or right-click its heading): choose **Put inside** or **Take out of**. After each change, the notice has **Undo**. Groups go two levels deep, so a group that holds others can't go inside another.
 
 - **Move a thread into an inner group:** drag it onto the group's heading or one of its threads. The heading lights up and the drag says "Move to". Drag it onto another group to move it out again.
-- **Pinned groups:** a group that isn't pinned can go inside a pinned one. It lists in Pinned with it, but isn't pinned itself. When you pin a group inside one that isn't pinned, the whole outer group lists in Pinned until you unpin it. A pinned group can only be put inside another one in Pinned.
+- **Pinned threads:** a group with pinned threads can still go inside another. It then lists inside that one in both places.
 - **Fold everything under a group:** Shift-click its heading.
 - **Move a group:** choose **Move up** or **Move down**, or drag an outer group. Both sorts must be **Your own order**.
 - The outer group keeps its heading while it has a group inside, also when all of its own threads are settled.

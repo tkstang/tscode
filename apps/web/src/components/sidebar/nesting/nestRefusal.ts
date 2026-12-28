@@ -19,7 +19,6 @@ const REFUSALS = {
   off: "Nest started threads is off",
   folders: "Threads don't nest in project folders",
   "group-holds-groups": "A group with groups inside can't go inside another",
-  "group-pinned": "A pinned group only goes inside a pinned one",
 } as const;
 
 export interface NestRefusal {

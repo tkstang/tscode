@@ -66,7 +66,7 @@ Settled too.
 
 - Only the list changes. A thread keeps its group on the server, and its menu still says so. `realThread` in
   `Sidebar.tsx` finds the real one, and anything new that reads a row's group to act on it must use that.
-- A group in Pinned because one thread is pinned leaves only that thread there. The rest join the main list.
+- Several pinned threads of one group lose their heading in [Pinned](pinned-only.md) too.
 - Started threads still nest under their parent, also one in another group. **Nest started threads** has its own switch.
 - Dragging to reorder is off, because the places in this list would write order keys that move the threads in their
   groups. The order of the groups has no effect and leaves the menu.

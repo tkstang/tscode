@@ -9,6 +9,8 @@ export function superpinRows(
   keys: readonly string[],
   sections: {
     readonly searchableThreads: readonly Thread[];
+    /** The pinned threads this list shows, also those in Needs you or Working. */
+    readonly shownPins: readonly Thread[];
     /** With the threads in Needs you or Working that belong there. */
     readonly pinnedThreads: readonly Thread[];
     readonly activeThreads: readonly Thread[];
@@ -23,18 +25,21 @@ export function superpinRows(
     }
   }
   const rows = keys.flatMap((key) => listed.get(key) ?? []);
-  // An ungrouped row moves here with its children. A grouped one stays where it is.
+  const pinnedIn = (groupId: string) =>
+    sections.shownPins.filter(({ group }) => group?.id === groupId).length;
+  // A row with no heading moves here with its children. One under its group's heading stays there.
   const solo = new Set<string>();
-  const remaining = (threads: readonly Thread[]) =>
+  const remaining = (threads: readonly Thread[], hasHeading: (groupId: string) => boolean) =>
     listed.size === 0
       ? threads
       : threads.filter((thread) => {
-          if (thread.group || !listed.has(keyOf(thread))) return true;
+          if (!listed.has(keyOf(thread)) || (thread.group && hasHeading(thread.group.id)))
+            return true;
           solo.add(keyOf(thread));
           return false;
         });
-  const pinned = remaining(sections.pinnedThreads);
-  const active = remaining(sections.activeThreads);
+  const pinned = remaining(sections.pinnedThreads, (groupId) => pinnedIn(groupId) > 1);
+  const active = remaining(sections.activeThreads, () => true);
   return {
     rows,
     saved,

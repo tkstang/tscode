@@ -5,12 +5,12 @@ description: "Keep a thread at the top of Pinned while its usual row follows the
 
 # Superpins
 
-A regular pin can move to Working and can bring a whole group into Pinned. **Superpin** keeps one
+A regular pin can move to Working. **Superpin** keeps one
 thread in a fixed place while its usual row still moves (dec_iahiy7oxh6tw).
 
 - Right-click a thread and choose **Superpin**, or use **Superpin thread** in its header menu or the
   command palette. Drag superpins among themselves to set their order across Spaces.
-- A grouped thread keeps its group row, even in a pinned group. Folding the group leaves the superpin
+- A grouped thread keeps its group row, unless its only other row is a plain one in [Pinned](pinned-only.md). Folding the group leaves the superpin
   visible. A thread without a group lists its nested threads under the superpin, and has no other row
   while it is idle.
 - Needs you, Working, Snoozed and Settled keep their own rows. A project folder keeps the usual grouped
