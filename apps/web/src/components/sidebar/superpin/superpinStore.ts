@@ -81,6 +81,18 @@ export function moveSuperpin(key: string, over: string) {
   save(keys);
 }
 
+/** Puts a superpin back where it is now, once it was taken away with its pin (tkstang/thread-nesting). */
+export function superpinRestorer(key: string) {
+  const { keys } = useSuperpins.getState();
+  const at = keys.indexOf(key);
+  return () => {
+    if (at < 0 || isSuperpinned(key)) return;
+    const next = keys.slice(at + 1).find(isSuperpinned);
+    superpinThread(key);
+    if (next !== undefined) moveSuperpin(key, next);
+  };
+}
+
 /** Undo just this removal, even if other unpins in the same batch finish in a different order. */
 export function removeSuperpin(key: string) {
   const before = useSuperpins.getState().keys;

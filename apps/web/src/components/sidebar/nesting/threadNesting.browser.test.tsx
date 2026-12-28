@@ -2,6 +2,7 @@ import "~/index.css";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
 import type * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -451,4 +452,98 @@ it("letting go over a thread that went away during the hold does nothing", async
   await expect.element(page.getByText(/^Nest under/)).not.toBeInTheDocument();
   expect(savedPlaces()).toEqual({});
   expect(sent()).toEqual([]);
+});
+
+const pinned = (thread: FakeThread): FakeThread => ({
+  ...thread,
+  shell: { pinnedAt: DateTime.makeUnsafe("2026-01-01T00:00:00.000Z"), pinOrderKey: "a5" },
+});
+
+it("a pinned thread held over another says why it stays, and can be unpinned and nested", async () => {
+  localStorage.clear();
+  using _nesting = freshNesting();
+  const open = threadWithHistory("open", 1);
+  const boss = threadWithHistory("boss", 1);
+  const mine = pinned(threadWithHistory("mine", 1));
+  using _environment = installFakeEnvironment([open, boss, mine], { acceptCommands: true });
+  await page.viewport(1400, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/${open.id}`);
+  await vi.waitFor(() => expect(rowOf(mine.id)).not.toBeNull());
+  const redPin = () => rowOf(mine.id).querySelector("[data-pin-refused]");
+  const why = page.getByText("Pinned threads can't be nested");
+
+  const [from, target] = [centerOf(rowOf(mine.id)), centerOf(rowOf(boss.id))];
+  await dragTo(from, target);
+  await expect.element(why).toBeVisible();
+  expect(redPin()).not.toBeNull();
+  // Moved on, it is a plain drag again.
+  await mouse("mouseMoved", centerOf(rowOf(open.id)), true);
+  await expect.element(why).not.toBeInTheDocument();
+  expect(redPin()).toBeNull();
+  await userEvent.keyboard("{Escape}");
+  await mouse("mouseReleased", centerOf(rowOf(open.id)), false);
+  await vi.waitFor(() => expect(centerOf(rowOf(mine.id))).toEqual(from));
+
+  await dragTo(from, target);
+  await expect.element(why).toBeVisible();
+  await mouse("mouseReleased", target, false);
+  await expect.element(page.getByRole("button", { name: "Unpin and nest" })).toBeVisible();
+  expect(redPin()).not.toBeNull();
+  expect(sent()).toEqual([]);
+  await page.getByRole("button", { name: "Unpin and nest" }).click();
+  await vi.waitFor(() => expect(sent()).toEqual(["thread.unpin"]));
+  await vi.waitFor(() => expect(rowOf(mine.id)?.closest("[data-nested-rows]")).toBeTruthy());
+  expect(redPin()).toBeNull();
+});
+
+it("Nest under… in the menu finds a thread by name, and offers a pinned one the way out", async () => {
+  localStorage.clear();
+  using _nesting = freshNesting();
+  const open = threadWithHistory("open", 1);
+  const boss = { ...threadWithHistory("boss", 1), group: { id: "crew", name: "Crew" } };
+  const other = threadWithHistory("other", 1);
+  const mine = pinned(threadWithHistory("mine", 1));
+  using _environment = installFakeEnvironment([open, boss, other, mine], {
+    settings: { threadGroupsEnabled: true },
+    acceptCommands: true,
+  });
+  await page.viewport(1400, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/${open.id}`);
+  await vi.waitFor(() => expect(rowOf(mine.id)).not.toBeNull());
+  await userEvent.click(rowOf(mine.id), { button: "right" });
+  await page.getByRole("menuitem", { name: "Unpin and nest under…" }).click();
+  await page.getByPlaceholder("Search threads").fill("Crew");
+  await expect.element(page.getByRole("option")).toHaveLength(1);
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(sent()).toEqual(["thread.unpin", "thread.group.set"]));
+  await vi.waitFor(() => expect(rowOf(mine.id)?.closest("[data-nested-rows]")).toBeTruthy());
+
+  // One Undo, for all of it.
+  await page.getByRole("button", { name: "Undo" }).click();
+  await vi.waitFor(() =>
+    expect(sent()).toEqual(["thread.unpin", "thread.group.set", "thread.group.set", "thread.pin"]),
+  );
+  expect(dispatchedCommands().at(-1)).toMatchObject({ orderKey: "a5" });
+  expect(savedPlaces()).toEqual({});
+});
+
+it("a drag in the Inbox says that nothing moves there, also with the message box in focus", async () => {
+  localStorage.clear();
+  localStorage.setItem("tkstang:inbox:idle", "true");
+  using _nesting = freshNesting();
+  using _environment = installFakeEnvironment([
+    threadWithHistory("open", 1),
+    threadWithHistory("other", 1),
+  ]);
+  await page.viewport(1400, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/open`);
+  await page.getByRole("button", { name: /^Sidebar Inbox/ }).click();
+  await vi.waitFor(() => expect(rowOf("other")).not.toBeNull());
+  await userEvent.click(document.querySelector(".composer-tiptap")!);
+  const from = centerOf(rowOf("other"));
+  const hint = page.getByText("Nothing moves by dragging in the Inbox");
+  await dragTo(from, { ...from, y: from.y + 60 });
+  await expect.element(hint).toBeVisible();
+  await mouse("mouseReleased", from, false);
+  await expect.element(hint).not.toBeInTheDocument();
 });

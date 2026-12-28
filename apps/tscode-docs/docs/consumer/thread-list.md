@@ -39,11 +39,17 @@ A thread that another thread started lists under it, folded, when both are in th
 - **Unfold one:** click the arrow at the start of the row. While folded, the arrow takes the color of the most urgent thread inside.
 - **Fold or unfold them all:** use **Collapse all nested threads** and **Expand all nested threads** in **Sort and fold**.
 - **Nest a thread yourself:** drag it over another and hold still for half a second. The row lights up and the drag says "Nest under". Let go. It joins that thread's group.
+- **Or pick the thread from a list:** right-click a thread and choose **Nest under…**, then search by name or group. This also works for several selected threads.
+- **If it can't nest, the drag says why.** For a pinned thread, its pin turns red. Let go and choose **Unpin and nest**, or move on to keep dragging. In the menu it is **Unpin and nest under…**.
 - **Take one out:** drag it out of its nest, or right-click it and choose **Detach from**. **Put back under** returns a started thread.
 
 After each drop, the notice has **Undo**. To list every thread by itself, turn off **Nest started threads**.
 
 ## Put a group inside another
+
+To start a new one, open a group's menu (**⋯**, or right-click its heading) and choose **New subgroup…**. Give it a name and tick the threads that go in. At least one thread stays in the outer group. Threads you selected in one group have the same choice in their menu.
+
+To put in a group you already have:
 
 Drag a group's heading over another group and hold still until that group's heading lights up, then let go. It then lists under that group and folds with it. To take it out, drag its heading out of the group. It goes back to its own place in the list.
 
@@ -76,7 +82,7 @@ In **Settings → Custom T3 → Sidebar**, under **Sidebar environment names**, 
 ## Good to know
 
 - Dragging to reorder is off unless both sorts are set to Your own order and groups show. Dragging to nest still works.
-- A pinned thread never nests under another. Nests are one level deep.
+- A pinned thread only nests once you take its pin off. Nests are one level deep.
 - Folding a nest never hides a thread that waits or works. It lists in **Needs you** or **Working**.
 - A thread that waits or works shows twice while finished ones are nested under it: in **Needs you** or **Working**, and in its usual place with those under it.
 - A hidden thread still lists when it needs you, or when it failed and you haven't seen it.

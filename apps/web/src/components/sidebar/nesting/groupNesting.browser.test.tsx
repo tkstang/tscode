@@ -572,3 +572,44 @@ it("an inner heading held at the list's edge scrolls it, to a group that was out
   await mouse("mouseReleased", target, false);
   await expect.poll(() => useGroupNestingStore.getState().links).toEqual({ models: "last" });
 });
+
+it("New subgroup… moves the picked threads into a group inside theirs, and Undo takes it back", async () => {
+  localStorage.clear();
+  useGroupNestingStore.setState({ links: {} });
+  using _environment = installFakeEnvironment(
+    [row("open"), row("c1", "Compute"), row("c2", "Compute"), row("c3", "Compute")],
+    { settings: { threadGroupsEnabled: true }, acceptCommands: true },
+  );
+  await page.viewport(1400, 1000);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/open`);
+  await expect.poll(listed).toContain("c3");
+  await settled();
+  const before = listed();
+  await page.getByRole("button", { name: "Group actions for Compute" }).click({ force: true });
+  await page.getByRole("menuitem", { name: "New subgroup…" }).click();
+  const create = page.getByRole("button", { name: /^Create/ });
+  await page.getByPlaceholder("Subgroup name").fill("Models");
+  await expect.element(create).toBeDisabled();
+  for (const name of ["c1", "c2", "c3"]) await page.getByRole("checkbox", { name }).click();
+  // The outer group is only as long as a thread is in it.
+  await expect.element(create).toBeDisabled();
+  await page.getByRole("checkbox", { name: "c3" }).click();
+  await create.click();
+  await expect.poll(listed).toEqual(expect.arrayContaining(["[compute]", "  c1", "  c2", "c3"]));
+  expect(Object.values(useGroupNestingStore.getState().links)).toEqual(["compute"]);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(listed).toEqual(before);
+  await expect.poll(() => useGroupNestingStore.getState().links).toEqual({});
+
+  // From a selection, those are picked already.
+  const at = (id: string) =>
+    document.querySelector<HTMLElement>(`[data-sidebar-row="${ENVIRONMENT_ID}:${id}"]`)!;
+  await settled();
+  for (const id of ["c1", "c3"]) await userEvent.click(at(id), { modifiers: ["ControlOrMeta"] });
+  await userEvent.click(at("c1"), { button: "right" });
+  await page.getByRole("menuitem", { name: "New subgroup…" }).click();
+  await page.getByPlaceholder("Subgroup name").fill("Models");
+  await expect.element(create).toHaveTextContent("Create with 2 threads");
+  await create.click();
+  await expect.poll(listed).toEqual(expect.arrayContaining(["  c1", "  c3", "c2"]));
+});

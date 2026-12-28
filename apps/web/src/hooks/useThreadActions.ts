@@ -1032,7 +1032,11 @@ export function useThreadActions() {
     return result;
   };
 
-  const unpinThread = async (target: ScopedThreadRef) => {
+  const unpinThread = async (
+    target: ScopedThreadRef,
+    // custom: part of a change that has one Undo for all of it (tkstang/thread-nesting)
+    custom: { ownUndo?: boolean } = {},
+  ) => {
     if (!readEnvironmentServerConfigLoaded(target.environmentId)) {
       return AsyncResult.failure(
         Cause.fail(
@@ -1061,6 +1065,10 @@ export function useThreadActions() {
       if (localOnly && !restore) {
         action.finish();
         return AsyncResult.failure(Cause.interrupt());
+      }
+      if (custom.ownUndo) {
+        action.finish();
+        return result;
       }
       showThreadUndoNotice({
         action: "Unpinned",

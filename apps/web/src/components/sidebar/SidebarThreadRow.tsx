@@ -189,6 +189,7 @@ import { visibleClock } from "~/lib/visibleClock";
 import { useThreadHasUnsentDraft } from "../../composerDraftStore";
 import { ThreadNestArrow } from "./nesting/ThreadNestArrow";
 import { awayRowId } from "./superpin/superpinRows.logic";
+import { useIsPinRefused } from "./nesting/nestRefusal";
 import type { ThreadNest } from "./nesting/threadNesting.logic";
 import { useThreadIntentPrefetch } from "./useThreadIntentPrefetch";
 
@@ -1613,12 +1614,22 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       <SquarePenIcon aria-hidden className={draftPenClassName} />
     </SharedTooltipTrigger>
   ) : null;
+  // custom: the pin is why a drag can't nest it (tkstang/thread-nesting)
+  const pinRefused = useIsPinRefused(threadKey);
   const showPin =
     props.isPinned &&
-    (!oneLine || props.superpinned || sortable?.isDragging) &&
-    (!sortable?.isDragging || (props.dragOverPinned && props.dropVerb === null));
+    (pinRefused || !oneLine || props.superpinned || sortable?.isDragging) &&
+    (pinRefused || !sortable?.isDragging || (props.dragOverPinned && props.dropVerb === null));
   const pinIndicator = showPin ? (
-    props.pinningSupported && canOperateThread && !sortable?.isDragging ? (
+    pinRefused ? (
+      <PinIcon
+        aria-label={gt`Pinned`}
+        role="img"
+        data-pin-refused=""
+        fill="currentColor"
+        className="size-3.5 shrink-0 text-destructive"
+      />
+    ) : props.pinningSupported && canOperateThread && !sortable?.isDragging ? (
       <SharedTooltipTrigger
         render={
           <button

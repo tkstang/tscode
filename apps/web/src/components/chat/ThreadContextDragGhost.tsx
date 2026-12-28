@@ -1,4 +1,4 @@
-import { MessagesSquareIcon } from "lucide-react";
+import { BanIcon, MessagesSquareIcon } from "lucide-react";
 import { createPortal } from "react-dom";
 
 import { textDirection } from "~/textDirection";
@@ -14,8 +14,13 @@ export function ThreadContextDragGhost() {
       className="pointer-events-none fixed left-0 top-0 z-[100] flex max-w-72 items-center gap-2 rounded-lg border bg-popover px-3 py-2 text-sm shadow-lg"
       style={{ transform: `translate(${ghost.x + 12}px, ${ghost.y + 12}px)` }}
     >
-      <MessagesSquareIcon className="size-4 shrink-0 text-secondary-label" />
-      <span className="truncate" dir={textDirection(ghost.title)}>
+      {/* custom: why it can't go there, in full (tkstang/thread-nesting) */}
+      {ghost.refused ? (
+        <BanIcon className="size-4 shrink-0 text-destructive" />
+      ) : (
+        <MessagesSquareIcon className="size-4 shrink-0 text-secondary-label" />
+      )}
+      <span className={ghost.refused ? "min-w-0" : "truncate"} dir={textDirection(ghost.title)}>
         {ghost.title}
       </span>
       {ghost.count > 1 ? (

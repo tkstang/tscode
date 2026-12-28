@@ -18,13 +18,17 @@ that a topic is part of another. He chose the design from a clickable mockup on 
 
 - **Two levels.** A group's menu has **Put inside** and **Take out of …**, both with Undo. A group that holds groups
   can't go inside another.
+- **New subgroup…** in a group's menu makes a group inside it (dec_3kfppeprh5ss in `tscode`, 2026-12-28). A group is only the
+  threads in it, so it asks for a name and which threads go in, and leaves at least one in the outer group, or that one
+  would be gone. Settled threads aren't offered. Selected threads of one group have it too, and are picked already; the
+  open thread, which joins a selection by itself, doesn't count when it isn't in that group. Undo moves them back. An inner group has no such item.
 - **An unpinned group can go inside a pinned one, and then lists in Pinned with it** (dec_cwx6ss76zh6q, 2026-12-26).
   Thomas couldn't put one inside a group whose threads he had pinned. This is only where it lists: nothing is pinned, its
   menu still says **Pin group**, and it returns to its place in the main list when taken out or when the outer group is
   unpinned. A pinned group is only offered pinned ones.
 - **Hold a dragged heading over another group** for half a second and it goes inside when let go, as threads nest
   (dec_ydsgqv2b62lt). The other group's heading lights up and the drag says "Put inside …". A row or an inner heading
-  means the group around it. Groups that **Put inside** wouldn't offer never light up. Moving on makes it a plain drag again.
+  means the group around it. Groups that **Put inside** wouldn't offer never light up; the drag says why when the group holds groups itself or only the dragged one is pinned. Moving on makes it a plain drag again.
 - **Drag an inner heading out of its outer group** to take it out, or hold it over another group to move it there. Taken out,
   it goes to its own place and not to where it was dropped, as a thread dragged out of its nest does. All of these have
   Undo, and Escape cancels the drag.
@@ -66,6 +70,8 @@ that a topic is part of another. He chose the design from a clickable mockup on 
 - `nestDrop.ts` watches heading drags too. A lifted group moves others aside by its whole height, so the group in sight under
   the heading is the target, and the one dnd-kit has the drag over counts only above the gap. `outerChoices` decides both what
   the menu offers and what lights up.
+- `createSubgroup` sets the link before it moves the threads, so the new group never lists on its own meanwhile. It checks the stored
+  links and the threads again first: a list by project draws no links, and a third level would end the outer one.
 - A thread's drop on an inner group is no drop of the list either, for the same reason. `joins` in `Sidebar.tsx` names the group,
   and `nestDrop.ts` takes the release before dnd-kit does. The drag still sorts and scrolls while a heading is lit, or a long
   inner group at the edge would stop the list. What lights up follows the pointer and the scrolling, and the badge for the
