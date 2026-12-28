@@ -112,9 +112,10 @@ describe("the thread row's Add to Space menu", () => {
       ],
     });
     const actions = threadSpaceActions("env-2:t-1");
-    expect(actions.item?.children?.map(({ id, checked }) => [id, checked])).toEqual([
+    expect(actions.item.children?.map(({ id, checked }) => [id, checked])).toEqual([
       ["thread-space:personal", true],
       ["thread-space:work", false],
+      ["new-thread-space", undefined],
     ]);
     expect(actions.handle("thread-space:work")).toBe(true);
     expect(store().spaces[1]?.threadKeys).toEqual(["env-2:t-1"]);
@@ -123,11 +124,13 @@ describe("the thread row's Add to Space menu", () => {
     expect(actions.handle("hide-thread")).toBe(false);
   });
 
-  it("is left out when there is no Space to add to", () => {
+  it("offers only New Space… when there is no Space to add to", () => {
     useSidebarSpacesStore.setState({
       spaces: [{ id: "rest", name: "Unspaced", projectKeys: [], rest: true }],
     });
-    expect(threadSpaceActions("env-1:t-1").item).toBeNull();
+    expect(threadSpaceActions("env-1:t-1").item.children?.map(({ id }) => id)).toEqual([
+      "new-thread-space",
+    ]);
   });
 });
 

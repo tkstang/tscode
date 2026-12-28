@@ -19,7 +19,7 @@ Click **+** at the right of the dots, at the bottom of the sidebar, and choose *
 
 - **Project:** with a Space you made open, use the project button beside **New thread** and pick one under **Add to** your Space.
 - **Group:** pick it in the same menu, or use **Add to Space** in the group's own menu.
-- **Thread:** right-click it and choose **Add to Space**.
+- **Thread:** right-click it and choose **Add to Space**. **New Space…** at the end of that list asks for a name, makes the Space with the thread in it and opens it.
 
 These only add, so something can be in several Spaces. **Settings → Custom T3 → Spaces** has everything in one place.
 

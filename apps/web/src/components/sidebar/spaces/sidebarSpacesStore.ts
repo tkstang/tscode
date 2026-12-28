@@ -178,6 +178,7 @@ interface SidebarSpacesStore extends SidebarSpacesState, SpaceDotSettings {
     projectKeys: ReadonlyArray<string>,
     groupIds?: readonly string[],
     temporary?: boolean,
+    threadKeys?: readonly string[],
   ) => string | null;
   addUnspaced: () => string | null;
   toggleMember: (id: string, field: "groupIds" | "projectKeys" | "threadKeys", key: string) => void;
@@ -256,7 +257,7 @@ const refusingFollowedEdits =
 
 const createStore: StateCreator<SidebarSpacesStore> = (set, get) => ({
   ...read(),
-  addSpace: (name, projectKeys, groupIds, temporary) => {
+  addSpace: (name, projectKeys, groupIds, temporary, threadKeys) => {
     const trimmed = name.trim();
     if (trimmed === "" || refuseFollowedEdit(temporary)) return null;
     // Never made from the name: an old Undo or open dialog must not hit a later Space called the same.
@@ -266,6 +267,7 @@ const createStore: StateCreator<SidebarSpacesStore> = (set, get) => ({
       name: trimmed,
       projectKeys: [...projectKeys],
       ...(groupIds?.length ? { groupIds } : {}),
+      ...(threadKeys?.length ? { threadKeys } : {}),
       ...(temporary ? { temporary } : {}),
     };
     set((state) => ({

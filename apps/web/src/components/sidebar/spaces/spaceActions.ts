@@ -66,13 +66,16 @@ function notify(title: string, description: string, undo?: () => void) {
  */
 export function createSpace(
   input: {
+    /** Left out, the Space is named after its first group. */
+    readonly name?: string;
     readonly groups?: readonly SpaceGroup[];
     readonly projectKeys?: readonly string[];
+    readonly threadKeys?: readonly string[];
     readonly temporary?: boolean;
     readonly open?: boolean;
   } = {},
 ): string | null {
-  const { groups = [], projectKeys = [], temporary = false, open = true } = input;
+  const { groups = [], projectKeys = [], threadKeys, temporary = false, open = true } = input;
 
   const store = useSidebarSpacesStore.getState();
   const scopeKeys = useUiStateStore.getState().sidebarProjectScopeKeys;
@@ -81,13 +84,13 @@ export function createSpace(
     scopeKeys,
     held: resolveHeldSelection(store, scopeKeys) !== null,
   };
-  const first = groups[0]?.name.trim() || "New Space";
+  const first = input.name?.trim() || groups[0]?.name.trim() || "New Space";
   const base = groups.length > 1 ? `${first} + ${groups.length - 1}` : first;
   const names = new Set(store.spaces.map((space) => space.name));
   let name = base;
   for (let n = 2; names.has(name); n++) name = `${base} ${n}`;
   const groupIds = groups.map((group) => group.id);
-  const id = store.addSpace(name, projectKeys, groupIds, temporary);
+  const id = store.addSpace(name, projectKeys, groupIds, temporary, threadKeys);
   if (id === null) return null;
   if (!temporary) store.takeGroups(id, describeGroups(groupIds));
   if (open) openSpace(id);

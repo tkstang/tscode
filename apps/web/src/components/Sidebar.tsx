@@ -5190,7 +5190,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         // custom: Hide thread, just above Archive (tkstang/sidebar-attention)
         const hideActions = threadHideActions({ key: threadKey, title: thread.title });
         // custom: Add to Space, just above Hide thread (tkstang/space-threads)
-        const spaceActions = threadSpaceActions(threadKey);
+        const spaceActions = threadSpaceActions(threadKey, !sidebarHost?.fixedSpace);
         // custom: Show in Catch up, above Add to Space (tkstang/home-inbox)
         const overviewActions = threadOverviewActions({
           environmentId: thread.environmentId,
@@ -5215,7 +5215,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 bulkActions.sendItem,
                 ...nestActions.items,
                 overviewActions.item,
-                ...(spaceActions.item ? [spaceActions.item] : []),
+                spaceActions.item,
                 hideActions.item,
               ],
               buildSidebarThreadMenuItems(

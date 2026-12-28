@@ -26,6 +26,7 @@ import { ThreadHandoffDialogHost } from "../components/chat/ThreadHandoffDialog"
 import { ThreadGroupDialogHost } from "../components/ThreadGroupDialog";
 import { BulkSendDialogHost } from "../components/sidebar/bulk/BulkSendDialog";
 import { NestDialogHost } from "../components/sidebar/nesting/NestDialogs";
+import { NewSpaceDialogHost } from "../components/sidebar/spaces/NewSpaceDialog";
 import { ThreadPopoutHost } from "../components/ThreadPopoutHost";
 import { TsCodeVersionNotice } from "../components/settings/TsCodeVersion";
 import { SpaceFollower } from "../components/sidebar/spaces/spaceFollower";
@@ -231,6 +232,8 @@ function RootRouteBranch() {
       <BulkSendDialogHost />
       {/* custom: Nest under… and New subgroup… (tkstang/thread-nesting, tkstang/group-nesting) */}
       <NestDialogHost />
+      {/* custom: New Space… in a thread's Add to Space menu (tkstang/space-threads) */}
+      <NewSpaceDialogHost />
       <GuestShareDialogHost />
       <ThreadHandoffDialogHost />
       <ThreadWorkspaceDialogHost />

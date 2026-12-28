@@ -14,6 +14,7 @@ import {
 } from "../../ui/menu";
 import { Button } from "../../ui/button";
 import { useSidebarHost } from "../sidebarHost";
+import { openNewSpaceDialog } from "./NewSpaceDialog";
 import { spaceListsThread } from "./sidebarSpaces.logic";
 import { createSpace } from "./spaceActions";
 import { useSidebarSpacesStore } from "./sidebarSpacesStore";
@@ -121,29 +122,34 @@ export function projectSpaceActions(project: { projectKey: string; displayName: 
   };
 }
 
-type ThreadSpaceMenuId = "spaces" | `thread-space:${string}`;
+type ThreadSpaceMenuId = "spaces" | "new-thread-space" | `thread-space:${string}`;
 
 /**
  * Custom (tkstang/space-threads): the thread row's Add to Space submenu, one checkbox per Space
- * that lists the thread directly. Null without a Space to add to; Unspaced is computed, never listed.
+ * that lists the thread directly, then New Space…. Unspaced is computed, never listed.
+ * `open: false` is for a Space window, as in `createSpace`.
  */
-export function threadSpaceActions(threadKey: string) {
+export function threadSpaceActions(threadKey: string, open = true) {
   const spaces = useSidebarSpacesStore.getState().spaces.filter((s) => !s.rest);
-  const item: ContextMenuItem<ThreadSpaceMenuId> | null =
-    spaces.length === 0
-      ? null
-      : {
-          id: "spaces",
-          label: "Add to Space",
-          children: spaces.map((space) => ({
-            id: `thread-space:${space.id}` as const,
-            label: space.name,
-            checked: spaceListsThread(space, threadKey),
-          })),
-        };
+  const item: ContextMenuItem<ThreadSpaceMenuId> = {
+    id: "spaces",
+    label: "Add to Space",
+    children: [
+      ...spaces.map((space) => ({
+        id: `thread-space:${space.id}` as const,
+        label: space.name,
+        checked: spaceListsThread(space, threadKey),
+      })),
+      { id: "new-thread-space", label: "New Space…", separatorBefore: spaces.length > 0 },
+    ],
+  };
   return {
     item,
     handle(id: string | null): id is ThreadSpaceMenuId {
+      if (id === "new-thread-space") {
+        openNewSpaceDialog({ threadKey, open });
+        return true;
+      }
       if (!id?.startsWith("thread-space:")) return false;
       useSidebarSpacesStore
         .getState()
