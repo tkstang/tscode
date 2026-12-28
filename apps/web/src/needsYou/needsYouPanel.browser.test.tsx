@@ -242,13 +242,13 @@ it("keeps the last list while Switchboard doesn't answer, folds per thread, and 
     .elementLocator(panel()!)
     .getByRole("button", { name: /^Needs you · 1/ })
     .click();
-  await expect.poll(() => panel()!.querySelector("input")).toBeNull();
+  await expect.poll(() => panel()!.querySelector("[role=list]")).toBeNull();
   // A new question changes the count and unfolds nothing.
   server.failReads = false;
   server.questions = [...server.questions, question("k2", "kept")];
   lookAgain();
   await expect.poll(() => panel()!.innerText).toContain("Needs you · 2");
-  expect(panel()!.querySelector("input")).toBeNull();
+  expect(panel()!.querySelector("[role=list]")).toBeNull();
 
   await page
     .elementLocator(panel()!)
@@ -261,8 +261,9 @@ it("keeps the last list while Switchboard doesn't answer, folds per thread, and 
   expect(server.closes).toEqual([]);
 
   // In the user's own words, over what was picked.
-  const field = panel()!.querySelector("input")!;
-  await userEvent.type(field, "Neither, wait");
+  expect(panel()!.querySelector("input")).toBeNull();
+  await inPanel("Write in").first().click();
+  await userEvent.keyboard("Neither, wait");
   await inPanel("Send").click();
   const message = ["kept", "> Question k?\n\nNeither, wait"];
   await expect.poll(sent).toEqual([message]);

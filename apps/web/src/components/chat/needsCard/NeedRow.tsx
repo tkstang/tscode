@@ -3,13 +3,15 @@
 // message it comes from, so other places can show it too.
 import type { ThreadNeed } from "@t3tools/client-runtime/state/models";
 import { needName } from "@tscode/shared/mobile-spaces/replyNeeds.logic";
-import type { ReactNode } from "react";
+import { PencilIcon } from "lucide-react";
+import { type ReactNode, useState } from "react";
 
 import { cn } from "~/lib/utils";
 import { NEEDS_INPUT_INDIGO } from "../../Sidebar.logic";
 import { TopStatusIcon } from "../../sidebar/SidebarThreadRow";
 import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
+import { SharedTooltipTrigger } from "../../ui/shared-tooltip";
 
 export interface NeedRowChoice {
   readonly id: string;
@@ -45,8 +47,6 @@ export function NeedRow(props: {
     readonly onChange: (value: string | null) => void;
     /** Enter in the field. */
     readonly onDone: () => void;
-    /** The field shows without a click. */
-    readonly always?: boolean;
   } | null;
   /** It can't be answered here any more: the choices show as text. */
   readonly quiet: boolean;
@@ -56,8 +56,13 @@ export function NeedRow(props: {
   const { need, label, words, onExplain, choices, picked, typing, quiet } = props;
   const name = needName(need);
   const typed = typing?.value ?? null;
-  const typeLabel = choices.length > 0 ? "Other…" : "Answer…";
-  const width = [...choices.map((choice) => choice.label), ...(typing ? [typeLabel] : [])].join("");
+  /** Only the user's click moves the focus: a field that comes back into view must not take it. */
+  const [isOpenedHere, setIsOpenedHere] = useState(false);
+  const toggleTyping = () => {
+    setIsOpenedHere(typed === null);
+    typing?.onChange(typed === null ? "" : null);
+  };
+  const width = choices.map((choice) => choice.label).join("") + (typing ? "Pen" : "");
   const hasMore =
     props.aside !== undefined ||
     props.details !== undefined ||
@@ -153,34 +158,46 @@ export function NeedRow(props: {
               </span>
             </Button>
           ))}
-          {typing && !typing.always ? (
+          {!typing ? null : choices.length === 0 ? (
+            // Alone, a pencil would be easy to miss.
             <Button
               size="xs-multiline"
               variant={typed === null ? "outline" : "default"}
               aria-pressed={typed !== null}
               disabled={props.disabled}
-              onClick={() => typing.onChange(typed === null ? "" : null)}
+              onClick={toggleTyping}
             >
-              {typeLabel}
+              <PencilIcon />
+              Write in
             </Button>
-          ) : null}
+          ) : (
+            <SharedTooltipTrigger
+              label="Write in"
+              render={
+                <Button
+                  size="icon-xs"
+                  variant={typed === null ? "ghost-muted" : "default"}
+                  aria-label="Write in"
+                  aria-pressed={typed !== null}
+                  disabled={props.disabled}
+                  onClick={toggleTyping}
+                />
+              }
+            >
+              <PencilIcon />
+            </SharedTooltipTrigger>
+          )}
         </div>
       ) : null}
-      {!quiet && typing && (typed !== null || typing.always) ? (
+      {!quiet && typing && typed !== null ? (
         <div className={cn("col-start-2 @md:col-end-[-1]", hasMore && "-col-end-1")}>
           <Input
-            autoFocus={!props.disabled && !typing.always}
+            autoFocus={isOpenedHere && !props.disabled}
             readOnly={props.disabled}
             size="sm"
             aria-label={`Your answer${label === null ? "" : ` to ${label}`}`}
-            placeholder={
-              choices.length === 0
-                ? "Your answer"
-                : typing.always
-                  ? "Or in your own words"
-                  : "In your own words"
-            }
-            value={typed ?? ""}
+            placeholder={choices.length === 0 ? "Your answer" : "In your own words"}
+            value={typed}
             onChange={(event) => typing.onChange(event.target.value)}
             onKeyDown={(event) => {
               if (event.nativeEvent.isComposing) return;

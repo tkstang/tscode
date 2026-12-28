@@ -23,6 +23,7 @@ conversations. T3 stays the only place where the answer is said.
   device, also when only the threads under it need something. A new question changes the count and never unfolds the panel.
 - **Picks gather, and one Send sends them** (D8), as the user's own message, with each question quoted above its answer. The message box
   and what is typed there stay as they are.
+- **A pencil opens the field for own words,** as on the card (dec_bqrbdi5t7453). At first each question had an open field, which Thomas found too much.
 - **First the message, then the close.** A question closed without its message would be lost, so a failed or unconfirmed message closes
   nothing. A failed close is tried again, also after a restart, and never sends the message again.
 - **The same answers to the same questions are one message to T3,** whatever window or repeat they come from: its ID is made from them, and

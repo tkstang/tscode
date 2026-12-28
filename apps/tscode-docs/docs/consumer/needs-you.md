@@ -60,7 +60,7 @@ in the order of this table. The Inbox names the others below the row.
 
 When a reply ends by saying what it needs, the chat shows a **Needs you** card in its place. What work waits on comes first, then **No rush**.
 
-1. Click an answer in each row you want to deal with. Click it again to take it back. **Other…** and **Answer…** let you type.
+1. Click an answer in each row you want to deal with. Click it again to take it back. To write your own answer, click the pencil (**Write in**).
 2. Read the message your picks make at the bottom of the card, such as "D1 A, D4 done".
 3. Click **Send**, or **Edit first** to put it in the message box, after anything you typed there.
 
@@ -72,7 +72,7 @@ Only the newest **Needs you** in a thread shows. To see an older one again, poin
 
 An agent can leave a question open and go on working. It shows above the thread's message box until you deal with it, however far the chat has moved on.
 
-1. Pick an answer for each question you want to deal with, or type your own. Click a pick again to take it back.
+1. Pick an answer for each question you want to deal with, or click the pencil (**Write in**) to write your own. Click a pick again to take it back.
 2. Click **Send**. Your answers go to the thread as one message from you, with each question quoted, and those questions close.
 
 - Click the panel's heading to fold it to one line. It stays folded in that thread, also when a new question arrives.

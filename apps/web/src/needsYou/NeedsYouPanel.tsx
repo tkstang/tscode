@@ -229,8 +229,9 @@ function QuestionRow(props: {
   const { question } = props;
   const picked = useAnswers((state) => state.picks[question.id]);
   // Made for what the question was before it changed.
-  const isDropped = picked !== undefined && picked.revision !== question.revision;
-  const pick = isDropped ? undefined : picked?.pick;
+  const isStale = picked !== undefined && picked.revision !== question.revision;
+  const pick = isStale ? undefined : picked?.pick;
+  const isDropped = isStale && !("words" in picked.pick && picked.pick.words.trim() === "");
   const recommended = recommendedOption(question);
   const notes: ReactNode[] = [];
   if (isDropped || question.changedAt !== null)
@@ -311,9 +312,8 @@ function QuestionRow(props: {
       }
       typing={{
         value: pick && "words" in pick ? pick.words : null,
-        onChange: (words) => setPick(question, words === null || words === "" ? null : { words }),
+        onChange: (words) => setPick(question, words === null ? null : { words }),
         onDone: props.onDone,
-        always: true,
       }}
       quiet={false}
       disabled={props.disabled}
