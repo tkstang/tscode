@@ -42,3 +42,4 @@ metas-panels	tkstang:metas:reader
 home-recaps	Puts this in the reply box
 side-panel	tscode:side-panel:settings:v1
 list-order	tkstang:inbox:idle
+edit-spaces	t3code:custom:space-editing:v1

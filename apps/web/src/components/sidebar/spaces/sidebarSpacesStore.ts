@@ -3,10 +3,10 @@ import { useUiStateStore } from "~/uiStateStore";
 import * as Equal from "effect/Equal";
 import { create, type StateCreator } from "zustand";
 import type { SpaceSnapshot } from "@tscode/shared/mobile-spaces/snapshot";
+import type { SpaceTakeover } from "@tscode/shared/mobile-spaces/spaceEditing";
 
 import {
   AUTOMATIONS_SPACE_ID,
-  makeSpaceId,
   resolveHeldSelection,
   toggleThreadKey,
   sanitizeSidebarSpacesState,
@@ -21,6 +21,7 @@ import {
   moveSpaceBy,
   orderSpaces,
   placeSpace,
+  readBackOwn,
   settleTakes,
   splitStoredSpaces,
   takeGroups,
@@ -245,7 +246,9 @@ const refusingFollowedEdits =
       (edit) =>
         set((state) => {
           const next = typeof edit === "function" ? edit(state) : edit;
-          return editsFollowed(state, next) && refuseFollowedEdit() ? state : next;
+          const own = !editsFollowed(state, next);
+          if (own && (next.spaces === undefined || next.spaces === state.spaces)) return next;
+          return refuseFollowedEdit(own) ? state : next;
         }),
       get,
       api,
@@ -255,9 +258,9 @@ const createStore: StateCreator<SidebarSpacesStore> = (set, get) => ({
   ...read(),
   addSpace: (name, projectKeys, groupIds, temporary) => {
     const trimmed = name.trim();
-    if (trimmed === "" || (!temporary && refuseFollowedEdit())) return null;
-    // A temporary Space's id is never one an older build could make from a name.
-    const id = temporary ? `temporary:${randomUUID()}` : makeSpaceId(trimmed, get().spaces);
+    if (trimmed === "" || refuseFollowedEdit(temporary)) return null;
+    // Never made from the name: an old Undo or open dialog must not hit a later Space called the same.
+    const id = `${temporary ? "temporary:" : ""}${randomUUID()}`;
     const space: SidebarSpace = {
       id,
       name: trimmed,
@@ -285,7 +288,7 @@ const createStore: StateCreator<SidebarSpacesStore> = (set, get) => ({
     const names = new Set(spaces.map((space) => space.name.toLowerCase()));
     let name = "Unspaced";
     for (let n = 2; names.has(name.toLowerCase()); n++) name = `Unspaced ${n}`;
-    const id = makeSpaceId(name, spaces);
+    const id = randomUUID();
     set({ spaces: [{ id, name, projectKeys: [], rest: true }, ...spaces], removedLast: false });
     return id;
   },
@@ -344,7 +347,7 @@ const createStore: StateCreator<SidebarSpacesStore> = (set, get) => ({
     })),
   removeSpace: (id) => {
     // Before the filter below leaves the Space.
-    if (!get().spaces.find((space) => space.id === id)?.temporary && refuseFollowedEdit()) return;
+    if (refuseFollowedEdit(get().spaces.find((space) => space.id === id)?.temporary)) return;
     const ui = useUiStateStore.getState();
     if (resolveHeldSelection(get(), ui.sidebarProjectScopeKeys)?.space.id === id) {
       ui.setSidebarProjectScopeKeys([]);
@@ -486,8 +489,32 @@ const createStore: StateCreator<SidebarSpacesStore> = (set, get) => ({
 
 export const useSidebarSpacesStore = create(refusingFollowedEdits(createStore));
 
+/** What stays this Mac's own beside another Mac's Spaces: the temporary ones and the open one. */
+export function ownBeside(snapshot: SpaceSnapshot): SpaceTakeover["own"] {
+  const { spaces, selection } = useSidebarSpacesStore.getState();
+  const ids = new Set(snapshot.spaces.map((space) => space.id));
+  const temporary = spaces.filter((space) => space.temporary);
+  // Undoing "is permanent" leaves a temporary Space with the id the other Mac still has.
+  const renamed = new Map(
+    temporary
+      .filter((space) => ids.has(space.id))
+      .map((space) => [space.id, `temporary:${randomUUID()}`]),
+  );
+  const open = selection && (renamed.get(selection.spaceId) ?? selection.spaceId);
+  const stays =
+    open === AUTOMATIONS_SPACE_ID
+      ? snapshot.automationsSpaceEnabled
+      : [...snapshot.spaces, ...temporary].some(
+          (space) => (renamed.get(space.id) ?? space.id) === open,
+        );
+  return readBackOwn({
+    temporary: temporary.map((space) => ({ ...space, id: renamed.get(space.id) ?? space.id })),
+    selection: selection && open && stays ? { ...selection, spaceId: open } : null,
+  });
+}
+
 /** Takes over another Mac's published Spaces. Temporary Spaces and the view stay this Mac's own. */
-export function adoptFollowedSpaces(snapshot: SpaceSnapshot) {
+export function adoptFollowedSpaces(snapshot: SpaceSnapshot, own = ownBeside(snapshot)) {
   const state = useSidebarSpacesStore.getState();
   const {
     hiddenRules,
@@ -497,7 +524,7 @@ export function adoptFollowedSpaces(snapshot: SpaceSnapshot) {
     spaces: permanent,
   } = snapshot;
   const next = {
-    spaces: [...permanent, ...state.spaces.filter((space) => space.temporary)],
+    spaces: [...permanent, ...own.temporary],
     hiddenRules,
     hiddenProjectKeys,
     hiddenThreadKeys,
@@ -505,15 +532,11 @@ export function adoptFollowedSpaces(snapshot: SpaceSnapshot) {
   };
   const ui = useUiStateStore.getState();
   const held = resolveHeldSelection(state, ui.sidebarProjectScopeKeys)?.space.id;
-  const gone = (id: string) =>
-    id === AUTOMATIONS_SPACE_ID
-      ? !automationsSpaceEnabled
-      : !next.spaces.some((space) => space.id === id);
-  if (held !== undefined && gone(held)) ui.setSidebarProjectScopeKeys([]);
+  if (held !== undefined && own.selection === null) ui.setSidebarProjectScopeKeys([]);
   useSidebarSpacesStore.setState({
     ...next,
     removedLast: permanent.length === 0,
-    selection: state.selection && gone(state.selection.spaceId) ? null : state.selection,
+    selection: own.selection,
     narrowing: pruneSpaceNarrowing(state.narrowing, next.spaces),
   });
 }

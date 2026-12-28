@@ -1,3 +1,4 @@
+import type { ProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import * as Equal from "effect/Equal";
 import { useEffect } from "react";
 
@@ -13,6 +14,7 @@ import { adoptGroupLinks, storedGroupLinks } from "../nesting/groupNestingStore"
 import { adoptFollowedSpaces, readSpaceSources, useSidebarSpacesStore } from "./sidebarSpacesStore";
 import {
   FOLLOW_SPACES_STORAGE_KEY,
+  readEditing,
   readFollowing,
   useSpaceFollow,
   type FollowStatus,
@@ -49,9 +51,10 @@ export async function configureSpaceFollower(config: { endpoint: string; token: 
   stop?.();
   let failed = false;
   try {
-    // The publisher's lock and profile: one Mac either publishes or follows, never both.
+    // The publisher's lock and profile: one Mac publishes, follows or edits, never two of them.
     await navigator.locks.request(SPACE_PUBLISHER_STORAGE_KEY, async () => {
       if (window.localStorage.getItem(SPACE_PUBLISHER_STORAGE_KEY) !== null) return;
+      if (readEditing()) return;
       if (!config || !endpoint) {
         window.localStorage.removeItem(FOLLOW_SPACES_STORAGE_KEY);
         await forgetPublisherProfile();
@@ -73,14 +76,17 @@ export async function configureSpaceFollower(config: { endpoint: string; token: 
 }
 
 /** Whether storage holds the copy too, so a restart won't bring back what was here before. */
-function isSaved({ snapshot, links, superpins }: PublishedSpaces) {
+export function isSaved(
+  { snapshot, links, superpins }: Omit<PublishedSpaces, "snapshot"> & Partial<PublishedSpaces>,
+  settings: ProjectGroupingSettings = getClientSettings(),
+) {
   const stored = storedSpaceSnapshot(
     useSidebarSpacesStore.getState(),
     readSpaceSources(),
-    getClientSettings(),
+    settings,
   );
   return (
-    Equal.equals(stored, snapshot) &&
+    (!snapshot || Equal.equals(stored, snapshot)) &&
     (!links || Equal.equals(storedGroupLinks(), links.outer)) &&
     (!superpins || Equal.equals(storedSuperpins(), superpins.threadKeys))
   );

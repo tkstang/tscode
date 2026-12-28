@@ -5,7 +5,6 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { SidebarSpace } from "./sidebarSpaces.logic";
-import { makeSpaceId } from "./sidebarSpaces.logic";
 import {
   orderSpaces,
   settleTakes,
@@ -178,9 +177,7 @@ export function planSpaceProposal(
       if (spaces.some((space) => space.name === change.name)) {
         fail(`There is already a Space called “${change.name}”.`);
       }
-      const id = temporary
-        ? `temporary:${seed}-${index}`
-        : makeSpaceId(change.name, [...current, ...spaces]);
+      const id = `${temporary ? "temporary:" : ""}${seed}-${index}`;
       const space: SidebarSpace = {
         id,
         name: change.name,

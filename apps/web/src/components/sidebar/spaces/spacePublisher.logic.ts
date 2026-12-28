@@ -1,5 +1,5 @@
 import { parseSpaceSnapshot, type SpaceSnapshot } from "@tscode/shared/mobile-spaces/snapshot";
-import type { SuperpinsDocument } from "@tscode/shared/mobile-spaces/superpins";
+import type { SpaceContents, SpaceDocument } from "@tscode/shared/mobile-spaces/spaceEditing";
 import type { GroupLinksDocument } from "@tscode/shared/mobile-spaces/groupLinks";
 import type { ProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import { publisherEndpoint } from "@tscode/shared/mobile-spaces/endpoint";
@@ -70,10 +70,34 @@ export function storedSpaceSnapshot(
 export { publisherEndpoint };
 
 /** The service keeps group links apart: iPhone builds reject a snapshot with fields they don't know. */
-export type SpaceDocument = "spaces" | "groups" | "superpins";
-
 export function documentUrl(endpoint: string, name: SpaceDocument) {
   return new URL(`/${name}`, endpoint).href;
+}
+
+export const MAX_DOCUMENT_BYTES = 1024 * 1024;
+
+/** Null without an answer. The service may have taken the document all the same. */
+export function putDocument(
+  profile: { readonly endpoint: string; readonly token: string },
+  name: SpaceDocument,
+  body: string,
+  signal: AbortSignal,
+  headers: Readonly<Record<string, string>> = {},
+): Promise<Response | null> {
+  return fetch(documentUrl(profile.endpoint, name), {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: "Bearer " + profile.token,
+      ...headers,
+    },
+    redirect: "error",
+    credentials: "omit",
+    referrerPolicy: "no-referrer",
+    cache: "no-store",
+    signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+    body,
+  }).catch(() => null);
 }
 
 interface PublishAttempt {
@@ -107,13 +131,13 @@ export async function publishSuperpins(threadKeys: readonly string[], attempt: P
 
 async function publishDocument(
   name: SpaceDocument,
-  value: SpaceSnapshot | GroupLinksDocument | SuperpinsDocument,
+  value: SpaceContents[SpaceDocument],
   attempt: PublishAttempt,
 ) {
   const { last, signal } = attempt;
   const body = JSON.stringify(value);
   const bytes = new TextEncoder().encode(body);
-  if (bytes.byteLength > 1024 * 1024) return "oversized";
+  if (bytes.byteLength > MAX_DOCUMENT_BYTES) return "oversized";
   const fingerprint = Hex.encode(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
   if (attempt.stale()) return null;
   if (!attempt.force && fingerprint === last) return "published";
@@ -125,19 +149,7 @@ async function publishDocument(
   // to the last acknowledged value must send again after an uncertain PUT.
   attempt.save("pending");
   attempt.sending();
-  const response = await fetch(documentUrl(profile.endpoint, name), {
-    method: "PUT",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: "Bearer " + profile.token,
-    },
-    redirect: "error",
-    credentials: "omit",
-    referrerPolicy: "no-referrer",
-    cache: "no-store",
-    signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
-    body,
-  }).catch(() => null);
+  const response = await putDocument(profile, name, body, signal);
   if (signal.aborted) return null;
   if (response?.ok && !response.redirected) {
     attempt.save(fingerprint);

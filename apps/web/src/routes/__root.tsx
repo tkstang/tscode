@@ -28,6 +28,7 @@ import { BulkSendDialogHost } from "../components/sidebar/bulk/BulkSendDialog";
 import { ThreadPopoutHost } from "../components/ThreadPopoutHost";
 import { TsCodeVersionNotice } from "../components/settings/TsCodeVersion";
 import { SpaceFollower } from "../components/sidebar/spaces/spaceFollower";
+import { SpaceEditor } from "../components/sidebar/spaces/spaceEditor";
 import { SpacePublisher } from "../components/sidebar/spaces/spacePublisher";
 // custom: a Space in its own window (tkstang/space-window)
 import { SpaceWindowHost } from "../components/SpaceWindowHost";
@@ -260,6 +261,7 @@ function RootRouteBranch() {
       <ChatGptWelcomeCoordinator />
       <SpacePublisher />
       <SpaceFollower />
+      <SpaceEditor />
       <TsCodeVersionNotice />
       {/* Outside the Welcome/app branch: leaving Welcome remounts that subtree, which would drop
           an activation in flight, such as the one that opens a project from Welcome. */}

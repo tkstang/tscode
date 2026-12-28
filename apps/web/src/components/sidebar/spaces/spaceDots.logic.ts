@@ -134,14 +134,15 @@ export function takeGroups(
   if (!owner || owner.rest || owner.temporary || groups.length === 0) return spaces;
   const ids = new Set(groups.map((group) => group.groupId));
   const loses = (space: SidebarSpace) => space.id !== ownerId && !space.temporary;
-  const takes = groups.map(({ groupId, projectRefs }): GroupTake => ({
-    groupId,
-    projectRefs,
-    from: spaces
+  const takes = groups.map(({ groupId, projectRefs }): GroupTake => {
+    const had =
+      owner.groupIds?.includes(groupId) && owner.takes?.find((t) => t.groupId === groupId);
+    const from = spaces
       .filter((space) => loses(space) && space.groupIds?.includes(groupId))
-      .map((space) => space.id),
-  }));
-  return spaces.map((space) => {
+      .map((space) => space.id);
+    return { groupId, projectRefs, from: [...new Set([...(had ? had.from : []), ...from])] };
+  });
+  const moved = spaces.map((space) => {
     if (space.id === ownerId) {
       return {
         ...space,
@@ -152,6 +153,8 @@ export function takeGroups(
     if (!loses(space) || !space.groupIds?.some((id) => ids.has(id))) return space;
     return { ...space, groupIds: space.groupIds.filter((id) => !ids.has(id)) };
   });
+  // Settled as a restart would. Otherwise what is stored and what it reads back differ from then on.
+  return settleTakes(moved);
 }
 
 /** The Space that took a group from `spaceId` afterwards, if one did. */
@@ -219,7 +222,7 @@ export function withoutSpace(
 ): ReadonlyArray<SidebarSpace> {
   let next: ReadonlyArray<SidebarSpace> = spaces.filter((space) => space.id !== id);
   for (const take of takes) next = giveBack(next, id, take);
-  // Ids are made from names, so a new Space could take this one's id and be owed its groups.
+  // Older builds made ids from names, so a new Space could take this one's id and be owed its groups.
   next = next.map((space) =>
     space.takes?.some((take) => take.from.includes(id))
       ? {
@@ -306,6 +309,17 @@ export function decodeSpaceDots(value: unknown): StoredSpaceDots {
     openDot: raw.openDot === "plain" ? "plain" : "icon",
     temporaryDots: raw.temporaryDots === "always" ? "always" : "needed",
   };
+}
+
+/** Temporary Spaces and the open one, as a restart reads them back. */
+export function readBackOwn(own: { readonly temporary: unknown; readonly selection: unknown }) {
+  const { temporary } = decodeSpaceDots({ temporary: own.temporary });
+  const open = record(own.selection).spaceId;
+  const { selection } = sanitizeSidebarSpacesState(
+    { selection: own.selection },
+    typeof open === "string" ? [open] : [],
+  );
+  return { temporary, selection };
 }
 
 /**

@@ -7,6 +7,7 @@ description: "How one desktop profile shares Space definitions with a phone and 
 
 The phone needs the same [Spaces](spaces.md) as the desktop, but each device chooses which Space to open.
 One desktop profile owns the definitions. It sends a complete copy to a separate private service.
+To change them on several Macs, use [Edit Spaces on each Mac](edit-spaces.md), which sends the same documents.
 A phone or [another Mac](follow-spaces.md) can read that copy. Pairing with each T3 environment is still required to see its threads.
 See [The phone app](../../consumer/phone.md) for setup.
 
@@ -43,9 +44,9 @@ without CORS headers, and the settings page then says it can't reach the endpoin
 
 ## Versions and older copies
 
-The service gives each document a version and keeps the 50 copies before the current one, so that a second Mac can
-edit later without overwriting changes it hasn't seen. The app doesn't use versions yet: it still publishes without one,
-and the service accepts that unless it is told to require them. Its README has the headers and files. An older copy goes back with
+The service gives each document a version and keeps the 50 copies before the current one, so that several Macs can
+[edit](edit-spaces.md) without overwriting changes they haven't seen. Publishing sends no version, so the service refuses
+it once it is told to require them. Its README has the headers and files. An older copy goes back with
 `restore.ts` beside the service, never by renaming a file: only the service can tell when someone changes the document at that moment.
 
 - **Versions travel in headers.** Installed readers reject a document with a field they don't know.

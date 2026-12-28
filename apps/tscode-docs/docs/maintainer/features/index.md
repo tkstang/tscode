@@ -26,6 +26,7 @@ to check after an update. Read the page before changing the feature, and change 
 - [Publish Spaces](mobile-spaces.md) - How one desktop profile shares permanent Spaces with a phone.
 - [Two versions](two-versions.md) - T3's version and TS Code's, shown apart, with a warning when they differ.
 - [Follow another Mac](follow-spaces.md) - How a second desktop shows the Spaces one Mac publishes.
+- [Edit Spaces on each Mac](edit-spaces.md) - How several Macs change the same Spaces, also offline.
 - [Superpins](superpin.md) - Keep a thread at the top of Pinned while its usual row follows the work.
 - [Groups inside groups](group-nesting.md) - Two levels of thread groups: how they list, fold and move, and where the link is kept.
 - [Proposed Spaces in chat](space-proposals.md) - A box in a chat message that lists Space changes an agent suggests, with Apply and Undo.

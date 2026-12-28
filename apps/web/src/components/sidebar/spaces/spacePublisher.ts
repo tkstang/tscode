@@ -10,7 +10,7 @@ import {
 import { storedSuperpins, useSuperpins } from "../superpin/superpinStore";
 import { storedGroupLinks, useGroupNestingStore } from "../nesting/groupNestingStore";
 import { useSidebarSpacesStore, readSpaceSources } from "./sidebarSpacesStore";
-import { FOLLOW_SPACES_STORAGE_KEY } from "./spaceFollow";
+import { readEditing, readFollowing } from "./spaceFollow";
 import {
   publisherEndpoint,
   publishGroupLinks,
@@ -76,8 +76,9 @@ export async function configureSpacePublisher(config: { endpoint: string; token:
     await navigator.locks.request(checkpoint, async () => {
       if (config && endpoint) {
         if (window.localStorage.getItem(checkpoint) !== null) return;
-        // One Mac either publishes or follows (tkstang/follow-spaces); they share the profile.
-        if (window.localStorage.getItem(FOLLOW_SPACES_STORAGE_KEY) !== null) return;
+        // One Mac publishes, follows (tkstang/follow-spaces) or edits (tkstang/edit-spaces); they
+        // share the profile.
+        if (readFollowing() !== null || readEditing()) return;
         await savePublisherProfile(endpoint, config.token);
         try {
           window.localStorage.setItem(checkpoint, "new");

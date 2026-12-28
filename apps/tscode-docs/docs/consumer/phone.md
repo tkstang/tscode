@@ -48,6 +48,7 @@ activity. Tap one to open its conversation, where its latest report is. See [Cap
 
 Use a desktop build that includes **Publish Spaces**. Publishing is off until you turn it on.
 Choose just one Mac to send your Spaces to a private service you run. The phone reads a copy from there.
+To change them on more than one Mac, use [Edit Spaces on this Mac](spaces.md#change-your-spaces-on-every-mac) instead.
 
 1. On one Mac, open **Settings › Custom T3 › Spaces**, find **Publish Spaces**, enter the service's full
    `https://` address, ending in `/spaces`, and the write token, and choose **Start publishing**.

@@ -64,7 +64,7 @@ function useProposalSources(): ProposalSources {
 }
 
 function ProposalBox({ code, proposal }: { readonly code: string; readonly proposal: Proposal }) {
-  const [seed] = useState(randomUUID);
+  const [seed, setSeed] = useState(randomUUID);
   const sources = useProposalSources();
   const spaces = useSidebarSpacesStore((state) => state.spaces);
   const applied = useAppliedProposals((state) => state[code]);
@@ -90,6 +90,8 @@ function ProposalBox({ code, proposal }: { readonly code: string; readonly propo
     if (!applied || refuseFollowedEdit()) return;
     useSidebarSpacesStore.getState().replaceSpaces(applied.before);
     forgetApplied(code);
+    // Applied again, its Spaces are new ones: no older Undo or dialog may still mean them.
+    setSeed(randomUUID());
   };
 
   return (

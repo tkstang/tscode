@@ -1,5 +1,6 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
+import { describeDifference } from "@tscode/shared/mobile-spaces/spaceEditing";
 import { ArrowDownIcon, ArrowUpIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { useState } from "react";
 import { useSidebarProjectGroups } from "~/hooks/useSidebarProjectGroups";
@@ -13,6 +14,18 @@ import {
   usePublisherStatus,
 } from "../sidebar/spaces/spacePublisher";
 import { useSpaceFollow } from "../sidebar/spaces/spaceFollow";
+import {
+  canEditSpaces,
+  answerSpaces,
+  describeQuestion,
+  putSpacesBack,
+  replaceSpaceToken,
+  spaceEditingMessages,
+  startSpaceEditing,
+  stopSpaceEditing,
+  syncSpaces,
+  useSpaceEditing,
+} from "../sidebar/spaces/spaceEditor";
 import { configureSpaceFollower, refreshFollowedSpaces } from "../sidebar/spaces/spaceFollower";
 import { Input } from "../ui/input";
 import { SpaceDotChoices } from "../sidebar/spaces/SpaceDotSettings";
@@ -46,6 +59,7 @@ export function SpacesSettingsPanel() {
       <SpaceSwitchingSection />
       <SpacePublisherSection />
       <SpaceFollowerSection />
+      <SpaceEditingSection />
     </SettingsPageContainer>
   );
 }
@@ -410,6 +424,7 @@ const publishingMessages = {
 
 function SpacePublisherSection() {
   const following = useSpaceFollow((state) => state.following);
+  const editing = useSpaceEditing((state) => state.on);
   const { enabled, status } = usePublisherStatus();
   const [saving, setSaving] = useState(false);
   return (
@@ -422,7 +437,9 @@ function SpacePublisherSection() {
         <p role="status" className="text-muted-foreground">
           {following
             ? "Not available while this Mac follows another one."
-            : publishingMessages[status]}
+            : editing
+              ? "Not needed while you edit the shared Spaces on this Mac."
+              : publishingMessages[status]}
         </p>
         {enabled ? (
           <div className="flex gap-2">
@@ -448,7 +465,7 @@ function SpacePublisherSection() {
             </Button>
           </div>
         ) : status !== "unsupported" ? (
-          following ? null : (
+          following || editing ? null : (
             <ServiceForm
               tokenLabel="Write token"
               submitLabel="Start publishing"
@@ -481,7 +498,8 @@ function SpaceFollowerSection() {
   const publishing = usePublisherStatus((state) => state.enabled);
   const unsupported = usePublisherStatus((state) => state.status === "unsupported");
   const [saving, setSaving] = useState(false);
-  if (publishing || unsupported) return null;
+  const editing = useSpaceEditing((state) => state.on);
+  if (publishing || editing || unsupported) return null;
   return (
     <SettingsSection
       id="follow-spaces"
@@ -527,9 +545,109 @@ function SpaceFollowerSection() {
   );
 }
 
+/** Custom (tkstang/edit-spaces): this Mac and others change the same Spaces. */
+function SpaceEditingSection() {
+  const { on, status, question, aside, left } = useSpaceEditing();
+  const asked = question && describeQuestion(question);
+  const following = useSpaceFollow((state) => state.following);
+  const publishing = usePublisherStatus((state) => state.enabled);
+  const [saving, setSaving] = useState(false);
+  if (!canEditSpaces()) return null;
+  const run = async (action: () => Promise<void>) => {
+    setSaving(true);
+    await action();
+    setSaving(false);
+  };
+  const failed = !on && !["off", "tokenLeft", "checking"].includes(status);
+  return (
+    <SettingsSection
+      id="edit-spaces"
+      title="Edit Spaces on this Mac"
+      description="Share your Spaces, project grouping, hidden items and rules, the Automations Space setting, groups inside groups and superpins with your other Macs, and change them on any of them, also offline. If two Macs changed them apart, you choose which copy to keep. A Mac without Spaces takes over the shared ones, and they replace all of this on it. Temporary Spaces, the open Space and the other options on this page stay this Mac’s."
+    >
+      <div className="grid gap-3 p-3 text-sm">
+        <p role="status" className="text-muted-foreground">
+          {publishing || following
+            ? `Stop ${publishing ? "publishing" : "following"} on this Mac first.`
+            : `${failed ? "Still off. " : ""}${spaceEditingMessages[status]}`}
+        </p>
+        {asked ? (
+          <div role="group" aria-label={asked.title} className="grid gap-2">
+            <p>
+              {asked.title}. {asked.text}
+            </p>
+            <div className="flex gap-2">
+              {(["theirs", "mine"] as const).map((side) => (
+                <Button
+                  key={side}
+                  size="sm"
+                  variant="outline"
+                  disabled={saving}
+                  onClick={() => run(() => answerSpaces(side, question))}
+                >
+                  {asked[side]}
+                </Button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+        {on && aside && status === "shared" ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="min-w-0 flex-1 text-muted-foreground">
+              The copy you didn’t keep last time is still on this Mac.{" "}
+              {describeDifference(aside.mine, aside.theirs)} Using it replaces the whole shared
+              copy.
+            </p>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={saving}
+              onClick={() => run(() => putSpacesBack(aside))}
+            >
+              Use it after all
+            </Button>
+          </div>
+        ) : null}
+        {left ? <p role="alert">Editing stays on. {left}</p> : null}
+        {on ? (
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" disabled={saving} onClick={() => run(syncSpaces)}>
+              Check now
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost-destructive"
+              disabled={saving}
+              onClick={() => run(stopSpaceEditing)}
+            >
+              Turn off and forget token
+            </Button>
+          </div>
+        ) : publishing || following ? null : (
+          <ServiceForm
+            tokenLabel="Write token"
+            submitLabel="Turn on editing"
+            onSubmit={startSpaceEditing}
+          />
+        )}
+        {on && (status === "rejected" || status === "readOnly") ? (
+          <ServiceForm
+            tokenOnly
+            tokenLabel="New write token"
+            submitLabel="Save"
+            onSubmit={({ token }) => replaceSpaceToken(token)}
+          />
+        ) : null}
+      </div>
+    </SettingsSection>
+  );
+}
+
 function ServiceForm(props: {
   readonly tokenLabel: string;
   readonly submitLabel: string;
+  /** Asks only for a new token. */
+  readonly tokenOnly?: boolean;
   readonly onSubmit: (config: { endpoint: string; token: string }) => Promise<void>;
 }) {
   const [saving, setSaving] = useState(false);
@@ -548,17 +666,19 @@ function ServiceForm(props: {
         setSaving(false);
       }}
     >
-      <label className="grid gap-1">
-        Endpoint URL ending in /spaces
-        <Input
-          name="endpoint"
-          type="url"
-          required
-          spellCheck={false}
-          autoCapitalize="none"
-          font="mono"
-        />
-      </label>
+      {props.tokenOnly ? null : (
+        <label className="grid gap-1">
+          Endpoint URL ending in /spaces
+          <Input
+            name="endpoint"
+            type="url"
+            required
+            spellCheck={false}
+            autoCapitalize="none"
+            font="mono"
+          />
+        </label>
+      )}
       <label className="grid gap-1">
         {props.tokenLabel}
         <Input

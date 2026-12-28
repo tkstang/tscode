@@ -37,8 +37,13 @@ export function setOuterGroup(groupId: string, outerId: string | null): () => vo
     save(withoutGroupLinkChange(useGroupNestingStore.getState().links, { groupId, before, after }));
 }
 
-/** Custom (tkstang/follow-spaces): the links of the Mac this one follows. */
+/** Custom (tkstang/follow-spaces): the links of the Mac this one follows, or edits with. */
 export const adoptGroupLinks = (links: GroupLinks) => save(links);
+
+/** False only while no group was ever put inside another here. */
+export const hasGroupLinks = () =>
+  window.localStorage.getItem(GROUP_NESTING_STORAGE_KEY) !== null ||
+  Object.keys(useGroupNestingStore.getState().links).length > 0;
 
 /**
  * The links to publish, or null when nothing saved agrees with the screen. That includes no saved

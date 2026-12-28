@@ -6,8 +6,8 @@ description: "How a second desktop shows the Spaces one Mac publishes, and why i
 # Follow another Mac
 
 One Mac [publishes its Spaces](mobile-spaces.md) for the phone. A second Mac can follow the same copy, so both
-sidebars list the same things (dec_v5m4yw3mg724). Editing from any device comes later. Until then the publisher is
-the only writer, and a follower refuses edits to what it copies.
+sidebars list the same things (dec_v5m4yw3mg724). A follower refuses edits to what it copies. To change them on
+both, [edit on each Mac](edit-spaces.md) instead.
 
 ## What it copies
 
@@ -23,8 +23,8 @@ It reads on load, when the window gets focus, after sleep or reconnecting, and e
 
 ## What to preserve
 
-- **A Mac either publishes or follows.** Both use the publisher's Web Lock and its encrypted profile, so one Mac
-  can never read back and overwrite its own copy.
+- **A Mac publishes, follows or [edits](edit-spaces.md), never two of them.** All use the publisher's Web Lock and its
+  encrypted profile, so one Mac can never read back and overwrite its own copy.
 - **Nothing unless all three documents can be read.** A 404 for group links or superpins leaves the local copy
   alone. The documents are published one after the other, so one can be a refresh ahead. An older service answers without CORS headers,
   which reads as unreachable: update the service before following.

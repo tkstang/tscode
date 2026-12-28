@@ -33,6 +33,10 @@ export function isSuperpinned(key: string) {
   return useSuperpins.getState().keys.includes(key);
 }
 
+/** False only while nothing was ever superpinned here. */
+export const hasSuperpins = () =>
+  window.localStorage.getItem(storageKey) !== null || useSuperpins.getState().keys.length > 0;
+
 export function storedSuperpins() {
   const stored = read();
   return Equal.equals(stored, useSuperpins.getState().keys) ? stored : null;

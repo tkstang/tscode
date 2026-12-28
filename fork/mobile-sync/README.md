@@ -37,7 +37,7 @@ Then use `server.mjs` and `restore.mjs` wherever this page names the `.ts` files
 ## Versions
 
 Each of the three documents has a version of its own, so an app can make sure it doesn't overwrite a change it
-hasn't seen. No released app sends these headers yet. Apps that don't know them keep working, and the JSON is the same.
+hasn't seen. The app sends these headers while **Edit Spaces on this Mac** is on. Apps that don't know them keep working, and the JSON is the same.
 
 | Request | Headers                                                                                                       | Answer                                                                                                                                                                                                                                                                                                                                                            |
 | ------- | ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
