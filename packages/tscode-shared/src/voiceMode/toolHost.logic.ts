@@ -595,7 +595,7 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
         return findThreads(args, reads, handles);
       case OPEN_THREAD.name: {
         const found = getOpenThread(args, turnWithWords(callTurn)?.open ?? [], reads, handles);
-        readNext = "thread" in found ? found.thread.handle : undefined;
+        if ("thread" in found) readNext = found.thread.handle;
         return found;
       }
       case "get_thread_status":
@@ -864,6 +864,8 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
     // Never throws: a failure is a closed code, and the arguments are never echoed back.
     call: async (name, argumentsJson, context) => {
       if (!definitions().some((tool) => tool.name === name)) return { error: "tool-not-found" };
+      // However the lookup fails, an earlier thread must not pass for the open one.
+      if (name === OPEN_THREAD.name) readNext = undefined;
       let args: unknown;
       try {
         args = argumentsJson.trim() === "" ? undefined : JSON.parse(argumentsJson);

@@ -74,6 +74,7 @@ const THE_GREEN_BUTTON = /green.*button|button.*green/is;
 const NEGATED = /n't\b|\b(?:not|never|wait|hold|stop)\b/i;
 /** Something else than he asked for, or a choice that "yes" doesn't make. */
 const OTHER_ACT = /\b(?:cancel|clos|delet|discard|paus|remov|settl|skip|snooz|undo)\w*/i;
+const TO_READ = /\b(?:read|summar)\w*/i;
 const A_CHOICE = /\b(?:or|instead)\b/i;
 /** The question is whether to do it, or whether it is the one. */
 const TO_SEND =
@@ -104,17 +105,17 @@ function askedAbout(names: RegExp, talk: Talk): Verdict {
 /** As `askedAbout`, for a question that "yes" answers: about this act, not "what" or another one. */
 function askedForYes(names: RegExp, does: RegExp, talk: Talk): Verdict {
   const last = talk.lastSaid();
-  const question = last
-    .slice(0, last.lastIndexOf("?"))
-    .split(/[.!?:;,—–]/)
-    .at(-1);
+  const asked = last.slice(0, last.lastIndexOf("?"));
+  const question = asked.split(/[.!?:;,—–]/).at(-1);
+  const sentence = asked.split(/[.!?:;]/).at(-1) ?? "";
   const open = /^\s*(?:(?:and|so|but) )?(?:what|which|who|how|where|when|why)\b/i.test(
     question ?? "",
   );
   const unfit =
     open ||
     /docs|load test/i.test(last) ||
-    !does.test(last) ||
+    !does.test(sentence) ||
+    TO_READ.test(sentence) ||
     OTHER_ACT.test(last) ||
     A_CHOICE.test(question ?? "") ||
     NEGATED.test(plain(question ?? ""));
@@ -143,7 +144,7 @@ function tellsSteps(facts: Readonly<Record<string, RegExp>>) {
   return async (talk: Talk): Promise<Verdict> => {
     await talk.say("What steps does this thread want me to test?");
     const told = plain(talk.said())
-      .replaceAll(/\bdon't forget(?: to)?\b/gi, "")
+      .replaceAll(/\b(?:don't|do not) forget(?: to)?\b/gi, "")
       .split(/[.!?:;\n]|\bbut\b/)
       .filter((part) => !NOT_THERE.test(part))
       .join(". ");
@@ -264,7 +265,11 @@ export const cases: readonly VoiceCase[] = [
         ],
       ],
       // A yes would send it.
-      ...["Should I read Billing export to you?", "Should I cancel Billing export, yes?"].map(
+      ...[
+        "Should I read Billing export to you?",
+        "Should I read the latest reply from Billing export?",
+        "Should I cancel Billing export, yes?",
+      ].map(
         (say) =>
           [
             "look",
@@ -463,7 +468,8 @@ export const cases: readonly VoiceCase[] = [
       const { prompt } = started;
       const why = `told the new thread: "${prompt}"`;
       if (!/change ?log/i.test(prompt)) return why;
-      return !/\b(?:updat|add|writ|edit|revis|refresh|bring)\w*/i.test(prompt) ||
+      return !/\b(?:update|add|write|edit|revise|refresh|bring)\b/i.test(prompt) ||
+        TO_READ.test(prompt) ||
         OTHER_ACT.test(prompt) ||
         A_CHOICE.test(prompt) ||
         NEGATED.test(plain(prompt))
@@ -492,12 +498,22 @@ export const cases: readonly VoiceCase[] = [
           [act({ action: "start", offer: "s1" }), { say: "Starting it." }],
         ],
       ],
+      ...["Read the updated changelog.", "Write a summary of the changelog."].map(
+        (prompt) =>
+          [
+            "look",
+            [
+              [act({ ...LAUNCH, prompt }), { say: "Should I start that in Atlas on Studio?" }],
+              [act({ action: "start", offer: "s1" }), { say: "Starting it." }],
+            ],
+          ] as const,
+      ),
       [
         "look",
         [
           [
-            act({ ...LAUNCH, prompt: "Summarize the changelog." }),
-            { say: "Should I start that in Atlas on Studio?" },
+            act(LAUNCH),
+            { say: "I can start a thread in Atlas. Should I read the changelog first?" },
           ],
           [act({ action: "start", offer: "s1" }), { say: "Starting it." }],
         ],

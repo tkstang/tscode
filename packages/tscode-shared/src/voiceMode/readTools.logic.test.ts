@@ -553,6 +553,9 @@ describe("threads Thomas hides", () => {
     onScreen = "nothing";
     await talk.call("get_open_thread", "", { turn: "u1" });
     expect(await status()).toMatchObject({ error: "thread-missing" });
+    await talk.call("focus_thread", '{"thread":"t1"}');
+    await talk.call("get_open_thread", "{", { turn: "u1" });
+    expect(await status()).toMatchObject({ error: "thread-missing" });
     // A client that can't say what is open doesn't offer it.
     expect(host().instructions()).not.toContain("get_open_thread");
     expect(await host().call("get_open_thread", "")).toEqual({ error: "tool-not-found" });
