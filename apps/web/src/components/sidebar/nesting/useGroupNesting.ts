@@ -31,6 +31,11 @@ export interface GroupNesting {
   readonly emptyOuterAt: ReadonlyMap<string, string>;
   /** Every thread of an inner group. They list inside another heading and hold no place. */
   readonly innerKeys: ReadonlySet<string>;
+  /**
+   * The threads listed under an outer heading of the main list whose group has none of its own in
+   * any section, by heading row id. They hold its place, and move with it.
+   */
+  readonly standing: ReadonlyMap<string, readonly Thread[]>;
   /** Unpinned threads that list in Pinned, since the group around theirs is there. */
   readonly lent: readonly Thread[];
   readonly links: GroupLinks;
@@ -45,6 +50,8 @@ export function useGroupNesting(input: {
   /** The same Space's rows in Needs you and Working. */
   readonly away: readonly Thread[];
   readonly pinnedPlaces: readonly Thread[];
+  /** Every loaded thread, for the outer groups whose own threads are settled, snoozed or filtered. */
+  readonly loaded: readonly Thread[];
   /** Custom (tkstang/metas-view): stand-in groups, in place of the user's. */
   readonly standIns:
     | { readonly links: GroupLinks; readonly outers: ReadonlyMap<string, ThreadGroup> }
@@ -72,13 +79,36 @@ export function useGroupNesting(input: {
     away: pinnedAway,
     elsewhere: idsOf(sectioned.active),
   });
+  const activeAway = input.away.filter((thread) => !isPinned(thread));
+  const pinnedIds = idsOf(sectioned.pinned);
+  const outerIds = new Set(Object.values(links));
+  const outers = new Map(
+    input.loaded.flatMap(({ group, archivedAt }) =>
+      group && archivedAt === null && outerIds.has(group.id) && !pinnedIds.has(group.id)
+        ? [[group.id, group] as const]
+        : [],
+    ),
+  );
   const active = nestGroups({
     threads: sectioned.active,
     links,
-    away: input.away.filter((thread) => !isPinned(thread)),
-    elsewhere: idsOf(sectioned.pinned),
-    outers: input.standIns?.outers,
+    away: activeAway,
+    elsewhere: pinnedIds,
+    outers: input.standIns?.outers ?? outers,
   });
+  const awayIds = idsOf(activeAway);
+  const standing = new Map(
+    [...active.emptyOuter.values()].flatMap(({ id }) =>
+      input.standIns || awayIds.has(id)
+        ? []
+        : [
+            [
+              headingId("active", id),
+              (active.inner.get(id) ?? []).flatMap(({ threads }) => threads),
+            ] as const,
+          ],
+    ),
+  );
   const sections = [
     ["pinned", pinned],
     ["active", active],
@@ -116,6 +146,7 @@ export function useGroupNesting(input: {
         [...inner.values()].flat().flatMap(({ threads }) => threads.map(keyOf)),
       ),
     ),
+    standing,
     lent: sectioned.lent,
     links,
   };

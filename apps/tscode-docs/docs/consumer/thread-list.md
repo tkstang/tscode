@@ -60,7 +60,7 @@ You can also use the group's menu (**⋯**, or right-click its heading): choose 
 - **Pinned groups:** a group that isn't pinned can go inside a pinned one. It lists in Pinned with it, but isn't pinned itself. A pinned group can only go inside another pinned one.
 - **Fold everything under a group:** Shift-click its heading.
 - **Move a group:** choose **Move up** or **Move down**, or drag an outer group. Both sorts must be **Your own order**.
-- In a Space, both groups have to be in it. Otherwise the inner one lists by itself, with the outer name in front.
+- The outer group keeps its heading while it has a group inside, also when all of its own threads are settled. A pinned group whose outer group isn't pinned lists by itself, with the outer name in front.
 
 This is saved on this device, and [your other Macs can share it](spaces.md#share-spaces-between-your-macs). Your phone still lists the groups separately.
 

@@ -45,8 +45,13 @@ that a topic is part of another. He chose the design from a clickable mockup on 
   Shift-click on a folded one unfolds them all (dec_2ai3oiizcthc). On a thread, Shift-click still selects a range.
 - **While all of the outer group's threads are in Needs you or Working,** its heading stays, so the inner group doesn't
   jump out and back.
-- **Where the outer group isn't listed,** as in a Space without it, the inner one lists by itself with the outer name in
-  front. The same goes when the inner one is pinned and the outer one isn't. A Space must list both groups to nest them.
+- **An outer group with no threads of its own to list still has its heading,** in the main list, with its inner groups inside
+  (Thomas, 2026-12-28: subgroups should nest "the same way as parent threads"). Before, each inner group then listed by
+  itself as "Outer › Inner", for example once the outer group's own threads were settled. This also holds in a Space that lists only the
+  inner group. That heading moves and drags like any other: the inner groups' threads stand in as its rows.
+- **"Outer › Inner" is left for two cases:** the inner group is pinned and the outer one isn't, or none of the outer group's threads
+  are loaded, so its name and icon aren't known.
+- **A new subgroup joins every Space that lists its outer group,** or its threads would leave those Spaces. **Put inside** changes no Space.
 - **Move up and Move down** change a group's place among its neighbors, inside or outside. They need Your own order,
   like dragging. Order is shared by all Spaces, as before (dec_shybn7ihr5bb). Inside a pinned group, pinned inner groups
   come first and unpinned ones move only among themselves, since a place among the pinned ones would take a pin.
@@ -82,9 +87,10 @@ that a topic is part of another. He chose the design from a clickable mockup on 
 - A heading dragged from the main list normally stops below Pinned. It goes on when a group there would take it.
 - Moving an inner group plans a drop among its siblings alone, with the planner a drag uses. There the siblings' own rows
   stand in for threads that are away in Working. In a top-level move they must not: they hold no place in that list.
-- **An outer heading with no thread of its own in the section takes no drops of the sorting** (a thread of an inner group
-  can still join it) and is no neighbor for a move. It has no
-  order key to place anything beside.
+- **An outer heading whose own threads are all in Needs you or Working takes no drops of the sorting** (a thread of an inner
+  group can still join it) and is no neighbor for a move. It has no row to place anything beside.
+- One with no threads of its own in any section is in `standing`, with the threads of its inner groups. `dropItems` lists those as its
+  rows, `activeRows` has them, and `planGroupDrop` writes their order keys. The threads themselves still never sort.
 - A dissolved group's link stays stored, since its threads may only be on a machine that is offline. The menu looks past links
   of groups that aren't loaded, and `withGroupLink` ends those that would make a third level.
 
@@ -103,7 +109,7 @@ that a topic is part of another. He chose the design from a clickable mockup on 
 move without a drag. `SidebarThreadGroup.tsx` wraps its heading in one more element, which is `display: contents` for a group with
 nothing inside. After an update, run `groupNesting.browser.test.tsx`, then:
 
-- Fold, drag and move a group that holds another.
+- Fold, drag and move a group that holds another, also after settling all of the outer group's own threads.
 - Hold a group from the main list over a pinned one: it lights up, and lists in Pinned without a pin. Drag it back out.
 - Drop a pinned thread on an inner group, and drag one of its threads to the outer group.
 - Drag an inner heading to the bottom edge of a long list: it scrolls, also while the drag says "Take out of …".

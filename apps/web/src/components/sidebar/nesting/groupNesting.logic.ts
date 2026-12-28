@@ -92,8 +92,8 @@ export interface NestedSection<T> {
 
 /**
  * Nests the groups of one section. An inner group lists inside its outer one when that has a thread
- * here, or when all of the outer group's are away in Needs you or Working, so the inner one doesn't
- * jump out and back. Otherwise, as in a Space without the outer group, it lists by itself.
+ * here, when all of the outer group's are away in Needs you or Working, or when `outers` has it.
+ * Otherwise it lists by itself.
  */
 export function nestGroups<T extends Grouped>(input: {
   readonly threads: readonly T[];
@@ -102,7 +102,7 @@ export function nestGroups<T extends Grouped>(input: {
   readonly away: readonly T[];
   /** Groups that list in another section, which then holds their heading. */
   readonly elsewhere: ReadonlySet<string>;
-  /** Custom (tkstang/metas-view): outer groups to show even with no thread of their own anywhere. */
+  /** Outer groups to show even with no thread of their own in any section. */
   readonly outers?: ReadonlyMap<string, ThreadGroup> | undefined;
 }): NestedSection<T> {
   if (Object.keys(input.links).length === 0)

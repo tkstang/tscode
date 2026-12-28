@@ -7,6 +7,7 @@ import { readThreadShells } from "~/state/entities";
 import type { useSetThreadGroups } from "../../ThreadGroupDialog";
 import { toastManager } from "../../ui/toast";
 import { refuseFollowedEdit } from "../spaces/spaceFollow";
+import { useSidebarSpacesStore } from "../spaces/sidebarSpacesStore";
 import { liveGroupLinks } from "./groupNesting.logic";
 import { setOuterGroup, useGroupNestingStore } from "./groupNestingStore";
 
@@ -38,6 +39,21 @@ export function placeGroup(
     },
   });
   return true;
+}
+
+/** Lists a new group in every Space that lists `outerId`, or its threads would leave those Spaces. */
+function listWithOuter(groupId: string, outerId: string): () => void {
+  const toggle = (id: string) =>
+    useSidebarSpacesStore.getState().toggleMember(id, "groupIds", groupId);
+  const added = useSidebarSpacesStore
+    .getState()
+    .spaces.filter(({ groupIds }) => groupIds?.includes(outerId))
+    .map(({ id }) => id);
+  added.forEach(toggle);
+  return () => {
+    for (const { id, groupIds } of useSidebarSpacesStore.getState().spaces)
+      if (added.includes(id) && groupIds?.includes(groupId)) toggle(id);
+  };
 }
 
 /**
@@ -77,7 +93,12 @@ export async function createSubgroup(input: {
   }
   const group = { id: randomUUID(), name };
   // First, so the new group never lists on its own while the threads move.
-  const takeOut = setOuterGroup(group.id, outer.id);
+  const unlink = setOuterGroup(group.id, outer.id);
+  const unlist = listWithOuter(group.id, outer.id);
+  const takeOut = () => {
+    unlink();
+    unlist();
+  };
   const failed = await setGroups(threads.map((thread) => ({ thread, group })));
   const kept = new Set(failed.map(({ thread }) => thread));
   const moved = threads.filter((thread) => !kept.has(thread));

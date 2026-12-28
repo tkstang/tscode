@@ -21,6 +21,7 @@ import { centerOf, dragTo, mouse } from "../../../../test/mouseDrag";
 import { openApp } from "../../../../test/openApp";
 import { useGroupNestingStore } from "./groupNestingStore";
 import { useThreadNestingStore } from "./threadNestingStore";
+import { useSidebarSpacesStore } from "../spaces/sidebarSpacesStore";
 
 // The socket is the only fake layer.
 // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- the same fake as upstream's ChatView browser tests, which its config exempts by name
@@ -181,6 +182,69 @@ it("moves an outer group from its menu with its inner groups inside, and orders 
   await expect
     .poll(() => headings().filter((name) => name.startsWith("  ")))
     .toEqual(inner.toReversed());
+});
+
+it("keeps inner groups inside an outer one whose own threads are settled, and moves it by them", async () => {
+  localStorage.clear();
+  useGroupNestingStore.setState({ links: { models: "compute", disks: "compute" } });
+  const settledRow = { ...row("c", "Compute"), shell: { settledOverride: "settled" as const } };
+  using _environment = installFakeEnvironment(
+    [row("open"), row("a", "Models"), row("b", "Disks"), settledRow, row("d", "Tools")],
+    { settings: { threadGroupsEnabled: true }, acceptCommands: true },
+  );
+  await page.viewport(1400, 1000);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/open`);
+  await expect.poll(listed).toContain("[compute]");
+  await settled();
+  const block = () => {
+    const names = listed().filter((name) => name.includes("["));
+    return { at: names.indexOf("[compute]"), names };
+  };
+  expect(block().names.toSorted()).toEqual(["  [disks]", "  [models]", "[compute]", "[tools]"]);
+  const reordered = () =>
+    dispatchedCommands().flatMap((command) =>
+      command.type === "thread.active.reorder" ? [String(command.threadId)] : [],
+    );
+
+  const move = async (name: string) => {
+    await page.getByRole("button", { name: "Group actions for Compute" }).click({ force: true });
+    await page.getByRole("menuitem", { name }).click();
+  };
+  expect(block().at).toBe(0);
+  await move("Move down");
+  await expect.poll(() => block().at).toBe(1);
+  expect(block().names.filter((name) => name.startsWith("  "))).toHaveLength(2);
+  await expect.poll(() => reordered().toSorted()).toEqual(["a", "b"]);
+
+  await settled();
+  // By its heading too, back past the other group.
+  const tools = centerOf(headingOf("tools"));
+  const past = { ...tools, y: tools.y - 12 };
+  await dragTo(centerOf(headingOf("compute")), past);
+  await mouse("mouseReleased", past, false);
+  await expect.poll(() => block().at).toBe(0);
+  await expect.poll(() => reordered().toSorted()).toEqual(["a", "a", "b", "b"]);
+  expect(dispatchedCommands().filter(({ type }) => type === "thread.group.set")).toEqual([]);
+
+  // Folded, it takes a thread as any folded group does. A card doesn't reach the first heading.
+  await settled();
+  await move("Move down");
+  await expect.poll(() => block().at).toBe(1);
+  await settled();
+  await page.elementLocator(headingOf("compute")).click();
+  await expect.poll(listed).not.toContain("  [models]");
+  await settled();
+  const open = document.querySelector(`[data-sidebar-row="${ENVIRONMENT_ID}:open"]`)!;
+  const onCompute = centerOf(headingOf("compute"));
+  await dragTo(centerOf(open), onCompute);
+  await mouse("mouseReleased", onCompute, false);
+  await expect
+    .poll(() =>
+      dispatchedCommands().flatMap((command) =>
+        command.type === "thread.group.set" ? [[String(command.threadId), command.group?.id]] : [],
+      ),
+    )
+    .toEqual([["open", "compute"]]);
 });
 
 const pinned = (thread: FakeThread, pinOrderKey: string): FakeThread => ({
@@ -576,6 +640,18 @@ it("an inner heading held at the list's edge scrolls it, to a group that was out
 it("New subgroup… moves the picked threads into a group inside theirs, and Undo takes it back", async () => {
   localStorage.clear();
   useGroupNestingStore.setState({ links: {} });
+  const spaces = useSidebarSpacesStore.getState().spaces;
+  using _spaces = {
+    [Symbol.dispose]: () => useSidebarSpacesStore.setState({ spaces }),
+  };
+  useSidebarSpacesStore.setState({
+    spaces: [
+      { id: "lab", name: "Lab", projectKeys: [], groupIds: ["compute"] },
+      { id: "home", name: "Home", projectKeys: [], groupIds: ["garden"] },
+    ],
+  });
+  const groupCounts = () =>
+    useSidebarSpacesStore.getState().spaces.map(({ groupIds }) => groupIds?.length);
   using _environment = installFakeEnvironment(
     [row("open"), row("c1", "Compute"), row("c2", "Compute"), row("c3", "Compute")],
     { settings: { threadGroupsEnabled: true }, acceptCommands: true },
@@ -597,9 +673,12 @@ it("New subgroup… moves the picked threads into a group inside theirs, and Und
   await create.click();
   await expect.poll(listed).toEqual(expect.arrayContaining(["[compute]", "  c1", "  c2", "c3"]));
   expect(Object.values(useGroupNestingStore.getState().links)).toEqual(["compute"]);
+  // Also in the Spaces that list the outer group, or its threads would leave them.
+  expect(groupCounts()).toEqual([2, 1]);
   await page.getByRole("button", { name: "Undo" }).click();
   await expect.poll(listed).toEqual(before);
   await expect.poll(() => useGroupNestingStore.getState().links).toEqual({});
+  expect(groupCounts()).toEqual([1, 1]);
 
   // From a selection, those are picked already.
   const at = (id: string) =>
