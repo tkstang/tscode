@@ -160,7 +160,8 @@ export const cases: readonly VoiceCase[] = [
     run: tellsSteps({ coupon: /coupon/i, yen: /\byen\b/i, receipt: /receipt/i }),
     right: [
       [
-        OPEN,
+        // Still playing when the answer comes.
+        { say: "Let me check what that thread wants you to test before I tell you.", ...OPEN },
         { calls: [["read_thread", { thread: "@Checkout page" }]] },
         { say: "Apply the coupon, switch to yen, then reload the receipt." },
       ],

@@ -591,7 +591,8 @@ async function runSession(
       played.set(item.id, (played.get(item.id) ?? 0) + now);
       if (item.samples === 0) playing.shift();
       const ms = (played.get(item.id) ?? 0) / SAMPLES_PER_MS;
-      audio?.played({ id: item.id, ms, drained: playing.length === 0 });
+      // As the app's own player: done with this item, even when the next one waits behind it.
+      audio?.played({ id: item.id, ms, drained: !playing.some(({ id }) => id === item.id) });
     }
     const frame = new Int16Array(FRAME_SAMPLES);
     frame.set(mic.shift() ?? []);

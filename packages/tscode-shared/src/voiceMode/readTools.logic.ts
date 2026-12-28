@@ -31,7 +31,7 @@ import {
 } from "./voiceReads.logic.ts";
 
 /** Closed tool error codes; the model is told the code, never a message. */
-export type VoiceToolErrorCode = "input-invalid" | "thread-not-found";
+export type VoiceToolErrorCode = "input-invalid" | "thread-missing" | "thread-not-found";
 
 export interface VoiceToolError {
   readonly error: VoiceToolErrorCode;
@@ -382,6 +382,7 @@ export function itemOfHandle(
   items: readonly VoiceThreadItem[],
   handles: HandleTable,
 ): VoiceThreadItem | VoiceToolError {
+  if (handle == null || handle === "") return { error: "thread-missing" };
   if (typeof handle !== "string" || !HANDLE_PATTERN.test(handle)) return { error: "input-invalid" };
   const key = handles.itemKey(handle);
   const item = key === undefined ? undefined : items.find((candidate) => candidate.key === key);

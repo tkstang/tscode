@@ -682,6 +682,10 @@ describe("the tool host", () => {
     });
     expect(host.definitions().map((tool) => tool.name)).toContain("focus_thread");
     await host.call("find_threads", JSON.stringify({ description: "webhooks" }));
+    expect(await host.call("get_thread_status", "")).toMatchObject({
+      error: "thread-missing",
+      hint: expect.stringContaining("needs thread"),
+    });
     expect(await host.call("focus_thread", '{"thread":"t1"}')).toMatchObject({
       focused: { handle: "t1", title: "Retry webhooks" },
     });
@@ -846,6 +850,17 @@ describe("the tool host", () => {
       error: "input-invalid",
       hint: expect.stringContaining("one entry per question"),
     });
+    // The focused thread isn't assumed: an act names its own.
+    await host.call("focus_thread", '{"thread":"t1"}');
+    for (const args of [
+      { action: "answer", answers: [{ question: 1, text: "Go ahead" }] },
+      { action: "reply", text: "Go ahead" },
+    ])
+      expect(await act({ ...args, thread: undefined })).toMatchObject({
+        error: "thread-missing",
+        hint: expect.stringContaining("needs thread"),
+      });
+    expect(submitted).toEqual([]);
     expect(
       await act({ action: "answer", answers: [{ question: 1, text: "Testing across threads" }] }),
     ).toHaveProperty("done");

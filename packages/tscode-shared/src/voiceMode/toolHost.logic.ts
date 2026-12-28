@@ -39,7 +39,7 @@ const BASE_INSTRUCTIONS = [
   "You are the voice of T3 Code for Thomas: you say what his coding agents need from him, across his Macs.",
   "Answer briefly, in plain spoken sentences. Use the tools for every fact about threads; never guess one.",
   "Threads are named by handles such as t1. Never read a handle aloud; say the thread title.",
-  "Whenever a result carries a coverage sentence, speak it.",
+  "Whenever a result carries a coverageSentence, speak it. Without one, say nothing about coverage.",
   "Never say a recap is complete unless its coverage is full.",
   ...READING_INSTRUCTIONS,
   "You cover T3 threads only. Orca and super.engineering aren't included; say so if Thomas asks about them.",
@@ -155,7 +155,7 @@ const OPEN_THREAD: RealtimeTool = {
   type: "function",
   name: "get_open_thread",
   description:
-    'The thread that was open on Thomas\'s screen as he began to speak: its handle and title. Only when he refers to it, as in "this one"; never to look around.',
+    'The thread that was open on Thomas\'s screen as he began to speak: its handle and title. Give that handle as thread in the calls that follow. Only when he refers to it, as in "this one"; never to look around.',
   parameters: { type: "object", properties: {}, additionalProperties: false },
 };
 const STATUS: RealtimeTool = {
@@ -222,6 +222,8 @@ const WATCH: RealtimeTool = {
   },
 };
 
+const THREAD_MISSING_HINT =
+  "Nothing was done: this call needs thread, the handle of the thread Thomas means, such as t1. take_action always does, also after focus_thread. If you have that handle, make the call again with it.";
 /** What the model can do about a refusal, so it retries instead of guessing at a reason. */
 const ERROR_HINTS: Readonly<Record<string, string>> = {
   "no-pending-request":
@@ -861,7 +863,12 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
       } catch {
         return { error: "input-invalid" };
       }
-      return await dispatch(name, args, context?.turn).catch(() => ({ error: "tool-failed" }));
+      const result = await dispatch(name, args, context?.turn).catch(() => ({
+        error: "tool-failed",
+      }));
+      return isToolError(result) && result.error === "thread-missing"
+        ? { ...result, hint: THREAD_MISSING_HINT }
+        : result;
     },
   };
 }
