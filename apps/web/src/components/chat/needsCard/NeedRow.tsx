@@ -4,7 +4,7 @@
 import type { ThreadNeed } from "@t3tools/client-runtime/state/models";
 import { needName } from "@tscode/shared/mobile-spaces/replyNeeds.logic";
 import { PencilIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef } from "react";
 
 import { cn } from "~/lib/utils";
 import { NEEDS_INPUT_INDIGO } from "../../Sidebar.logic";
@@ -56,10 +56,11 @@ export function NeedRow(props: {
   const { need, label, words, onExplain, choices, picked, typing, quiet } = props;
   const name = needName(need);
   const typed = typing?.value ?? null;
-  /** Only the user's click moves the focus: a field that comes back into view must not take it. */
-  const [isOpenedHere, setIsOpenedHere] = useState(false);
+  const pencilRef = useRef<HTMLButtonElement>(null);
+  /** Until the field has the focus. One that opens without a click here, as in another pane, takes none. */
+  const isClicked = useRef(false);
   const toggleTyping = () => {
-    setIsOpenedHere(typed === null);
+    isClicked.current = typed === null;
     typing?.onChange(typed === null ? "" : null);
   };
   const width = choices.map((choice) => choice.label).join("") + (typing ? "Pen" : "");
@@ -161,6 +162,7 @@ export function NeedRow(props: {
           {!typing ? null : choices.length === 0 ? (
             // Alone, a pencil would be easy to miss.
             <Button
+              ref={pencilRef}
               size="xs-multiline"
               variant={typed === null ? "outline" : "default"}
               aria-pressed={typed !== null}
@@ -175,6 +177,7 @@ export function NeedRow(props: {
               label="Write in"
               render={
                 <Button
+                  ref={pencilRef}
                   size="icon-xs"
                   variant={typed === null ? "ghost-muted" : "default"}
                   aria-label="Write in"
@@ -192,7 +195,11 @@ export function NeedRow(props: {
       {!quiet && typing && typed !== null ? (
         <div className={cn("col-start-2 @md:col-end-[-1]", hasMore && "-col-end-1")}>
           <Input
-            autoFocus={isOpenedHere && !props.disabled}
+            ref={(field: HTMLInputElement | null) => {
+              if (!field || !isClicked.current) return;
+              isClicked.current = false;
+              field.focus();
+            }}
             readOnly={props.disabled}
             size="sm"
             aria-label={`Your answer${label === null ? "" : ` to ${label}`}`}
@@ -200,12 +207,13 @@ export function NeedRow(props: {
             value={typed}
             onChange={(event) => typing.onChange(event.target.value)}
             onKeyDown={(event) => {
-              if (event.nativeEvent.isComposing) return;
+              if (event.nativeEvent.isComposing || props.disabled) return;
               if (event.key === "Enter") {
                 event.preventDefault();
                 typing.onDone();
               } else if (event.key === "Escape") {
                 event.stopPropagation();
+                pencilRef.current?.focus();
                 typing.onChange(null);
               }
             }}

@@ -76,6 +76,11 @@ it("gathers named answers, and sends them as one message that leaves the message
   // D2 can be answered in the user's own words, as each one can.
   expect(document.querySelector("[data-needs-card] input")).toBeNull();
   await button("Write in").nth(1).click();
+  // Escape closes the field and goes back to the pencil, so the keyboard can open it again.
+  await userEvent.keyboard("{Escape}");
+  await expect.element(button("Write in").nth(1)).toHaveFocus();
+  expect(document.querySelector("[data-needs-card] input")).toBeNull();
+  await userEvent.keyboard("{Enter}");
   await userEvent.keyboard("two columns");
   expect(sentTexts()).toEqual([]);
 
