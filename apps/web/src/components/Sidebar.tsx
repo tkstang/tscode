@@ -4191,6 +4191,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const thread = threadByKey.get(activeKey);
     const listed = sectionByThreadKey.get(activeKey);
     if (thread === undefined || listed === undefined) return null;
+    // custom: a pin of its own would move a group that is only in Pinned for one inside it. Threads
+    // from elsewhere join it without this (tkstang/group-nesting)
+    if (target.section === "pinned" && groupOutlines.get(`group:pinned:${target.group}`)?.lent)
+      return null;
     // An unpinned member of a pinned group lists under Pinned. A drop there pins it.
     const source = listed === "pinned" && thread.pinnedAt == null ? "active" : listed;
     // Stand-ins as if the dragged row had left. A group held by a member away in Working keeps
@@ -4344,12 +4348,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         if (key !== activeKey || !leavesNested) return [key, ...nestedKeysOf(key)];
         return leavesGroup ? [key] : [key, ...returning];
       });
-      // custom: and the threads of inner groups, which a drop never moves (tkstang/group-nesting)
-      const known = new Set(listed);
+      // custom: and the threads of inner groups, which a drop never moves. Those lent to Pinned are
+      // the main list's (tkstang/group-nesting)
+      const lentKeys = new Set(groupNesting.lent.map(threadShellKey));
+      const kept =
+        target.section === "pinned"
+          ? listed.filter((key) => key === activeKey || !lentKeys.has(key))
+          : listed;
+      const known = new Set(kept);
       return withKeysInPlace(
-        listed,
+        kept,
         (target.section === "pinned" ? pinnedKeys : activeKeys).filter(
-          (key) => known.has(key) || groupNesting.innerKeys.has(key),
+          (key) => known.has(key) || groupNesting.innerKeys.has(key) || lentKeys.has(key),
         ),
         // A heading moves every row of its group, also the unpinned ones in Pinned.
         movedOutline

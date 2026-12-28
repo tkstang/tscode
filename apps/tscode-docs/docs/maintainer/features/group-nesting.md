@@ -79,6 +79,7 @@ that a topic is part of another. He chose the design from a clickable mockup on 
   its pinned inner groups stay before the lent ones.
 - It does the same for an unpinned outer group with a pinned one inside (`raised`), its own threads included. There `standing` has the
   threads of the pinned inner groups, which `dropItems` lists right under the heading, before the group's own.
+  The held order of a drop leaves lent threads out of Pinned and has them in the main list, or it would be let go before the server has it.
 - `nestDrop.ts` watches heading drags too. A lifted group moves others aside by its whole height, so the group in sight under
   the heading is the target, and the one dnd-kit has the drag over counts only above the gap. `outerChoices` decides both what
   the menu offers and what lights up.
@@ -110,7 +111,8 @@ that a topic is part of another. He chose the design from a clickable mockup on 
 - Several selected threads can't be dropped on an inner group: use **Move to group**.
 - A group whose first thread moves away stands where its next one does, as with **Move to group**.
 - When every thread of the pinned inner groups is in Needs you or Working, an unpinned outer group is in the main list until one returns.
-- Dragging one of a raised group's own threads within the group pins it, as T3 does with any unpinned thread of a pinned group.
+- While an outer group is in Pinned only for a pinned one inside it, dragging its own threads within the group does nothing. T3 would pin
+  the dragged thread, as in any pinned group, and that pin would move the whole heading.
 - The phone lists the groups separately. The links are published in a [document of their own](mobile-spaces.md), which it
   doesn't read yet. [Another Mac](follow-spaces.md) can follow them.
 

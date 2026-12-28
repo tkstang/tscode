@@ -15,6 +15,7 @@ import {
   type FakeDriver,
   type FakeThread,
   installFakeEnvironment,
+  rejectPendingCommand,
   threadWithHistory,
 } from "../../../../test/fakeEnvironment";
 import { centerOf, dragTo, mouse } from "../../../../test/mouseDrag";
@@ -403,8 +404,11 @@ it("lists an unpinned group in Pinned while one inside it is pinned, and moves i
     pinned(row("d1", "Disks"), "p"),
     row("w1", "Wires"),
     row("c1", "Compute"),
+    row("c2", "Compute"),
   ];
+  let holds = false;
   using _environment = installFakeEnvironment(threads, {
+    holdCommand: ({ type }) => holds && type === "thread.pin.reorder",
     settings: { threadGroupsEnabled: true },
     acceptCommands: true,
   });
@@ -416,6 +420,7 @@ it("lists an unpinned group in Pinned while one inside it is pinned, and moves i
       name === "models" ? ["  [models]", "  m1", "  m2"] : [`  [${name}]`, `  ${name[0]}1`],
     ),
     "c1",
+    "c2",
   ];
   const tools = ["[tools]", "t1"];
   await expect.poll(listed).toEqual([...inside("models", "disks", "wires"), ...tools, "open"]);
@@ -448,6 +453,28 @@ it("lists an unpinned group in Pinned while one inside it is pinned, and moves i
   await expect.poll(moved).toHaveLength(6);
   await settled();
   expect(new Set(sent())).toEqual(new Set(["thread.pin.reorder"]));
+
+  // Until the server has the keys, the list stays as it was dropped.
+  holds = true;
+  await choose("Compute", "Move down");
+  await expect.poll(listed).toEqual([...tools, ...inside("disks", "models", "wires"), "open"]);
+  await settled();
+  expect(listed().slice(0, 2)).toEqual(tools);
+  holds = false;
+  await rejectPendingCommand("No.");
+  await expect.poll(listed).toEqual([...inside("disks", "models", "wires"), ...tools, "open"]);
+
+  // Its own threads get no pin by a drag among themselves, or the heading would move.
+  await settled();
+  const count = sent().length;
+  const rowOf = (id: string) =>
+    centerOf(document.querySelector(`[data-sidebar-row="${ENVIRONMENT_ID}:${id}"]`)!);
+  const onFirst = { ...rowOf("c1"), y: rowOf("c1").y - 8 };
+  await dragTo(rowOf("c2"), onFirst);
+  await mouse("mouseReleased", onFirst, false);
+  await settled();
+  expect(sent()).toHaveLength(count);
+  expect(listed()).toEqual([...inside("disks", "models", "wires"), ...tools, "open"]);
 
   // Without a pin inside it, all of it is back in the main list.
   await choose("Models", "Unpin group");
