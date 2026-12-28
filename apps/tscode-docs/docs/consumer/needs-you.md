@@ -56,6 +56,16 @@ When a blocked thread's reply ends by saying what it needs, its label and icon s
 A thread that needs several things shows the most urgent one. What work waits on comes before what has no rush, then
 in the order of this table. The Inbox names the others below the row.
 
+## Answer from the card in the chat
+
+When a reply ends by saying what it needs, the chat shows a **Needs you** card in its place. What work waits on comes first, then **No rush**.
+
+1. Click an answer in each row you want to deal with. Click it again to take it back. **Other…** and **Answer…** let you type.
+2. Read the message your picks make at the bottom of the card, such as "D1 A, D4 done".
+3. Click **Send**, or **Edit first** to put it in the message box, after anything you typed there.
+
+Nothing is sent before that. A button shows the option's name when the reply gives one. Click a row's underlined words to go to where the reply explains it, and **Back to D1** to return. Once you have written in the thread, older cards lose their buttons.
+
 ## Answer without opening the thread
 
 1. In the regular sidebar, click the mark at the end of an **Input** or **Approval** row. A box opens beside it with the latest reply and the question or approval.

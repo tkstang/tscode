@@ -24,6 +24,7 @@ import { responseContextRecord } from "~/lib/composerContextRecords";
 import { Button } from "../ui/button";
 import { ProposedPlanCard } from "./ProposedPlanCard";
 import { ThreadFindTimelineContext } from "./ThreadFindProvider";
+import { MessageNeeds, readMessageNeeds } from "./needsCard/MessageNeeds";
 import { HtmlRenderFrame } from "./HtmlRenderFrame";
 import { McpAppFrame } from "./McpAppFrame";
 import { readResponseSubagents, useAssistantMessageText } from "../../state/entities";
@@ -50,6 +51,8 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
   const readAloudId = `${ctx.routeThreadKey}:${row.message.id}`;
   const emptyResponse = !row.message.streaming && text.trim().length === 0;
   const messageText = emptyResponse && !row.suppressEmptyResponse ? gt`(empty response)` : text;
+  // custom: the needs it closes with, as a card (tkstang/needs-card)
+  const needs = readMessageNeeds(ctx, row.message, row.projectedItem?.item.status, messageText);
 
   return (
     <>
@@ -74,7 +77,8 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
             listRef={ctx.listRef}
           >
             <ChatMarkdown
-              text={messageText}
+              text={needs?.before ?? messageText}
+              footer={needs && <MessageNeeds chat={ctx} messageId={row.message.id} card={needs} />}
               // Adding offsets only at completion replaces static list HTML and clears selections.
               speechOffsets={ctx.readAloudEnabled && !emptyResponse}
               renderInsights

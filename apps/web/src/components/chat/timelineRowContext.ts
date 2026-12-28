@@ -31,6 +31,7 @@ import { type AssistantCitationTarget } from "./AssistantCitationSource";
 import { type MessagesTimelineRow, type WorkGroupScrollAnchor } from "./MessagesTimeline.logic";
 import { type TimestampFormat } from "@t3tools/contracts/settings";
 import type { TurnItemDetailSource } from "../../state/queries";
+import type { NeedsReply } from "./needsCard/needsReply";
 import { type HandoffTimelineRun } from "./V2LifecycleRow";
 
 /**
@@ -78,6 +79,8 @@ export interface TimelineRowSharedState {
   onSendAppMessage: ((text: string) => Promise<void>) | undefined;
   onAppFullscreenChange: (rowId: string, fullscreen: boolean) => void;
   onRunShellCommand: ((command: string) => void) | undefined;
+  /** custom: answers the needs a message closes with (tkstang/needs-card) */
+  needsReply?: ((threadRef: ScopedThreadRef) => NeedsReply) | undefined;
   findActive: boolean;
   onImageExpand: (preview: ExpandedImagePreview) => void;
   displayThreadKey?: string;

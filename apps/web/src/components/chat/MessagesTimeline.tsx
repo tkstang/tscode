@@ -361,6 +361,8 @@ interface MessagesTimelineProps {
   onUseArtifactTemplate?: (template: CodexArtifactTemplate) => void;
   onSendAppMessage?: (text: string) => Promise<void>;
   onRunShellCommand?: (command: string) => void;
+  /** custom: (tkstang/needs-card) */
+  needsReply?: TimelineRowSharedState["needsReply"];
   isRevertingCheckpoint: boolean;
   onImageExpand: (preview: ExpandedImagePreview) => void;
   onFileOpen?: (attachment: ChatFileAttachment) => void;
@@ -484,6 +486,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   onUseArtifactTemplate = NOOP_USE_ARTIFACT_TEMPLATE,
   onSendAppMessage,
   onRunShellCommand,
+  needsReply,
   isRevertingCheckpoint,
   onImageExpand,
   onFileOpen = NOOP_OPEN_ATTACHMENT,
@@ -1536,6 +1539,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     activeThreadEnvironmentId,
     onRevertToTurnCount,
     onRunShellCommand,
+    needsReply,
     findActive,
     onImageExpand,
     onFileOpen,

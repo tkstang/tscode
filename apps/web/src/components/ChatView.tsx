@@ -467,6 +467,7 @@ import {
 } from "./ChatView.logic";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { useComposerHandleContext } from "../composerHandleContext";
+import { useNeedsReply } from "./chat/needsCard/needsReply";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { assetEnvironment } from "../state/assets";
 import {
@@ -1842,6 +1843,14 @@ export default function ChatView(props: ChatViewProps) {
     ...steerInput,
     stopRequested:
       steerInput.activeRunId != null && stopRequestedRunIds.includes(steerInput.activeRunId),
+  });
+  // custom: answers from the card under a reply (tkstang/needs-card)
+  const needsReply = useNeedsReply({
+    threadRef: routeThreadRef,
+    composerRef,
+    running: phase === "running" || phase === "connecting",
+    canSteer,
+    boxTaken: activePendingUserInput !== null || queuedRunEdit.isEditing,
   });
   const isWorking = deriveTimelineWorking({
     phase,
@@ -4416,6 +4425,8 @@ export default function ChatView(props: ChatViewProps) {
                   onRevertToTurnCount={onRevertTimelineTurnStable}
                   onUseArtifactTemplate={insertArtifactTemplateStable}
                   onSendAppMessage={sendAppMessageStable}
+                  // custom: (tkstang/needs-card)
+                  {...(isServerThread && !isProviderSubagent ? { needsReply } : {})}
                   isRevertingCheckpoint={isRevertingCheckpoint}
                   onImageExpand={onExpandTimelineImageStable}
                   onFileOpen={openFileAttachmentStable}

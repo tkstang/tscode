@@ -29,6 +29,7 @@
     - [Sidebar Inbox](docs/maintainer/features/sidebar-inbox.md) — A focused list of requests and blocked threads in the open Space, and idle threads on request.
     - [Needs Input](docs/maintainer/features/needs-input.md) — The section for threads waiting on an answer or approval, and why they go back to their place.
     - [Blocked threads](docs/maintainer/features/reply-asks.md) — Finding threads that asked for something in a reply, without a question card.
+    - [Needs you card in chat](docs/maintainer/features/needs-card.md) — The needs an agent's reply closes with, as a card whose answers go out as one message.
     - [Working shelf slots](docs/maintainer/features/working-shelf-slots.md) — Every working thread in one place, with its place in the list kept.
     - [Sidebar attention, hidden threads and filters](docs/maintainer/features/sidebar-attention.md) — Status totals, unread marks, rules that hide threads, nicknames and the Automations Space.
     - [Every Space](docs/maintainer/features/every-space.md) — Switches that bring other Spaces' waiting, blocked or working threads into the open one.

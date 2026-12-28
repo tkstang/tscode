@@ -78,6 +78,7 @@ it("reads the closing block alone, not a quote, an example or an earlier one", (
     ),
   ).toEqual([need]);
   expect(parseNeeds(`${closing}\r\n\r\n> Needs you: Approve · under a minute`)).toEqual([need]);
+  expect(parseNeeds("Needs you: Do · a few minutes\rSign in")).toEqual([need]);
   expect(parseNeeds("Needs you: Do · a few minutes\n> Needs you: Approve")).toEqual([
     { ...need, what: "" },
   ]);

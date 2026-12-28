@@ -41,40 +41,87 @@ const withoutMarks = (text: string): string =>
     code === undefined ? withoutMarks(bold ?? "") : code,
   );
 
+/** The reply a line asks for, in brackets at its end. */
+const REPLY_PART = /\s*\(((?:reply|say|answer)\b[^()]*)\)[.*_\s]*$/i;
+
 /** What to do, without the label and the reply to send, which the thread itself has. */
 const bareWhat = (text: string): string =>
   withoutMarks(text.trim())
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/\s*\((?:reply|say|answer)\b[^()]*\)[.*_\s]*$/i, "")
+    .replace(REPLY_PART, "")
     .replace(LABEL, "")
     .trim();
 
-/** The lines of a message's last block of needs. A paragraph of anything else ends a block. */
-function lastBlock(message: string): string[] {
-  let block: string[] = [];
+interface Line {
+  readonly text: string;
+  /** Where it starts in the message. */
+  readonly at: number;
+}
+
+/** Stands for each character of code while lines are read. It is in no message. */
+const CODE = "\uE000";
+
+/** The lines without their code, so an example names no need, each with its place in the message. */
+function linesOf(message: string): Line[] {
+  const text = message.replace(/```[\s\S]*?(?:```|$)/g, (code) => CODE.repeat(code.length));
+  return [...text.matchAll(/([^\r\n]*)(?:\r\n?|\n|$)/g)].map((line) => ({
+    text: line[1]!.replaceAll(CODE, ""),
+    at: line.index,
+  }));
+}
+
+/**
+ * The lines of a message's last block of needs, each paragraph's with a blank one after it. A
+ * paragraph of anything else ends a block.
+ */
+function lastBlock(message: string): Line[] {
+  let block: Line[] = [];
   let open = false;
-  const text = message.replace(/```[\s\S]*?(?:```|$)/g, "").replace(/\r\n?/g, "\n");
-  for (const paragraph of text.trim().split(/\n(?:[ \t]*\n)+/)) {
-    const lines = paragraph.split("\n");
-    const hasNeed = lines.some((line) => NEEDS_LINE.test(line));
-    if (hasNeed && !(open && NEEDS_LINE.test(lines[0] ?? ""))) block = [];
-    if (hasNeed) block.push(...lines, "");
+  let paragraph: Line[] = [];
+  const endParagraph = (blank: Line) => {
+    if (paragraph.length === 0) return;
+    const hasNeed = paragraph.some(({ text }) => NEEDS_LINE.test(text));
+    if (hasNeed && !(open && NEEDS_LINE.test(paragraph[0]!.text))) block = [];
+    if (hasNeed) block.push(...paragraph, { ...blank, text: "" });
     open = hasNeed;
+    paragraph = [];
+  };
+  for (const line of linesOf(message)) {
+    if (line.text.trim() === "") endParagraph(line);
+    else paragraph.push(line);
   }
+  endParagraph({ text: "", at: message.length });
   return block;
 }
 
 /** A line without marks that make it bold from end to end. */
 const plainLine = (text: string) => /^\s*\*\*((?:(?!\*\*).)+)\*\*\s*$/.exec(text)?.[1] ?? text;
 
-function readNeeds(message: string): SaidNeed[] {
-  const lines = lastBlock(message);
-  return lines.flatMap((text, at): SaidNeed[] => {
+/** A need, and what of the message it was read from. */
+interface ReadNeed extends SaidNeed {
+  /** Its line in the block. */
+  readonly index: number;
+  /** Its words as written, with the label and the reply part. */
+  readonly words: string;
+  /** Whether those are on the line below. */
+  readonly below: boolean;
+  readonly onPage: boolean;
+}
+
+function readNeeds(lines: readonly Line[]): ReadNeed[] {
+  return lines.flatMap(({ text }, index): ReadNeed[] => {
     const line = NEEDS_LINE.exec(plainLine(text))?.[1];
     if (line === undefined) return [];
     if (ON_A_PAGE.test(line)) {
       const what = "Answer on the page";
-      return [{ kinds: ["review", "decide"], time: null, noRush: false, what, label: null }];
+      const said = {
+        kinds: ["review", "decide"],
+        time: null,
+        noRush: false,
+        what,
+        label: null,
+      } as const;
+      return [{ ...said, index, words: line, below: false, onPage: true }];
     }
     const [first = "", ...rest] = line.split("·").map((part) => part.trim());
     const plain = (part: string | undefined) => (part ?? "").replace(/[*_`]/g, "").trim();
@@ -87,17 +134,19 @@ function readNeeds(message: string): SaidNeed[] {
     if (time !== null || OTHER_TIME.test(said)) rest.shift();
     const noRush = /^no rush\b/i.test(plain(rest[0]));
     if (noRush) rest.shift();
-    const below = lines[at + 1] ?? "";
-    const isOther = NEEDS_LINE.test(below) || QUOTED.test(below);
-    const words = rest.length > 0 ? rest.join(" · ") : isOther ? "" : below;
+    const next = lines[index + 1]?.text ?? "";
+    const below = rest.length === 0 && !NEEDS_LINE.test(next) && !QUOTED.test(next);
+    const words = below ? next : rest.join(" · ");
     const label = LABEL.exec(words)?.[1] ?? null;
-    return [{ kinds, time, noRush, what: bareWhat(words), label }];
+    const what = bareWhat(words);
+    return [{ kinds, time, noRush, what, label, index, words, below, onPage: false }];
   });
 }
+const readSaidNeeds = (message: string) => readNeeds(lastBlock(message));
 
 /** The needs a message closes with, in its order. A line of another form names none. */
 export const parseNeeds = (message: string): ThreadNeed[] =>
-  readNeeds(message).map(({ label: _label, ...need }) => need);
+  readSaidNeeds(message).map(({ kinds, time, noRush, what }) => ({ kinds, time, noRush, what }));
 
 /** Whether a message says nothing but its needs, as one a stop check made an agent repeat does. */
 export function isOnlyNeeds(message: string): boolean {
@@ -131,11 +180,24 @@ export function needsOfRun(
   const messages = projection.messages.filter(
     (message) => message.role === "assistant" && message.runId === runId && !message.streaming,
   );
-  const needs = readNeeds(messages.at(-1)?.text ?? "");
-  const wordless = needs.some(({ what }) => what === "");
-  const earlier = wordless
-    ? messages.slice(0, -1).flatMap((message) => readNeeds(message.text))
-    : [];
+  const needs = readSaidNeeds(messages.at(-1)?.text ?? "");
+  const words = needWords(needs, () =>
+    messages.slice(0, -1).flatMap((message) => readSaidNeeds(message.text)),
+  );
+  return needs
+    .map(({ kinds, time, noRush, label }, index) => ({
+      kinds,
+      time,
+      noRush,
+      what: words[index]!,
+      ...(label === null ? {} : { label: label.toUpperCase() }),
+    }))
+    .sort((a, b) => needUrgency(a) - needUrgency(b));
+}
+
+/** What each need asks for, from the ones before where it doesn't say. */
+function needWords(needs: readonly SaidNeed[], readEarlier: () => readonly SaidNeed[]): string[] {
+  const earlier = needs.some(({ what }) => what === "") ? readEarlier() : [];
   const byLabel = (need: SaidNeed) =>
     earlier.findLast(
       ({ label, kinds, what }) =>
@@ -153,13 +215,98 @@ export function needsOfRun(
     const isCertain = words.size === 1 && needs.filter(isUnnamed).length === 1;
     return isCertain ? (free[0]?.what ?? "") : "";
   };
-  return needs
-    .map(({ label, ...need }) => ({
-      ...need,
-      what: need.what || wordsFor({ ...need, label }),
-      ...(label === null ? {} : { label: label.toUpperCase() }),
-    }))
-    .sort((a, b) => needUrgency(a) - needUrgency(b));
+  return needs.map((need) => need.what || wordsFor(need));
+}
+
+/** Custom (tkstang/needs-card): a need as its line says it. */
+export interface NeedLine extends SaidNeed {
+  /** What it asks for, in the message's Markdown, without the label and the reply part. */
+  readonly words: string;
+  /** All of "(reply …)" but the brackets. */
+  readonly replyPart: string | null;
+  readonly onPage: boolean;
+}
+
+/** Without a mark whose other half was taken away with the label or the reply. */
+const withPairedBold = (text: string) =>
+  text.split("**").length % 2 === 0 ? text.replace("**", "") : text;
+
+/** "answer on the page with Send: <link>" */
+const PAGE_LINK = /^answer on the page\b[^:]*:\s*(.*(?:https?:|\]\().*)$/i;
+const LISTED = /^\s*(?:[-*+]\s|\d+[.)]\s|#{1,6}\s|\|)/;
+
+/**
+ * Custom (tkstang/needs-card): the needs a message closes with, and the rest of it. Null without a
+ * need, or when code or a list among them would get lost.
+ */
+export function readClosingNeeds(message: string, readEarlier: () => readonly string[]) {
+  const block = lastBlock(message);
+  const needs = readNeeds(block);
+  const firstLine = block.findIndex(({ text }) => NEEDS_LINE.test(text));
+  if (needs.length === 0 || firstLine < 0) return null;
+  const start = block[firstLine]!.at;
+  const end = block.at(-1)!.at;
+  if (message.slice(start, end).includes("```")) return null;
+  const known = needWords(needs, () => readEarlier().flatMap(readSaidNeeds));
+  const others: string[] = [];
+  const own: string[] = [];
+  let current: { readonly runOn: string[] } | null = null;
+  const lines = new Map(
+    needs.map((need) => [need.index, { ...need, read: need, runOn: [] as string[] }]),
+  );
+  for (let index = firstLine; index < block.length; index += 1) {
+    const { text } = block[index]!;
+    const need = lines.get(index);
+    if (need?.onPage && !PAGE_LINK.test(need.words)) {
+      lines.delete(index);
+      current = null;
+      others.push(text);
+    } else if (need) {
+      current = need;
+      own.push(text);
+      if (need.below) own.push(block[++index]?.text ?? "");
+    } else if (text.trim() === "") {
+      current = null;
+      own.push("");
+    } else if (current === null || NEEDS_LINE.test(text) || QUOTED.test(text)) {
+      // A need of another form, with its words, or a quote.
+      current = null;
+      others.push(text);
+    } else if (LISTED.test(text)) return null;
+    else {
+      current.runOn.push(text.trim());
+      own.push(text);
+    }
+  }
+  if (lines.size === 0) return null;
+  return {
+    before: message.slice(0, start),
+    after: message.slice(end),
+    /** The needs as written, without the others. */
+    source: own
+      .join("\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim(),
+    /** Lines among the needs that are none. */
+    others,
+    needs: [...lines.values()].map((need): NeedLine => {
+      const { kinds, time, noRush, what, label, onPage, runOn } = need;
+      const said = [plainLine(need.words).trim(), ...runOn].filter(Boolean).join(" ");
+      const own = onPage
+        ? PAGE_LINK.exec(said)![1]!
+        : withPairedBold(plainLine(said.replace(REPLY_PART, "")).replace(LABEL, ""));
+      return {
+        kinds,
+        time,
+        noRush,
+        what,
+        label: label?.toUpperCase() ?? null,
+        onPage,
+        replyPart: onPage ? null : (REPLY_PART.exec(said)?.[1] ?? null),
+        words: own.trim() || known[needs.indexOf(need.read)]!,
+      };
+    }),
+  };
 }
 
 export const needName = ({ kinds }: Pick<ThreadNeed, "kinds">) =>

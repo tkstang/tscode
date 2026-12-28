@@ -1,0 +1,72 @@
+---
+title: "Needs you card in chat"
+description: "The needs an agent's reply closes with, as a card whose answers go out as one message."
+---
+
+# Needs you card in chat
+
+Code is marked `tkstang/needs-card`. Decided in dec_izxxqaygaq4c of the `tscode` Meta, 2026-12-28.
+
+**Why.** Agents on Thomas's Macs end a reply that needs him with two lines per need
+([reply-asks.md](reply-asks.md#what-a-blocked-thread-needs)). Markdown joins those lines into one paragraph, and he had to
+type each answer. He chose a card he can answer from over a tidier list, and objected to buttons that only say A and B: "I don't
+know what A and B is."
+
+> **Before changing anything here:** if a change would reverse or weaken a rule below, stop and ask
+> Thomas. When they agree, record the decision and update this page in the same change.
+
+## Behavior
+
+- **What work waits on comes first, then "No rush",** quickest first within each. A row has the kind's icon, its label such as
+  D1, the words, the time and its answers.
+- **A button names its option,** "A · Local, in stock", from the line itself (`(reply "D1 A: local" or "D1 B: cheaper")`) or from
+  where the same reply explains that question. **A name is never guessed.** The option must be in the first list
+  of options after a line that starts with the need's label, before anything that starts another question. Two different names for one
+  letter give none, and neither do a whole sentence, code, or a label that two needs share. Then only the letter shows.
+- **The words link to that explanation,** and **Back to D1** beside it returns. The label is the link when the words have links of
+  their own.
+- **Picks only gather.** Another click takes one back. The foot shows the message they make, such as "D1 A, D4 done". **Send**
+  sends it as the user's own message, and **Edit first** adds it to the message box after what is typed there. While the box holds an
+  answer to a question, or a queued message, it refuses. Until the picks change, the card then leaves sending to the box, or the answers would arrive twice.
+- **Send works as the message box does,** also with its choice to queue or steer while the thread works. It never touches what is typed
+  or attached there. An open question or approval stays open: the message box would answer or decline it, and a card must not.
+- **Without a reply part,** Do offers **Done**, Approve **Yes** and Review **Looks good**. Decide takes words. A reply part that asks
+  for other words, as in "or what to change", adds **Other…** and shows those words.
+- **A button never hides a condition.** When the reply part says more than which replies there are, as in "only after CI passes", or has
+  two that would send the same, the row shows it as written and takes words.
+- **Each answer says which need it is for:** by its label, or by its words when it has none of its own.
+- **Only an agent's own finished message gets a card,** never the user's, a pull request or a file. One that streams or was cut off stays
+  text.
+- **Nothing is lost.** A line of another form stays text above the card. When a list or code stands among the needs, all of them stay
+  text. "Answer on the page with Send: …" is a row with its link and no buttons. The message's copy button, and a copied selection,
+  give the lines as written.
+- **It goes quiet once the user has written after it,** queued messages included, or once the same run said its needs again, as a stop
+  check can make an agent do. It stays readable, without buttons.
+
+Agent calls, not decided by Thomas: a fork has the same reply with a card of its own, which can be answered there; answers in the user's own
+words put each answer on a line of its own; picks are kept until the app restarts.
+
+## How it works
+
+- `replyNeeds.logic.ts` finds the needs for the sidebar and the card alike, so both always agree on which there are.
+  `readClosingNeeds` also gives what is around them. `needsCard.logic.ts` adds the answers, the names and the message they make.
+- `readMessageNeeds` decides per message. The text before the needs goes to `ChatMarkdown` as its text and the card as its
+  `footer`, so a selection across both is copied by one handler. `data-markdown-copy` holds the lines.
+- `NeedRow.tsx` knows nothing of messages or Markdown, for other places that will show a need.
+- `useNeedsReply` in `ChatView.tsx` is how the card reaches the thread and the message box. Scrolling goes through the chat's list, which would take back an element's own scroll.
+
+## Updating T3
+
+Upstream files it edits: `ChatMarkdown.tsx` (`footer`), `TimelineAssistantRows.tsx`, `ChatView.tsx`, `MessagesTimeline.tsx` and
+`timelineRowContext.ts` (`needsReply`). If the message box changes how it picks between queue and steer, check `needsReply.ts`.
+
+After an update, run `needsCard.browser.test.tsx`, then answer a card while the thread works.
+
+## Ports
+
+None yet.
+
+## Key files
+
+Under `apps/web/src/components/chat/needsCard/`: `MessageNeeds.tsx`, `NeedsCard.tsx`, `NeedRow.tsx`, `needsReply.ts`. The rules are in
+`packages/tscode-shared/src/mobileSpaces/needsCard.logic.ts`, with their tests beside them.

@@ -82,6 +82,7 @@ Needs you: Review + Decide · 10+ minutes · no rush
 D1, pick a layout (reply "D1 A" or "D1 B")
 ```
 
+- **In the chat** the lines show as a card to answer from: [needs-card.md](needs-card.md).
 - **Label and icon** come from the most urgent need, one icon per thread (dec_pzcibr5kzdyl): thumb for Approve, fork
   for Decide, hand for Do, eye for Review, all in the indigo of Needs you (dec_dczjdx7apvsv). A need that joins two
   kinds shows the first, which is what the user does first. This applies wherever a row shows its status.
