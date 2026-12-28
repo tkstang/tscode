@@ -57,7 +57,9 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { HomeShortcut } from "../home/HomeShortcut";
 // custom: voice mode (tkstang/voice)
 import { VoiceModeShortcut } from "../voiceMode/VoiceModeShortcut";
-import { VoiceModeSidebarItem } from "../voiceMode/VoiceModeSidebarItem";
+import { useVoiceModeIcon } from "../voiceMode/useVoiceModeIcon";
+// custom: the icons in your order, with some in More (tkstang/sidebar-icons)
+import { SidebarIcon, SidebarIconRow } from "./icons/SidebarIcons";
 
 export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   isElectron,
@@ -225,32 +227,6 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
   );
 }
 
-function SidebarUtilityItem({
-  icon,
-  label,
-  onClick,
-  className,
-}: {
-  icon: ReactNode;
-  label: string;
-  onClick: () => void;
-  className?: string;
-}) {
-  return (
-    // Shrinks only when the footer row runs out of room.
-    <SidebarMenuItem className={cn("min-w-0 *:max-w-full", className)}>
-      <SharedTooltipTrigger
-        render={
-          <SidebarMenuButton aria-label={label} onClick={onClick} size="icon">
-            {icon}
-          </SidebarMenuButton>
-        }
-        label={label}
-      />
-    </SidebarMenuItem>
-  );
-}
-
 const SidebarUtilityMenu = memo(function SidebarUtilityMenu({
   captainsHat,
   metasButton,
@@ -272,6 +248,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu({
   const pullRequestsSupported = usePullRequestsSupported();
   const issuesSupported = useIssuesSupported();
   const [hiddenEntries] = useHiddenNavigationEntries();
+  const voiceIcon = useVoiceModeIcon();
   const closeMobileSidebar = () => {
     if (isMobile) {
       setOpenMobile(false);
@@ -323,10 +300,11 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu({
           </SidebarMenuButton>
         </SidebarMenuItem>
       ) : (
-        <>
-          <SidebarUtilityItem
+        <SidebarIconRow>
+          <SidebarIcon
+            id="home"
             icon={<HouseIcon />}
-            label={gt({ context: "the home screen" })`Home`}
+            name={gt({ context: "the home screen" })`Home`}
             onClick={() => {
               closeMobileSidebar();
               void navigate({ to: "/home" });
@@ -336,63 +314,46 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu({
           {captainsHat}
           {metasButton}
           {/* custom: voice mode beside Home (tkstang/voice) */}
-          <VoiceModeSidebarItem />
-          <SidebarUtilityItem
-            icon={
-              <>
-                <SettingsIcon />
-                {hasMcpFailures ? (
-                  <span
-                    aria-hidden
-                    className="absolute right-1 top-1 size-2 rounded-full bg-warning ring-2 ring-sidebar"
-                  />
-                ) : null}
-              </>
-            }
-            label={gt`Settings`}
+          <SidebarIcon {...voiceIcon} />
+          <SidebarIcon
+            id="settings"
+            icon={<SettingsIcon />}
+            mark={hasMcpFailures ? { dot: "bg-warning" } : null}
+            name={gt`Settings`}
             onClick={handleSettingsClick}
           />
           {pullRequestsSupported && !hiddenEntries.includes("pullRequests") ? (
-            <SidebarUtilityItem
+            <SidebarIcon
+              id="pullRequests"
               icon={<PullRequestGlyph.pullRequest />}
-              label={gt`Pull requests`}
+              name={gt`Pull requests`}
               onClick={handlePullRequestsClick}
             />
           ) : null}
           {issuesSupported && !hiddenEntries.includes("issues") ? (
-            <SidebarUtilityItem
+            <SidebarIcon
+              id="issues"
               icon={<IssueGlyph.issue />}
-              label={gt({ context: "sidebar link to the list of issues" })`Issues`}
+              name={gt({ context: "sidebar link to the list of issues" })`Issues`}
               onClick={handleIssuesClick}
             />
           ) : null}
           {!hiddenEntries.includes("usage") ? (
-            <SidebarUtilityItem
-              // custom: makes room for the Metas button at the narrowest; the command palette opens it too
-              className="@max-[14.5rem]:[li:has([data-custom=sidebar-metas-button])~&]:hidden"
+            <SidebarIcon
+              id="usage"
               icon={<ChartNoAxesColumnIcon />}
-              label={gt`Usage`}
+              name={gt`Usage`}
               onClick={handleUsageClick}
             />
           ) : null}
-          <SidebarUtilityItem
-            // custom: gives the fork's extra buttons its room; the command palette opens it too
-            className="@max-[14.5rem]:hidden"
-            icon={
-              <>
-                <GiftIcon />
-                {isWrappedUnopened ? (
-                  <span
-                    aria-hidden
-                    className="absolute right-1 top-1 size-2 rounded-full bg-primary ring-2 ring-sidebar"
-                  />
-                ) : null}
-              </>
-            }
-            label={gt`Wrapped 2026`}
+          <SidebarIcon
+            id="wrapped"
+            icon={<GiftIcon />}
+            mark={isWrappedUnopened ? { dot: "bg-primary" } : null}
+            name={gt`Wrapped 2026`}
             onClick={handleWrappedClick}
           />
-        </>
+        </SidebarIconRow>
       )}
       <SidebarThreadUndoNotice />
       <SidebarHostPressureWarning />

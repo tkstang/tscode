@@ -9,9 +9,9 @@ import { render, stubGlobal } from "../../../test/render";
 import { ConfirmDialogHost } from "../ConfirmDialogHost";
 import { Sidebar, SidebarProvider } from "../ui/sidebar";
 import { SidebarChromeFooter } from "./SidebarChrome";
-import { InboxButton } from "./inbox/SidebarInbox";
+import { inboxIcon } from "./inbox/SidebarInbox";
 import { MetasIcon } from "../metas/MetasIcon";
-import { AttentionButton } from "./AttentionButton";
+import { attentionIcon } from "./attentionIcon";
 import { HatIcon } from "./captains/CaptainsHat";
 import { SidebarUpdatePill } from "./SidebarUpdatePill";
 import type { UpdateEverythingRow } from "./updateEverything.logic";
@@ -231,27 +231,23 @@ describe("SidebarChromeFooter at the narrowest sidebar", () => {
         <Sidebar>
           <SidebarChromeFooter
             isElectron
-            inboxButton={<InboxButton count={12} onToggle={() => {}} />}
-            captainsHat={
-              <AttentionButton
-                view="captains"
-                name="Captains"
-                icon={<HatIcon />}
-                needInput={1}
-                needApproval={0}
-                onToggle={() => {}}
-              />
-            }
-            metasButton={
-              <AttentionButton
-                view="metas"
-                name="Metas"
-                icon={<MetasIcon />}
-                needInput={1}
-                needApproval={0}
-                onToggle={() => {}}
-              />
-            }
+            inboxButton={inboxIcon({ count: 12, onToggle: () => {} })}
+            captainsHat={attentionIcon({
+              id: "captains",
+              name: "Captains",
+              icon: <HatIcon />,
+              needInput: 1,
+              needApproval: 0,
+              onToggle: () => {},
+            })}
+            metasButton={attentionIcon({
+              id: "metas",
+              name: "Metas",
+              icon: <MetasIcon />,
+              needInput: 1,
+              needApproval: 0,
+              onToggle: () => {},
+            })}
           />
         </Sidebar>
       </SidebarProvider>,

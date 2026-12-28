@@ -23,43 +23,25 @@ import {
   MenuRadioItemIndicator,
   MenuTrigger,
 } from "../../ui/menu";
-import { SharedTooltipTrigger } from "../../ui/shared-tooltip";
-import { SidebarMenuButton, SidebarMenuItem } from "../../ui/sidebar";
+import { SidebarIcon } from "../icons/SidebarIcons";
 import { TopStatusIcon } from "../SidebarThreadRow";
-import { useSidebarViewStore } from "../sidebarViewStore";
 import { ALL_SPACE_ID } from "../spaces/sidebarSpaces.logic";
 import type { useInbox } from "./useInbox";
 
-export function InboxButton({ count, onToggle }: { count: number; onToggle: () => void }) {
-  const open = useSidebarViewStore((s) => s.view === "inbox");
-  const label = count
-    ? `Sidebar Inbox, ${count} ${count === 1 ? "request" : "requests"} across all Spaces`
-    : "Sidebar Inbox";
+export function inboxIcon({ count, onToggle }: { count: number; onToggle: () => void }) {
   return (
-    <SidebarMenuItem className="min-w-0 *:max-w-full">
-      <SharedTooltipTrigger
-        label={label}
-        render={
-          <SidebarMenuButton
-            aria-label={label}
-            aria-pressed={open}
-            isActive={open}
-            onClick={onToggle}
-            size="icon"
-          >
-            <InboxIcon />
-            {count > 0 ? (
-              <span
-                aria-hidden
-                className="absolute -top-0.5 right-0 grid h-3.5 min-w-3.5 place-items-center rounded-full bg-primary px-0.5 text-3xs font-medium leading-none tabular-nums text-primary-foreground ring-1 ring-sidebar"
-              >
-                {count > 99 ? "99+" : count}
-              </span>
-            ) : null}
-          </SidebarMenuButton>
-        }
-      />
-    </SidebarMenuItem>
+    <SidebarIcon
+      id="inbox"
+      icon={<InboxIcon />}
+      name="Inbox"
+      label={
+        count
+          ? `Sidebar Inbox, ${count} ${count === 1 ? "request" : "requests"} across all Spaces`
+          : "Sidebar Inbox"
+      }
+      mark={count > 0 ? { count } : null}
+      onClick={onToggle}
+    />
   );
 }
 

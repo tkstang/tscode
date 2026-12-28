@@ -7,7 +7,7 @@
   - [Start here](docs/consumer/start-here.md) — Load TS Code in the T3 Code desktop app, check which build you are on, and go back to T3's own version.
   - [What needs you](docs/consumer/needs-you.md) — Find the threads that wait on you, answer them from the sidebar, and follow what is still working.
   - [Spaces](docs/consumer/spaces.md) — Split the sidebar into Spaces, switch between them, and choose where new threads land.
-  - [The thread list](docs/consumer/thread-list.md) — Make the sidebar's thread list calmer, sort and nest it, hide threads, and shorten machine names.
+  - [The thread list](docs/consumer/thread-list.md) — Make the sidebar's thread list calmer, sort and nest it, hide threads, arrange the icons at the bottom, and shorten machine names.
   - [Home](docs/consumer/home.md) — See one thread's report, everything waiting on you, your pull requests and your automations.
   - [Split panes](docs/consumer/split-panes.md) — Open up to six threads side by side, arrange and resize them, and get back to one thread.
   - [Acting on many threads](docs/consumer/many-threads.md) — Select several threads or groups, send them all one message, and settle or mark them together.
@@ -46,6 +46,7 @@
     - [New-thread picker](docs/maintainer/features/new-thread-picker.md) — Choosing a new thread's group first, and seeing which Spaces it will list in.
     - [Calm sidebar](docs/maintainer/features/sidebar-calm.md) — Calm and Zen rows, and status marks that can be clicked.
     - [Sorting and folding the sidebar](docs/maintainer/features/sidebar-sort.md) — Orders for the list and the Inbox, a list without groups, and folding every group at once.
+    - [Sidebar icons](docs/maintainer/features/sidebar-icons.md) — The order of the icons at the bottom of the sidebar and the More menu.
     - [Nested threads](docs/maintainer/features/thread-nesting.md) — Threads listed under the thread that started them, and dragging them in and out.
     - [Captains](docs/maintainer/features/captains-list.md) — The hat in the footer that lists coordinating threads with their reports.
     - [Metas in the sidebar](docs/maintainer/features/metas-view.md) — A sidebar view of the threads that lead, help or were started by a Meta, by Meta or in their groups.

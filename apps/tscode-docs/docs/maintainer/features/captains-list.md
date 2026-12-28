@@ -27,7 +27,7 @@ A captain is a thread whose title starts with `[Capt]` or `[Captain]`, in any le
 sidebar view, opened from the hat (dec_uiz2cztxn3hv). There is no Captains Space and no section for
 them, and they stay in their usual places in the list (dec_j6h7p3nvhi7g).
 
-- **The hat** sits after the [Inbox](sidebar-inbox.md) tray, before the [Metas](metas-view.md) button, and says how many captains need you and how many need approval. Its
+- **The hat** sits after the [Inbox](sidebar-inbox.md) tray, before the [Metas](metas-view.md) button, unless you [arranged the icons](sidebar-icons.md), and says how many captains need you and how many need approval. Its
   mark is indigo when one has a question or is Blocked on a reply, amber when approvals are all that
   wait. It is hidden while no thread is a captain, unless the Captains view is open, and always in a Space window.
 - **A click swaps the list for Captains.** A second click, "‹ Captains" in the Space drop-down's

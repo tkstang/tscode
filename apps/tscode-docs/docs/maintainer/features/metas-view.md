@@ -67,7 +67,7 @@ started threads stay out. Search in this view finds every thread. The arrangemen
   read that opening a thread makes. An outage keeps the last answer and says how old it is.
 - By Meta and By group narrow `spaceReveal.includes`, the rule a held Space uses. That is why drags and counts need
   nothing extra. Hiding the started threads or changing the arrangement clears the selection.
-- `CompactThreadRow.tsx` and `AttentionButton.tsx` are shared with [Captains](captains-list.md).
+- `CompactThreadRow.tsx` and `attentionIcon.tsx` are shared with [Captains](captains-list.md).
 
 - By Meta gives the list copies of the thread shells with a stand-in group (`meta:<id>`) and hands group nesting its
   own links. Only `partitionSidebarThreads` gets them, so Spaces, filters and search see the real threads. Whatever
@@ -87,4 +87,5 @@ Checks after a T3 update:
   the list is where it was.
 - In By Meta, right-click a heading and a thread: Edit group is off, and the thread shows its real group.
 - At the narrowest sidebar every footer button still shows whole, also beside an update. Usage and Wrapped
-  give the fork's buttons their room there, and the command palette opens both.
+  give the fork's buttons their room there, and the command palette opens both. Once
+  [More](sidebar-icons.md) is used, the last icons move into it instead.

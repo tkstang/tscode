@@ -347,8 +347,9 @@ import {
 } from "./sidebar/SidebarSearchResults";
 import { SidebarAnswerPopover } from "./sidebar/answer/SidebarAnswerPopover";
 // custom: the hat lists captains in place of the threads (tkstang/captains-list)
-import { AttentionButton } from "./sidebar/AttentionButton";
+import { attentionIcon } from "./sidebar/attentionIcon";
 import { HatIcon } from "./sidebar/captains/CaptainsHat";
+import { MetasIcon } from "./metas/MetasIcon";
 import { resolveCaptains } from "./sidebar/captains/captains.logic";
 import { showPickedSpace, useSidebarViewStore } from "./sidebar/sidebarViewStore";
 // custom: other orders for the main list (tkstang/sidebar-sort)
@@ -419,7 +420,6 @@ import type { CompactRowContext } from "./sidebar/CompactThreadRow";
 // custom: Metas in the sidebar (tkstang/metas-view)
 import {
   MetaKindLabel,
-  MetasButton,
   MetasGroupsEmpty,
   MetasViewBar,
   SidebarMetas,
@@ -434,7 +434,7 @@ import type { MetaKind } from "@tscode/shared/metas-view";
 import { readMetasStandIn, useMetasViewStore } from "./sidebar/metas/metasViewStore";
 import { useSidebarView } from "./sidebar/useSidebarView";
 import {
-  InboxButton,
+  inboxIcon,
   InboxNeedLine,
   SidebarInbox,
   undoInboxDismissal,
@@ -6702,37 +6702,41 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         isElectron={isElectron}
         // custom: not in a Space window, which shows one Space (tkstang/captains-list)
         inboxButton={
-          sidebarHost?.fixedSpace ? null : (
-            <InboxButton
-              count={countInboxRequests(
-                threads === allThreads
-                  ? everySpace.searchableThreads
-                  : filterVisibleThreadListThreads(shells, { delegatedUnderParent }),
-                snoozeNow,
-              )}
-              onToggle={sidebarView.toggleInbox}
-            />
-          )
+          sidebarHost?.fixedSpace
+            ? null
+            : inboxIcon({
+                count: countInboxRequests(
+                  threads === allThreads
+                    ? everySpace.searchableThreads
+                    : filterVisibleThreadListThreads(shells, { delegatedUnderParent }),
+                  snoozeNow,
+                ),
+                onToggle: sidebarView.toggleInbox,
+              })
         }
         captainsHat={
-          !sidebarHost?.fixedSpace && (captains.threads.length > 0 || view === "captains") ? (
-            <AttentionButton
-              view="captains"
-              name="Captains"
-              icon={<HatIcon />}
-              needInput={captains.needInput}
-              needApproval={captains.needApproval}
-              onToggle={sidebarView.toggleCaptains}
-            />
-          ) : null
+          !sidebarHost?.fixedSpace && (captains.threads.length > 0 || view === "captains")
+            ? attentionIcon({
+                id: "captains",
+                name: "Captains",
+                icon: <HatIcon />,
+                needInput: captains.needInput,
+                needApproval: captains.needApproval,
+                onToggle: sidebarView.toggleCaptains,
+              })
+            : null
         }
         metasButton={
-          <MetasButton
-            configured={metasView.configured}
-            needInput={metasList.needInput}
-            needApproval={metasList.needApproval}
-            onToggle={sidebarView.toggleMetas}
-          />
+          !sidebarHost?.fixedSpace && (metasView.configured || view === "metas")
+            ? attentionIcon({
+                id: "metas",
+                name: "Metas",
+                icon: <MetasIcon />,
+                needInput: metasList.needInput,
+                needApproval: metasList.needApproval,
+                onToggle: sidebarView.toggleMetas,
+              })
+            : null
         }
       />
       {/* custom: outside the list, so a row that goes leaves it open (tkstang/sidebar-answer) */}

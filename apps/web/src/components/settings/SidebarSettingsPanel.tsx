@@ -17,6 +17,7 @@ import { Button } from "../ui/button";
 import { Switch } from "../ui/switch";
 import { SidebarCalmSection } from "./SidebarCalmSection";
 import { SettingsPageContainer, SettingsSection } from "./settingsLayout";
+import { SidebarIconsSection } from "./SidebarIconsSection";
 
 const inputStyle =
   "h-8 min-w-0 rounded-md border border-input bg-background px-2.5 text-sm outline-none focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-ring";
@@ -29,6 +30,7 @@ export function SidebarSettingsPanel() {
     <SettingsPageContainer>
       <NeedsYouSection />
       <SidebarCalmSection />
+      <SidebarIconsSection />
       <NestingSection />
       <EverySpaceSection />
       <HiddenThreadsSection projectGroups={projectGroups} threads={threads} />

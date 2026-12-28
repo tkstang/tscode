@@ -1,6 +1,6 @@
 ---
 title: "The thread list"
-description: "Make the sidebar's thread list calmer, sort and nest it, hide threads, and shorten machine names."
+description: "Make the sidebar's thread list calmer, sort and nest it, hide threads, arrange the icons at the bottom, and shorten machine names."
 ---
 
 # The thread list
@@ -75,6 +75,12 @@ To see hidden threads again, turn on **Show hidden projects** or **Show hidden t
 
 After you snooze a thread with **Custom…**, every snooze menu also offers **Last**, with that day and time, until it has passed. In **Custom…**, a date you pick starts at 8:00 AM. A time you typed yourself stays when you change the date.
 
+## Arrange the icons at the bottom
+
+In **Settings → Custom T3 → Sidebar**, under **Sidebar icons**, drag the icons into the order you want, or press the arrow keys on a handle. Icons under the **More menu** line move into a **More** (**⋯**) menu at the end of the row. **Move to More** and **Move to bar** do the same with a click, and the arrow beside the heading resets everything.
+
+More has a dot when something in it does. If the sidebar gets too narrow for the row, the last icons move into More until there is room.
+
 ## Shorten machine names
 
 In **Settings → Custom T3 → Sidebar**, under **Sidebar environment names**, type a nickname beside a machine. Leave it blank to use the real name. Pickers and the rest of Settings keep the real name.
@@ -86,6 +92,6 @@ In **Settings → Custom T3 → Sidebar**, under **Sidebar environment names**, 
 - Folding a nest never hides a thread that waits or works. It lists in **Needs you** or **Working**.
 - A thread that waits or works shows twice while finished ones are nested under it: in **Needs you** or **Working**, and in its usual place with those under it.
 - A hidden thread still lists when it needs you, or when it failed and you haven't seen it.
-- Looks, sorting, nesting, hiding and nicknames are saved on this device only.
+- Looks, sorting, nesting, hiding, icons and nicknames are saved on this device only.
 
-How it works: [Calm sidebar](../maintainer/features/sidebar-calm.md), [Sorting and folding](../maintainer/features/sidebar-sort.md), [Nested threads](../maintainer/features/thread-nesting.md), [Hidden threads and filters](../maintainer/features/sidebar-attention.md), [Snooze times](../maintainer/features/snooze-last.md)
+How it works: [Calm sidebar](../maintainer/features/sidebar-calm.md), [Sorting and folding](../maintainer/features/sidebar-sort.md), [Nested threads](../maintainer/features/thread-nesting.md), [Hidden threads and filters](../maintainer/features/sidebar-attention.md), [Sidebar icons](../maintainer/features/sidebar-icons.md), [Snooze times](../maintainer/features/snooze-last.md)

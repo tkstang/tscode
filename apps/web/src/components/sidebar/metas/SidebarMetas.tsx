@@ -11,7 +11,7 @@ import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/th
 import { arrangeMetas, type MetaKind, type MetaNode } from "@tscode/shared/metas-view";
 import { Link } from "@tanstack/react-router";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
-import type { ComponentProps, ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { MetasIcon } from "../../metas/MetasIcon";
@@ -20,10 +20,7 @@ import { RelativeTime } from "../../RelativeTime";
 import { NEEDS_INPUT_INDIGO } from "../../Sidebar.logic";
 import { SharedTooltipTrigger } from "../../ui/shared-tooltip";
 import { Toggle, ToggleGroup } from "../../ui/toggle-group";
-import { AttentionButton } from "../AttentionButton";
 import { type CompactRowContext, CompactThreadRow } from "../CompactThreadRow";
-import { useSidebarHost } from "../sidebarHost";
-import { useSidebarViewStore } from "../sidebarViewStore";
 import { isArrangement, setMetasView, useMetasViewStore } from "./metasViewStore";
 import type { MetasList, MetasView } from "./useMetasView";
 
@@ -43,21 +40,6 @@ const LEAD_NOTES = {
   hidden: "Hidden",
 } as const;
 const keyOf = (thread: Thread) => scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
-
-/** In the footer once Metas is connected in Settings. */
-export function MetasButton({
-  configured,
-  ...button
-}: { readonly configured: boolean } & Pick<
-  ComponentProps<typeof AttentionButton>,
-  "needInput" | "needApproval" | "onToggle"
->) {
-  const open = useSidebarViewStore((state) => state.view === "metas");
-  // A Space window shows one Space.
-  const fixedSpace = useSidebarHost()?.fixedSpace;
-  if (fixedSpace || (!configured && !open)) return null;
-  return <AttentionButton view="metas" name="Metas" icon={<MetasIcon />} {...button} />;
-}
 
 /** Under the Space's name: the arrangement, the started threads, and how fresh the Metas are. */
 export function MetasViewBar({
