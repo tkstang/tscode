@@ -532,13 +532,27 @@ describe("threads Thomas hides", () => {
     expect(JSON.stringify(refused)).not.toContain("Payroll");
     expect(await open("not-t3")).toMatchObject({ error: "not-a-t3-thread" });
     expect(await open("nothing")).toMatchObject({ error: "no-open-thread" });
-    // What is read next is that thread, not one focused before.
-    const talk = host(listed);
-    await talk.call("find_threads", JSON.stringify({ description: "webhook" }));
-    await talk.call("get_open_thread", "", { turn: "u1" });
-    expect(await talk.call("get_thread_status", "")).toMatchObject({
-      thread: { title: "Webhook docs" },
+    // A read without a thread is about the one focused or looked up last, and about none once a
+    // lookup found nothing.
+    const before = item("b", { title: "Release notes", kind: "finished" });
+    let onScreen: VoiceOpenThread = listed;
+    const talk = createToolHost({
+      reads: fakeReads([listed, before]),
+      handles: new HandleTable(),
+      timeZone: () => LA,
+      openThread: true,
+      turns: () => [{ id: "u1", notedSince: false, open: [onScreen] }],
     });
+    const status = () => talk.call("get_thread_status", "");
+    await talk.call("find_threads", JSON.stringify({ description: "release notes" }));
+    await talk.call("focus_thread", '{"thread":"t1"}');
+    await talk.call("get_open_thread", "", { turn: "u1" });
+    expect(await status()).toMatchObject({ thread: { title: "Webhook docs" } });
+    await talk.call("focus_thread", '{"thread":"t1"}');
+    expect(await status()).toMatchObject({ thread: { title: "Release notes" } });
+    onScreen = "nothing";
+    await talk.call("get_open_thread", "", { turn: "u1" });
+    expect(await status()).toMatchObject({ error: "thread-missing" });
     // A client that can't say what is open doesn't offer it.
     expect(host().instructions()).not.toContain("get_open_thread");
     expect(await host().call("get_open_thread", "")).toEqual({ error: "tool-not-found" });

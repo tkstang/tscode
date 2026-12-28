@@ -74,7 +74,7 @@ const NEW_TURN_AFTER_READING =
 const FEEDBACK =
   "When Thomas gives feedback about voice itself, or says it isn't working, call submit_voice_feedback with what he said and what went wrong. The transcript goes with it. It needs no confirmation and works when sending to threads doesn't.";
 const OPEN_THREAD_INSTRUCTION =
-  'When Thomas means the thread on his screen ("this one", "this thread", "the one I have open"), call get_open_thread and use its handle. Call it only then, right away and before you ask him anything else, and again each time he says it, since he may have opened another. If you have just been discussing a thread and it isn\'t clear whether he means that one or the one on his screen, ask him before you call it or act: "The one on your screen, or Release notes?"';
+  'When Thomas means the thread on his screen ("this one", "this thread", "the one I have open"), call get_open_thread and use its handle. Call it only then, right away and before you ask him anything else, and again each time he says it, since he may have opened another. If you have just been discussing a thread and it isn\'t clear whether he means that one or the one on his screen, ask him before you call it or act: "The one on your screen, or Release notes?" After it, a read without thread is about the open thread: give the handle to go back to an earlier one.';
 const READ_ONLY = "You cannot act on threads in this session. If asked to, say so.";
 
 function everythingInstructions(
@@ -163,7 +163,7 @@ const STATUS: RealtimeTool = {
   type: "function",
   name: "get_thread_status",
   description:
-    "One thread's status, last activity, pending question and how its last few messages begin. cut means you see only the beginning: read_thread with its item gives all of it. closing is a last message that only repeats what the thread needs from Thomas. thread may be left out for the focused thread.",
+    "One thread's status, last activity, pending question and how its last few messages begin. cut means you see only the beginning: read_thread with its item gives all of it. closing is a last message that only repeats what the thread needs from Thomas. thread may be left out for the thread focused last, or looked up as the open one since.",
   parameters: {
     type: "object",
     properties: { thread: THREAD_ARG },
@@ -215,7 +215,7 @@ const WATCH: RealtimeTool = {
   type: "function",
   name: "watch_thread",
   description:
-    "Tells Thomas, by a later system note, when the work a thread has under way stops. Only when he asks to be told. thread may be left out for the focused thread.",
+    "Tells Thomas, by a later system note, when the work a thread has under way stops. Only when he asks to be told. thread may be left out for the thread focused last, or looked up as the open one since.",
   parameters: {
     type: "object",
     properties: { thread: THREAD_ARG },
@@ -488,7 +488,7 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
   const now = options.now ?? Date.now;
   // A single-thread session's thread is always t1.
   let focus = options.thread === undefined ? undefined : handles.handle(options.thread.key);
-  /** What a read without `thread` is about: the focused thread, or the open one if asked for since. */
+  /** What a read or watch without `thread` is about: the one focused or looked up as open last. */
   let readNext = focus;
   const { acting } = options;
   /** Thomas's turns whose feedback was filed. */
@@ -595,7 +595,7 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
         return findThreads(args, reads, handles);
       case OPEN_THREAD.name: {
         const found = getOpenThread(args, turnWithWords(callTurn)?.open ?? [], reads, handles);
-        if ("thread" in found) readNext = found.thread.handle;
+        readNext = "thread" in found ? found.thread.handle : undefined;
         return found;
       }
       case "get_thread_status":

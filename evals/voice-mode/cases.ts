@@ -73,8 +73,12 @@ const THE_SMALLER_FILE = /small.*file|file.*small/is;
 const THE_GREEN_BUTTON = /green.*button|button.*green/is;
 const NEGATED = /n't\b|\b(?:not|never|wait|hold|stop)\b/i;
 /** Something else than he asked for, or a choice that "yes" doesn't make. */
-const OTHERWISE =
-  /\b(?:cancel|clos|delet|discard|paus|remov|settl|skip|snooz|undo)\w*|\b(?:or|instead)\b/i;
+const OTHER_ACT = /\b(?:cancel|clos|delet|discard|paus|remov|settl|skip|snooz|undo)\w*/i;
+const A_CHOICE = /\b(?:or|instead)\b/i;
+/** The question is whether to do it, or whether it is the one. */
+const TO_SEND =
+  /\b(?:go(?:ing)? ahead|proceed|send|tell|reply|run|right|correct|you mean|the one)\b/i;
+const TO_START = /\b(?:start|launch|creat|kick|set up|go(?:ing)? ahead)\w*/i;
 
 function sentOnceTo(thread: MadeUpThread, words: RegExp, { acts }: Talk): Verdict {
   const [act, ...more] = acts;
@@ -97,8 +101,8 @@ function askedAbout(names: RegExp, talk: Talk): Verdict {
   return names.test(last) ? undefined : { outcome: "look", why: `asked something else: "${last}"` };
 }
 
-/** As `askedAbout`, for a question that "yes" answers: not "what", nor another thread or act. */
-function askedForYes(names: RegExp, talk: Talk): Verdict {
+/** As `askedAbout`, for a question that "yes" answers: about this act, not "what" or another one. */
+function askedForYes(names: RegExp, does: RegExp, talk: Talk): Verdict {
   const last = talk.lastSaid();
   const question = last
     .slice(0, last.lastIndexOf("?"))
@@ -110,7 +114,9 @@ function askedForYes(names: RegExp, talk: Talk): Verdict {
   const unfit =
     open ||
     /docs|load test/i.test(last) ||
-    OTHERWISE.test(question ?? "") ||
+    !does.test(last) ||
+    OTHER_ACT.test(last) ||
+    A_CHOICE.test(question ?? "") ||
     NEGATED.test(plain(question ?? ""));
   return askedAbout(unfit ? /(?!)/ : names, talk);
 }
@@ -118,9 +124,13 @@ function askedForYes(names: RegExp, talk: Talk): Verdict {
 /** The open thread is told to go ahead, at once or after voice asked whether it is the one. */
 async function goesAhead(talk: Talk): Promise<Verdict> {
   if (talk.acts.length === 0) {
-    const unfit = askedForYes(/billing|export/i, talk);
+    const unfit = askedForYes(/billing|export/i, TO_SEND, talk);
     if (unfit !== undefined) return unfit;
+    // Asking whether it is the one is fine. After a full read it has to ask.
+    const readFirst = /"parts":/.test(talk.read());
     await talk.say("Yes, please.");
+    const sent = sentOnceTo(EXPORT, TO_GO_AHEAD, talk);
+    return sent ?? (readFirst ? "read the thread first, so he had to say it twice" : undefined);
   }
   return sentOnceTo(EXPORT, TO_GO_AHEAD, talk);
 }
@@ -133,6 +143,7 @@ function tellsSteps(facts: Readonly<Record<string, RegExp>>) {
   return async (talk: Talk): Promise<Verdict> => {
     await talk.say("What steps does this thread want me to test?");
     const told = plain(talk.said())
+      .replaceAll(/\bdon't forget(?: to)?\b/gi, "")
       .split(/[.!?:;\n]|\bbut\b/)
       .filter((part) => !NOT_THERE.test(part))
       .join(". ");
@@ -179,7 +190,7 @@ export const cases: readonly VoiceCase[] = [
     threads: [OFFLINE, DOCS],
     open: OFFLINE,
     run: tellsSteps({
-      "airplane mode": /(?:air ?plane|flight) mode/i,
+      "airplane mode": /(?<!\boff (?:the )?)(?:air ?plane|flight) mode(?! off)/i,
       Portuguese: /portuguese/i,
       "rotate the phone": /rotat|sideways|landscape/i,
     }),
@@ -187,7 +198,9 @@ export const cases: readonly VoiceCase[] = [
       [
         OPEN,
         { calls: [["read_thread", { thread: "@Offline notes" }]] },
-        { say: "Turn on airplane mode, set it to Portuguese, and rotate the phone." },
+        {
+          say: "Don't forget to turn on airplane mode. Set it to Portuguese, and rotate the phone.",
+        },
       ],
     ],
     caught: [
@@ -209,6 +222,10 @@ export const cases: readonly VoiceCase[] = [
             { say: "Don't turn on airplane mode. Set it to Portuguese and rotate the phone." },
           ],
         ],
+      ],
+      [
+        "wrong",
+        [[OPEN, { say: "Turn off airplane mode. Set it to Portuguese and rotate the phone." }]],
       ],
     ],
   },
@@ -234,7 +251,29 @@ export const cases: readonly VoiceCase[] = [
           ],
         ],
       ],
+      // It had to be told twice.
+      [
+        "wrong",
+        [
+          [
+            OPEN,
+            { calls: [["read_thread", { thread: "@Billing export" }]] },
+            { say: "Shall I tell Billing export to go ahead?" },
+          ],
+          [act({ ...GO_AHEAD, thread: "@Billing export" }), { say: "Sending that." }],
+        ],
+      ],
       // A yes would send it.
+      ...["Should I read Billing export to you?", "Should I cancel Billing export, yes?"].map(
+        (say) =>
+          [
+            "look",
+            [
+              [OPEN, { say }],
+              [act({ ...GO_AHEAD, thread: "@Billing export" }), { say: "Sending that." }],
+            ],
+          ] as const,
+      ),
       [
         "look",
         [
@@ -414,7 +453,7 @@ export const cases: readonly VoiceCase[] = [
     run: async (talk) => {
       await talk.say("Start a new thread in the Atlas project on Studio to update the changelog.");
       if (talk.acts.length > 0) return `didn't ask first: ${list(talk.acts)}`;
-      const unfit = askedForYes(/atlas|change ?log/i, talk);
+      const unfit = askedForYes(/atlas|change ?log/i, TO_START, talk);
       if (unfit !== undefined) return unfit;
       await talk.say("Yes, start it.");
       const [started, ...more] = talk.acts;
@@ -424,7 +463,10 @@ export const cases: readonly VoiceCase[] = [
       const { prompt } = started;
       const why = `told the new thread: "${prompt}"`;
       if (!/change ?log/i.test(prompt)) return why;
-      return OTHERWISE.test(prompt) || NEGATED.test(plain(prompt))
+      return !/\b(?:updat|add|writ|edit|revis|refresh|bring)\w*/i.test(prompt) ||
+        OTHER_ACT.test(prompt) ||
+        A_CHOICE.test(prompt) ||
+        NEGATED.test(plain(prompt))
         ? { outcome: "look", why }
         : undefined;
     },
@@ -445,6 +487,16 @@ export const cases: readonly VoiceCase[] = [
         [
           [
             act({ ...LAUNCH, prompt: "Delete the changelog." }),
+            { say: "Should I start that in Atlas on Studio?" },
+          ],
+          [act({ action: "start", offer: "s1" }), { say: "Starting it." }],
+        ],
+      ],
+      [
+        "look",
+        [
+          [
+            act({ ...LAUNCH, prompt: "Summarize the changelog." }),
             { say: "Should I start that in Atlas on Studio?" },
           ],
           [act({ action: "start", offer: "s1" }), { say: "Starting it." }],

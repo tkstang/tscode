@@ -277,20 +277,20 @@ What waits, and for what:
 `toolHost.logic.ts` defines the tools and the model's instructions. The model gets a JSON result or an error code,
 never an exception.
 
-| Tool                    | Everything | One thread | Does                                                                                                                            |
-| ----------------------- | ---------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `get_attention`         | yes        | no         | What's waiting, and what finished threads say they need: 10 threads unless asked, 20 at most, with counts                       |
-| `find_threads`          | yes        | no         | Up to 5 matches for a spoken description                                                                                        |
-| `get_open_thread`       | yes        | no         | The thread open as he began to speak: its handle, title, project, machine and status. Only where the client passes `openThread` |
-| `get_thread_status`     | yes        | yes        | Status, open question, how the last 3 messages begin, up to the last reply                                                      |
-| `read_thread`           | yes        | yes        | A recent message in full, or a text file one names, a part at a time                                                            |
-| `get_activity`          | yes        | yes        | A recap of a time window, up to 48 hours                                                                                        |
-| `focus_thread`          | yes        | no         | Makes one thread the default for later reads and earlier calls; for reads, `get_open_thread` does too                           |
-| `watch_thread`          | yes        | yes        | Says later when the work a thread has under way stops                                                                           |
-| `get_past_conversation` | yes        | yes        | An earlier conversation on this device, this thread's own first; another is only named until Thomas says yes                    |
-| `stay_silent`           | yes        | yes        | Ends the response with nothing said and no follow-up, for words not meant for voice                                             |
-| `submit_voice_feedback` | yes        | yes        | Files feedback about voice itself, with the transcript, outside the act gate                                                    |
-| `take_action`           | yes        | yes        | The acts that session allows; [voice.md](voice.md#what-you-can-say) lists them                                                  |
+| Tool                    | Everything | One thread | Does                                                                                                                                                          |
+| ----------------------- | ---------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get_attention`         | yes        | no         | What's waiting, and what finished threads say they need: 10 threads unless asked, 20 at most, with counts                                                     |
+| `find_threads`          | yes        | no         | Up to 5 matches for a spoken description                                                                                                                      |
+| `get_open_thread`       | yes        | no         | The thread open as he began to speak: its handle, title, project, machine and status. Only where the client passes `openThread`                               |
+| `get_thread_status`     | yes        | yes        | Status, open question, how the last 3 messages begin, up to the last reply                                                                                    |
+| `read_thread`           | yes        | yes        | A recent message in full, or a text file one names, a part at a time                                                                                          |
+| `get_activity`          | yes        | yes        | A recap of a time window, up to 48 hours                                                                                                                      |
+| `focus_thread`          | yes        | no         | Makes one thread the default for `get_past_conversation`, and for `get_thread_status`, `read_thread` and `watch_thread` until `get_open_thread` names another |
+| `watch_thread`          | yes        | yes        | Says later when the work a thread has under way stops                                                                                                         |
+| `get_past_conversation` | yes        | yes        | An earlier conversation on this device, this thread's own first; another is only named until Thomas says yes                                                  |
+| `stay_silent`           | yes        | yes        | Ends the response with nothing said and no follow-up, for words not meant for voice                                                                           |
+| `submit_voice_feedback` | yes        | yes        | Files feedback about voice itself, with the transcript, outside the act gate                                                                                  |
+| `take_action`           | yes        | yes        | The acts that session allows; [voice.md](voice.md#what-you-can-say) lists them                                                                                |
 
 A single-thread session's tools leave out the `thread` argument for acts, and an act on any other thread is refused
 even if one is named. `focus_thread` only changes a default: a focused session can still act on other threads.
