@@ -33,9 +33,9 @@ in the `t3-side-panel` Meta (`dec_…` below).
 replaces only a new or empty folder, or an earlier build of this extension, which stays until the new one is in place. It
 tells a build from the source folder by `version_name` in the manifest.
 
-**Installing TS Code on this Mac rebuilds it too.** `fork/install.sh local` builds it into `~/Code/t3-side-panel`, if that
-folder is there. Keep the browser on that folder; several browser profiles can load the same one. On another Mac, run the
-build script yourself.
+**Installing TS Code updates it too.** After `fork/install.sh`, `fork/install-side-panel.sh` replaces the build in
+`~/Code/t3-side-panel` on each of those Macs that already has one there. Keep the browser on that folder; several browser
+profiles can load the same one. For a Mac's first time, copy the folder there yourself.
 
 The new build shows the next time a panel opens. One that stayed open usually reloads by
 itself when it needs a file the old build had; if a page there fails to load, close the panel and open it again.

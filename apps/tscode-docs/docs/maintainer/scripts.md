@@ -24,6 +24,7 @@ skipped or older run proves nothing, and GitHub doesn't enforce it.
   changes, run `pnpm exec oat docs generate-index --docs-dir docs --output index.md` in `apps/tscode-docs` first.
 - `build.sh`: the web build alone. It records the commit it was built from.
 - `build-side-panel.sh`: the [browser side panel](features/side-panel.md) as an unpacked extension, in its own folder.
+- `install-side-panel.sh`: builds that and replaces it on each Mac named that already has one. `install.sh` runs it.
 - `check-build.sh`: confirms the web build is of HEAD and holds every marker in `features.tsv`. Give a new
   feature a row there.
 - `install.sh`: puts the build in the one folder T3 loads, on each Mac named, keeps the two newest backups, tags the commit and
