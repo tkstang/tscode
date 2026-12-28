@@ -449,8 +449,14 @@ async function runSession(
     if (event.type === "response.function_call_arguments.done")
       log("TOOL", `${event.name} ${event.arguments}`);
     if (event.type === "error") {
-      log("ERROR", event.error?.code ?? "without a code");
+      const code = event.error?.code ?? "without a code";
+      log("ERROR", code);
       if (event.error?.event_id != null) account.refused(event.error.event_id);
+      // Voice asks again after the first, and the second only says that nothing was left to cancel.
+      if (
+        !["conversation_already_has_active_response", "response_cancel_not_active"].includes(code)
+      )
+        stop(new Stopped(`the service refused something: ${code}`));
     }
   };
   /** The session's own event, unless it could pass the cap. */
@@ -836,7 +842,13 @@ async function dryRun(asked: readonly VoiceCase[]): Promise<boolean> {
     const budget = plenty();
     const result = await limit("trouble", budget, [[{ fails: true }]], /^not run: the service/);
     // The failed response said nothing of its cost, so all that was kept for it still counts.
-    return [{ ...result, ok: result.ok && budget.usd > 0.2 }];
+    const refused = await limit(
+      "trouble",
+      plenty(),
+      [[{ refused: true }]],
+      /^not run: the service/,
+    );
+    return [{ ...result, ok: result.ok && budget.usd > 0.2 }, refused];
   };
   const time = async () => {
     const endless = Array.from({ length: 200 }, () => ({ calls: [["get_attention"]] }) as const);

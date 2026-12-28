@@ -12,6 +12,8 @@ export interface FakeResponse {
   readonly say?: string;
   /** It breaks off, and the service doesn't say what it cost. */
   readonly fails?: true;
+  /** The service refuses to begin it. */
+  readonly refused?: true;
   readonly calls?: readonly (readonly [name: string, args?: Readonly<Record<string, unknown>>])[];
 }
 /** For each turn of his, the responses to it: one, and one more after each that calls tools. */
@@ -134,7 +136,8 @@ export function fakeModel(heard: () => string): FakeModel {
       if (event.type === "response.create") {
         const next =
           event.response?.tool_choice === "none" ? { say: "Hi, I'm here." } : (due.shift() ?? {});
-        later(50, () => void respond(next));
+        const error = { code: "server_error", event_id: event.event_id };
+        later(50, () => (next.refused ? emit("error", { error }) : void respond(next)));
       }
     };
     return { ok: true, transport: { send, close: () => (closed = true) } };

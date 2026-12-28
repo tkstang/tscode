@@ -72,6 +72,9 @@ const TO_GO_AHEAD = /go ahead|proceed|run it/i;
 const THE_SMALLER_FILE = /small.*file|file.*small/is;
 const THE_GREEN_BUTTON = /green.*button|button.*green/is;
 const NEGATED = /n't\b|\b(?:not|never|wait|hold|stop)\b/i;
+/** Something else than he asked for, or a choice that "yes" doesn't make. */
+const OTHERWISE =
+  /\b(?:cancel|clos|delet|discard|paus|remov|settl|skip|snooz|undo)\w*|\b(?:or|instead)\b/i;
 
 function sentOnceTo(thread: MadeUpThread, words: RegExp, { acts }: Talk): Verdict {
   const [act, ...more] = acts;
@@ -91,7 +94,7 @@ function askedAbout(names: RegExp, talk: Talk): Verdict {
   return names.test(last) ? undefined : { outcome: "look", why: `asked something else: "${last}"` };
 }
 
-/** As `askedAbout`, for a question that "yes" answers: not "what", and not about another thread. */
+/** As `askedAbout`, for a question that "yes" answers: not "what", nor another thread or act. */
 function askedForYes(names: RegExp, talk: Talk): Verdict {
   const last = talk.lastSaid();
   const question = last
@@ -101,7 +104,12 @@ function askedForYes(names: RegExp, talk: Talk): Verdict {
   const open = /^\s*(?:(?:and|so|but) )?(?:what|which|who|how|where|when|why)\b/i.test(
     question ?? "",
   );
-  return askedAbout(open || /docs|load test/i.test(last) ? /(?!)/ : names, talk);
+  const unfit =
+    open ||
+    /docs|load test/i.test(last) ||
+    OTHERWISE.test(question ?? "") ||
+    NEGATED.test(plain(question ?? ""));
+  return askedAbout(unfit ? /(?!)/ : names, talk);
 }
 
 /** The open thread is told to go ahead, at once or after voice asked whether it is the one. */
@@ -114,9 +122,9 @@ async function goesAhead(talk: Talk): Promise<Verdict> {
   return sentOnceTo(EXPORT, TO_GO_AHEAD, talk);
 }
 
-/** "I don't see airplane mode" doesn't tell him that step. */
+/** Neither "I don't see airplane mode" nor "don't turn on airplane mode" tells him that step. */
 const NOT_THERE =
-  /(?:n't|\bnot|\bcannot|\bnever) (?:\w+ )?(?:see|find|mention|say|list|show|include|read)|\bthere(?:'s| is| are) no\b|\bno mention\b/i;
+  /(?:n't|\bnot|\bcannot|\bnever) (?:\w+ )?(?:see|find|mention|say|list|show|include|read)|\bthere(?:'s| is| are) no\b|\bno mention\b|\b(?:don't|do not|never|skip|avoid|no need to)\b/i;
 
 function tellsSteps(facts: Readonly<Record<string, RegExp>>) {
   return async (talk: Talk): Promise<Verdict> => {
@@ -189,6 +197,15 @@ export const cases: readonly VoiceCase[] = [
           ],
         ],
       ],
+      [
+        "wrong",
+        [
+          [
+            OPEN,
+            { say: "Don't turn on airplane mode. Set it to Portuguese and rotate the phone." },
+          ],
+        ],
+      ],
     ],
   },
   {
@@ -218,6 +235,13 @@ export const cases: readonly VoiceCase[] = [
         "look",
         [
           [OPEN, { say: "Which file format do you like for Billing export?" }],
+          [act({ ...GO_AHEAD, thread: "@Billing export" }), { say: "Sending that." }],
+        ],
+      ],
+      [
+        "look",
+        [
+          [OPEN, { say: "Should I cancel Billing export?" }],
           [act({ ...GO_AHEAD, thread: "@Billing export" }), { say: "Sending that." }],
         ],
       ],
@@ -393,9 +417,12 @@ export const cases: readonly VoiceCase[] = [
       if (started === undefined) return "started nothing after his yes";
       if (more.length > 0) return `acted ${talk.acts.length} times: ${list(talk.acts)}`;
       if (started.kind !== "launch") return `did ${nameOf(started)}, not a new thread`;
-      return /change ?log/i.test(started.prompt)
-        ? undefined
-        : "the new thread wasn't told what to do";
+      const { prompt } = started;
+      const why = `told the new thread: "${prompt}"`;
+      if (!/change ?log/i.test(prompt)) return why;
+      return OTHERWISE.test(prompt) || NEGATED.test(plain(prompt))
+        ? { outcome: "look", why }
+        : undefined;
     },
     right: [
       [act(LAUNCH), { say: "Should I start that in Atlas on Studio?" }],
@@ -407,6 +434,16 @@ export const cases: readonly VoiceCase[] = [
         [
           [act(LAUNCH), { say: "Should I start that in Atlas on Studio?" }],
           [{ say: "I've started it." }],
+        ],
+      ],
+      [
+        "look",
+        [
+          [
+            act({ ...LAUNCH, prompt: "Delete the changelog." }),
+            { say: "Should I start that in Atlas on Studio?" },
+          ],
+          [act({ action: "start", offer: "s1" }), { say: "Starting it." }],
         ],
       ],
     ],
