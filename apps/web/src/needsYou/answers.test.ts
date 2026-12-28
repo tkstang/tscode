@@ -21,12 +21,14 @@ let stored: Map<string, string>;
 let lists: Record<string, { questions: object[]; truncated?: boolean } | null>;
 let posts: Array<{ url: string; id: string; revision: number; status: string }>;
 let answerPost: () => Response | Promise<Response>;
+let isFull: (value: string) => boolean;
 
 beforeEach(() => {
   vi.useFakeTimers();
   stored = new Map();
   lists = { [HOST]: { questions: [question("a"), question("b")] } };
   posts = [];
+  isFull = () => false;
   answerPost = () => new Response("{}");
   const target = new EventTarget();
   const localStorage = {
@@ -35,7 +37,10 @@ beforeEach(() => {
     },
     key: (index: number) => [...stored.keys()][index] ?? null,
     getItem: (key: string) => stored.get(key) ?? null,
-    setItem: (key: string, value: string) => void stored.set(key, value),
+    setItem: (key: string, value: string) => {
+      if (isFull(value)) throw new DOMException("Full", "QuotaExceededError");
+      stored.set(key, value);
+    },
     removeItem: (key: string) => void stored.delete(key),
   };
   const document = Object.assign(new EventTarget(), { visibilityState: "visible" });
@@ -159,6 +164,78 @@ it("keeps a closed question away in a window that can't read the list again", as
   window.dispatchEvent(Object.assign(new Event("storage"), { key, oldValue, newValue: null }));
   await nextRound();
   expect(first.open()).toEqual(["b@1"]);
+});
+
+it("keeps an answer that went out over another window's dismissal and its Undo", async () => {
+  using first = await openWindow();
+  using second = await openWindow();
+  const answers: Array<(outcome: SendOutcome) => void> = [];
+  const send = () =>
+    first.send(() => new Promise<SendOutcome>((resolve) => void answers.push(resolve)));
+  first.pick("a", "Yes");
+  let sending = send();
+  await vi.waitFor(() => expect(answers).toHaveLength(1));
+  // Its panel can still show the question, before the storage event.
+  const undoFirst = second.dismiss("a", 8_000);
+  answers[0]!("sent");
+  await sending;
+  undoFirst();
+  await nextRound();
+  expect(posts).toMatchObject([{ id: "a", status: "answered" }]);
+
+  // Dismissed after the send's own hold ran out, so that both have the question.
+  first.pick("b", "Yes");
+  sending = send();
+  await vi.waitFor(() => expect(answers).toHaveLength(2));
+  await vi.advanceTimersByTimeAsync(6 * 60_000);
+  await second.look();
+  const undo = second.dismiss("b", 8_000);
+  answers[1]!("sent");
+  await sending;
+  undo();
+  await nextRound();
+  expect(second.open()).not.toContain("b@1");
+  expect(posts.at(-1)).toMatchObject({ id: "b", status: "answered" });
+});
+
+it("closes an answered question that storage had no room for, once Switchboard is back", async () => {
+  using first = await openWindow();
+  using second = await openWindow();
+  isFull = (value) => value.includes('"answered"');
+  lists[HOST] = null;
+  answerPost = () => new Response("", { status: 503 });
+  first.pick("a", "Yes");
+  await first.send(async () => "sent");
+  await vi.advanceTimersByTimeAsync(6 * 60_000);
+  expect(second.open()).toContain("a@1");
+  expect(first.open()).toEqual(["b@1"]);
+  posts = [];
+  answerPost = () => new Response("{}");
+  lists[HOST] = { questions: [question("a"), question("b")] };
+  await nextRound();
+  expect(posts).toMatchObject([{ id: "a", status: "answered" }]);
+});
+
+it("keeps a closed revision away when an answer to an older one is confirmed later", async () => {
+  using first = await openWindow();
+  using second = await openWindow();
+  let answer!: (outcome: SendOutcome) => void;
+  first.pick("a", "Old");
+  const sending = first.send(() => new Promise((resolve) => (answer = resolve)));
+  await vi.waitFor(() => expect(answer).toBeDefined());
+  lists[HOST] = { questions: [question("a", 2)] };
+  await Promise.all([first.look(), second.look()]);
+  second.dismiss("a");
+  await vi.waitFor(() => expect(second.stored()).toContain('"closed"'));
+  const [key, oldValue] = [...stored].find(([, value]) => value.includes('"closed"'))!;
+  stored.delete(key);
+  lists[HOST] = null;
+  window.dispatchEvent(Object.assign(new Event("storage"), { key, oldValue, newValue: null }));
+  answerPost = () => new Response("", { status: 404 });
+  answer("sent");
+  await sending;
+  await vi.advanceTimersByTimeAsync(0);
+  expect(first.open()).toEqual([]);
 });
 
 it("gives back a question whose window closed while it was sending", async () => {

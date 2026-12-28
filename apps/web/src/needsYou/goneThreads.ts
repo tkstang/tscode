@@ -57,7 +57,10 @@ export function startGoneThreadChecks(registry: AtomRegistry.AtomRegistry): () =
   const checking = new Set<string>();
   /** Once each: Switchboard can refuse one, and would be asked again on every read. */
   const dismissed = new Set<string>();
-  const isLeft = ({ id, revision }: OpenQuestion) => !dismissed.has(`${id}@${revision}`);
+  // Another Switchboard's questions are others, whatever their IDs.
+  const keyOf = ({ id, revision }: OpenQuestion) =>
+    `${useOpenQuestions.getState().reader} ${id}@${revision}`;
+  const isLeft = (question: OpenQuestion) => !dismissed.has(keyOf(question));
   const check = () => {
     if (document.visibilityState !== "visible") return;
     for (const [key, questions] of useOpenQuestions.getState().byThread) {
@@ -68,7 +71,7 @@ export function startGoneThreadChecks(registry: AtomRegistry.AtomRegistry): () =
         .then((gone) => {
           if (!gone) return;
           for (const question of readThreadQuestions(key).filter(isLeft)) {
-            dismissed.add(`${question.id}@${question.revision}`);
+            dismissed.add(keyOf(question));
             dismissQuestion(question);
           }
         })

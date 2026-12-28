@@ -18,6 +18,7 @@ import { useThreadPopoutStore } from "../threadPopoutStore";
 import {
   type Closings,
   type Closing,
+  answerOutranks,
   newOp,
   readClosing,
   readClosingEvent,
@@ -77,8 +78,13 @@ const ownSends = new Set<string>();
 const over = new Map<string, Pick<Closing, "revision" | "at">>();
 
 function noteOver(id: string, closing: Closing | null | undefined) {
-  if (closing?.state === "closed" || closing?.state === "rejected")
-    over.set(id, { revision: closing.revision, at: Math.max(closing.at, over.get(id)?.at ?? 0) });
+  if (closing?.state !== "closed" && closing?.state !== "rejected") return;
+  const known = over.get(id) ?? closing;
+  // An answer to an older revision can be confirmed after the newer one was closed.
+  over.set(id, {
+    revision: Math.max(closing.revision, known.revision),
+    at: Math.max(closing.at, known.at),
+  });
 }
 
 /** Applies a change, keeping each thread's questions the same object while they are equal. */
@@ -274,9 +280,8 @@ export function takeQuestions(
       for (const { question, answer, op } of taken) {
         const { id, revision } = question;
         ownSends.delete(op);
-        const now = readClosing(own.url, id);
         // The question can have changed meanwhile, and another window answered that.
-        if (now !== null && now.op !== op && now.revision >= revision) continue;
+        if (!answerOutranks({ op, revision }, readClosing(own.url, id))) continue;
         writeClosing(own.url, id, {
           op,
           revision,
@@ -302,6 +307,8 @@ export function takeQuestions(
 export function dismissQuestion(question: OpenQuestion, delayMs = 0): () => void {
   const { id, revision } = question;
   const op = newOp();
+  // Another window can have taken it just now.
+  update();
   const reader = access?.url;
   if (reader === undefined || !isOpen(question)) return () => {};
   writeClosing(reader, id, { op, revision, state: "dismissed", at: Date.now() + delayMs });

@@ -26,7 +26,7 @@ export interface Closing {
 
 export type Closings = Readonly<Record<string, Closing>>;
 
-/** What storage refused, which counts in this window until another one writes over it. */
+/** What storage refused, which counts in this window until another one closes the question. */
 const unsaved = new Map<
   string,
   { readonly closing: Closing | null; readonly over: string | null }
@@ -49,6 +49,20 @@ function parseClosing(raw: string | null): Closing | null {
   }
 }
 
+/**
+ * Whether an answer that went out takes the place of another act's entry. Only a newer revision, or
+ * one that is answered or closed already, stays.
+ */
+export const answerOutranks = (
+  answer: Pick<Closing, "op" | "revision">,
+  entry: Closing | null,
+): boolean =>
+  entry === null ||
+  entry.op === answer.op ||
+  entry.revision < answer.revision ||
+  (entry.revision === answer.revision &&
+    (entry.state === "sending" || entry.state === "dismissed"));
+
 // An address has no spaces. A question belongs to one Switchboard, and is closed there and nowhere else.
 const keyOf = (reader: string, id: string) => `${PREFIX}${reader} ${id}`;
 
@@ -60,9 +74,13 @@ function readKey(key: string): Closing | null {
   } catch {
     return own?.closing ?? null;
   }
-  if (own?.over === raw) return own.closing;
+  const stored = parseClosing(raw);
+  if (own === undefined) return stored;
+  // What it lies over can run out, or be cleared by a window that never saw this one.
+  if (own.over === raw || stored === null) return own.closing;
+  if (own.closing?.state === "answered" && answerOutranks(own.closing, stored)) return own.closing;
   unsaved.delete(key);
-  return parseClosing(raw);
+  return stored;
 }
 
 function writeKey(key: string, closing: Closing | null): void {

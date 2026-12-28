@@ -47,6 +47,8 @@ export function sendOutcome(result: AtomCommandResult<unknown, unknown>): SendOu
 }
 
 const MAX_REFUSALS = 20;
+/** By message ID, the first attempt that T3 isn't known to have refused. */
+const nextAttempts = new Map<string, number>();
 
 /**
  * Sends a turn. T3 takes a message with the same `id` once, however often and from wherever it is
@@ -58,7 +60,8 @@ export async function sendTurn(
 ): Promise<SendOutcome> {
   if (id === undefined)
     return sendOutcome(await runAtomCommand(appAtomRegistry, startComposerTurn, turn));
-  for (let attempt = 0; attempt < MAX_REFUSALS; attempt += 1) {
+  const first = nextAttempts.get(id) ?? 0;
+  for (let attempt = first; attempt < first + MAX_REFUSALS; attempt += 1) {
     const own = `${id}:${attempt}`;
     const { input } = turn;
     const result = await runAtomCommand(appAtomRegistry, startComposerTurn, {
@@ -74,6 +77,7 @@ export async function sendTurn(
     // The server's words for a refusal it kept. A first refusal has its own reason.
     if (!(error instanceof Error && error.message.includes("was previously rejected")))
       return sendOutcome(result);
+    nextAttempts.set(id, attempt + 1);
   }
   return "failed";
 }
