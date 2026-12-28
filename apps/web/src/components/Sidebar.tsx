@@ -4547,8 +4547,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     }
     const outer = groupOutlines.get(outerId);
     const standing = groupNesting.standing.get(outerId);
-    if (outer && standing) {
-      // The first of them holds the outer heading's place, so all of them are written there anew.
+    if (outer && standing && (siblings[0]?.key === id || siblings[0] === over)) {
+      // The first of them holds the outer heading's place, so a new first one has all of them
+      // written there anew.
       const target = resolveSidebarDropTarget(dropItems, outerId, outerId);
       const order = siblings.map(({ group }) => group);
       const at = order.indexOf(outline.group.id);

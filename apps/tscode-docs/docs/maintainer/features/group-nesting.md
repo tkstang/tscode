@@ -92,8 +92,8 @@ that a topic is part of another. He chose the design from a clickable mockup on 
   group can still join it) and is no neighbor for a move. It has no row to place anything beside.
 - One with no threads of its own in any section is in `standing`, with the threads of its inner groups. `dropItems` lists those as its
   rows, `activeRows` has them, and `planGroupDrop` writes their order keys. The threads themselves still never sort.
-  The first of them holds the heading's place, so Move up or down on one of its inner groups writes all of theirs, at that place.
-  Else the heading would jump to where its new first group stands. Inner groups that the Space leaves out keep their keys.
+  The first of them holds the heading's place, so a Move up or down that gives it another first inner group writes all of theirs, at
+  that place. Else the heading would jump to where the new first one stands. Any other move writes only the moved group. Inner groups that the Space leaves out keep their keys.
 - A dissolved group's link stays stored, since its threads may only be on a machine that is offline. The menu looks past links
   of groups that aren't loaded, and `withGroupLink` ends those that would make a third level.
 

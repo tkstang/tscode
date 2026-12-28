@@ -251,7 +251,9 @@ it("reorders the groups inside such an outer one in its place, and only those li
   useSidebarSpacesStore.setState({
     spaces: [{ id: "lab", name: "Lab", projectKeys: [], groupIds: ["models", "tools"] }],
   });
-  useGroupNestingStore.setState({ links: { models: "compute", disks: "compute" } });
+  useGroupNestingStore.setState({
+    links: { models: "compute", disks: "compute", wires: "compute" },
+  });
   const at = (thread: FakeThread, activeOrderKey: string) => ({
     ...thread,
     shell: { activeOrderKey },
@@ -262,6 +264,7 @@ it("reorders the groups inside such an outer one in its place, and only those li
       at(row("a", "Models"), "b"),
       at(row("d", "Tools"), "d"),
       at(row("b", "Disks"), "f"),
+      at(row("e", "Wires"), "h"),
       { ...row("c", "Compute"), shell: { settledOverride: "settled" as const } },
     ],
     { settings: { threadGroupsEnabled: true }, acceptCommands: true },
@@ -278,19 +281,26 @@ it("reorders the groups inside such an outer one in its place, and only those li
     await page.getByRole("button", { name: `Group actions for ${group}` }).click({ force: true });
     await page.getByRole("menuitem", { name: "Move down" }).click();
   };
-  await expect.poll(headings).toEqual(["[compute]", "  [models]", "  [disks]", "[tools]"]);
+  const inside = (...names: string[]) => ["[compute]", ...names.map((n) => `  [${n}]`), "[tools]"];
+  await expect.poll(headings).toEqual(inside("models", "disks", "wires"));
 
-  // Disks stood after Tools, and now it is the first in Compute.
-  await moveDown("Models");
-  await expect.poll(() => reordered().toSorted()).toEqual(["a", "b"]);
+  // Only that one gets a key, so another on a machine that is away doesn't keep it from moving.
+  await moveDown("Disks");
+  await expect.poll(reordered).toEqual(["b"]);
   await settled();
-  await expect.poll(headings).toEqual(["[compute]", "  [disks]", "  [models]", "[tools]"]);
+  await expect.poll(headings).toEqual(inside("models", "wires", "disks"));
+
+  // Wires stands after Tools, and now becomes the first in Compute.
+  await moveDown("Models");
+  await expect.poll(() => reordered().slice(1).toSorted()).toEqual(["a", "b", "e"]);
+  await settled();
+  await expect.poll(headings).toEqual(inside("wires", "models", "disks"));
 
   await page.getByRole("button", { name: "Lab", exact: true }).click();
   await expect.poll(headings).toEqual(["[compute]", "  [models]", "[tools]"]);
   await moveDown("Compute");
   await expect.poll(headings).toEqual(["[tools]", "[compute]", "  [models]"]);
-  await expect.poll(reordered).toHaveLength(3);
+  await expect.poll(reordered).toHaveLength(5);
   await settled();
   expect(reordered().at(-1)).toBe("a");
 });
