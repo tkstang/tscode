@@ -33,9 +33,17 @@ in the `t3-side-panel` Meta (`dec_…` below).
 replaces only a new or empty folder, or an earlier build of this extension, which stays until the new one is in place. It
 tells a build from the source folder by `version_name` in the manifest.
 
-**The extension doesn't follow a T3 update by itself.** After updating T3, build it again from the matching `main` into the
-folder the browser loads, then press **Reload** on the browser's extensions page. An open panel closes; its threads keep
-running. The version on that page is T3's: `0.1.19.6833` is nightly 6833.
+**Installing TS Code on this Mac rebuilds it too.** `fork/install.sh local` builds it into `~/Code/t3-side-panel`, if that
+folder is there. Keep the browser on that folder; several browser profiles can load the same one. On another Mac, run the
+build script yourself.
+
+The new build shows the next time a panel opens. One that stayed open usually reloads by
+itself when it needs a file the old build had; if a page there fails to load, close the panel and open it again.
+Only a change to `manifest.json` or `background.js` needs **Reload** on the browser's extensions page, once per profile. The
+version there is T3's as of the last load: `0.1.19.6833` is nightly 6833. `BUILD-INFO.txt` in the folder names the build itself.
+
+An older panel keeps working with a newer T3 until T3 raises its protocol version, and then says that it needs an
+update. Smaller changes in T3 can still break a feature, so don't leave it behind for long.
 
 To load it the first time: turn on developer mode on the extensions page, choose **Load unpacked** and that folder,
 then open the panel from the toolbar and pair it with `t3 pair`.

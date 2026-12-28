@@ -6,6 +6,7 @@
 # The folder keeps its name across nightlies, so it is picked once in T3. T3 WATCHES it: its
 # window reloads as soon as the new build is in place.
 # Refuses a Mac whose T3 is another version than the build. Keeps the two newest backups.
+# Once installed on "local", it also rebuilds the browser side panel, if ~/Code/t3-side-panel is there.
 set -e -o pipefail
 cd "${0:A:h}/.."
 back=0
@@ -100,13 +101,17 @@ SWAP
   echo "installed ts-code on $host at ${commit[1,10]}, for $nightly"
 }
 
-placed=0 failed=0
+placed=0 failed=0 here=0
 for host in $@; do
-  if install_on $host; then placed=1; else echo "NOT installed on $host"; failed=1; fi
+  if install_on $host; then placed=1; [[ $host != local ]] || here=1; else echo "NOT installed on $host"; failed=1; fi
 done
 (( placed )) || exit 1
 publish_install_tag "$remote" "$tag" "$commit" || {
   echo "The build is live, but its recovery tag is unconfirmed. Check installed/$nightly-* on $remote for $commit before retrying."
   exit 1
 }
+# Not worth failing the install: an older panel keeps working.
+if (( here )) && [[ -d ~/Code/t3-side-panel ]]; then
+  fork/build-side-panel.sh ~/Code/t3-side-panel || echo "the side panel was NOT rebuilt; it keeps its old build"
+fi
 exit $failed
