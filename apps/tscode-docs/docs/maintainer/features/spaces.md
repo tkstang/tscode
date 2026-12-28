@@ -78,7 +78,8 @@ Checks after a T3 update:
   directly. Checking one lists that thread there (and keeps it out of Unspaced); Settings →
   Spaces shows it under Threads with a remove button. New Space… at the end asks for a name; Cancel
   leaves nothing, a name in use is refused, and Create opens a Space that lists the thread. A new
-  thread's own Add to Space menu has it too. Try it in a Space window: the main window stays put.
+  thread's own Add to Space menu has it too, once there is a Space (without one, its page says nothing
+  about Spaces). Try it in a Space window: the main window stays put.
 - Settings shows Spaces under a **Custom T3** heading, and Settings → Projects shows a
   Spaces row for each project that isn't archived.
 

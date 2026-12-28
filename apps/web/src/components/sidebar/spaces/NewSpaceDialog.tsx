@@ -21,6 +21,9 @@ import { createSpace } from "./spaceActions";
 import { refuseFollowedEdit } from "./spaceFollow";
 import { useSidebarSpacesStore } from "./sidebarSpacesStore";
 
+/** What the list of Spaces calls the two that aren't stored. */
+const BUILT_IN_NAMES = ["all", "automations"];
+
 interface NewSpaceRequest {
   readonly threadKey: string;
   /** False in a Space window, whose main window stays where it is. */
@@ -53,9 +56,10 @@ export function NewSpaceDialogHost() {
 function NewSpaceDialog({ request, close }: { request: NewSpaceRequest; close: () => void }) {
   const [name, setName] = useState("");
   const trimmed = name.trim();
-  const taken = useSidebarSpacesStore((state) =>
-    state.spaces.some((space) => space.name.toLowerCase() === trimmed.toLowerCase()),
+  const names = useSidebarSpacesStore((state) => state.spaces).map(({ name }) =>
+    name.toLowerCase(),
   );
+  const taken = [...BUILT_IN_NAMES, ...names].includes(trimmed.toLowerCase());
   const ready = trimmed !== "" && !taken;
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
