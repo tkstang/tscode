@@ -16,8 +16,9 @@ export function countInboxRequests(
   for (const thread of threads)
     if (
       thread.archivedAt === null &&
-      thread.settledOverride !== "settled" &&
-      !thread.replyAsks &&
+      // custom: an open question is a request, also of a settled thread (tkstang/needs-you-panel)
+      (thread.openQuestions !== undefined ||
+        (thread.settledOverride !== "settled" && !thread.replyAsks)) &&
       isThreadAwaitingUser(thread) &&
       !effectiveSnoozed(thread, { now })
     )

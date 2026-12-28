@@ -49,7 +49,9 @@ export function useInbox(input: {
     CAPTAIN_TITLE.test(thread.title);
   const requests = input.open
     ? input.waiting.filter(
-        (thread) => !thread.replyAsks && !input.excludedEnvironmentIds.has(thread.environmentId),
+        (thread) =>
+          (!thread.replyAsks || thread.openQuestions !== undefined) &&
+          !input.excludedEnvironmentIds.has(thread.environmentId),
       )
     : [];
   const rows = input.open

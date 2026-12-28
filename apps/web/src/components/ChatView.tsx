@@ -468,6 +468,7 @@ import {
 import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { useComposerHandleContext } from "../composerHandleContext";
 import { useNeedsReply } from "./chat/needsCard/needsReply";
+import { NeedsYouPanel } from "../needsYou/NeedsYouPanel";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { assetEnvironment } from "../state/assets";
 import {
@@ -4514,6 +4515,14 @@ export default function ChatView(props: ChatViewProps) {
                         "in-data-[mobile-composer-route-transition=true]:[view-transition-name:t3-mobile-composer]",
                     )}
                   >
+                    {/* custom: (tkstang/needs-you-panel) */}
+                    <NeedsYouPanel
+                      threadRef={isServerThread ? activeThreadRef : null}
+                      reply={
+                        composerMounted && canOperateThread ? needsReply(routeThreadRef) : null
+                      }
+                      onOpenThread={onOpenRelatedThreadStable}
+                    />
                     <ChildThreadApprovals
                       threadRef={activeThreadRef}
                       onOpenThread={onOpenRelatedThreadStable}

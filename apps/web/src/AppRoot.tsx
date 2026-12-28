@@ -13,6 +13,8 @@ import { installChatRouteCommands } from "./shortcuts/chatRouteCommands";
 import { installCommandPaletteCommands } from "./shortcuts/commandPaletteCommands";
 import { useStableCallback } from "./hooks/useStableCallback";
 import { startReplyAskReads } from "./replyAsks/replyAsksReader";
+import { startGoneThreadChecks } from "./needsYou/goneThreads";
+import { startOpenQuestionReads } from "./needsYou/openQuestions";
 import { appAtomRegistry } from "./rpc/atomRegistry";
 
 import { ElectronBrowserHost } from "./browser/ElectronBrowserHost";
@@ -34,6 +36,9 @@ function AppNotifications({ router }: { readonly router: AppRouter }) {
       startBackgroundThreadAnnouncements(appAtomRegistry, router, m),
       // custom: tkstang/reply-asks
       startReplyAskReads(appAtomRegistry),
+      // custom: tkstang/needs-you-panel
+      startOpenQuestionReads(),
+      startGoneThreadChecks(appAtomRegistry),
       startHostFreezeToasts(m),
       startLegacyThreadMigrationToast(m),
       startPermissionUpdateNotices(router, m),

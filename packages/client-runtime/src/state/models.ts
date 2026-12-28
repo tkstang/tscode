@@ -254,6 +254,8 @@ export interface EnvironmentThreadShell {
   readonly replyAsksInPlace?: true;
   /** Custom (tkstang/needs-kinds): what that reply says it needs, most urgent first. */
   readonly replyNeeds?: ReadonlyArray<ThreadNeed>;
+  /** Custom (tkstang/needs-you-panel): set when `replyNeeds` are questions its agent left open. */
+  readonly openQuestions?: { readonly since: string; readonly version: string };
   readonly pendingSubagentRequest?: PendingSubagentRequest | null;
   /** Guest messages waiting for the owner to send or dismiss. */
   readonly pendingGuestMessageCount?: number;

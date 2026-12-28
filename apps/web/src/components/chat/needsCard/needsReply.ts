@@ -4,20 +4,17 @@ import {
   resolveComposerDispatchMode,
   type ActiveTurnComposerAction,
 } from "@t3tools/client-runtime/state/composer-dispatch";
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useState } from "react";
 
 import type { ComposerHandleRef } from "~/composerHandleContext";
 import { getClientSettings } from "~/hooks/useSettings";
 import { useStableCallback } from "~/hooks/useStableCallback";
-import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { startComposerTurn } from "~/state/threads";
-import { messageTurn, sendOutcome, type SendOutcome } from "../../home/overviewSend";
+import { messageTurn, sendTurn, type SendOutcome } from "../../home/overviewSend";
 
 export interface NeedsReply {
   /** Sends the text as the user's message, as the message box would. What is typed there stays. */
-  readonly send: (text: string) => Promise<SendOutcome>;
+  readonly send: (text: string, id?: string) => Promise<SendOutcome>;
   /** Adds the text to the message box. False when the box can't take it now. */
   readonly edit: (text: string) => boolean;
 }
@@ -36,7 +33,7 @@ export function useNeedsReply(chat: {
 }): (threadRef: ScopedThreadRef) => NeedsReply {
   const isShown = (ref: ScopedThreadRef) =>
     scopedThreadKey(ref) === scopedThreadKey(chat.threadRef);
-  const send = useStableCallback(async (ref: ScopedThreadRef, text: string) => {
+  const send = useStableCallback(async (ref: ScopedThreadRef, text: string, id?: string) => {
     if (!isShown(ref)) return "failed" as const;
     const turn = messageTurn(ref, text);
     const activeTurnDefault: ActiveTurnComposerAction = getClientSettings().followUpBehavior;
@@ -47,12 +44,7 @@ export function useNeedsReply(chat: {
       activeTurnDefault,
       canSteer,
     });
-    return sendOutcome(
-      await runAtomCommand(appAtomRegistry, startComposerTurn, {
-        ...turn,
-        input: { ...turn.input, dispatchMode },
-      }),
-    );
+    return sendTurn({ ...turn, input: { ...turn.input, dispatchMode } }, id);
   });
   const edit = useStableCallback(
     (ref: ScopedThreadRef, text: string) =>
@@ -61,7 +53,7 @@ export function useNeedsReply(chat: {
       chat.composerRef.current?.insertTextAtEnd(text, { ensureLeadingBoundary: true }) === true,
   );
   const [replyFor] = useState(() => (ref: ScopedThreadRef): NeedsReply => ({
-    send: (text) => send(ref, text),
+    send: (text, id) => send(ref, text, id),
     edit: (text) => edit(ref, text),
   }));
   return replyFor;

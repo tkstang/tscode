@@ -13,6 +13,7 @@ import { HandIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { create } from "zustand";
 
+import { threadKeyOf, useThreadQuestions } from "~/needsYou/openQuestions";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useThreadStructureValue } from "~/state/entities";
@@ -50,12 +51,24 @@ const setNeedsView = (key: string, view: NeedsView | undefined) =>
 const keyOf = (chat: Chat, message: Pick<Message, "id">) => `${chat.routeThreadKey}:${message.id}`;
 
 /** What is left of a message without its needs, or null while they count or can't be told apart. */
-function withoutNeeds(chat: Chat, message: Message, status: string | undefined) {
-  if (!isFinished(message.streaming, status)) return null;
-  if (chat.newestNeedsId == null || chat.newestNeedsId === message.id) return null;
+function withoutNeeds(
+  chat: Chat,
+  message: Message,
+  status: string | undefined,
+  /** The thread's open questions show above the message box, and say what counts now. */
+  hasQuestions: boolean,
+) {
+  if (!isFinished(message.streaming, status) || chat.newestNeedsId == null) return null;
+  if (chat.newestNeedsId === message.id && !hasQuestions) return null;
   const around = aroundClosingNeeds(message.text);
   return around === "unclear" ? null : around;
 }
+
+const useHasQuestions = (chat: Chat) =>
+  // As the panel does, which shows none where the user can't write.
+  useThreadQuestions(
+    chat.threadRef && chat.needsReply && chat.canOperateThread ? threadKeyOf(chat.threadRef) : null,
+  ).length > 0;
 
 /** The agent's messages of the same run before this one, oldest first. */
 function earlierMessages(chat: Chat, message: Message): string[] {
@@ -142,7 +155,7 @@ export function useMessageNeeds(
   hasActions: boolean,
 ): { readonly text: string; readonly footer: ReactNode } {
   const { text } = message;
-  const around = withoutNeeds(chat, message, status);
+  const around = withoutNeeds(chat, message, status, useHasQuestions(chat));
   const key = keyOf(chat, message);
   const view = useNeedsViews((views) => views[key]);
   // Needs the user can see now stay until they are out of sight, or the text they read would jump.
@@ -164,7 +177,9 @@ export function useMessageNeeds(
           )}
           {isEmpty ? (
             <div data-needs-replaced="" className="text-xs text-muted-foreground">
-              Needs you, replaced below
+              {chat.newestNeedsId === message.id
+                ? "Needs you, above the message box"
+                : "Needs you, replaced below"}
             </div>
           ) : null}
           {hasActions ? null : <LooseShowNeeds chat={chat} message={message} />}
@@ -243,7 +258,8 @@ export function ShowNeedsButton(props: {
   readonly status: string | undefined;
 }) {
   const { chat, message } = props;
-  return withoutNeeds(chat, message, props.status) === null ? null : (
+  const hasQuestions = useHasQuestions(chat);
+  return withoutNeeds(chat, message, props.status, hasQuestions) === null ? null : (
     <ShowNeeds chat={chat} message={message} />
   );
 }

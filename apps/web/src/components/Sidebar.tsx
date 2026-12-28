@@ -907,7 +907,10 @@ function useSidebarThreads(input: {
     scopedPartition.needsInputThreads,
     // custom: requests and blocked threads each have their own switch (tkstang/reply-asks)
     everySpace.needsInputThreads.filter((thread) =>
-      thread.replyAsks ? across?.blocked === true : across?.needsInput === true,
+      // An open question is a request too (tkstang/needs-you-panel).
+      thread.replyAsks && !thread.openQuestions
+        ? across?.blocked === true
+        : across?.needsInput === true,
     ),
   );
   const workingAcross = widen(
@@ -5160,7 +5163,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         const isRegeneratingTitle = thread.titleRegeneration != null;
         const isSettled =
           settledThreadKeysRef.current.has(threadKey) ||
-          (fromSearch === true && thread.settledOverride === "settled");
+          // custom: or in Needs you, for a question (tkstang/needs-you-panel)
+          ((fromSearch === true || thread.openQuestions !== undefined) &&
+            thread.settledOverride === "settled");
         const isSnoozed =
           snoozedThreadKeysRef.current.has(threadKey) ||
           (fromSearch === true &&

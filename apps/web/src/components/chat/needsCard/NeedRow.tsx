@@ -15,6 +15,8 @@ export interface NeedRowChoice {
   readonly id: string;
   /** Such as "A · Local, in stock" or "Done". */
   readonly label: string;
+  /** What follows from it. */
+  readonly detail?: string | null;
 }
 
 /** Side by side with the words, longer buttons would leave those no room. */
@@ -33,12 +35,18 @@ export function NeedRow(props: {
   readonly onPick: (id: string) => void;
   /** What else its thread says about answering, such as "or what to change". */
   readonly note: string | null;
+  /** More about it, between the words and the answers. */
+  readonly details?: ReactNode;
+  /** Beside its words, such as a button that closes it. */
+  readonly aside?: ReactNode;
   /** Null where it takes no words. `value` is null until the user wants to type. */
   readonly typing: {
     readonly value: string | null;
     readonly onChange: (value: string | null) => void;
     /** Enter in the field. */
     readonly onDone: () => void;
+    /** The field shows without a click. */
+    readonly always?: boolean;
   } | null;
   /** It can't be answered here any more: the choices show as text. */
   readonly quiet: boolean;
@@ -50,7 +58,11 @@ export function NeedRow(props: {
   const typed = typing?.value ?? null;
   const typeLabel = choices.length > 0 ? "Other…" : "Answer…";
   const width = [...choices.map((choice) => choice.label), ...(typing ? [typeLabel] : [])].join("");
-  const beside = width.length <= MAX_BESIDE;
+  const hasMore =
+    props.aside !== undefined ||
+    props.details !== undefined ||
+    choices.some((choice) => choice.detail);
+  const beside = width.length <= MAX_BESIDE && !hasMore;
   const linked =
     "cursor-pointer text-start underline decoration-dotted underline-offset-4 outline-none hover:decoration-solid focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring rounded-sm";
   const explainLabel = `Show where ${label ?? "this"} is explained`;
@@ -62,6 +74,7 @@ export function NeedRow(props: {
       className={cn(
         "grid grid-cols-[1rem_minmax(0,1fr)] items-start gap-x-2.5 gap-y-1.5 px-3 py-1.5",
         beside && "@md:grid-cols-[1rem_minmax(0,1fr)_auto]",
+        props.aside !== undefined && "grid-cols-[1rem_minmax(0,1fr)_auto]",
       )}
     >
       <span
@@ -102,6 +115,10 @@ export function NeedRow(props: {
           {props.note === null ? null : ` · ${props.note}`}
         </div>
       </div>
+      {props.aside}
+      {props.details === undefined ? null : (
+        <div className="col-start-2 -col-end-1 min-w-0">{props.details}</div>
+      )}
       {quiet ? (
         // "Done" says nothing once it can't be clicked.
         choices.length > 1 ? (
@@ -115,6 +132,7 @@ export function NeedRow(props: {
           aria-label={`Answers${label === null ? "" : ` for ${label}`}`}
           className={cn(
             "col-start-2 flex flex-wrap gap-1.5",
+            hasMore && "-col-end-1",
             beside && "@md:col-start-3 @md:row-start-1 @md:justify-end",
           )}
         >
@@ -127,10 +145,15 @@ export function NeedRow(props: {
               disabled={props.disabled}
               onClick={() => props.onPick(choice.id)}
             >
-              <span className="min-w-0 text-start wrap-anywhere">{choice.label}</span>
+              <span className="min-w-0 text-start wrap-anywhere">
+                {choice.label}
+                {choice.detail ? (
+                  <span className="block font-normal opacity-75">{choice.detail}</span>
+                ) : null}
+              </span>
             </Button>
           ))}
-          {typing ? (
+          {typing && !typing.always ? (
             <Button
               size="xs-multiline"
               variant={typed === null ? "outline" : "default"}
@@ -143,15 +166,17 @@ export function NeedRow(props: {
           ) : null}
         </div>
       ) : null}
-      {!quiet && typing && typed !== null ? (
-        <div className="col-start-2 @md:col-end-[-1]">
+      {!quiet && typing && (typed !== null || typing.always) ? (
+        <div className={cn("col-start-2 @md:col-end-[-1]", hasMore && "-col-end-1")}>
           <Input
-            autoFocus={!props.disabled}
+            autoFocus={!props.disabled && !typing.always}
             readOnly={props.disabled}
             size="sm"
             aria-label={`Your answer${label === null ? "" : ` to ${label}`}`}
-            placeholder="Your answer"
-            value={typed}
+            placeholder={
+              typing.always && choices.length > 0 ? "Or in your own words" : "Your answer"
+            }
+            value={typed ?? ""}
             onChange={(event) => typing.onChange(event.target.value)}
             onKeyDown={(event) => {
               if (event.nativeEvent.isComposing) return;

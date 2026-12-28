@@ -218,6 +218,7 @@ export type PartitionableThread = Pick<
   | "pinnedAt"
   | "projectId"
   | "remoteWorking"
+  | "openQuestions"
   | "replyAsks"
   | "replyAsksInPlace"
   | "runtime"
@@ -325,7 +326,12 @@ export function partitionThreadList<T extends PartitionableThread>(
     const isSnoozed = effectiveSnoozed(thread, { now: input.now });
     const isSettled = thread.settledOverride === "settled" && queuedThreadKeys?.has(key) !== true;
     const isPinned = thread.pinnedAt != null;
-    const isAwaiting = needsInputEnabled && !isSnoozed && !isSettled && checkAwaiting(thread);
+    // custom: T3 can settle a thread while a question is open (tkstang/needs-you-panel)
+    const isAwaiting =
+      needsInputEnabled &&
+      !isSnoozed &&
+      (!isSettled || thread.openQuestions !== undefined) &&
+      checkAwaiting(thread);
     const isWorking = isAwaiting
       ? false
       : workingTakesAll
@@ -339,7 +345,7 @@ export function partitionThreadList<T extends PartitionableThread>(
           checkWorking(thread);
     const section = resolveThreadListSection({
       snoozed: isSnoozed,
-      settled: isSettled,
+      settled: isSettled && !isAwaiting,
       pinned: isPinned && !isWorking,
       working: isWorking,
       needsInput: isAwaiting,
@@ -350,7 +356,11 @@ export function partitionThreadList<T extends PartitionableThread>(
   // A working or waiting thread keeps its place: it holds its pinned group in Pinned, and it is
   // sorted with the section it left, then left out, so its group and the rows around it do not move.
   const workingAway = workingTakesAll ? working : [];
-  const away = [...workingAway, ...needsInput];
+  // custom: a settled one left no place (tkstang/needs-you-panel)
+  const away = [
+    ...workingAway,
+    ...needsInput.filter((thread) => thread.settledOverride !== "settled"),
+  ];
   const pinnedElsewhere = away.filter((thread) => thread.pinnedAt != null);
   placePinnedGroups(pinned, active, pinnedElsewhere);
   const pinnedGroups = new Set(

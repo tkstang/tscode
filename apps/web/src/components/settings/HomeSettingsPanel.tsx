@@ -74,7 +74,7 @@ function SwitchboardSection() {
     <SettingsSection
       id="home-reader-endpoint"
       title="Switchboard"
-      description="Home's Inbox lists the Orca and super.engineering sessions waiting on you from this Switchboard, read every 15 seconds while Home is open. Without an endpoint, Home lists T3 threads only."
+      description="Home's Inbox lists the Orca and super.engineering sessions waiting on you from this Switchboard, read every 15 seconds while Home is open. Questions agents leave open there show above the message box of their thread. Without an endpoint, Home lists T3 threads only."
     >
       <div className="flex flex-col gap-1.5 p-3 text-sm">
         <label htmlFor="home-reader-endpoint-url">Endpoint URL</label>

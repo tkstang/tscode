@@ -733,6 +733,21 @@ export function deleteFakeThread(threadId: string): void {
   );
 }
 
+/** Fork: needs-you panel. Says that a thread was deleted, as the server's list stream does. */
+export function pushThreadDeleted(threadId: string): void {
+  if (shellSubscriber === null) throw new Error("No subscription to the thread list");
+  sequence += 1;
+  Effect.runSync(
+    Queue.offer(shellSubscriber, {
+      kind: "thread.removed",
+      sequence,
+      location: "active",
+      threadId: ThreadId.make(threadId),
+      deleted: true,
+    }),
+  );
+}
+
 /** Answers the oldest unanswered command with the server's rejection. */
 /** Delivers a live event to the open thread's subscription, as the server streams one. */
 export function pushThreadEvent(event: OrchestrationV2DomainEvent): void {

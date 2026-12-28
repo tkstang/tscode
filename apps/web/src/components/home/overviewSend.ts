@@ -7,6 +7,7 @@ import {
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import { CommandId, MessageId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { create } from "zustand";
 
@@ -25,7 +26,12 @@ export function messageTurn(ref: ScopedThreadRef, text: string) {
     environmentId: ref.environmentId,
     input: {
       threadId: ref.threadId,
-      message: { messageId: newMessageId(), role: "user" as const, text, attachments: [] },
+      message: {
+        messageId: newMessageId(),
+        role: "user" as const,
+        text,
+        attachments: [],
+      },
       ...sendModes(readThreadShell(ref)),
       dispatchMode: "queue" as const,
     },
@@ -40,11 +46,45 @@ export function sendOutcome(result: AtomCommandResult<unknown, unknown>): SendOu
   return /did not confirm the message/iu.test(message) ? "unknown" : "failed";
 }
 
+const MAX_REFUSALS = 20;
+
+/**
+ * Sends a turn. T3 takes a message with the same `id` once, however often and from wherever it is
+ * sent. It keeps a refusal under its ID too, so a repeat after one goes on to the next.
+ */
+export async function sendTurn(
+  turn: Parameters<typeof startComposerTurn.run>[1],
+  id?: string,
+): Promise<SendOutcome> {
+  if (id === undefined)
+    return sendOutcome(await runAtomCommand(appAtomRegistry, startComposerTurn, turn));
+  for (let attempt = 0; attempt < MAX_REFUSALS; attempt += 1) {
+    const own = `${id}:${attempt}`;
+    const { input } = turn;
+    const result = await runAtomCommand(appAtomRegistry, startComposerTurn, {
+      ...turn,
+      input: {
+        ...input,
+        commandId: CommandId.make(own),
+        message: { ...input.message, messageId: MessageId.make(own) },
+      },
+    });
+    if (result._tag === "Success") return "sent";
+    const error = squashAtomCommandFailure(result);
+    // The server's words for a refusal it kept. A first refusal has its own reason.
+    if (!(error instanceof Error && error.message.includes("was previously rejected")))
+      return sendOutcome(result);
+  }
+  return "failed";
+}
+
 /** Queues `text` on the thread as the user, behind any running turn. */
-export async function sendToThread(ref: ScopedThreadRef, text: string): Promise<SendOutcome> {
-  return sendOutcome(
-    await runAtomCommand(appAtomRegistry, startComposerTurn, messageTurn(ref, text)),
-  );
+export async function sendToThread(
+  ref: ScopedThreadRef,
+  text: string,
+  id?: string,
+): Promise<SendOutcome> {
+  return sendTurn(messageTurn(ref, text), id);
 }
 
 /** The bold text an item starts with, or "" when it starts with anything else. */

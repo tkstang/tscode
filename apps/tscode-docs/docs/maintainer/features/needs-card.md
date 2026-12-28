@@ -47,6 +47,8 @@ know what A and B is."
 - **The newest stays after the user has written,** queued messages included, but goes quiet: readable, without buttons.
 - **The hand among a message's actions** shows its hidden needs again, and hides them. They come back without buttons. The copy button
   always gives the message as written.
+- **Open questions take the card's place.** While a thread has some in the [panel above the message box](needs-you-panel.md), its newest
+  needs hide as well, and the faint line reads **Needs you, above the message box**. The panel's rows are this card's.
 - **Hiding never moves what is being read.** Needs on the screen when a newer reply replaces them keep their size, with controls that do
   nothing, until their message is out of sight or the user is back at the end of the chat. In a page loaded later they are hidden from
   the start.

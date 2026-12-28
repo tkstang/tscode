@@ -68,6 +68,22 @@ Nothing is sent before that. A button shows the option's name when the reply giv
 
 Only the newest **Needs you** in a thread shows. To see an older one again, point at its message and click the hand among the actions below it.
 
+## Answer the questions above the message box
+
+An agent can leave a question open and go on working. It shows above the thread's message box until you deal with it, however far the chat has moved on.
+
+1. Pick an answer for each question you want to deal with, or type your own. Click a pick again to take it back.
+2. Click **Send**. Your answers go to the thread as one message from you, with each question quoted, and those questions close.
+
+- Click the panel's heading to fold it to one line. It stays folded in that thread, also when a new question arrives.
+- To close a question without an answer, click its ✕. The agent isn't told. **Undo** shows for a few seconds.
+- If a question changes after you picked, the panel says so and your pick is gone.
+- A thread that leads others also has a line such as **3 more in its threads**. Open it to answer them there. Each answer goes to the thread that asked.
+- A thread with an open question stays in **Needs you**, even when you settle it.
+- When Switchboard can't be reached, the list is dimmed and shows when it was last read.
+
+This needs Switchboard's address and token in **Settings → Custom T3 → Home**.
+
 ## Answer without opening the thread
 
 1. In the regular sidebar, click the mark at the end of an **Input** or **Approval** row. A box opens beside it with the latest reply and the question or approval.
@@ -111,7 +127,7 @@ Find them under **Every Space** in the **Filters** menu, or in **Settings → Cu
 
 - A sent answer can't be undone.
 - A thread with a plan ready doesn't list here. It stays in its place.
-- Snoozed and settled threads stay in their own sections, even when they wait. A new question can wake a snoozed one.
+- Snoozed and settled threads stay in their own sections, even when they wait. A new question can wake a snoozed one. A settled thread with a question above its message box lists in **Needs you**.
 - **Blocked** reads English wording and can be wrong both ways. Old threads count too, so the first look may list many.
 - **Boring sidebar (group by project)**, in **Settings → Labs**, has neither section.
 

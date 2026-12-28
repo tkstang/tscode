@@ -44,6 +44,9 @@ sets nothing. Requests send no cookies or referrer and refuse redirects, so the 
 follows one. `homeReader.logic.ts` holds parsing, placement, hiding and the notes;
 `homeInbox.logic.ts` ranks its rows with T3's own, so both kinds share the held list and the filter.
 
+The same endpoint and token also read and close the questions agents leave open, from another route and with its own reader:
+[needs-you-panel.md](needs-you-panel.md).
+
 ## Known gaps
 
 - A newly saved token is used on the next poll, up to 15 s later.
