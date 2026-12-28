@@ -40,6 +40,7 @@ to check after an update. Read the page before changing the feature, and change 
 - [Calm sidebar](sidebar-calm.md) - Calm and Zen rows, and status marks that can be clicked.
 - [Sorting and folding the sidebar](sidebar-sort.md) - Orders for the list, and folding every group at once.
 - [Sidebar icons](sidebar-icons.md) - The order of the icons at the bottom, and which ones are in the More menu.
+- [Header logo](header-logo.md) - The TS logo at the top of the sidebar, and its color.
 - [Nested threads](thread-nesting.md) - Threads listed under the thread that started them, and dragging them in and out.
 - [Captains](captains-list.md) - The hat in the footer that lists coordinating threads with their reports.
 - [Metas in the sidebar](metas-view.md) - Only the threads that belong to Metas, by Meta or in their groups.

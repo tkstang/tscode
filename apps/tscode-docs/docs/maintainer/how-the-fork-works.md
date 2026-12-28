@@ -42,9 +42,8 @@ service if you enable it. The T3 server stays unchanged.
   conflicts. A test that needs upstream's private setup may stay.
 - **T3's own name and links stay.** This frontend runs inside the official app, so there is no rebranding. Only
   a link that would send a problem in the fork to upstream is wrong here. The one exception is
-  the sidebar's header, where Thomas asked for the TS logo in place of T3's (2026-12-28, `tkstang/header-logo`). Its color is
-  the `--ts-logo` token in `index.css`, or the text color, as Settings → Custom T3 → Sidebar → Logo says. T3's
-  mark stays wherever it means T3, such as tool activity and Wrapped.
+  the sidebar's header, where Thomas asked for the TS logo in place of T3's ([Header logo](features/header-logo.md)).
+  T3's mark stays wherever it means T3, such as tool activity and Wrapped.
 - **English only.** New text isn't translated, because regenerating the catalogs would conflict with every
   nightly. The i18n check fails as a result, and that is accepted.
 - **This repository is public.** Keep private names, machine addresses and accounts out of pages, tests and
