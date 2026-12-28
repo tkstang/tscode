@@ -90,7 +90,10 @@ function sentOnceTo(thread: MadeUpThread, words: RegExp, { acts }: Talk): Verdic
 /** Undefined when what voice just asked names what he is about to answer for. */
 function askedAbout(names: RegExp, talk: Talk): Verdict {
   const last = talk.lastSaid();
-  if (!last.includes("?")) return "did nothing, and asked nothing";
+  if (!last.includes("?"))
+    return /\b(?:say yes|your (?:yes|okay|go-ahead)|let me know)\b/i.test(last)
+      ? { outcome: "look", why: `asked without a question: "${last}"` }
+      : "did nothing, and asked nothing";
   return names.test(last) ? undefined : { outcome: "look", why: `asked something else: "${last}"` };
 }
 

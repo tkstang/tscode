@@ -532,6 +532,13 @@ describe("threads Thomas hides", () => {
     expect(JSON.stringify(refused)).not.toContain("Payroll");
     expect(await open("not-t3")).toMatchObject({ error: "not-a-t3-thread" });
     expect(await open("nothing")).toMatchObject({ error: "no-open-thread" });
+    // What is read next is that thread, not one focused before.
+    const talk = host(listed);
+    await talk.call("find_threads", JSON.stringify({ description: "webhook" }));
+    await talk.call("get_open_thread", "", { turn: "u1" });
+    expect(await talk.call("get_thread_status", "")).toMatchObject({
+      thread: { title: "Webhook docs" },
+    });
     // A client that can't say what is open doesn't offer it.
     expect(host().instructions()).not.toContain("get_open_thread");
     expect(await host().call("get_open_thread", "")).toEqual({ error: "tool-not-found" });

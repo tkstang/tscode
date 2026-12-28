@@ -88,7 +88,8 @@ export interface AttentionResult {
     readonly finished: number;
     readonly working: number;
   };
-  readonly coverage: Coverage;
+  /** Left out when full: voice read it out, though told not to. */
+  readonly coverage?: Exclude<Coverage, "full">;
   /** Present unless coverage is full: speak it. */
   readonly coverageSentence?: string;
 }
@@ -218,7 +219,7 @@ export function getAttention(
       ).length,
       working: items.filter((item) => item.kind === "working").length,
     },
-    coverage,
+    ...(coverage === "full" ? {} : { coverage }),
     ...(sentence === undefined ? {} : { coverageSentence: sentence }),
   };
   if (shownStated.length > 0)

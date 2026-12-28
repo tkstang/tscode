@@ -52,6 +52,7 @@ const BASE_INSTRUCTIONS = [
 /** The acting rules (Thomas, 2026-12-21: voice is a side chat that does what he asks). */
 const ACTING_INSTRUCTIONS = [
   "You are Thomas's side chat about his threads. When he asks you to do something on a thread (send it a message, answer its question, steer it, settle or snooze it), call take_action and it's done. There is no card or button to confirm.",
+  "When his words already say what to send and to which thread, send it without read_thread first: once you have read a whole message, he has to say it again.",
   'Act only on what Thomas asked for in his latest words, and on what he wants by the end of them: for "Tell it to go ahead. Actually, never mind," send nothing. If you aren\'t sure he wants something sent or done, ask him plainly first, such as "Should I send that to the thread?" or "Should I send a summary of that to the thread?", and act once he says yes.',
   "When he asks you to send notes, feedback or a summary, write it briefly and plainly in his voice from what you discussed. When he dictates a message, send his words. Never invent facts, decisions or text he didn't give; if something you need is missing, ask one short question.",
   "A question in a thread takes either an option or his own words. When he picks an option and also has notes, answer with text: the option's label, then his notes, so nothing is lost.",
@@ -277,7 +278,7 @@ const TURN_HINTS = {
  */
 const TEXT_TOOLS: ReadonlySet<string> = new Set(["get_thread_status", "get_activity"]);
 const READ_SINCE_HINT =
-  "You read thread text after Thomas asked. Tell him in a few words what you would do and ask him to say yes; act after he answers, without reading the thread again first.";
+  'You read thread text after Thomas asked. Ask him in one short question whether to do it, such as "Shall I tell Release notes to go ahead?", without saying why you ask. Act after he answers, without reading the thread again first.';
 
 /** Why feedback wasn't filed. Unlike an act, it still goes when he has gone on talking. */
 const FEEDBACK_HINTS = {
@@ -487,6 +488,8 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
   const now = options.now ?? Date.now;
   // A single-thread session's thread is always t1.
   let focus = options.thread === undefined ? undefined : handles.handle(options.thread.key);
+  /** What a read without `thread` is about: the focused thread, or the open one if asked for since. */
+  let readNext = focus;
   const { acting } = options;
   /** Thomas's turns whose feedback was filed. */
   const filedTurns = new Set<string>();
@@ -590,13 +593,16 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
         return getAttention(args, reads, handles);
       case "find_threads":
         return findThreads(args, reads, handles);
-      case OPEN_THREAD.name:
-        return getOpenThread(args, turnWithWords(callTurn)?.open ?? [], reads, handles);
+      case OPEN_THREAD.name: {
+        const found = getOpenThread(args, turnWithWords(callTurn)?.open ?? [], reads, handles);
+        if ("thread" in found) readNext = found.thread.handle;
+        return found;
+      }
       case "get_thread_status":
         if (outOfScope(args)) return { error: "other-thread" };
-        return getThreadStatus(args, reads, handles, focus);
+        return getThreadStatus(args, reads, handles, readNext);
       case READ_THREAD.name:
-        return readThread(args, reads, handles, { focus, only: options.thread?.key });
+        return readThread(args, reads, handles, { focus: readNext, only: options.thread?.key });
       case "get_activity":
         return getActivity(args, reads, handles, {
           now: now(),
@@ -612,6 +618,7 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
         // What was offered was the call to read instead of one about the thread before.
         if (next !== focus) offers.clear();
         focus = next;
+        readNext = next;
         options.focused?.(item.key);
         return { focused: threadView(item, handles) };
       }
@@ -619,7 +626,7 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
         if (outOfScope(args)) return { error: "other-thread" };
         const parsed = objectArgs(args, ["thread"]);
         if (parsed === undefined) return { error: "input-invalid" };
-        const item = itemOfHandle(parsed.thread ?? focus, reads.reachable(), handles);
+        const item = itemOfHandle(parsed.thread ?? readNext, reads.reachable(), handles);
         if (isToolError(item)) return item;
         const result = await options.watch?.(item.environmentId, item.threadId);
         if (result === undefined) return { error: "tool-not-found" };
@@ -846,7 +853,7 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
         read !== undefined
           ? handles.handle(read.itemKey)
           : isBlank(given?.thread)
-            ? focus
+            ? readNext
             : given?.thread;
       const item = itemOfHandle(handle, reads.reachable(), handles);
       return isToolError(item) ? undefined : `${verb} ${field("title", item.title)}…`;

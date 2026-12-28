@@ -285,7 +285,7 @@ never an exception.
 | `get_thread_status`     | yes        | yes        | Status, open question, how the last 3 messages begin, up to the last reply                                                      |
 | `read_thread`           | yes        | yes        | A recent message in full, or a text file one names, a part at a time                                                            |
 | `get_activity`          | yes        | yes        | A recap of a time window, up to 48 hours                                                                                        |
-| `focus_thread`          | yes        | no         | Makes one thread the default for later status reads and earlier calls                                                           |
+| `focus_thread`          | yes        | no         | Makes one thread the default for later reads and earlier calls; for reads, `get_open_thread` does too                           |
 | `watch_thread`          | yes        | yes        | Says later when the work a thread has under way stops                                                                           |
 | `get_past_conversation` | yes        | yes        | An earlier conversation on this device, this thread's own first; another is only named until Thomas says yes                    |
 | `stay_silent`           | yes        | yes        | Ends the response with nothing said and no follow-up, for words not meant for voice                                             |

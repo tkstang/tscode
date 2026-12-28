@@ -52,7 +52,7 @@ const HELP = `Speaks ${cases.length} requests to voice about made-up threads, an
       The real model. It costs money, so it needs a cap for this run, one for all runs in the ledger
       together, and one key source. The caps hold by this test's own high estimates: OpenAI isn't
       told of them, and its bill is what counts.
-        --endpoint-file <file> --token-file <file>   voice's own key endpoint, 30 sessions a day for all devices
+        --endpoint-file <file> --token-file <file>   voice's own key service (its address without /voice/session-key), 30 sessions a day for all devices
         --openai-key-env <NAME>                      an OpenAI key in this environment variable
 
   --only <id,id>   only these: ${cases.map(({ id }) => id).join(", ")}
