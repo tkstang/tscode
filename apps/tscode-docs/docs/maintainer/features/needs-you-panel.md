@@ -19,11 +19,17 @@ conversations. T3 stays the only place where the answer is said.
 
 ## Behavior
 
-- **Above the message box, open on a computer** and folded to one line on a narrow window (D7). Folding is remembered per thread on the
+- **Joined to the top of the message box, as T3's own question is** (dec_xwfosgnisjns). Thomas found the first version, a card of its own, too busy. He
+  wanted all of its information kept and a clearer order: one line with **Needs you**, the kind and the time, then the question in bold, its background, and
+  the options as a list. The reason for a recommendation stands with its option. The indigo line shows that it isn't T3's question.
+- **Several show as a full list or one at a time, as the user chooses** (dec_5mmbw6tttxbl). One at a time works like T3's question: a pick goes on to the next one
+  without an answer, and the arrows go back and forth. The choice is per device. A narrow window always shows one at a time, as the phone will.
+- **Open on a computer** and folded to one line on a narrow window (D7). Folding is remembered per thread on the
   device, also when only the threads under it need something. A new question changes the count and never unfolds the panel.
 - **Picks gather, and one Send sends them** (D8), as the user's own message, with each question quoted above its answer. The message box
   and what is typed there stay as they are.
 - **A pencil opens the field for own words,** as on the card (dec_bqrbdi5t7453). At first each question had an open field, which Thomas found too much.
+- **Send takes every pick of the panel,** also those in the folded part for a lead's threads. The count beside it names those, so nothing goes out unseen.
 - **First the message, then the close.** A question closed without its message would be lost, so a failed or unconfirmed message closes
   nothing. A failed close is tried again, also after a restart, and never sends the message again.
 - **The same answers to the same questions are one message to T3,** whatever window or repeat they come from: its ID is made from them, and
@@ -50,7 +56,8 @@ conversations. T3 stays the only place where the answer is said.
   that isn't loaded, or whose machine is offline, is never taken for gone.
 
 Agent calls, not decided by Thomas: the eight seconds and the minute above; the order within the panel (what work waits on, then the
-quickest, then the oldest); a question without options offers Yes, Done or Looks good, as the card does.
+quickest, then the oldest); a question without options offers Yes, Done or Looks good, as the card does; the full list is where several start; while one shows at a
+time, all of them take the room of the tallest, so the arrows stay under the pointer; after the last answer the focus goes to Send.
 
 ## How it works
 
@@ -63,6 +70,12 @@ quickest, then the oldest); a question without options offers Yes, Done or Looks
   clear the entry first.
 - `markOpenQuestions` puts the questions on the client's thread shell, as `markReplyAsk` does for the text lines
   ([reply-asks.md](reply-asks.md)), so the sidebar, the Inbox, the switcher and Home need no rules of their own.
+- `ChatComposer` takes the panel as `topPanel` and puts it in its banner dock, above T3's own question. `ComposerBanner` gives it its surface in every theme. While T3's question is open below it, the panel
+  scrolls within a smaller height, so that the buttons of both stay in the window.
+- The one that shows is held by its ID from the first moment. Were it always the first without an answer, one letter of an answer would replace it. A pick's
+  timer checks again that the same question still shows with a pick.
+- `QuestionItem.tsx` has the parts of one question, which `NeedsYouPanel.tsx` puts together for both views. `WriteInField` and T3's `OptionRadio` are shared with
+  the card and with T3's question.
 - `answers.ts` holds the picks outside React, so closing a pane mid-send loses nothing.
 - `deletedThreads.ts` in client-runtime keeps which threads a server said were deleted since the page loaded.
 - Parsing, order, the message and the marks are in `packages/tscode-shared/src/mobileSpaces/openQuestions.logic.ts`, for the phone too.

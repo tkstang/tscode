@@ -15,6 +15,7 @@ import {
   parseQuestions,
   questionChoices,
   questionsUrl,
+  recommendationReason,
   recommendedOption,
   threadsUnder,
 } from "./openQuestions.logic.ts";
@@ -108,6 +109,14 @@ it("marks a recommended option only where the recommendation starts with its nam
   expect(recommended("Monday evening.")).toBe("Monday evening");
   expect(recommended("Not Friday")).toBeNull();
   expect(recommended("Fridays are full")).toBeNull();
+  const reason = (recommendation: string) =>
+    recommendationReason(read(raw("q", { options, recommendation }))[0]!);
+  expect(reason("monday, since the shop is open")).toBe("Since the shop is open");
+  expect(reason("Monday evening.")).toBeNull();
+  expect(reason("Monday - then we know")).toBe("then we know");
+  expect(reason("Monday: -30% visitors")).toBe("-30% visitors");
+  expect(reason("Monday, iOS ships then")).toBe("iOS ships then");
+  expect(reason("Not Friday")).toBeNull();
   expect(questionChoices(read(raw("q", { kind: "do" }))[0]!)).toEqual([
     { name: "Done", detail: null },
   ]);

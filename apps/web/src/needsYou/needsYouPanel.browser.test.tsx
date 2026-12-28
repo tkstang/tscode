@@ -27,6 +27,7 @@ import { openApp } from "../../test/openApp";
 import { useThreadNestingStore } from "../components/sidebar/nesting/threadNestingStore";
 import { setSidebarSort } from "../components/sidebar/sort/sidebarSortStore";
 import { writeHomeReaderSettings } from "../components/home/homeReader";
+import { setOneAtATime } from "./panelView";
 
 // The socket is the only fake layer.
 // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- the same fake as upstream's ChatView browser tests, which its config exempts by name
@@ -125,9 +126,9 @@ it("answers go out as one quoted message, and only then close their questions, o
     .element(page.getByRole("button", { name: /^Show what it needed/ }))
     .toBeInTheDocument();
 
-  await inPanel("Monday (recommended)").click();
+  await inPanel(/^Monday Recommended When the shop is open\./).click();
   await inPanel("Done").click();
-  await expect.element(page.getByText("2 answers, as your own message")).toBeVisible();
+  await expect.element(page.getByText("2 of 2 answered")).toBeVisible();
 
   // One changed since the last look: nothing goes out, and its pick is gone.
   server.questions = [{ ...server.questions[0]!, revision: 2 }, server.questions[1]!];
@@ -210,15 +211,18 @@ it("a lead's thread shows what is under it, folded, and answers the thread that 
   expect(panel()!.querySelectorAll("button")).toHaveLength(1);
   await inPanel("Needs you 1 in its threads").click();
   // Folded again, it stays so when the lead gets a question of its own.
-  await inPanel("Needs you 1 in its threads").click();
+  await inPanel("Fold the questions").click();
   server.questions = [...server.questions, question("own", "lead")];
   lookAgain();
-  await expect.poll(() => panel()!.innerText).toContain("Needs you · 1");
+  await expect.poll(() => panel()!.innerText).toContain("Question own?");
   expect(panel()!.querySelectorAll("button")).toHaveLength(1);
   await inPanel(/^Needs you/).click();
   await inPanel("1 more in its threads").click();
   expect(panel()!.innerText).not.toContain("Question e?");
   await inPanel("Near").click();
+  // Folded, its answer still goes along, so the panel says so.
+  await inPanel("1 more in its threads").click();
+  await expect.element(page.getByText("1 answered in its threads")).toBeVisible();
   await inPanel("Send").click();
   await expect.poll(sent).toEqual([["child", "> Question c?\n\nNear"]]);
   await expect.poll(() => server.closes.map(({ id }) => id)).toEqual(["c"]);
@@ -238,10 +242,7 @@ it("keeps the last list while Switchboard doesn't answer, folds per thread, and 
   lookAgain();
   await expect.element(page.getByText(/^From \d/)).toBeVisible();
 
-  await page
-    .elementLocator(panel()!)
-    .getByRole("button", { name: /^Needs you · 1/ })
-    .click();
+  await inPanel("Fold the questions").click();
   await expect.poll(() => panel()!.querySelector("[role=list]")).toBeNull();
   // A new question changes the count and unfolds nothing.
   server.failReads = false;
@@ -255,14 +256,14 @@ it("keeps the last list while Switchboard doesn't answer, folds per thread, and 
     .getByRole("button", { name: /^Needs you · 2/ })
     .click();
   await inPanel("Dismiss this question").first().click();
-  await expect.poll(() => panel()!.innerText).toContain("Needs you · 1");
+  await expect.poll(() => panel()!.innerText).not.toContain("Needs you · 2");
   await page.getByRole("button", { name: "Undo" }).click();
   await expect.poll(() => panel()!.innerText).toContain("Needs you · 2");
   expect(server.closes).toEqual([]);
 
   // In the user's own words, over what was picked.
   expect(panel()!.querySelector("input")).toBeNull();
-  await inPanel("Write in").first().click();
+  await inPanel("In your own words").first().click();
   await userEvent.keyboard("Neither, wait");
   await inPanel("Send").click();
   const message = ["kept", "> Question k?\n\nNeither, wait"];
@@ -333,6 +334,84 @@ it("dismisses the questions of a thread only when its own record says it is gone
     "unknown",
     "offline",
   ]);
+});
+
+it("shows several one at a time when the user wants that, and always in a narrow window", async () => {
+  setOneAtATime(false);
+  using _view = { [Symbol.dispose]: () => setOneAtATime(false) };
+  using _environment = installFakeEnvironment([threadWithHistory("many", 1)], {
+    acceptCommands: true,
+  });
+  const options = [{ name: "Left" }, { name: "Right" }];
+  using server = standIn([
+    question("a", "many", { options }),
+    question("b", "many", { options, background: "Long. ".repeat(80) }),
+    question("c", "many", { options }),
+  ]);
+  await page.viewport(1200, 1000);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/many`);
+  const shown = () => (panel()?.innerText.match(/Question \w\?/g) ?? []).join(" ");
+  await expect.poll(shown).toBe("Question a? Question b? Question c?");
+
+  await inPanel("Show one at a time").click();
+  await expect.poll(shown).toBe("Question a?");
+  expect(panel()!.innerText).toContain("1 of 3");
+  // Own words on the first one stay on it while they are typed.
+  await inPanel("In your own words").click();
+  await userEvent.keyboard("No, wait");
+  expect(shown()).toBe("Question a?");
+  expect(panel()!.querySelector("input")!.value).toBe("No, wait");
+  await userEvent.keyboard("{Escape}");
+  // The arrows stay where they are, whatever a question holds.
+  const next = () => panel()!.querySelector<HTMLElement>('[aria-label="Next question"]')!;
+  const top = next().getBoundingClientRect().top;
+  next().focus();
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(shown).toBe("Question b?");
+  expect(document.activeElement).toBe(next());
+  // At the end that arrow is off, so the other one has the focus.
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(shown).toBe("Question c?");
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("Previous question");
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(shown).toBe("Question b?");
+  expect(next().getBoundingClientRect().top).toBe(top);
+
+  // A pick goes on to the next one without an answer, round to the first.
+  const option = () =>
+    panel()!.querySelector<HTMLElement>('[role="listitem"]:not([inert]) button[aria-pressed]')!;
+  // Taken back at once, it goes nowhere: the pencil still opens on this one.
+  option().click();
+  option().click();
+  await inPanel("In your own words").click();
+  await userEvent.keyboard("Later");
+  expect(shown()).toBe("Question b?");
+  await userEvent.keyboard("{Escape}");
+  option().focus();
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(shown).toBe("Question c?");
+  expect(document.activeElement).toBe(option());
+  await inPanel("In your own words").click();
+  await userEvent.keyboard("Neither{Enter}");
+  await expect.poll(shown).toBe("Question a?");
+  // One that closes elsewhere leaves the others where they are.
+  server.questions = server.questions.filter(({ id }) => id !== "b");
+  lookAgain();
+  await expect.poll(() => panel()!.innerText).toContain("1 of 2");
+  await inPanel("Right").click();
+  // With all of them answered it stays, and Enter sends.
+  await expect.poll(() => document.activeElement?.textContent).toBe("Send");
+  expect(shown()).toBe("Question a?");
+
+  await inPanel("Show the full list").click();
+  await expect.poll(shown).toBe("Question a? Question c?");
+  await page.viewport(420, 900);
+  // Folded to one line there, until the user opens it.
+  await inPanel(/^Needs you · 2/).click();
+  await expect.poll(shown).toMatch(/^Question [ac]\?$/);
+  expect(panel()!.querySelector('[aria-label="Show the full list"]')).toBeNull();
+  await inPanel("Send").click();
+  await expect.poll(sent).toEqual([["many", "> Question a?\n\nRight\n\n> Question c?\n\nNeither"]]);
 });
 
 it("asks nobody without an address and a token", async () => {

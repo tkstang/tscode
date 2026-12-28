@@ -4515,14 +4515,6 @@ export default function ChatView(props: ChatViewProps) {
                         "in-data-[mobile-composer-route-transition=true]:[view-transition-name:t3-mobile-composer]",
                     )}
                   >
-                    {/* custom: (tkstang/needs-you-panel) */}
-                    <NeedsYouPanel
-                      threadRef={isServerThread ? activeThreadRef : null}
-                      reply={
-                        composerMounted && canOperateThread ? needsReply(routeThreadRef) : null
-                      }
-                      onOpenThread={onOpenRelatedThreadStable}
-                    />
                     <ChildThreadApprovals
                       threadRef={activeThreadRef}
                       onOpenThread={onOpenRelatedThreadStable}
@@ -4563,6 +4555,14 @@ export default function ChatView(props: ChatViewProps) {
                             ) : null}
                             {!composerMounted ? null : (
                               <ChatComposer
+                                // custom: (tkstang/needs-you-panel)
+                                topPanel={
+                                  <NeedsYouPanel
+                                    threadRef={isServerThread ? activeThreadRef : null}
+                                    reply={canOperateThread ? needsReply(routeThreadRef) : null}
+                                    onOpenThread={onOpenRelatedThreadStable}
+                                  />
+                                }
                                 onPromptEdit={prepareWorktreeOnEdit}
                                 canOperateThread={canOperateThread}
                                 reportedModelSelection={reportedModelSelection}

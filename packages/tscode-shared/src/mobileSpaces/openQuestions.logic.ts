@@ -130,6 +130,21 @@ export function recommendedOption({ options, recommendation }: OpenQuestion): st
   return named.sort((a, b) => b.length - a.length)[0] ?? null;
 }
 
+/** Why an agent recommends that option, without its name, to show beside it. Null when it says no more. */
+export function recommendationReason(question: OpenQuestion): string | null {
+  const name = recommendedOption(question);
+  if (name === null) return null;
+  const rest = question.recommendation!.trim().slice(name.trim().length);
+  // Only what parts it from the name: "GPU: -30% latency" keeps its minus.
+  const [parting] = /^\s*(?:([,.:;!])\1*|[–—]|-(?=\s))?\s*/u.exec(rest)!;
+  const reason = rest.slice(parting.length);
+  if (reason === "") return null;
+  // "Monday, since the shop is open" goes on as a sentence of its own. "iOS" stays as it is.
+  return parting.trim() === "," && /^\p{Ll}+(?=\s)/u.test(reason)
+    ? reason[0]!.toUpperCase() + reason.slice(1)
+    : reason;
+}
+
 const USUAL_ANSWERS: Readonly<Record<NeedKind, string | null>> = {
   approve: "Yes",
   do: "Done",

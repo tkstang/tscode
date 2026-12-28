@@ -70,12 +70,13 @@ Only the newest **Needs you** in a thread shows. To see an older one again, poin
 
 ## Answer the questions above the message box
 
-An agent can leave a question open and go on working. It shows above the thread's message box until you deal with it, however far the chat has moved on.
+An agent can leave a question open and go on working. It joins the top of the thread's message box until you deal with it, however far the chat has moved on.
 
-1. Pick an answer for each question you want to deal with, or click the pencil (**Write in**) to write your own. Click a pick again to take it back.
+1. Pick an answer for each question you want to deal with, or click **In your own words** to write one. Click a pick again to take it back.
 2. Click **Send**. Your answers go to the thread as one message from you, with each question quoted, and those questions close.
 
-- Click the panel's heading to fold it to one line. It stays folded in that thread, also when a new question arrives.
+- **Several questions:** the button at the top right switches between the full list and one at a time. One at a time, a pick moves on to the next question, and the arrows go back and forth. This device remembers your choice. A narrow window always shows one at a time.
+- Click the arrow (**⌄**) at the top right to fold it to one line. It stays folded in that thread, also when a new question arrives.
 - To close a question without an answer, click its ✕. The agent isn't told. **Undo** shows for a few seconds.
 - If a question changes after you picked, the panel says so and your pick is gone.
 - A thread that leads others also has a line such as **3 more in its threads**. Open it to answer them there. Each answer goes to the thread that asked.

@@ -111,6 +111,7 @@ import { USAGE_LIMITS_COMMAND } from "@t3tools/shared/usageLimits";
 import {
   lazy,
   memo,
+  type ReactNode,
   Suspense,
   use,
   useEffect,
@@ -523,6 +524,8 @@ export interface ChatComposerHandle {
 }
 
 export interface ChatComposerProps {
+  /** Custom (tkstang/needs-you-panel): joins the top of the message box, above T3's own question. */
+  topPanel?: ReactNode;
   /** Runs on each edit of the message, but not of an answer to a question. */
   onPromptEdit: () => void;
   composerDraftTarget: ScopedThreadRef | DraftId;
@@ -5144,6 +5147,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         <ComposerBanner.Column>
           <ComposerBannerStack items={shelfItems} />
           <ReadAloudBar />
+          {props.topPanel}
           {showComposerTopDrawer ? (
             <ComposerBanner.Attachment>
               <ComposerBanner.Root data-chat-composer-top-drawer="true" variant="info">
