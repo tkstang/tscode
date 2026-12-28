@@ -38,7 +38,7 @@ conversations. T3 stays the only place where the answer is said.
   it started or delegated to and those the user nested there, at any depth. A detached one is not, and neither is a fork. The answer goes straight to the
   thread that asked, and the lead isn't told.
 - **A thread with an open question lists in Needs you,** with its kind and time. The Inbox orders by the quickest first, as before, and the
-  section in the regular sidebar stays newest send first ([needs-input.md](needs-input.md)). A settled thread lists too, unlike with other
+  section in the regular sidebar does too when the user picks that ([sidebar-sort.md](sidebar-sort.md)). A settled thread lists too, unlike with other
   requests: the question is still open. The questions take the place of the needs its last reply wrote as text, so nothing
   counts twice. **Not blocked on me** is gone while one is open, as it would hide a question that nobody closed.
 - **The text lines step aside** while the panel shows questions for the thread, and the hand among the message's actions shows them

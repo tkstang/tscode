@@ -441,7 +441,7 @@ import {
 } from "./sidebar/inbox/SidebarInbox";
 import { InboxFilters } from "./sidebar/inbox/InboxFilters";
 import { useInbox } from "./sidebar/inbox/useInbox";
-import { countInboxRequests } from "@tscode/shared/mobile-spaces/inboxSections";
+import { countInboxRequests, quickestNeedsFirst } from "@tscode/shared/mobile-spaces/inboxSections";
 import {
   SortableThreadRow,
   type SidebarProviderEntry,
@@ -849,7 +849,7 @@ function useSidebarThreads(input: {
       : THREAD_LIST_SETTLED_INITIAL_COUNT;
 
   // custom: hidden rows leave after partitioning, so observation and counts see them (tkstang/spaces-poc)
-  const scopedPartition = hideSidebarInboxRows(
+  const partitioned = hideSidebarInboxRows(
     partitionSidebarThreads({
       // custom: only the sections see the stand-in groups (tkstang/metas-view)
       threads: input.metaGroups
@@ -870,6 +870,13 @@ function useSidebarThreads(input: {
     input.inboxHiding,
     threadShellKey,
   );
+  // custom: Needs you can list the quickest first, as the Inbox does (tkstang/needs-you-panel)
+  const inNeedsOrder = (rows: readonly EnvironmentThreadShell[]) =>
+    sort.needs === "quickest" ? quickestNeedsFirst(rows) : rows;
+  const scopedPartition = {
+    ...partitioned,
+    needsInputThreads: inNeedsOrder(partitioned.needsInputThreads),
+  };
   // custom: the Space badges and status strip count every Space (tkstang/sidebar-attention).
   const everySpace = partitionEverySpace({
     threads,
@@ -906,7 +913,7 @@ function useSidebarThreads(input: {
     needsInputEnabled && (across?.needsInput === true || across?.blocked === true),
     scopedPartition.needsInputThreads,
     // custom: requests and blocked threads each have their own switch (tkstang/reply-asks)
-    everySpace.needsInputThreads.filter((thread) =>
+    inNeedsOrder(everySpace.needsInputThreads).filter((thread) =>
       // An open question is a request too (tkstang/needs-you-panel).
       thread.replyAsks && !thread.openQuestions
         ? across?.blocked === true

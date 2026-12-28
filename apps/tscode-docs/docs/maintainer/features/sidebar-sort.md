@@ -23,18 +23,20 @@ The **Sort and fold** button sits beside Filters (dec_j4uqo5idpwng).
 
 - **Sort threads by** Agent's last message, Your last message, Name or Your own order.
 - **Sort groups by** Recent activity, Name or Your own order.
+- **Sort Needs you by** Latest sent first, the default, or Quickest first. Thomas asked for both on 2026-12-28.
 - **Show groups**, on by default. Off lists every thread by itself, as T3 does without groups
   ([below](#a-list-without-groups)).
 - **Collapse all groups** and **Expand all groups**. Bulk send first put them in the Filters menu.
 - **Nest started threads**, and **Collapse** and **Expand all nested threads**, are in this menu too
   ([thread-nesting.md](thread-nesting.md)).
 
-Your own order is the default for both and is exactly the order the sidebar had before.
+Your own order is the default for threads and groups and is exactly the order the sidebar had before.
 
 - The choice orders the main list, which is every open thread not in another section, and the
   threads inside its groups. Groups stay above ungrouped threads.
-- **Other sections keep their order.** Needs you and Working list the latest send first (for
-  Working, dec_okkmikt65lmi of the `tscode` Meta). Pinned is arranged by hand, Snoozed lists the
+- **Other sections keep their order.** Working lists the latest send first (dec_okkmikt65lmi of the `tscode` Meta), and
+  Needs you has its own choice. Quickest first there is the Inbox's order without its headings: questions and approvals,
+  then by the time a thread's first need takes, then those that give none. Pinned is arranged by hand, Snoozed lists the
   next to wake and Settled pages by when a thread settled.
 - **Agent's last message** goes by when the agent last finished, since T3 sends no time for the message itself. A
   scheduled check that ended without a reply counts from the result before it, or from the thread's creation if there was none. A thread at its first work
@@ -44,7 +46,7 @@ Your own order is the default for both and is exactly the order the sidebar had 
   It counts those that are away in Working or Needs you, so the group keeps its place while one of them works.
 - Turning Show groups on or off clears the selection, since a selected thread can fold out of sight.
 - **Your last message** puts threads you never wrote in last.
-- **Dragging to reorder is off** in every section unless both are Your own order, and the menu says
+- **Dragging to reorder is off** in every section unless threads and groups are both in Your own order, and the menu says
   so. Dragging a thread out to the composer still works.
 - Jump keys, next and previous thread, and Shift-click ranges follow the order shown.
 - The [sidebar Inbox](sidebar-inbox.md) has an order of its own, with the same choices and Quickest first.

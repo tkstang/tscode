@@ -131,9 +131,14 @@ it("dates an agent's last message by its reply, not by a silent check or his own
 });
 
 it("reads each stored choice on its own", () => {
-  expect(decodeSidebarSort({ threads: "name", groups: "mine", hideGroups: 1 })).toEqual({
+  expect(
+    decodeSidebarSort({ threads: "name", groups: "mine", needs: "quickest", hideGroups: 1 }),
+  ).toEqual({
     threads: "name",
     groups: "own",
+    needs: "quickest",
     hideGroups: false,
   });
+  // Saved before the section had a choice.
+  expect(decodeSidebarSort({ threads: "name" }).needs).toBe("sent");
 });

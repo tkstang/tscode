@@ -100,6 +100,15 @@ export function inboxSectionsByTime<Row extends { readonly key: string }>(
   ];
 }
 
+/** Custom (tkstang/needs-you-panel): threads as the Inbox's Quickest first lists them, without its headings. */
+export const quickestNeedsFirst = (
+  threads: readonly EnvironmentThreadShell[],
+): readonly EnvironmentThreadShell[] =>
+  inboxSectionsByTime(
+    threads.map((thread) => ({ key: thread.id, thread })),
+    ({ thread }) => thread,
+  ).flatMap((row) => ("thread" in row ? [row.thread] : []));
+
 /** Custom (tkstang/list-order): Quickest first splits Blocked by time. The others order each section. */
 export const INBOX_SORTS = ["quickest", "recent", "mine", "name"] as const;
 export const InboxSort = Schema.Literals(INBOX_SORTS);

@@ -27,10 +27,11 @@ The **Sort and fold** button, beside **Filters**, has:
 
 - **Sort threads by**: Agent's last message, Your last message, Name or Your own order.
 - **Sort groups by**: Recent activity, Name or Your own order.
+- **Sort Needs you by**: Latest sent first, or Quickest first, which goes by how long the agent says you need.
 - **Show groups**: turn it off for one plain list, with no group headings. The threads stay in their groups, and the headings come back when you turn it on.
 - **Collapse all groups** and **Expand all groups**.
 
-Your own order is the default for both. Sorting applies to the main list, not to Needs you, Working, Pinned, Snoozed or Settled.
+Your own order is the default for threads and groups, and they apply to the main list only. Working, Pinned, Snoozed and Settled keep an order of their own.
 
 ## Nest threads
 

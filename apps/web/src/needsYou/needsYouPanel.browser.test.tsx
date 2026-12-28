@@ -25,6 +25,7 @@ import {
 } from "../../test/fakeEnvironment";
 import { openApp } from "../../test/openApp";
 import { useThreadNestingStore } from "../components/sidebar/nesting/threadNestingStore";
+import { setSidebarSort } from "../components/sidebar/sort/sidebarSortStore";
 import { writeHomeReaderSettings } from "../components/home/homeReader";
 
 // The socket is the only fake layer.
@@ -159,6 +160,7 @@ it("answers go out as one quoted message, and only then close their questions, o
 it("a lead's thread shows what is under it, folded, and answers the thread that asked", async () => {
   const child = `${ENVIRONMENT_ID}:child`;
   useThreadNestingStore.setState({ placed: { [child]: `${ENVIRONMENT_ID}:lead` } });
+  using _sort = { [Symbol.dispose]: () => setSidebarSort({ needs: "sent" }) };
   using _nesting = { [Symbol.dispose]: () => useThreadNestingStore.setState({ placed: {} }) };
   const settled = {
     settledOverride: "settled" as const,
@@ -173,7 +175,7 @@ it("a lead's thread shows what is under it, folded, and answers the thread that 
     { acceptCommands: true },
   );
   using server = standIn([
-    question("c", "child", { options: [{ name: "Near" }] }),
+    question("c", "child", { options: [{ name: "Near" }], time: "a few minutes" }),
     question("e", "else"),
   ]);
   await page.viewport(1200, 1000);
@@ -181,13 +183,20 @@ it("a lead's thread shows what is under it, folded, and answers the thread that 
   await expect.poll(panel).not.toBeNull();
   expect(panel()!.innerText).toContain("1 in its threads");
   // Settled, it still lists in Needs you, with what it takes.
+  const listed = () =>
+    [...document.querySelectorAll<HTMLElement>('li[data-sidebar-section="needsInput"]')].map(
+      (row) => row.dataset.threadItem,
+    );
+  const other = `${ENVIRONMENT_ID}:else`;
+  await expect.poll(listed).toEqual([child, other]);
+  // The section has an order of its own, and dragging in the main list stays on.
+  await page.getByRole("button", { name: "Sort and fold", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Quickest first" }).click();
+  await expect.poll(listed).toEqual([other, child]);
+  await userEvent.keyboard("{Escape}");
   await expect
-    .poll(() =>
-      [...document.querySelectorAll<HTMLElement>('li[data-sidebar-section="needsInput"]')].map(
-        (row) => row.dataset.threadItem,
-      ),
-    )
-    .toEqual(expect.arrayContaining([child, `${ENVIRONMENT_ID}:else`]));
+    .element(page.getByRole("button", { name: "Sort and fold", exact: true }))
+    .toBeVisible();
 
   // Settling by hand asks first, and does nothing without a yes.
   const row = document.querySelector<HTMLElement>(`[data-sidebar-row="${ENVIRONMENT_ID}:else"]`)!;

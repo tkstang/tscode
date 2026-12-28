@@ -10,10 +10,14 @@ export const THREAD_SORTS = ["recent", "mine", "name", "own"] as const;
 export const GROUP_SORTS = ["recent", "name", "own"] as const;
 export type ThreadSort = (typeof THREAD_SORTS)[number];
 export type GroupSort = (typeof GROUP_SORTS)[number];
+/** How the Needs you section orders its threads (tkstang/needs-you-panel). */
+export const NEEDS_SORTS = ["sent", "quickest"] as const;
+export type NeedsSort = (typeof NEEDS_SORTS)[number];
 
 export interface SidebarSort {
   readonly threads: ThreadSort;
   readonly groups: GroupSort;
+  readonly needs: NeedsSort;
   /** One plain list: every thread by itself, as if it had no group. */
   readonly hideGroups: boolean;
 }
@@ -27,13 +31,14 @@ export const THREAD_SORT_LABELS: Readonly<Record<ThreadSort, string>> = {
 
 /** Reads the stored choice field by field, so one bad value never resets the other. */
 export function decodeSidebarSort(stored: unknown): SidebarSort {
-  const { threads, groups, hideGroups } =
+  const { threads, groups, needs, hideGroups } =
     typeof stored === "object" && stored !== null
       ? (stored as Partial<Record<keyof SidebarSort, unknown>>)
       : {};
   return {
     threads: THREAD_SORTS.find((sort) => sort === threads) ?? "own",
     groups: GROUP_SORTS.find((sort) => sort === groups) ?? "own",
+    needs: NEEDS_SORTS.find((sort) => sort === needs) ?? "sent",
     hideGroups: hideGroups === true,
   };
 }

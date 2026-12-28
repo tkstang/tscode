@@ -20,6 +20,7 @@ import { setNestingEnabled, useThreadNestingStore } from "../nesting/threadNesti
 import {
   GROUP_SORTS,
   isOwnOrder,
+  NEEDS_SORTS,
   type SidebarSort,
   THREAD_SORT_LABELS,
   THREAD_SORTS,
@@ -28,6 +29,7 @@ import { setSidebarSort, useSidebarSortStore } from "./sidebarSortStore";
 
 // A group's newest thread can be at work, so its activity is more than an agent's message.
 const GROUP_SORT_LABELS = { ...THREAD_SORT_LABELS, recent: "Recent activity" };
+const NEEDS_SORT_LABELS = { sent: "Latest sent first", quickest: "Quickest first" };
 
 /** Custom (tkstang/sidebar-sort): the list's order, and folding every group or nested thread. */
 export function SidebarSortMenu(props: {
@@ -42,7 +44,7 @@ export function SidebarSortMenu(props: {
   const hideGroups = sort.hideGroups && !props.keepsGroups;
   const ownOrder = isOwnOrder(sort) && !hideGroups;
   const nesting = useThreadNestingStore((state) => state.enabled);
-  const choices = <K extends "threads" | "groups">(
+  const choices = <K extends "threads" | "groups" | "needs">(
     field: K,
     label: string,
     options: ReadonlyArray<SidebarSort[K]>,
@@ -97,6 +99,9 @@ export function SidebarSortMenu(props: {
               : "Dragging to reorder is off. Set both to Your own order to turn it on."}
           </p>
         )}
+        {/* custom: tkstang/needs-you-panel */}
+        <MenuSeparator />
+        {choices("needs", "Sort Needs you by", NEEDS_SORTS, NEEDS_SORT_LABELS)}
         <MenuSeparator />
         {/* custom: tkstang/list-order */}
         {props.keepsGroups ? null : (
