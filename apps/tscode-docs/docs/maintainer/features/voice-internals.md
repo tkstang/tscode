@@ -652,11 +652,35 @@ vp run check apps/web/src/components/voiceMode   # from the repository root: for
   no test.
 - **`gate`, `acts` and `proposals`** cover when an act is allowed, sent and refused.
 - **The browser test** covers the panel staying reachable above a dialog.
-- **Nothing tests** real audio, OpenAI, how the model follows its instructions, or the worklets inside a browser.
-  Those
-  need a live session. [voice.md](voice.md#updating-t3) lists what to check.
+- **No automated test** covers real audio, OpenAI, how the model follows its instructions, or the worklets inside a
+  browser. The next section checks the instructions by hand. The rest needs a live session: [voice.md](voice.md#updating-t3)
+  lists what to check.
 
 A live check uses Thomas's key and can act on real threads, so it needs their agreement and a scratch thread.
+
+### Asking the real model
+
+`evals/voice-mode` speaks 11 requests to the real model, with the shipped instructions, tools and gates, and made-up threads.
+A fake sender and launcher only record, so nothing can reach a thread. Each answer is judged by what voice did and by facts
+planted in the threads, never by its wording. Run it by hand on a Mac before a voice release. It costs money, so CI never does.
+
+```sh
+node evals/voice-mode/run.ts --dry-run    # scripted models, no service: proves the test itself, in half a minute
+node evals/voice-mode/run.ts --cap 2 --endpoint-file <file> --token-file <file>
+node evals/voice-mode/run.ts --cap 2 --openai-key-env OPENAI_API_KEY --model gpt-realtime-2.1-mini
+```
+
+- **The cap is required, and it is a limit.** A response is asked for only if it would fit at its dearest, about $0.40 late in
+  a session, so a run can stop that far below the cap. What every run cost adds up in `~/.local/state/t3-voice-eval/ledger.json`.
+- **A full run takes 9 sessions** of the key endpoint's 30 a day, which Thomas's own devices share. `--only` asks fewer,
+  `--repeat` asks each again. The model varies, so repeat a failure before changing an instruction for it.
+- **A known gap** is reported apart: "this one", when voice asks something back and he opens another thread before he answers
+  ([voice.md](voice.md#accepted-limits)).
+- **One difference from the app:** replies stop at 1,024 tokens, about 40 seconds of speech, so that the cap holds.
+- **It doesn't cover** echo, being cut off, noise, a real person's voice, the phone's rules, how T3's state becomes voice's
+  reads, or real sends.
+
+A new request goes in `cases.ts`, with a script that does it right and one the dry run must catch.
 
 ## When something goes wrong
 

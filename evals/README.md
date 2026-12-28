@@ -15,6 +15,8 @@ Write or run an eval when a change affects what a model sees or does: agent inst
 | [test-signal](test-signal/)               | Whether a cheap model running the test-signal check flags low-signal tests.                          |
 | [workflow-authoring](workflow-authoring/) | Whether a model writes a working workflow file from the `t3-workflows` skill alone.                  |
 
+This fork's own [voice-mode](../apps/tscode-docs/docs/maintainer/features/voice-internals.md#asking-the-real-model) speaks requests to voice and checks what it does.
+
 ## Run an eval
 
 1. Run `vp i` at the repo root.
