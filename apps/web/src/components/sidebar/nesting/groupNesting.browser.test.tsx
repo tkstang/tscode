@@ -390,6 +390,72 @@ it("lists an unpinned group inside a pinned one, in Pinned, without pinning it",
   await vi.waitFor(() => expect(new Set(sent())).toEqual(new Set(["thread.active.reorder"])));
 });
 
+it("lists an unpinned group in Pinned while one inside it is pinned, and moves it by that one", async () => {
+  localStorage.clear();
+  useGroupNestingStore.setState({
+    links: { models: "compute", disks: "compute", wires: "compute" },
+  });
+  const threads = [
+    row("open"),
+    pinned(row("m1", "Models"), "d"),
+    row("m2", "Models"),
+    pinned(row("t1", "Tools"), "h"),
+    pinned(row("d1", "Disks"), "p"),
+    row("w1", "Wires"),
+    row("c1", "Compute"),
+  ];
+  using _environment = installFakeEnvironment(threads, {
+    settings: { threadGroupsEnabled: true },
+    acceptCommands: true,
+  });
+  await page.viewport(1400, 1000);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/open`);
+  const inside = (...names: string[]) => [
+    "[compute]",
+    ...names.flatMap((name) =>
+      name === "models" ? ["  [models]", "  m1", "  m2"] : [`  [${name}]`, `  ${name[0]}1`],
+    ),
+    "c1",
+  ];
+  const tools = ["[tools]", "t1"];
+  await expect.poll(listed).toEqual([...inside("models", "disks", "wires"), ...tools, "open"]);
+  expect(headingOf("compute").dataset.sidebarRow).toBe("group:pinned:compute");
+  const choose = async (group: string, name: string) => {
+    await settled();
+    await page.getByRole("button", { name: `Group actions for ${group}` }).click({ force: true });
+    await page.getByRole("menuitem", { name, exact: true }).click();
+  };
+  const moved = () =>
+    dispatchedCommands().flatMap((command) =>
+      command.type === "thread.pin.reorder" ? [String(command.threadId)] : [],
+    );
+
+  // Only the pinned threads hold a place, so only they get keys, and nothing else is pinned.
+  await choose("Compute", "Move down");
+  await expect.poll(listed).toEqual([...tools, ...inside("models", "disks", "wires"), "open"]);
+  await expect.poll(() => moved().toSorted()).toEqual(["d1", "m1"]);
+  await settled();
+  const onTools = centerOf(headingOf("tools"));
+  const above = { ...onTools, y: onTools.y - 12 };
+  await dragTo(centerOf(headingOf("compute")), above);
+  await mouse("mouseReleased", above, false);
+  await expect.poll(listed).toEqual([...inside("models", "disks", "wires"), ...tools, "open"]);
+  await expect.poll(() => moved().toSorted()).toEqual(["d1", "d1", "m1", "m1"]);
+
+  // The pinned ones change places among themselves, and the heading stays where it is.
+  await choose("Models", "Move down");
+  await expect.poll(listed).toEqual([...inside("disks", "models", "wires"), ...tools, "open"]);
+  await expect.poll(moved).toHaveLength(6);
+  await settled();
+  expect(new Set(sent())).toEqual(new Set(["thread.pin.reorder"]));
+
+  // Without a pin inside it, all of it is back in the main list.
+  await choose("Models", "Unpin group");
+  await choose("Disks", "Unpin group");
+  await expect.poll(() => headingOf("compute").dataset.sidebarRow).toBe("group:active:compute");
+  expect(listed().slice(0, 2)).toEqual(tools);
+});
+
 it("a group held over another goes inside it, also from the main list into Pinned", async () => {
   localStorage.clear();
   useGroupNestingStore.setState({ links: { disks: "tools" } });

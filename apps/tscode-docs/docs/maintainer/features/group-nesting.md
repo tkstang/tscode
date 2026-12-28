@@ -25,7 +25,7 @@ that a topic is part of another. He chose the design from a clickable mockup on 
 - **An unpinned group can go inside a pinned one, and then lists in Pinned with it** (dec_cwx6ss76zh6q, 2026-12-26).
   Thomas couldn't put one inside a group whose threads he had pinned. This is only where it lists: nothing is pinned, its
   menu still says **Pin group**, and it returns to its place in the main list when taken out or when the outer group is
-  unpinned. A pinned group is only offered pinned ones.
+  unpinned. A pinned group is only offered groups in Pinned, or it would take the other one there.
 - **Hold a dragged heading over another group** for half a second and it goes inside when let go, as threads nest
   (dec_ydsgqv2b62lt). The other group's heading lights up and the drag says "Put inside …". A row or an inner heading
   means the group around it. Groups that **Put inside** wouldn't offer never light up; the drag says why when the group holds groups itself or only the dragged one is pinned. Moving on makes it a plain drag again.
@@ -50,7 +50,11 @@ that a topic is part of another. He chose the design from a clickable mockup on 
   itself as "Outer › Inner", for example once the outer group's own threads were settled. This also holds in a Space that lists only the
   inner group. That heading moves and drags like any other: the inner groups' threads stand in as its rows. A thread dropped on it
   joins the outer group, with "Move to …" as on an inner one.
-- **"Outer › Inner" is left for one case:** the inner group is pinned and the outer one isn't. While none of the outer group's threads
+- **While a group inside it is pinned, an unpinned outer group lists in Pinned,** with all that is in it (dec_babyrsjwf2eb, 2026-12-28). It
+  stands where the first pinned one inside does and moves by the pinned ones, which take the keys. It gets no pin: its menu still says
+  **Pin group**, and it is back in the main list once nothing inside is pinned. Before, each pinned inner group listed by itself as
+  "Outer › Inner". Thomas's CI and Models did, since each held a pinned thread and the group around them no longer had one.
+- **"Outer › Inner" is left for the Metas view,** where the groups are stand-ins. While none of the outer group's threads
   are loaded, its name isn't known, so the inner one lists by its own name alone.
 - **A new subgroup joins every Space that lists its outer group,** or its threads would leave those Spaces. **Put inside** changes no Space.
 - **Move up and Move down** change a group's place among its neighbors, inside or outside. They need Your own order,
@@ -73,6 +77,8 @@ that a topic is part of another. He chose the design from a clickable mockup on 
   leaves them out and `activeKeys` has them. Anything that asks a heading's section whether its group is pinned must
   also ask `outline.lent`. In Pinned, an outer group whose own threads are all away stands at their stored place, and
   its pinned inner groups stay before the lent ones.
+- It does the same for an unpinned outer group with a pinned one inside (`raised`), its own threads included. There `standing` has the
+  threads of the pinned inner groups, which `dropItems` lists right under the heading, before the group's own.
 - `nestDrop.ts` watches heading drags too. A lifted group moves others aside by its whole height, so the group in sight under
   the heading is the target, and the one dnd-kit has the drag over counts only above the gap. `outerChoices` decides both what
   the menu offers and what lights up.
@@ -90,7 +96,7 @@ that a topic is part of another. He chose the design from a clickable mockup on 
   stand in for threads that are away in Working. In a top-level move they must not: they hold no place in that list.
 - **An outer heading whose own threads are all in Needs you or Working takes no drops of the sorting** (a thread of an inner
   group can still join it) and is no neighbor for a move. It has no row to place anything beside.
-- One with no threads of its own in any section is in `standing`, with the threads of its inner groups. `dropItems` lists those as its
+- One of the main list with no threads of its own in any section is in `standing`, with the threads of its inner groups. `dropItems` lists those as its
   rows, `activeRows` has them, and `planGroupDrop` writes their order keys. The threads themselves still never sort.
   The first of them holds the heading's place, so a Move up or down that gives it another first inner group writes all of theirs, at
   that place. Else the heading would jump to where the new first one stands. Any other move writes only the moved group. Inner groups that the Space leaves out keep their keys.
@@ -103,6 +109,8 @@ that a topic is part of another. He chose the design from a clickable mockup on 
 - A thread in an inner group can't be reordered by dragging, or dragged out of all groups: use **Remove from group**.
 - Several selected threads can't be dropped on an inner group: use **Move to group**.
 - A group whose first thread moves away stands where its next one does, as with **Move to group**.
+- When every thread of the pinned inner groups is in Needs you or Working, an unpinned outer group is in the main list until one returns.
+- Dragging one of a raised group's own threads within the group pins it, as T3 does with any unpinned thread of a pinned group.
 - The phone lists the groups separately. The links are published in a [document of their own](mobile-spaces.md), which it
   doesn't read yet. [Another Mac](follow-spaces.md) can follow them.
 

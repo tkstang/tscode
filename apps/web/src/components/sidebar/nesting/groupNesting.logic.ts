@@ -158,8 +158,9 @@ export function nestGroups<T extends Grouped>(input: {
 }
 
 /**
- * Pinned and the main list, with the unpinned groups inside a pinned one lent to Pinned. They only
- * list there: they keep their own pins, order keys and place in the main list.
+ * Pinned and the main list, with the unpinned groups inside a pinned one lent to Pinned, and all of
+ * an unpinned group around a pinned one (`raised`). They only list there: they keep their own pins,
+ * order keys and place in the main list.
  */
 export function lendToPinned<T extends Grouped>(input: {
   readonly pinned: readonly T[];
@@ -169,14 +170,32 @@ export function lendToPinned<T extends Grouped>(input: {
   readonly away: readonly T[];
   /** Pinned in stored order, with those threads. */
   readonly places: readonly T[];
-}): { readonly pinned: readonly T[]; readonly active: readonly T[]; readonly lent: readonly T[] } {
+  /** Whether a group exists that has no thread in Pinned. Without it none is raised. */
+  readonly isKnown?: ((groupId: string) => boolean) | undefined;
+}): {
+  readonly pinned: readonly T[];
+  readonly active: readonly T[];
+  readonly lent: readonly T[];
+  readonly raised: ReadonlySet<string>;
+} {
   const { links, places } = input;
   const listed = new Set(input.pinned.map(({ group }) => group?.id));
   const outerIds = new Set([...listed, ...input.away.map(({ group }) => group?.id)]);
   for (const { group } of input.active) outerIds.delete(group?.id);
+  const raised = new Set(
+    input.pinned.flatMap(({ group }) => {
+      const outerId = group ? links[group.id] : undefined;
+      return outerId !== undefined && !outerIds.has(outerId) && input.isKnown?.(outerId)
+        ? [outerId]
+        : [];
+    }),
+  );
   const outerOf = ({ group }: T) => {
+    if (group && raised.has(group.id)) return group.id;
     const outerId = group ? links[group.id] : undefined;
-    return outerId !== undefined && outerIds.has(outerId) ? outerId : undefined;
+    return outerId !== undefined && (outerIds.has(outerId) || raised.has(outerId))
+      ? outerId
+      : undefined;
   };
   const lent = input.active.filter((thread) => outerOf(thread) !== undefined);
   const active = input.active.filter((thread) => outerOf(thread) === undefined);
@@ -185,10 +204,20 @@ export function lendToPinned<T extends Grouped>(input: {
   // Pinned inner groups before lent ones, whether their outer group has a thread here or not.
   for (const thread of [...input.pinned, ...lent]) {
     const outerId = outerOf(thread);
-    if (outerId === undefined || listed.has(outerId)) rows.push(thread);
+    // Its own threads follow below, at the place of the first pinned group inside.
+    if (thread.group && raised.has(thread.group.id)) continue;
+    if (outerId === undefined || listed.has(outerId) || raised.has(outerId)) rows.push(thread);
     else absent.set(outerId, [...(absent.get(outerId) ?? []), thread]);
   }
-  if (absent.size === 0) return { pinned: rows, active, lent };
+  const withRaised = (threads: readonly T[]) => {
+    const all = [...threads];
+    for (const outerId of raised) {
+      const at = all.findIndex(({ group }) => group && links[group.id] === outerId);
+      all.splice(at, 0, ...lent.filter(({ group }) => group?.id === outerId));
+    }
+    return { pinned: all, active, lent, raised };
+  };
+  if (absent.size === 0) return withRaised(rows);
   // With its own threads all away, an outer group still stands at their stored place.
   const placeOf = new Map(places.map((thread, index) => [thread, index]));
   const placed = rows.map((thread) => ({
@@ -200,7 +229,7 @@ export function lendToPinned<T extends Grouped>(input: {
     const at = placed.findIndex((other) => other.place > place);
     placed.splice(at < 0 ? placed.length : at, 0, { threads, place });
   }
-  return { pinned: placed.flatMap(({ threads }) => threads), active, lent };
+  return withRaised(placed.flatMap(({ threads }) => threads));
 }
 
 /**

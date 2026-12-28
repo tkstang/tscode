@@ -57,10 +57,10 @@ Drag a group's heading over another group and hold still until that group's head
 You can also use the group's menu (**⋯**, or right-click its heading): choose **Put inside** or **Take out of**. After each change, the notice has **Undo**. Groups go two levels deep, so a group that holds others can't go inside another.
 
 - **Move a thread into an inner group:** drag it onto the group's heading or one of its threads. The heading lights up and the drag says "Move to". Drag it onto another group to move it out again.
-- **Pinned groups:** a group that isn't pinned can go inside a pinned one. It lists in Pinned with it, but isn't pinned itself. A pinned group can only go inside another pinned one.
+- **Pinned groups:** a group that isn't pinned can go inside a pinned one. It lists in Pinned with it, but isn't pinned itself. When you pin a group inside one that isn't pinned, the whole outer group lists in Pinned until you unpin it. A pinned group can only be put inside another one in Pinned.
 - **Fold everything under a group:** Shift-click its heading.
 - **Move a group:** choose **Move up** or **Move down**, or drag an outer group. Both sorts must be **Your own order**.
-- The outer group keeps its heading while it has a group inside, also when all of its own threads are settled. A pinned group whose outer group isn't pinned lists by itself, with the outer name in front.
+- The outer group keeps its heading while it has a group inside, also when all of its own threads are settled.
 
 This is saved on this device, and [your other Macs can share it](spaces.md#share-spaces-between-your-macs). Your phone still lists the groups separately.
 

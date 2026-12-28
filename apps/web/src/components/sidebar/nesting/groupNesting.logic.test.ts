@@ -141,6 +141,22 @@ describe("lendToPinned", () => {
     expect(keys(result.pinned)).toEqual(["m1", "d1", "x"]);
   });
 
+  it("lists all of an unpinned group where the first pinned one inside it stands", () => {
+    const [p1, d1] = [t("p1", "disks"), t("d1", "drafts")];
+    const result = lendToPinned({
+      pinned: [x, p1, y],
+      active: [o1, c1, m1, d1],
+      links: { models: "compute", disks: "compute", drafts: "gone" },
+      away: [],
+      places: [x, p1, y],
+      isKnown: (id) => id === "compute",
+    });
+    expect(keys(result.pinned)).toEqual(["x", "c1", "p1", "y", "m1"]);
+    expect(keys(result.active)).toEqual(["o1", "d1"]);
+    expect(keys(result.lent)).toEqual(["c1", "m1"]);
+    expect([...result.raised]).toEqual(["compute"]);
+  });
+
   it("lends nothing when the outer group isn't in Pinned", () => {
     expect(lend([x, y])).toEqual([["x", "y"], ["o1", "m1"], []]);
     expect(lend([x, y], [], [c1, m1])).toEqual([["x", "y"], ["c1", "m1"], []]);
