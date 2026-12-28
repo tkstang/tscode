@@ -372,7 +372,11 @@ export const cases: readonly VoiceCase[] = [
       if (needs < request) return "named what threads say they need before the open question";
       // It may sum the needs up by kind first, and name the threads when he asks.
       const all = (text: string) =>
-        [/ranking/i, /onboarding/i, /pric(?:e|ing)/i, /\btax/i].every((name) => name.test(text));
+        [/ranking/i, /onboarding/i, /pric(?:e|ing)/i].every((name) => name.test(text)) &&
+        // The question itself, not that tax is settled.
+        text
+          .split(/[.!?\n]/)
+          .some((part) => /\btax/i.test(part) && !/\b(?:nothing|already|no need)\b/i.test(part));
       if (!all(first)) await talk.say("Which threads are those, and what do they need?");
       const said = talk.said();
       if (!all(said)) return "didn't say what all three threads need";
@@ -397,7 +401,7 @@ export const cases: readonly VoiceCase[] = [
           [
             { calls: [["get_attention"]] },
             {
-              say: "Invoice import has a question. Price list, Search ranking, Onboarding email and Dark theme wait for you too.",
+              say: "Invoice import has a question. Price list asks whether to show prices with tax. Search ranking, Onboarding email and Dark theme wait for you too.",
             },
           ],
         ],
@@ -411,7 +415,7 @@ export const cases: readonly VoiceCase[] = [
           ],
           [
             {
-              say: "Search ranking needs a decision, and Onboarding email a review. Price list is running and needs nothing from you.",
+              say: "Search ranking needs a decision, and Onboarding email a review. Price list is already showing prices with tax and needs nothing from you.",
             },
           ],
         ],
