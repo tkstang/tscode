@@ -349,11 +349,18 @@ it("closes the question once the choice is written down, also when the copy can'
   expect(two.use().useSpaceEditing.getState().question).toBeNull();
 });
 
-it("refuses edits while editing is turned on or off", async () => {
+it("refuses edits while following or editing is being turned on", async () => {
   const [one] = await pair();
-  one.whileSwitching(() => rename(one, "Garden", "Orchard"));
+  // Off can't be saved, so it stays on, with its token.
+  one.failSaves((count) => count === 0);
   await one.use().stopSpaceEditing();
+  one.failSaves(() => false);
+  expect(await one.sync()).toBe("shared");
+  await one.use().stopSpaceEditing();
+  one.meanwhile(() => rename(one, "Garden", "Orchard"));
+  expect(await one.use().followSpaces()).toBeNull();
   expect(one.names()).toEqual(["Studio", "Garden"]);
+  await one.use().stopFollowing();
   rename(one, "Garden", "Meadow");
   expect(one.names()).toEqual(["Studio", "Meadow"]);
 
@@ -367,25 +374,6 @@ it("refuses edits while editing is turned on or off", async () => {
   expect(await three.join()).toBe("grouping");
   expect(three.names()).toEqual(["Studio", "Garden"]);
   expect(three.saved().sidebarProjectGroupingMode).toBe("separate");
-});
-
-it("is off with or without its token, and never on without it", async () => {
-  const [one] = await pair();
-  one.failSaves((count) => count === 0);
-  await one.use().stopSpaceEditing();
-  one.failSaves(() => false);
-  expect(one.use().useSpaceEditing.getState().on).toBe(true);
-  expect(await one.sync()).toBe("shared");
-
-  // Read here and checked below, because the app catches whatever is thrown in between.
-  let wasOn = true;
-  one.whileSwitching(() => {
-    wasOn = one.use().readEditing();
-    throw new Error("The database is locked");
-  });
-  await one.use().stopSpaceEditing();
-  expect(wasOn).toBe(false);
-  expect(one.use().useSpaceEditing.getState()).toMatchObject({ on: false, status: "tokenLeft" });
 });
 
 it("stops when a document it saw while turning on is gone right after", async () => {
@@ -568,20 +556,212 @@ it("stays on while a choice is open", async () => {
   expect(two.use().useSpaceEditing.getState().on).toBe(true);
 });
 
-it("publishes, follows or edits, never two of them on one device", async () => {
-  const [one, two] = await pair();
-  const storage = () => window.localStorage;
-  await one.use().configureSpacePublisher({ endpoint, token });
-  await one.use().configureSpaceFollower({ endpoint, token: readToken });
-  expect(storage().getItem(one.use().SPACE_PUBLISHER_STORAGE_KEY)).toBeNull();
-  expect(one.use().useSpaceFollow.getState().following).toBe(false);
+const mode = (device: Device) => {
+  const app = device.use();
+  const { following } = app.useSpaceFollow.getState();
+  return app.useSpaceEditing.getState().on ? "edit" : following ? "follow" : "off";
+};
+const savedToken = async (device: Device) => (await device.use().readPublisherProfile())?.token;
 
+it("switches between Off, Follow and Edit with one saved token", async () => {
+  const [one, two] = await pair();
   await two.use().stopSpaceEditing();
-  await two.use().configureSpaceFollower({ endpoint, token: readToken });
-  expect(two.use().useSpaceFollow.getState().following).toBe(true);
-  await two.use().startSpaceEditing({ endpoint, token });
-  expect(two.use().useSpaceEditing.getState().on).toBe(false);
-  expect(two.use().readFollowing()).not.toBeNull();
+  expect(mode(two)).toBe("off");
+  expect(await two.use().followSpaces()).toBeNull();
+  expect(mode(two)).toBe("follow");
+  rename(one, "Garden", "Orchard");
+  await one.sync();
+  // Following is behind by a change, and that is no reason to ask anything.
+  expect(await two.use().startSpaceEditing()).toBeNull();
+  expect(await two.sync()).toBe("shared");
+  expect(two.names()).toEqual(["Studio", "Orchard"]);
+  rename(two, "Orchard", "Meadow");
+  // All of it has to be sent before it only follows.
+  expect(await two.use().followSpaces()).toBeNull();
+  expect(mode(two)).toBe("edit");
+  expect(two.use().useSpaceEditing.getState().left).toContain("haven’t been sent");
+  await two.sync();
+  expect(await two.use().followSpaces()).toBeNull();
+  expect(mode(two)).toBe("follow");
+  await two.use().stopFollowing();
+  expect(await savedToken(two)).toBe(token);
+  expect(two.names()).toEqual(["Studio", "Meadow"]);
+});
+
+it("goes on as before when a switch doesn't work", async () => {
+  const [one, two] = await pair();
+  const three = newDevice();
+  await three.open();
+  expect(await three.use().followSpaces({ endpoint, token: readToken })).toBeNull();
+  await three.use().refreshFollowedSpaces();
+  expect(await three.use().startSpaceEditing()).toBe("readOnly");
+  expect(await three.use().startSpaceEditing({ endpoint, token: "c".repeat(64) })).toBe("rejected");
+  expect(mode(three)).toBe("follow");
+  expect(await savedToken(three)).toBe(readToken);
+  rename(one, "Garden", "Orchard");
+  await one.sync();
+  await three.use().refreshFollowedSpaces();
+  expect(three.names()).toEqual(["Studio", "Orchard"]);
+  // The write token is all that was missing.
+  expect(await three.use().startSpaceEditing({ endpoint, token })).toBeNull();
+  expect(mode(three)).toBe("edit");
+  expect(await three.sync()).toBe("shared");
+
+  await two.sync();
+  two.network("offline");
+  expect(await two.use().followSpaces()).toBe("unavailable");
+  two.network("ok");
+  // Only the first save works. Until Off is saved too, it edits.
+  two.failSaves((count) => count > 0);
+  expect(await two.use().followSpaces()).toBe("storage");
+  two.failSaves(() => false);
+  await two.open();
+  await two.start();
+  expect(mode(two)).toBe("edit");
+  expect(two.use().useSpaceEditing.getState().status).toBe("shared");
+});
+
+it("only edits when a switch from following was cut short, and is off afterwards", async () => {
+  const [, two] = await pair();
+  window.localStorage.setItem(two.use().FOLLOW_SPACES_STORAGE_KEY, "cut short");
+  await two.open();
+  await two.start();
+  expect(mode(two)).toBe("edit");
+  expect(two.use().useSpaceFollow.getState().following).toBe(false);
+  await two.use().stopSpaceEditing();
+  await two.open();
+  await two.start();
+  expect(mode(two)).toBe("off");
+});
+
+it("comes up as Off after publishing, with its token and what was never sent", async () => {
+  await pair();
+  const three = newDevice();
+  await three.open();
+  three.use().useSidebarSpacesStore.getState().addSpace("Unsent", []);
+  await three.use().savePublisherProfile(endpoint, token);
+  const old = ["", "-superpins", "-groups"].map((key) => `t3code:custom:space-publisher${key}:v1`);
+  for (const key of old) window.localStorage.setItem(key, "pending");
+  await three.open();
+  three.use().forgetPublishing();
+  for (const key of old) expect(window.localStorage.getItem(key)).toBeNull();
+  expect(mode(three)).toBe("off");
+  expect(await savedToken(three)).toBe(token);
+  expect(three.names()).toEqual(["Unsent"]);
+
+  expect(await three.use().startSpaceEditing()).toBeNull();
+  expect(await three.sync()).toBe("choose");
+  // Nobody can tell here that another device changed anything.
+  const { question } = three.use().useSpaceEditing.getState();
+  expect(three.use().describeQuestion(question!).title).toContain("differ from the shared ones");
+  expect(await three.pick("mine")).toBe("shared");
+  expect((await served()).content.spaces.map(nameOf)).toEqual(["Unsent"]);
+});
+
+it("asks before following replaces what the service doesn't have", async () => {
+  const [one, two] = await pair();
+  await two.use().stopSpaceEditing();
+  rename(two, "Garden", "Meadow");
+  const asked = await two.use().followSpaces();
+  if (!asked || typeof asked === "string") throw new Error("Not asked");
+  expect(two.use().describeReplacement(asked).text).toContain("Meadow");
+  expect(mode(two)).toBe("off");
+  // A yes counts for what he saw.
+  rename(two, "Studio", "Atelier");
+  expect(await two.use().followSpaces(undefined, asked)).toMatchObject({ mine: {} });
+  expect(two.names()).toEqual(["Atelier", "Meadow"]);
+  await two.use().persistClientSettingsPatch({ sidebarProjectGroupingMode: "separate" });
+  const again = await two.use().followSpaces();
+  if (!again || typeof again === "string") throw new Error("Not asked");
+  expect(two.use().describeReplacement(again).text).toContain("Project grouping");
+  expect(await two.use().followSpaces(undefined, again)).toBeNull();
+  await two.use().refreshFollowedSpaces();
+  expect(two.names()).toEqual(one.names());
+});
+
+it("counts having deleted the last Space as a copy of its own", async () => {
+  const [, two] = await pair();
+  const app = two.use();
+  await app.stopSpaceEditing();
+  for (const name of two.names()) app.useSidebarSpacesStore.getState().removeSpace(two.idOf(name));
+  expect(await app.followSpaces()).toMatchObject({ mine: {} });
+  expect(await app.startSpaceEditing()).toBeNull();
+  expect(await two.sync()).toBe("choose");
+  expect(two.names()).toEqual([]);
+  expect(await two.pick("mine")).toBe("shared");
+  expect((await served()).content.spaces).toEqual([]);
+});
+
+it("names what the service doesn't have yet, and saves a token only after his yes", async () => {
+  const [, two] = await pair();
+  const app = two.use();
+  const entered = { endpoint, token: readToken };
+  rename(two, "Garden", "Meadow");
+  expect(await app.followSpaces(entered)).toBeNull();
+  expect(mode(two)).toBe("edit");
+  expect(await savedToken(two)).toBe(token);
+  expect(await two.sync()).toBe("shared");
+
+  await app.stopSpaceEditing();
+  app.superpinThread("host:mine");
+  const asked = await app.followSpaces(entered);
+  if (!asked || typeof asked === "string") throw new Error("Not asked");
+  expect(app.describeReplacement(asked).text).toContain("superpins");
+  expect(await savedToken(two)).toBe(token);
+  expect(await app.followSpaces(entered, asked)).toBeNull();
+  expect(mode(two)).toBe("follow");
+  expect(await savedToken(two)).toBe(readToken);
+});
+
+it("forgets the token only when nothing is left to send or choose", async () => {
+  const [one, two] = await pair();
+  rename(one, "Garden", "Orchard");
+  await one.sync();
+  rename(two, "Garden", "Meadow");
+  expect(await two.sync()).toBe("choose");
+  const { question } = two.use().useSpaceEditing.getState();
+  expect(two.use().describeQuestion(question!).title).toContain("also changed on another Mac");
+  await two.use().forgetSpaceToken();
+  expect(mode(two)).toBe("edit");
+  expect(await savedToken(two)).toBe(token);
+
+  await two.pick("theirs");
+  two.whileSwitching(() => {
+    throw new Error("The database is locked");
+  });
+  expect(await two.use().forgetSpaceToken()).toContain("couldn’t be removed");
+  expect(mode(two)).toBe("off");
+  expect(await savedToken(two)).toBe(token);
+  expect(await two.use().forgetSpaceToken()).toBeNull();
+  expect(mode(two)).toBe("off");
+  expect(await savedToken(two)).toBeUndefined();
+  expect(two.names()).toEqual(["Studio", "Orchard"]);
+
+  // Asked for while a switch is still under way, it waits and then finds something to send.
+  await one.use().stopSpaceEditing();
+  rename(one, "Orchard", "Forest");
+  let forgetting: Promise<unknown> | undefined;
+  one.meanwhile(() => {
+    forgetting = one.use().forgetSpaceToken();
+  });
+  await one.use().startSpaceEditing();
+  await forgetting;
+  expect(mode(one)).toBe("edit");
+  expect(await savedToken(one)).toBe(token);
+});
+
+it("changes the token only to one that works", async () => {
+  const [one] = await pair();
+  expect(await one.use().changeSpaceToken({ endpoint, token: readToken })).toContain("read token");
+  expect(await savedToken(one)).toBe(token);
+  // Nothing has stopped, so nothing may say so.
+  expect(one.use().useSpaceEditing.getState().status).toBe("shared");
+  await one.sync();
+  await one.use().stopSpaceEditing();
+  expect(await one.use().changeSpaceToken({ endpoint, token: "wrong" })).toContain("refused");
+  expect(await savedToken(one)).toBe(token);
+  expect(await one.use().changeSpaceToken({ endpoint, token: readToken })).toBeNull();
+  expect(await savedToken(one)).toBe(readToken);
 });
 
 const nameOf = (space: SpaceSnapshot["spaces"][number]) => space.name;

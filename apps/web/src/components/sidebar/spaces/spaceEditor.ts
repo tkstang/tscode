@@ -49,25 +49,22 @@ import {
 import { decodeSpaceDots, joinStoredSpaces, splitStoredSpaces } from "./spaceDots.logic";
 import {
   EDIT_SPACES_STORAGE_KEY,
+  FOLLOW_SPACES_STORAGE_KEY,
   readEditing,
   readEditingRecord,
   readFollowing,
   useSpaceFollow,
 } from "./spaceFollow";
-import { isSaved } from "./spaceFollower";
+import { isSaved, refreshFollowedSpaces, restartFollowing } from "./spaceFollower";
 import { fetchSharedSpaces, readVersion, type SharedSpaces } from "./spaceFollower.logic";
 import {
   MAX_DOCUMENT_BYTES,
-  publisherEndpoint,
+  parseService,
   putDocument,
   storedSpaceSnapshot,
+  type SpaceService,
 } from "./spacePublisher.logic";
-import { SPACE_PUBLISHER_STORAGE_KEY } from "./spacePublisher";
-import {
-  forgetPublisherProfile,
-  readPublisherProfile,
-  savePublisherProfile,
-} from "./spacePublisherProfile";
+import { readPublisherProfile, savePublisherProfile, SPACES_LOCK } from "./spacePublisherProfile";
 
 const REFRESH_MS = 60_000;
 /** More edits than this in one go wait for the next round. */
@@ -75,8 +72,6 @@ const MAX_STEPS = 20;
 
 export const spaceEditingMessages = {
   off: "Off. This Mac doesn’t change the shared Spaces.",
-  tokenLeft:
-    "Off, but the write token couldn’t be removed from this Mac. Turn editing on and off once more to remove it.",
   checking: "Checking the shared Spaces…",
   shared: "Shared. Changes go to your other Macs by themselves.",
   choose: "Waiting for you to choose. Until then nothing is sent from this Mac.",
@@ -140,10 +135,19 @@ export const useSpaceEditing = create<{
   readonly on: boolean;
   readonly status: SpaceEditingStatus;
   readonly question: Question | null;
+  /** Whether a copy in it was known to be the last shared one, so the other Mac did change it. */
+  readonly changedThere: boolean;
   readonly aside: PutAside | null;
   /** Why editing can't be turned off yet. */
   readonly left: string | null;
-}>(() => ({ on: readEditing(), status: "off", question: null, aside: null, left: null }));
+}>(() => ({
+  on: readEditing(),
+  status: "off",
+  question: null,
+  changedThere: false,
+  aside: null,
+  left: null,
+}));
 
 const QUESTION_NOTICE = "space-question";
 const PROBLEM_NOTICE = "space-editing";
@@ -199,7 +203,9 @@ function settled() {
 export function describeQuestion(question: Question) {
   return question.about === "copies"
     ? {
-        title: "Your Spaces also changed on another Mac",
+        title: useSpaceEditing.getState().changedThere
+          ? "Your Spaces also changed on another Mac"
+          : "This Mac’s Spaces differ from the shared ones",
         text: `${describeDifference(question.mine, question.theirs)} Your choice counts for the whole copy.`,
         theirs: "Keep the other Mac’s",
         mine: "Use mine",
@@ -237,7 +243,7 @@ function ask(question: Question, title?: string, why = "") {
  * The Spaces as a restart reads them back, without what depends on this Mac's temporary ones. Copies
  * are only ever compared, stored and sent like this, so a restart never looks like an edit.
  */
-function asReadBack(snapshot: SpaceSnapshot): SpaceSnapshot {
+export function asReadBack(snapshot: SpaceSnapshot): SpaceSnapshot {
   const { permanent, dots } = splitStoredSpaces(snapshot.spaces);
   return {
     ...snapshot,
@@ -248,12 +254,12 @@ function asReadBack(snapshot: SpaceSnapshot): SpaceSnapshot {
   };
 }
 
-const groupingOf = (settings: ProjectGroupingSettings): ProjectGrouping => ({
+export const groupingOf = (settings: ProjectGroupingSettings): ProjectGrouping => ({
   projectGrouping: settings.sidebarProjectGroupingMode,
   projectGroupingOverrides: settings.sidebarProjectGroupingOverrides,
 });
 
-const groupingIn = (spaces: ProjectGrouping): ProjectGrouping => ({
+export const groupingIn = (spaces: ProjectGrouping): ProjectGrouping => ({
   projectGrouping: spaces.projectGrouping,
   projectGroupingOverrides: spaces.projectGroupingOverrides,
 });
@@ -485,6 +491,7 @@ async function round(options: {
         clashing.includes(name) ? "unknown" : (agreed[name] ?? "unknown"),
       ]),
     ) as SharedContents;
+    const changedThere = clashing.some((name) => (record.shared[name] ?? "unknown") !== "unknown");
     // Nor is a project grouping, unless both have it or only the other Mac changed it.
     const settings = getClientSettings();
     const { grouping: before } = record;
@@ -524,7 +531,8 @@ async function round(options: {
         return chosen.side;
       }
       const { question: last } = useSpaceEditing.getState();
-      useSpaceEditing.setState({ question });
+      // Asked about, a copy isn't known any more. So the first time decides.
+      useSpaceEditing.setState({ question, ...(last?.about === "copies" ? {} : { changedThere }) });
       if (options.remind || !Equal.equals(last, question)) {
         ask(question, chosen ? "This changed meanwhile, so choose again" : undefined);
       }
@@ -617,7 +625,7 @@ export async function putSpacesBack(aside: PutAside) {
 }
 
 /** What keeps editing on, or null. */
-function leftToDo(): string | null {
+export function leftToDo(): string | null {
   // Nothing in a damaged record can be trusted. Starting over compares both copies again.
   if (!readEditingRecord()) return null;
   const record = savedRecord();
@@ -631,8 +639,6 @@ function leftToDo(): string | null {
     ? "Something waits for you to choose first."
     : "Changes from this Mac haven’t been sent yet.";
 }
-
-const isToken = (token: string) => /^[a-zA-Z0-9._~+/-]+=*$/.test(token);
 
 /** Saves a record for a new start. The first round compares this Mac's copies with the service's. */
 function start(
@@ -654,8 +660,17 @@ function start(
   });
 }
 
+/**
+ * Off, also when a switch was cut short before, unless this Mac goes on to follow. The last copy and
+ * the token stay.
+ */
+export function endEditing(follows = false) {
+  if (!follows) window.localStorage.removeItem(FOLLOW_SPACES_STORAGE_KEY);
+  start(false, "");
+}
+
 /** Refuses edits while it runs. One made between its checks and the switch would belong to neither. */
-async function closed<T>(change: () => Promise<T>): Promise<T> {
+export async function closed<T>(change: () => Promise<T>): Promise<T> {
   useSpaceFollow.setState({ takingOver: true });
   try {
     return await change();
@@ -664,92 +679,87 @@ async function closed<T>(change: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Runs alone, with the publisher's lock: one Mac publishes, follows or edits, never two of them. */
-async function configure(change: () => Promise<SpaceEditingStatus | null>) {
-  const failed = await navigator.locks
-    .request(SPACE_PUBLISHER_STORAGE_KEY, change)
-    .catch(() => "storage" as const);
-  restartSpaceEditing();
-  if (failed) status(failed);
-}
-
-/** Starts editing the Spaces shared through this service. */
-export async function startSpaceEditing(config: { endpoint: string; token: string }) {
-  const endpoint = publisherEndpoint(config.endpoint);
-  if (!endpoint || !isToken(config.token)) return status("invalid");
+/**
+ * Starts editing the Spaces shared through this service, or through the saved one. Until that worked,
+ * a Mac that follows goes on following, with the token it had. Returns why it didn't, or null.
+ */
+export async function startSpaceEditing(entered?: SpaceService) {
   status("checking");
-  const change = async () => {
-    if (window.localStorage.getItem(SPACE_PUBLISHER_STORAGE_KEY) !== null) return null;
-    if (readFollowing() !== null || readEditing()) return null;
+  // What it follows is then the same as what is shared, so there is nothing to ask.
+  if (readFollowing() !== null) await refreshFollowedSpaces();
+  const change = async (): Promise<SpaceEditingStatus | null> => {
+    if (readEditing()) return null;
+    const service = entered
+      ? parseService(entered)
+      : await readPublisherProfile().catch(() => null);
+    if (!service) return "invalid";
+    const { endpoint, token } = service;
     await ensureClientSettingsHydrated();
     const grouping = groupingOf(getClientSettings());
-    const read = await fetchSharedSpaces(
-      { endpoint, token: config.token },
-      new AbortController().signal,
-    );
+    const read = await fetchSharedSpaces(service, new AbortController().signal);
     if (typeof read === "string") return read;
     const documents = contentsOf(read);
     const { spaces } = documents;
-    const has = useSidebarSpacesStore.getState().spaces.some((space) => !space.temporary);
-    if (!has && !spaces?.spaces.length) return "empty";
+    const { removedLast, spaces: own } = useSidebarSpacesStore.getState();
+    const some = own.some((space) => !space.temporary);
+    if (!some && !spaces?.spaces.length) return "empty";
+    // After he deleted the last one, having none is a copy of its own.
+    const has = some || removedLast;
     if (has && !readOwn({}, groupingOf(getClientSettings()))) return "unsaved";
-    await savePublisherProfile(endpoint, config.token);
-    try {
-      if (has || !spaces) {
-        const seen = documentsIn(documents).map((name) => [name, "unknown"]);
-        start(true, endpoint, { shared: Object.fromEntries(seen) as SharedContents });
-      } else {
-        // Settings said so before. Counting this Mac's own grouping as shared has it replaced too,
-        // unless he changed it since.
-        start(true, endpoint, {
-          shared: { spaces },
-          grouping,
-          takeover: { documents, restore: false, own: ownBeside(spaces) },
-        });
-      }
-    } catch (error) {
-      await forgetPublisherProfile();
-      throw error;
+    if (entered) await savePublisherProfile(endpoint, token);
+    if (has || !spaces) {
+      const seen = documentsIn(documents).map((name) => [name, "unknown"]);
+      start(true, endpoint, { shared: Object.fromEntries(seen) as SharedContents });
+    } else {
+      // Settings said so before. Counting this Mac's own grouping as shared has it replaced too,
+      // unless he changed it since.
+      start(true, endpoint, {
+        shared: { spaces },
+        grouping,
+        takeover: { documents, restore: false, own: ownBeside(spaces) },
+      });
     }
+    // That ended following. What is left of it goes away when editing ends, if not here.
+    window.localStorage.removeItem(FOLLOW_SPACES_STORAGE_KEY);
+    restartFollowing();
     return null;
   };
-  await configure(() => closed(change));
+  const failed = await navigator.locks
+    .request(SPACES_LOCK, () => closed(change))
+    .catch(() => "storage" as const);
+  restartSpaceEditing();
+  if (failed) status(failed);
+  return failed;
 }
 
-/** For a token that no longer works. What waits to go out stays. */
-export async function replaceSpaceToken(token: string) {
-  if (!isToken(token)) return status("invalid");
-  await configure(async () => {
+/** What waits to go out stays. Returns why the token from before is still used, or null. */
+export async function replaceSpaceToken(token: string): Promise<SpaceEditingStatus | null> {
+  const change = async () => {
     const { endpoint } = savedRecord();
+    if (!parseService({ endpoint, token })) return "invalid";
     const read = await fetchSharedSpaces({ endpoint, token }, new AbortController().signal);
     if (typeof read === "string") return read;
     await savePublisherProfile(endpoint, token);
     return null;
-  });
+  };
+  const failed = await navigator.locks.request(SPACES_LOCK, change).catch(() => "storage" as const);
+  if (!failed) restartSpaceEditing();
+  return failed;
 }
 
 /** Turns editing off and keeps the last copy, or says what is left to do first. */
 export async function stopSpaceEditing() {
-  let forgotten = true;
   const left = await navigator.locks
-    .request(SPACE_PUBLISHER_STORAGE_KEY, () =>
-      closed(async () => {
-        await ensureClientSettingsHydrated();
-        const left = leftToDo();
-        if (left !== null) return left;
-        // Nothing waits between looking and this. Without its token it is off all the same.
-        start(false, "");
-        forgotten = await forgetPublisherProfile().then(
-          () => true,
-          () => false,
-        );
-        return null;
-      }),
-    )
+    .request(SPACES_LOCK, async () => {
+      await ensureClientSettingsHydrated();
+      const left = leftToDo();
+      // Nothing waits between looking and this.
+      if (left === null) endEditing();
+      return left;
+    })
     .catch(() => spaceEditingMessages.storage);
-  if (left !== null) return useSpaceEditing.setState({ left });
-  restartSpaceEditing();
-  if (!forgotten) status("tokenLeft");
+  if (left === null) restartSpaceEditing();
+  else useSpaceEditing.setState({ left });
 }
 
 export function restartSpaceEditing() {
@@ -773,9 +783,7 @@ export function restartSpaceEditing() {
     const next = last.then(async () => {
       if (waiting === next) waiting = null;
       const result = await navigator.locks
-        .request(SPACE_PUBLISHER_STORAGE_KEY, { signal }, () =>
-          round({ signal, choice, remind: !quiet }),
-        )
+        .request(SPACES_LOCK, { signal }, () => round({ signal, choice, remind: !quiet }))
         .catch(() => (readEditingRecord()?.takeover ? "unfinished" : "storage"));
       if (!signal.aborted) status(result);
     });

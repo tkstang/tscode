@@ -58,38 +58,33 @@ Ask for what you want, such as "make a temporary Space for this week's work". Th
 
 Undo goes away once you change a Space yourself or restart the app. The box works in the Mac app, not on the phone.
 
-## Use the same Spaces on another Mac
+## Share Spaces between your Macs
 
-A second Mac can show the Spaces of the one that [publishes them for your phone](phone.md#get-your-spaces-onto-the-phone).
+Several Macs can use the same Spaces, through the private service that also passes them to [your phone](phone.md#get-your-spaces-onto-the-phone).
+On each Mac, open **Settings › Custom T3 › Spaces** and choose under **Share Spaces between your Macs**:
 
-1. On the second Mac, open **Settings › Custom T3 › Spaces** and find **Follow another Mac**.
-2. Enter the same address, ending in `/spaces`, and the **read token** your phone uses. Choose **Start following**.
+- **Off:** this Mac keeps its own Spaces.
+- **Follow:** changes from your other Macs appear here, and you can't change Spaces on this Mac. The read token is enough.
+- **Edit:** changes go both ways, also after working offline. This needs the write token, the desktop app, and a service that
+  is set to require versions.
 
-This replaces the second Mac's own permanent Spaces, hidden items and rules, project grouping and groups inside groups. Changes
-arrive within a minute, or as soon as you go back to the window. To edit them, use the Mac you follow: the second one tells you
-so if you try. Your temporary Spaces, open Space and filters stay your own on each Mac.
+The first time, enter the service's address, ending in `/spaces`, and the token. After that, one click switches. The token stays
+saved until you choose **Forget token**.
 
-**Stop and forget token** ends it and keeps the last copy, which you can then edit.
+Shared are your permanent Spaces, project grouping, hidden items and rules, groups inside groups, superpins, and whether the
+Automations Space shows. Your temporary Spaces, open Space and filters stay your own on each Mac. Changes arrive within a minute,
+or as soon as you go back to the window. Your phone gets them too.
 
-## Change your Spaces on every Mac
+**Follow** replaces this Mac's own Spaces. If they aren't the same as the shared ones, it asks first and names what differs.
+Choose **Keep this Mac's** if you still need them. A Mac that never had Spaces takes over the shared ones without a question,
+with **Edit** too.
 
-Instead of publishing on one Mac and following on the other, both can change the same Spaces, also offline. The service has
-to be set to require versions first, and one of the Macs or the service needs to have a Space.
-
-1. On the Mac that publishes, choose **Stop and forget token**. In **Edit Spaces on this Mac** below it, enter the address
-   ending in `/spaces` and the **write token**, and choose **Turn on editing**.
-2. Do the same on the other Mac, where you stop following first.
-
-A Mac without Spaces takes over the shared ones. They also replace its hidden items and rules, project grouping, groups inside
-groups and superpins, and whether it shows the Automations Space.
-
-Changes go out by themselves and arrive within a minute, or as soon as you go back to the window. Your phone gets them too.
-
-If you changed something on both Macs while one was offline, the second one says **Your Spaces also changed on another Mac**
-and names what differs. **Keep the other Mac's** or **Use mine** counts for everything named, not only for your last change.
-The two copies aren't combined, so redo by hand what you want from the other one. Until you choose, both copies stay and that
-Mac sends nothing. If you kept the other one, **Use it after all** in Settings puts yours back whole, until the next time you
-have to choose. It does nothing if your Spaces changed since you last saw them.
+With **Edit**, if two Macs changed something apart, the second one says **Your Spaces also changed on another Mac**
+and names what differs. When you turn it on and this Mac's Spaces aren't the shared ones, it asks the same way. **Keep the other
+Mac's** or **Use mine** counts for everything named, not only for your last change. The two copies aren't combined, so redo by hand
+what you want from the other one. Until you choose, both copies stay and that Mac sends nothing. If you kept the other one, **Use
+it after all** in Settings puts yours back whole, until the next time you have to choose. It does nothing if your Spaces changed
+since you last saw them.
 
 **Project grouping** is asked about separately. When you change it, choose **Use it on every Mac** or **Put the shared one
 back**. Until then, your other changes still go out.
@@ -98,11 +93,13 @@ If a change to your Spaces, hidden items, groups or superpins couldn't be saved 
 the window then: that brings back the last saved copy. Change the same thing once more instead. A project grouping that
 couldn't be saved isn't reported. After a restart you see the older one again.
 
-**Turn off and forget token** keeps the last copy. It waits until everything is sent and settled, and says what is left.
+**Off**, **Follow** and **Forget token** wait until everything you edited is sent and settled, and say what is left.
+
+If you published your Spaces from this Mac before, it starts as **Off** with its token saved. Choose **Edit** to share them again.
 
 ## Good to know
 
-- Spaces are saved on this device only, unless you publish, follow or share them.
+- Spaces are saved on this device only, unless you share them.
 - Groups need **Thread groups** in **Settings → Labs**.
 - The open thread still shows in a Space it isn't part of, by itself. Unspaced never does this.
 - Space windows aren't reopened when the app restarts, and you can't drag threads in one.

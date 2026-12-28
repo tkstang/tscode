@@ -8,71 +8,39 @@ import {
   isClientSettingsHydrated,
   persistClientSettingsUpdate,
 } from "~/hooks/useSettings";
-import { randomUUID } from "~/lib/utils";
 import { adoptSuperpins, storedSuperpins } from "../superpin/superpinStore";
 import { adoptGroupLinks, storedGroupLinks } from "../nesting/groupNestingStore";
 import { adoptFollowedSpaces, readSpaceSources, useSidebarSpacesStore } from "./sidebarSpacesStore";
 import {
   FOLLOW_SPACES_STORAGE_KEY,
-  readEditing,
   readFollowing,
   useSpaceFollow,
   type FollowStatus,
 } from "./spaceFollow";
 import { fetchPublishedSpaces, type PublishedSpaces } from "./spaceFollower.logic";
-import { publisherEndpoint, storedSpaceSnapshot } from "./spacePublisher.logic";
-import { SPACE_PUBLISHER_STORAGE_KEY } from "./spacePublisher";
-import {
-  forgetPublisherProfile,
-  readPublisherProfile,
-  savePublisherProfile,
-} from "./spacePublisherProfile";
+import { storedSpaceSnapshot } from "./spacePublisher.logic";
+import { forgetPublishing, readPublisherProfile, SPACES_LOCK } from "./spacePublisherProfile";
 
 const REFRESH_MS = 60_000;
 
 let stop: (() => void) | undefined;
-let refreshNow: (() => void) | undefined;
+let refreshNow: (() => Promise<void>) | undefined;
 
 function status(next: FollowStatus) {
   useSpaceFollow.setState({ status: next });
 }
 
-export function refreshFollowedSpaces() {
-  refreshNow?.();
+/** Done once this Mac has what the service has, or the status says why not. */
+export async function refreshFollowedSpaces() {
+  await refreshNow?.();
 }
 
-/** Follows the Mac that publishes to this service, or stops for null and keeps the last copy. */
-export async function configureSpaceFollower(config: { endpoint: string; token: string } | null) {
-  const endpoint = config && publisherEndpoint(config.endpoint);
-  if (config && (!endpoint || !/^[a-zA-Z0-9._~+/-]+=*$/.test(config.token))) {
-    status("invalid");
-    return;
-  }
-  stop?.();
-  let failed = false;
-  try {
-    // The publisher's lock and profile: one Mac publishes, follows or edits, never two of them.
-    await navigator.locks.request(SPACE_PUBLISHER_STORAGE_KEY, async () => {
-      if (window.localStorage.getItem(SPACE_PUBLISHER_STORAGE_KEY) !== null) return;
-      if (readEditing()) return;
-      if (!config || !endpoint) {
-        window.localStorage.removeItem(FOLLOW_SPACES_STORAGE_KEY);
-        await forgetPublisherProfile();
-      } else if (!readFollowing()) {
-        await savePublisherProfile(endpoint, config.token);
-        try {
-          window.localStorage.setItem(FOLLOW_SPACES_STORAGE_KEY, randomUUID());
-        } catch (error) {
-          await forgetPublisherProfile();
-          throw error;
-        }
-      }
-    });
-  } catch {
-    failed = true;
-  }
-  restart();
-  if (failed) status("storage");
+/** Keeps the last copy, and the token. */
+export async function stopFollowing() {
+  await navigator.locks.request(SPACES_LOCK, async () => {
+    window.localStorage.removeItem(FOLLOW_SPACES_STORAGE_KEY);
+  });
+  restartFollowing();
 }
 
 /** Whether storage holds the copy too, so a restart won't bring back what was here before. */
@@ -92,7 +60,7 @@ export function isSaved(
   );
 }
 
-function restart() {
+export function restartFollowing() {
   stop?.();
   const started = readFollowing();
   useSpaceFollow.setState({
@@ -103,11 +71,9 @@ function restart() {
 
   const lifetime = new AbortController();
   const { signal } = lifetime;
-  let busy = false;
+  let running: Promise<void> | null = null;
 
   async function refresh() {
-    if (busy || signal.aborted) return;
-    busy = true;
     try {
       if (!isClientSettingsHydrated()) {
         status("waiting");
@@ -145,18 +111,21 @@ function restart() {
       });
     } catch {
       if (!signal.aborted) status("storage");
-    } finally {
-      busy = false;
     }
   }
 
-  refreshNow = () => void refresh();
+  const now = () =>
+    (running ??= refresh().finally(() => {
+      running = null;
+    }));
+  refreshNow = now;
+  const wake = () => void now();
   const timer = setInterval(() => {
-    if (document.visibilityState === "visible") void refresh();
+    if (document.visibilityState === "visible") wake();
   }, REFRESH_MS);
-  window.addEventListener("online", refreshNow, { signal });
-  window.addEventListener("focus", refreshNow, { signal });
-  const resume = window.desktopBridge?.onSystemResume?.(refreshNow);
+  window.addEventListener("online", wake, { signal });
+  window.addEventListener("focus", wake, { signal });
+  const resume = window.desktopBridge?.onSystemResume?.(wake);
   stop = () => {
     lifetime.abort();
     clearInterval(timer);
@@ -164,16 +133,19 @@ function restart() {
     refreshNow = undefined;
     stop = undefined;
   };
-  void refresh();
+  wake();
 }
 
 export function SpaceFollower() {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- own the follower's timer and window events for the authenticated app lifetime
   useEffect(() => {
     if (!window.isSecureContext || !navigator.locks) return;
-    restart();
+    forgetPublishing();
+    // Also when this Mac shares nothing, Settings shows whether a token is saved.
+    void readPublisherProfile().catch(() => undefined);
+    restartFollowing();
     const storage = (event: StorageEvent) => {
-      if (event.key === null || event.key === FOLLOW_SPACES_STORAGE_KEY) restart();
+      if (event.key === null || event.key === FOLLOW_SPACES_STORAGE_KEY) restartFollowing();
     };
     window.addEventListener("storage", storage);
     return () => {

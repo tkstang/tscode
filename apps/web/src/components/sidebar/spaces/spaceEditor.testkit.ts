@@ -94,7 +94,7 @@ export const served = async (name: "spaces" | "groups" | "superpins" = "spaces")
 };
 
 async function modules() {
-  const [editor, spaces, follow, nesting, menu, superpins, settings, publisher, follower, profile] =
+  const [editor, spaces, follow, nesting, menu, superpins, settings, sharing, follower, profile] =
     await Promise.all([
       import("./spaceEditor"),
       import("./sidebarSpacesStore"),
@@ -103,7 +103,7 @@ async function modules() {
       import("../nesting/groupMenuActions"),
       import("../superpin/superpinStore"),
       import("~/hooks/useSettings"),
-      import("./spacePublisher"),
+      import("./spaceSharing"),
       import("./spaceFollower"),
       import("./spacePublisherProfile"),
     ]);
@@ -115,7 +115,7 @@ async function modules() {
     ...menu,
     ...superpins,
     ...settings,
-    ...publisher,
+    ...sharing,
     ...follower,
     ...profile,
   };
@@ -222,8 +222,9 @@ export function newDevice() {
       app = await modules();
       await app.ensureClientSettingsHydrated();
     },
-    /** What `SpaceEditor` does when it mounts, once its first round is over. */
+    /** What `SpaceFollower` and `SpaceEditor` do when they mount, once the first round is over. */
     async start() {
+      use().restartFollowing();
       use().restartSpaceEditing();
       await app.syncSpaces();
     },

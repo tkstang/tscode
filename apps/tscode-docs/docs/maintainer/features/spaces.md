@@ -36,8 +36,8 @@ one below carries its ID (`dec_…`). Read them there with `metas orient custom-
 
 ## How it is stored
 
-Each device keeps its own selection. [Publish Spaces](mobile-spaces.md) can share permanent definitions
-and filters with the phone, and Macs can [edit them together](edit-spaces.md). The desktop stores its data in localStorage. Spaces, their order and members, the picked Space and the swipe switch are
+Each device keeps its own selection. Macs can [edit them together](edit-spaces.md), and [the shared copy](mobile-spaces.md) also
+brings permanent definitions and filters to the phone. The desktop stores its data in localStorage. Spaces, their order and members, the picked Space and the swipe switch are
 under `t3code:custom:sidebar-spaces:v1`, with the filter settings of sidebar attention. What older
 builds don't know, such as icons and temporary Spaces, is under `t3code:custom:space-dots:v1`. The
 project filter a Space writes to stays in upstream's own storage: `sessionStorage["t3code:sidebar-project-scope:v1"]` for each tab, seeded from the device-wide `t3code:ui-state:v1`. Another window of the same app picks up changes through

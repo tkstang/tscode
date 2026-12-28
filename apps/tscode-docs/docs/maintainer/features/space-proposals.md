@@ -22,7 +22,7 @@ threads, groups and Spaces with him, and chose a click on the Mac as its first v
 - A block the app can't read, or one still being written, shows as plain code. So does any block on the phone.
 - **Only an agent's own message gets a box.** A block in a pull request, a file or a message the user wrote stays
   code, so text from elsewhere can't offer the button.
-- Afterwards it is an ordinary edit. With [Publish Spaces](mobile-spaces.md) or [editing on each Mac](edit-spaces.md)
+- Afterwards it is an ordinary edit. With [editing on each Mac](edit-spaces.md)
   on, changes to permanent Spaces reach the phone and other Macs too.
 
 ## The format

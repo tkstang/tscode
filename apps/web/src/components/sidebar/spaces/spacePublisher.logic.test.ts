@@ -1,13 +1,7 @@
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import type { SpaceSnapshot } from "@tscode/shared/mobile-spaces/snapshot";
 import { DEFAULT_SIDEBAR_SPACES_STATE } from "./sidebarSpaces.logic";
-import {
-  publisherEndpoint,
-  publishGroupLinks,
-  publishSuperpins,
-  publishSpaceSnapshot,
-  storedSpaceSnapshot,
-} from "./spacePublisher.logic";
+import { parseService, putDocument, storedSpaceSnapshot } from "./spacePublisher.logic";
 
 const permanent = { id: "one", name: "One", projectKeys: ["repo"], groupIds: ["group"] };
 const look = { color: "#abcdef", takes: [{ groupId: "group", from: [], projectRefs: ["host:p"] }] };
@@ -71,99 +65,30 @@ it("requires the last removal in both intended and stored state, even with tempo
 });
 
 it("restricts plaintext to loopback and keeps credentials out of URLs", () => {
-  expect(publisherEndpoint("http://127.0.0.1:8000/spaces")).toBe("http://127.0.0.1:8000/spaces");
-  expect(publisherEndpoint("http://[::1]/spaces")).toBe("http://[::1]/spaces");
+  const endpointOf = (endpoint: string) => parseService({ endpoint, token: "abc" })?.endpoint;
+  expect(endpointOf("http://127.0.0.1:8000/spaces")).toBe("http://127.0.0.1:8000/spaces");
+  expect(endpointOf("http://[::1]/spaces")).toBe("http://[::1]/spaces");
   for (const url of [
     "http://localhost.example/spaces",
     "https://id:secret@example.org/spaces",
     "https://example.org/spaces?token=data",
     "file:///spaces",
   ]) {
-    expect(publisherEndpoint(url)).toBeNull();
+    expect(endpointOf(url)).toBeUndefined();
   }
 });
 
-it("never seeds empty, suppresses unchanged PUTs and repairs an uncertain write even after reverting", async () => {
-  const endpoint = "https://sync.example/spaces";
+it("never hands the token to a service it is redirected to", async () => {
   const request = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
   vi.stubGlobal("fetch", request);
-  let last = "new";
-  const publish = (document: SpaceSnapshot, force = false) =>
-    publishSpaceSnapshot(document, {
-      last,
-      force,
-      save: (next) => {
-        last = next;
-      },
-      signal: new AbortController().signal,
-      stale: () => false,
-      sending: () => {},
-      readProfile: async () => ({ endpoint, token: "test-only" }),
-    });
-  const empty = { ...snapshot, spaces: [] };
-  expect(await publish(empty)).toBe("empty");
-  await publish(snapshot);
-  await publish(snapshot);
-  expect(request).toHaveBeenCalledTimes(1);
+  const service = { endpoint: "https://sync.example/spaces", token: "test-only" };
+  await putDocument(service, "groups", "{}", new AbortController().signal);
   expect(request).toHaveBeenCalledWith(
-    endpoint,
+    "https://sync.example/groups",
     expect.objectContaining({
-      method: "PUT",
       redirect: "error",
       credentials: "omit",
       referrerPolicy: "no-referrer",
-      headers: { Authorization: "Bearer test-only", "Content-Type": "application/json" },
-      body: JSON.stringify(snapshot),
     }),
   );
-  request.mockRejectedValueOnce(new TypeError("lost response"));
-  expect(await publish(empty)).toBe("unavailable");
-  await publish(snapshot);
-  expect(request).toHaveBeenCalledTimes(3);
-  expect(request.mock.calls[2]?.[1]?.body).toBe(JSON.stringify(snapshot));
-  await publish(snapshot, true);
-  expect(request).toHaveBeenCalledTimes(4);
-  await publish(empty);
-  await publish(empty);
-  await publish({ ...empty, hiddenThreadKeys: ["host:changed"] });
-  expect(request).toHaveBeenCalledTimes(6);
-
-  // The first write may have reached the service before the connection dropped.
-  last = "new";
-  request.mockRejectedValueOnce(new TypeError("lost first response"));
-  expect(await publish(snapshot)).toBe("unavailable");
-  expect(last).toBe("pending");
-  expect(await publish(empty)).toBe("published");
-  expect(request.mock.lastCall?.[1]?.body).toBe(JSON.stringify(empty));
-});
-
-it("sends links and superpins to their own addresses, and only once there has been one", async () => {
-  const request = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
-  vi.stubGlobal("fetch", request);
-  let last = "new";
-  const attempt = () => ({
-    last,
-    save: (next: string) => {
-      last = next;
-    },
-    signal: new AbortController().signal,
-    stale: () => false,
-    sending: () => {},
-    readProfile: async () => ({ endpoint: "https://sync.example/spaces", token: "test-only" }),
-  });
-  const publish = (outer: Record<string, string>) => publishGroupLinks(outer, attempt());
-  expect(await publish({})).toBe("published");
-  expect(request).not.toHaveBeenCalled();
-  await publish({ models: "tools" });
-  await publish({});
-  last = "new";
-  await publishSuperpins([], attempt());
-  await publishSuperpins(["a:thread"], attempt());
-  await publishSuperpins([], attempt());
-  expect(request.mock.calls.map(([url, init]) => [url, init?.body])).toEqual([
-    ["https://sync.example/groups", '{"version":1,"outer":{"models":"tools"}}'],
-    ["https://sync.example/groups", '{"version":1,"outer":{}}'],
-    ["https://sync.example/superpins", '{"version":1,"threadKeys":["a:thread"]}'],
-    ["https://sync.example/superpins", '{"version":1,"threadKeys":[]}'],
-  ]);
 });

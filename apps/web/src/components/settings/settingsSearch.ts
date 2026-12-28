@@ -449,10 +449,13 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("swipe trackpad gesture switch spaces keyboard"), CUSTOM_T3_LABEL],
   },
   {
-    id: "publish-spaces",
-    title: msg("Publish Spaces"),
+    id: "share-spaces",
+    title: msg("Share Spaces between your Macs"),
     to: "/settings/spaces",
-    searchTerms: [msg("phone sync snapshot endpoint write token"), CUSTOM_T3_LABEL],
+    searchTerms: [
+      msg("phone sync publish follow edit off endpoint read write token"),
+      CUSTOM_T3_LABEL,
+    ],
   },
   {
     id: "home-reader-endpoint",

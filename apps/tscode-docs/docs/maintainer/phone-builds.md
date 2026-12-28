@@ -11,16 +11,16 @@ where its parts are and what a change can break. For what it does, read [The pho
 ## Find the code
 
 The phone app is on its own branch, `tkstang/mobile-local-6683`, which is only on the build machine and not on GitHub.
-The publisher, snapshot service and shared Space definitions live on `main`. The app and phone list stay on the phone branch.
+The Mac side, snapshot service and shared Space definitions live on `main`. The app and phone list stay on the phone branch.
 
 | Path                                                     | Holds                                                                       |
 | -------------------------------------------------------- | --------------------------------------------------------------------------- |
 | `apps/mobile/fork-config/ts-code/`                       | The app's identity: Expo config, icon, their tests and the build README     |
 | `apps/mobile/src/features/mobileSpaces/`                 | The Space bar, filters, Space sync form, Captains screen and Blocked checks |
 | `packages/tscode-shared/src/mobileSpaces/`              | The rules and types that the web and phone share                            |
-| `apps/web/src/components/sidebar/spaces/spacePublisher*` | The Mac side: **Publish Spaces** in the Spaces settings                     |
+| `apps/web/src/components/sidebar/spaces/spaceEditor.ts`  | The Mac side: **Edit** in the Spaces settings sends the shared copy         |
 | `fork/mobile-sync/`                                      | The optional snapshot service, with its own README                          |
-| [Publish Spaces](features/mobile-spaces.md)              | Snapshot format, publisher behavior and checks                              |
+| [The shared copy](features/mobile-spaces.md)             | Snapshot format, what to preserve and checks                                |
 
 ## Build it
 
@@ -48,7 +48,7 @@ config stops if it finds an EAS build.
 - **It has its own identity.** Name, icon, URL scheme and bundle identifier differ from T3's, and over-the-air
   updates are off. The bundle identifier comes from your environment. Keep it, the signing team and any address out
   of the repository.
-- **Phone commits stay separate.** The publisher and shared rules can go to the web build without the phone app.
+- **Phone commits stay separate.** The Mac side and shared rules can go to the web build without the phone app.
   Anything under `apps/mobile` stays in the phone commits, so a conflict there can't hold up a desktop update.
 
 [Installing a build](installing-a-build.md) covers the web client only.

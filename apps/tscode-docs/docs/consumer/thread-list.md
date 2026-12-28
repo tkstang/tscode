@@ -55,7 +55,7 @@ You can also use the group's menu (**⋯**, or right-click its heading): choose 
 - **Move a group:** choose **Move up** or **Move down**, or drag an outer group. Both sorts must be **Your own order**.
 - In a Space, both groups have to be in it. Otherwise the inner one lists by itself, with the outer name in front.
 
-This is saved on this device, and [another Mac can follow it](spaces.md#use-the-same-spaces-on-another-mac). Your phone still lists the groups separately.
+This is saved on this device, and [your other Macs can share it](spaces.md#share-spaces-between-your-macs). Your phone still lists the groups separately.
 
 ## Hide threads you don't want to see
 

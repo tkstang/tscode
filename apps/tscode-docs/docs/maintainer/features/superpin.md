@@ -28,13 +28,13 @@ The copies have their own drag context and keyboard row IDs. Opening, selecting 
 row acts on the same thread. Jump shortcuts visit it once. A settle sweep uses the rows under the
 pointer, since jumping past a duplicate could settle unrelated threads.
 
-[Publish Spaces](mobile-spaces.md) sends up to 200 scoped keys in order to `/superpins`. The first
+A Mac that [shares its Spaces](mobile-spaces.md) sends up to 200 scoped keys in order to `/superpins`. The first
 upload needs a nonempty list. Removing the last one saves an explicit empty list. Losing the storage
 key never clears the remote copy. A [following Mac](follow-spaces.md) reads the same document and
 refuses edits, including Undo. Phone readers can use the same parser without changing `/spaces`.
 
 ## Check after an update
 
-Run `superpin.browser.test.tsx` and the publisher, follower and service tests. In the app, drag two
+Run `superpin.browser.test.tsx` and the Spaces and service tests. In the app, drag two
 superpins, reload, then rename and unpin from each copy. Check a folded group, a running thread and a
 Space that excludes it. Try Undo after a bulk Unpin.

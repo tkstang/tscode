@@ -154,7 +154,7 @@ function sameOrder(one = "", other = "") {
 function names({ sides, text }: Offer, thing: string): boolean {
   if (text === null) return true;
   const document = documentOf(thing);
-  if (document === "grouping") return /^Project grouping/.test(text);
+  if (document === "grouping") return /Project grouping/.test(text);
   if (document === "groups") return /groups inside groups/i.test(text);
   if (document === "superpins") return /superpins/i.test(text);
   if (/^(?:hidden|rule)/.test(thing)) return /hidden items/i.test(text);
@@ -187,11 +187,17 @@ const often =
 const ofGrouping = /overrid|grouping/;
 const undoing = /^(?:un|drop|take)/;
 
-async function onService() {
-  const [spaces, groups, superpins] = await Promise.all(
-    (["spaces", "groups", "superpins"] as const).map(async (name) => (await served(name)).content),
+/** Without the documents that nobody has shared yet. */
+async function onService(): Promise<Partial<SpaceContents>> {
+  const names = ["spaces", "groups", "superpins"] as const;
+  const there = names.filter((name) =>
+    NodeFS.existsSync(
+      NodePath.join(directory, name === "spaces" ? "spaces.json" : `spaces.${name}.json`),
+    ),
   );
-  return { spaces, groups, superpins } as SpaceContents;
+  return Object.fromEntries(
+    await Promise.all(there.map(async (name) => [name, (await served(name)).content])),
+  );
 }
 
 async function play(seed: number, steps: number) {
@@ -285,6 +291,8 @@ async function play(seed: number, steps: number) {
     for (const thing of new Set([...before.keys(), ...after.keys()])) {
       const [was, now] = [before.get(thing) ?? "", after.get(thing) ?? ""];
       if (was === now || thing.startsWith("~")) continue;
+      // A Mac that follows sets its project grouping back, as before.
+      if (thing.startsWith("grouping") && device.use().readFollowing()) continue;
       const unsaved = device.hasFailed();
       const last = common.get(device)!.get(thing);
       const back = (last === undefined && informed.has(device) ? "" : last) === now;
@@ -520,25 +528,65 @@ async function play(seed: number, steps: number) {
 
   const join = async (device: Device) => {
     const before = screenOf(device);
+    const { removedLast } = device.use().useSidebarSpacesStore.getState();
     const contents = await onService();
     note(`${nameOf.get(device)}: turns editing on`);
     const at = ++clock;
     await device.join();
     device.whileSwitching(undefined);
     device.meanwhile(undefined);
-    // Without a Space it takes over the shared copy, as Settings said before.
-    if (before.get("order") === "" && state(device).on) {
+    // Never having had a Space it takes over the shared copy, as Settings said before.
+    if (before.get("order") === "" && !removedLast && state(device).on) {
       offers.push({ at, sides: [before, shown(contents)], text: null });
     }
     look(device, before);
+  };
+
+  const follow = async (device: Device) => {
+    note(`${nameOf.get(device)}: turns following on`);
+    const contents = await onService();
+    const asked = await device.use().followSpaces();
+    const here = screenOf(device);
+    // Never having had anything of its own there is nothing to ask.
+    const own = /^(?:name|hidden|rule|in|superpin):|^hidden-/;
+    const { removedLast } = device.use().useSidebarSpacesStore.getState();
+    const has = removedLast || [...here.keys()].some((thing) => own.test(thing));
+    if (device.use().readFollowing() && !has) {
+      offers.push({ at: ++clock, sides: [here, shown(contents)], text: null });
+    }
+    if (!asked || typeof asked === "string" || chance(0.3)) return;
+    const { title, text } = device.use().describeReplacement(asked);
+    const at = ++clock;
+    if ((await device.use().followSpaces(undefined, asked)) === null) {
+      note(`${nameOf.get(device)}: agrees to replace its own`);
+      offers.push({ at, sides: sidesOf(asked), text: `${title} ${text}` });
+    }
+  };
+  /** Takes in what is shared, mostly after the other one changed something, and may stop again. */
+  const followed = async (device: Device) => {
+    const other = devices.find((each) => each !== device)!;
+    if (chance(0.6)) {
+      const [label, action] = someEdit(other);
+      await edit(other, label, action);
+      await sync(other);
+    }
+    // Refused, all but the grouping, which the next check sets back.
+    const [label, action] = someEdit(device, /^(?:rename|hide|superpin|put)/);
+    const before = screenOf(device);
+    await action();
+    expect(screenOf(device), `${label}, while following`).toEqual(before);
+    await device.use().refreshFollowedSpaces();
+    note(`${nameOf.get(device)}: followed`);
+    if (chance(0.5)) await device.use().stopFollowing();
   };
 
   const [one, two] = devices;
   await one.open();
   one.use().useSidebarSpacesStore.getState().addSpace("Studio", ["studio"]);
   one.use().useSidebarSpacesStore.getState().addSpace("Garden", ["garden"], ["glaze", "warp"]);
-  one.use().superpinThread("h:start");
-  one.use().placeGroup(threadGroup("nib"), threadGroup("ink"));
+  // Sometimes nobody has shared any of these yet.
+  if (chance(0.7)) one.use().superpinThread("h:start");
+  if (chance(0.7)) one.use().placeGroup(threadGroup("nib"), threadGroup("ink"));
   await one.join();
   await two.open();
   await two.join();
@@ -590,7 +638,8 @@ async function play(seed: number, steps: number) {
         };
         if (chance(0.6)) await sync(device);
         whileSwitching();
-        await device.use().stopSpaceEditing();
+        if (chance(0.3)) await follow(device);
+        else await device.use().stopSpaceEditing();
         device.whileSwitching(undefined);
         device.meanwhile(undefined);
         note(
@@ -599,6 +648,7 @@ async function play(seed: number, steps: number) {
         if (state(device).on) break;
         informed.delete(device);
         common.get(device)!.clear();
+        if (device.use().readFollowing()) await followed(device);
         for (let more = 0; more < 2; more++) {
           if (!chance(0.4)) continue;
           const [label, action] = someEdit(device);
@@ -611,6 +661,10 @@ async function play(seed: number, steps: number) {
           });
         }
         whileSwitching();
+        if (chance(0.4)) {
+          await follow(device);
+          if (device.use().readFollowing()) await followed(device);
+        }
         await join(device);
         break;
       }
@@ -706,7 +760,10 @@ async function play(seed: number, steps: number) {
         await choose(device, true);
         break;
       case "vanish": {
-        const file = NodePath.join(directory, pick(["spaces.json", "spaces.superpins.json"]));
+        const files = ["spaces.json", "spaces.superpins.json"].map((name) =>
+          NodePath.join(directory, name),
+        );
+        const file = pick(files.filter((name) => NodeFS.existsSync(name)));
         NodeFS.renameSync(file, `${file}.away`);
         note(`${nameOf.get(device)}: sync while ${NodePath.basename(file)} is missing`);
         // It says nothing about what is shared then, but a copy it already had can be put on screen.
@@ -733,6 +790,7 @@ async function play(seed: number, steps: number) {
     if (state(device).on) await sync(device);
     else await join(device);
     if (state(device).status === "empty") {
+      if (device.use().readFollowing()) await device.use().stopFollowing();
       await edit(device, "makes a first Space", () =>
         device
           .use()
@@ -757,13 +815,11 @@ async function play(seed: number, steps: number) {
   const story = () => `seed ${seed}\n${log.join("\n")}`;
   for (const device of devices) expect(state(device).status, story()).toBe("shared");
 
-  const documents = {
-    spaces: parseSpaceSnapshot((await served("spaces")).content),
-    groups: parseGroupLinks((await served("groups")).content),
-    superpins: parseSuperpins((await served("superpins")).content),
-  };
-  expect(Object.values(documents), story()).not.toContain(null);
-  const result = shown(documents as SpaceContents);
+  const documents = await onService();
+  expect(parseSpaceSnapshot(documents.spaces), story()).not.toBeNull();
+  if (documents.groups) expect(parseGroupLinks(documents.groups), story()).not.toBeNull();
+  if (documents.superpins) expect(parseSuperpins(documents.superpins), story()).not.toBeNull();
+  const result = shown(documents);
   for (const device of devices) {
     await restart(device, true);
     // T3 can show a grouping that it failed to save. That is asked about, never sent.
@@ -774,7 +830,7 @@ async function play(seed: number, steps: number) {
     expect(state(device).status, story()).toBe("shared");
     const here = screenOf(device);
     const differ = [...new Set([...here.keys(), ...result.keys()])].filter(
-      (thing) => here.get(thing) !== result.get(thing),
+      (thing) => (here.get(thing) ?? "") !== (result.get(thing) ?? ""),
     );
     if (differ.length > 0) throw new Error(`Different: ${differ.join(", ")}\n${story()}`);
     expect(temporaryOn(device), story()).toEqual(temporary.get(device)!.toSorted());
@@ -815,7 +871,7 @@ const [from, to, steps = 40] = (process.env.SPACES_SEEDS ?? "").split("-").map(N
 // These few notice each of the ways to lose an edit that this was written after.
 const seeds = to
   ? Array.from({ length: to - from! + 1 }, (_, index) => from! + index)
-  : [2, 7, 28, 31, 41, 190];
+  : [8, 20, 22, 28, 35, 45];
 
 it(
   `loses no edit in ${seeds.length} random sequences`,

@@ -32,7 +32,7 @@ there is a new build.
 
 ## Good to know
 
-- The settings TS Code adds are under **Settings › Custom T3**. They stay on each device unless you turn on [Publish Spaces](phone.md#get-your-spaces-onto-the-phone) to share Spaces and filters with your phone.
+- The settings TS Code adds are under **Settings › Custom T3**. They stay on each device unless you [share your Spaces](spaces.md#share-spaces-between-your-macs) and filters with your other Macs and your phone.
 - Your Spaces, splits and filters are kept when you switch back, and are there again when you return.
 - Everything TS Code adds is in English only.
 

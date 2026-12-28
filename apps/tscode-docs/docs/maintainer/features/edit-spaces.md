@@ -45,7 +45,7 @@ The phone and a following Mac read the shared copy as before.
   an edit. Never let that depend on this Mac's temporary Spaces.
 - **Never used, empty, unsaved and gone are four things.** Only the first takes over the shared copy without asking.
 - **An empty list of Spaces goes out only after the last one was deleted.** Turning editing on needs a Space here or on
-  the service. A Mac without any takes over the whole shared copy, as following does. Settings says so before.
+  the service. A Mac that never had any takes over the whole shared copy, as following does. Settings says so before.
 - **New Spaces get random ids.** An old Undo or an open "Delete Garden?" could otherwise hit a later Space with that name.
 - A temporary Space with the id of one that arrives gets a new id. Undoing "is permanent" leads there.
 
@@ -69,15 +69,20 @@ The phone and a following Mac read the shared copy as before.
 
 **Turning it on and off**
 
-- A Mac publishes, follows or edits, never two of them. The app doesn't turn one into another.
+- A Mac is off, [follows](follow-spaces.md) or edits, never two of them. When one becomes the other, editing wins until
+  the switch is done (`readFollowing`), so stopping halfway never leaves both on.
+- **A switch that doesn't work leaves the old mode and its token.** From following to editing, it first takes in what is
+  shared, so there is nothing to ask. From editing to following, all of it has to be sent or chosen first.
+- **Without a last shared copy, the question doesn't say that another Mac changed something.** That isn't known then, as
+  when a Mac that was off is turned on again.
 - **Only in the desktop app.** It has one page, so there is never a second one that saves an older copy. The
   [browser side panel](side-panel.md) runs the same code in another browser, with storage of its own, and can't turn it on.
-- **Edits are refused while it is turned on or off,** as during a takeover. One made between the check and the switch would
-  belong to neither. Only a project grouping still gets through, and that is asked about.
-- What the service has when it is turned on is remembered from that first look. If a document is gone right after, nothing
+- **Edits are refused while it is turned on,** as during a takeover. One made between the check and the switch would belong
+  to neither. Only a project grouping still gets through, and that is asked about.
+- What the service has when editing is turned on is remembered from that first look. If a document is gone right after, nothing
   is sent.
-- It goes off only when nothing is left to send or choose. That is saved right after looking, before the token is
-  removed, so editing is never on without its token. A new token, but not a new address, can be entered while it is on.
+- It goes off only when nothing is left to send or choose. That is saved right after looking, and the token stays.
+  A new token, but not a new address, can be entered while it is on.
 - **Before going back to an older build or service,** turn editing off on every Mac. An older service ignores versions
   and would overwrite a newer change.
 
@@ -90,12 +95,13 @@ The phone and a following Mac read the shared copy as before.
 ## Key files
 
 `packages/tscode-shared/src/mobileSpaces/spaceEditing.ts` has the record and every decision, without network or stores.
-`spaceEditor.ts` in `apps/web/src/components/sidebar/spaces/` does the rounds. It uses the follower's code to read and take over.
+`spaceEditor.ts` in `apps/web/src/components/sidebar/spaces/` does the rounds, and `spaceSharing.ts` beside it has Follow with its
+question and the token. It uses the follower's code to read and take over.
 
 ## Check a change
 
 `spaceEditor.test.ts` runs whole devices against the real service, and stops them between any two saves.
-`spaceEditor.random.test.ts` lets two of them edit, fail, choose, and turn editing off and on at random. No edit may be
+`spaceEditor.random.test.ts` lets two of them edit, fail, choose, and switch between Off, Follow and Edit at random. No edit may be
 lost, unless the notice **named** it before he chose. After a change to the round, run more of it in `apps/web`, in several
 processes with their own seeds (first, last, steps). More than about 200 in one process run out of memory, because each
 restart loads the app again:

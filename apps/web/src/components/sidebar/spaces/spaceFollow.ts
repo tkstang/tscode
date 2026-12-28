@@ -7,8 +7,7 @@ import { toastManager } from "../../ui/toast";
 import { readBackOwn } from "./spaceDots.logic";
 
 /**
- * Custom (tkstang/follow-spaces): whether this Mac copies its Spaces from the one that publishes
- * them. Kept apart from the follower so the stores it writes to can ask before they take an edit.
+ * Custom (tkstang/follow-spaces): whether this Mac only copies the shared Spaces. Kept apart from the follower so the stores it writes to can ask before they take an edit.
  */
 export const FOLLOW_SPACES_STORAGE_KEY = "t3code:custom:space-follower:v1";
 
@@ -24,8 +23,26 @@ export type FollowStatus =
   | "storage"
   | "invalid";
 
-/** When this Mac follows another, an id for the time since it started, else null. */
+export const followMessages: Record<FollowStatus, string> = {
+  off: "This Mac doesn’t follow.",
+  waiting: "Waiting for settings to load.",
+  loading: "Getting the Spaces…",
+  current: "Up to date. Checks every minute while this window is visible.",
+  empty: "Nothing is shared there yet. Choose Edit on a Mac that has Spaces first.",
+  unavailable: "Can’t reach the service.",
+  rejected: "The service refused. Check its address and the token.",
+  damaged: "This version can’t read the shared copy.",
+  storage: "Can’t save or read what this Mac needs for following.",
+  invalid:
+    "Enter an HTTPS URL ending in /spaces without credentials, query or fragment, and a valid token. HTTP is allowed on loopback only.",
+};
+
+/**
+ * When this Mac follows, an id for the time since it started, else null. Editing wins, so a switch
+ * that is cut short never leaves both on.
+ */
 export function readFollowing(): string | null {
+  if (readEditing()) return null;
   try {
     return window.localStorage.getItem(FOLLOW_SPACES_STORAGE_KEY);
   } catch {
@@ -93,9 +110,9 @@ export function refuseFollowedEdit(own = false): boolean {
   toastManager.add({
     id: "followed-spaces",
     type: "info",
-    title: "Change this on the Mac you follow",
+    title: "This Mac only follows",
     description:
-      "This Mac copies its Spaces, hidden items, groups inside groups and superpins. To edit them here, stop following in Settings › Spaces.",
+      "Its Spaces, hidden items, groups inside groups and superpins come from your other Macs. To change them here, choose Edit in Settings › Spaces › Share Spaces between your Macs. In a browser, choose Off.",
   });
   return true;
 }

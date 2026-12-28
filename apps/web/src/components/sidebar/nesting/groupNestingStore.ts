@@ -10,7 +10,7 @@ import {
 
 /**
  * Custom (tkstang/group-nesting). Kept on this device under its own key, as thread nesting is, to be
- * shared through Publish Spaces (dec_7ufdhp55rjwt).
+ * shared with the Spaces (dec_7ufdhp55rjwt).
  */
 const GROUP_NESTING_STORAGE_KEY = "t3code:custom:group-nesting:v1";
 
