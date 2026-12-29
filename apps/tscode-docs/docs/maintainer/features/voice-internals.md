@@ -44,8 +44,9 @@ feedback outbox or thread controls.
   possible and releases the microphone, peer and playback even on failure.
 - Switching closes the old call first. `unforgotten()` checks whether another window forgot it.
   Ending or starting a call during that check cancels the switch. Keep the latest 1,000 masked characters
-  across switches, including silent calls. Forgetting clears those lines. Retrying a failed switch reuses
-  the handover. A fresh start clears the lines and topic. Full voice keeps its original scope.
+  across switches, including silent calls. Forgetting clears those lines and cancels a switch still connecting.
+  Retry reuses the handover only if the switch never connected. After a drop, it includes the latest
+  words, topic and mute state. A fresh start clears the lines and topic. Full voice keeps its original scope.
   A thread named in the background doesn't limit the tools it offers. Full voice appends a system note
   before its tool-free greeting, with no user turn to authorize an act. Only a new spoken turn can do that.
 

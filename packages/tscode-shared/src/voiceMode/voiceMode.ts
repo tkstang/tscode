@@ -398,7 +398,16 @@ export function createVoiceMode(platform: VoiceModePlatform) {
             },
           }),
       timeZone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
-      talks,
+      talks: {
+        past: (back, key) => talks.past(back, key),
+        startedAt: (at) => talks.startedAt(at),
+        narrowed: (about) => {
+          talks.narrowed(about);
+          if (platform.voiceOnly)
+            lastThread =
+              voiceModeReads.reachable().find((item) => item.key === about.key) ?? startThread;
+        },
+      },
       ...(outbox === undefined
         ? {}
         : {
@@ -507,6 +516,8 @@ export function createVoiceMode(platform: VoiceModePlatform) {
         } else audio?.mute(state.muted);
         followSelection(state);
         const startedAt = view.state.startedAt;
+        if (platform.voiceOnly && state.state === "unavailable" && startedAt !== undefined)
+          switched = handover(view.voiceOnly === true);
         set({
           state,
           ...(terminal && startedAt !== undefined
@@ -615,14 +626,18 @@ export function createVoiceMode(platform: VoiceModePlatform) {
     if (muted) session.mute(true);
   }
 
-  function resume(only: boolean, from: Handover, retry = false) {
+  function handover(only: boolean): Handover {
+    return { muted: view.state.muted, context: topic(only, only ? lastThread : startThread) };
+  }
+
+  function resume(only: boolean, from: Handover, reuse = false) {
     const pending = talks.unforgotten();
     switching = pending;
     set({ state: { state: "connecting", muted: from.muted }, voiceOnly: only });
     void pending.then((lines) => {
       if (switching !== pending) return;
       if (lines === undefined) carried = "";
-      else if (!retry) carried = carryLines(carried, lines);
+      else if (!reuse) carried = carryLines(carried, lines);
       begin(startThread, only, from);
     });
   }
@@ -646,7 +661,8 @@ export function createVoiceMode(platform: VoiceModePlatform) {
     },
     restart(): void {
       const only = view.voiceOnly === true;
-      if (switched && view.state.state === "unavailable") resume(only, switched, true);
+      if (switched && view.state.state === "unavailable")
+        resume(only, switched, view.endedAfterSeconds === undefined);
       else begin(startThread, only);
     },
     pendingTap: () => tap !== undefined,
@@ -674,14 +690,9 @@ export function createVoiceMode(platform: VoiceModePlatform) {
     switchMode(): void {
       if (!platform.voiceOnly || !voiceModeRunning() || switching) return;
       const only = !view.voiceOnly;
-      const muted = view.state.muted;
-      if (only && view.about) {
-        lastThread =
-          voiceModeReads.reachable().find((item) => item.key === view.about?.key) ?? startThread;
-      }
-      const context = topic(only, only ? lastThread : startThread);
+      const from = handover(only);
       mode.stop();
-      resume(only, { muted, context });
+      resume(only, from);
     },
     /** Where a thread voice names opens; the main window's router registers it. */
     setNavigator(next: typeof navigate): () => void {
@@ -725,6 +736,7 @@ export function createVoiceMode(platform: VoiceModePlatform) {
     },
     /** Deletes the kept conversations. False when the device refused. */
     forgetTalks: async (): Promise<boolean> => {
+      if (switching || (switched && view.state.state === "connecting")) mode.stop();
       carried = "";
       // Nor may Copy bring it back from the card.
       copyOwner = {};

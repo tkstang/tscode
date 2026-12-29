@@ -142,6 +142,7 @@ function setup(
     leaving,
     results,
     emit,
+    drop: () => handlers?.closed(),
     call,
     audio: () => audio,
     async start(thread?: typeof RELEASE) {
@@ -2024,6 +2025,65 @@ describe("switching voice on the Mac", () => {
     expect(h.notes()[0]).toContain(RELEASE.title);
   });
 
+  it("returns to the thread identified on screen even when the panel names an earlier focus", async () => {
+    const voiceOnly = fakeOnly();
+    const h = setup({ voiceOnly, openThread: () => DOCS });
+    await h.start();
+    h.say("u1", "Find the release notes.");
+    await h.call("r-u1", "find_threads", { description: "release notes" });
+    await h.call("r-u1", "focus_thread", { thread: "t1" });
+    h.finish("r-u1");
+    await vi.advanceTimersByTimeAsync(1_000);
+    h.say("u2", "What about this one?");
+    expect(await h.call("r-u2", "get_open_thread", {})).toHaveProperty("thread");
+    expect(h.mode.view().about?.title).toBe(RELEASE.title);
+    h.mode.switchMode();
+    await vi.advanceTimersByTimeAsync(0);
+    expect((await voiceOnly.mock.calls[0]![0].note).title).toBe(DOCS.title);
+  });
+
+  it("retries a dropped call with its words, latest topic and mute", async () => {
+    const voiceOnly = fakeOnly();
+    const h = setup({ voiceOnly, openThread: () => RELEASE });
+    h.mode.tap();
+    h.mode.tap();
+    const first = voiceOnly.mock.calls[0]![0];
+    first.caption({ role: "user", text: "First call", id: "u", final: true });
+    h.mode.switchMode();
+    await vi.advanceTimersByTimeAsync(0);
+    h.emit({ type: "session.updated", session: {} });
+    h.emit({ type: "response.created", response: { id: "greeting" } });
+    h.emit({ type: "response.done", response: { id: "greeting", status: "completed" } });
+    await vi.advanceTimersByTimeAsync(1_000);
+    h.say("u1", "Latest words");
+    await h.call("r-u1", "find_threads", { description: "docs" });
+    await h.call("r-u1", "focus_thread", { thread: "t1" });
+    expect(h.mode.view().about?.title).toBe(DOCS.title);
+    h.mode.mute();
+    h.drop();
+    h.mode.restart();
+    await vi.advanceTimersByTimeAsync(0);
+    h.emit({ type: "session.updated", session: {} });
+    const note = h.notes().at(-1);
+    expect(note).toContain("Latest words");
+    expect(note).toContain("First call");
+    expect(note).toContain(DOCS.title);
+    expect(h.mode.view().state.muted).toBe(true);
+  });
+
+  it("stops a switch when its background is forgotten before connecting", async () => {
+    const voiceOnly = fakeOnly();
+    const h = setup({ voiceOnly });
+    await h.start(RELEASE);
+    h.say("u", "Private words");
+    h.mode.switchMode();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.mode.view().state.state).toBe("connecting");
+    expect(await h.mode.forgetTalks()).toBe(true);
+    expect(voiceOnly.mock.results[0]!.value.stop).toHaveBeenCalledOnce();
+    expect(h.mode.running()).toBe(false);
+  });
+
   it("keeps the topic and earlier words across a silent hop and retry, until a fresh start", async () => {
     const voiceOnly = fakeOnly();
     let open = RELEASE;
@@ -2140,15 +2200,17 @@ describe("switching voice on the Mac", () => {
     expect(note).toContain(RELEASE.title);
   });
 
-  it.each(["end", "restart"])("drops a switch still checking storage on %s", async (action) => {
+  it.each(["end", "forget", "restart"])("cancels a pending switch on %s", async (action) => {
     const voiceOnly = fakeOnly();
     const blocked = Promise.withResolvers<unknown>();
     const h = setup({ voiceOnly, talks: { load: () => blocked.promise, save: async () => {} } });
     await h.start(RELEASE);
     h.mode.switchMode();
     if (action === "end") h.mode.stop();
-    else h.mode.start(DOCS);
+    if (action === "restart") h.mode.start(DOCS);
+    const forgotten = action === "forget" ? h.mode.forgetTalks() : undefined;
     blocked.resolve(null);
+    await forgotten;
     await vi.advanceTimersByTimeAsync(0);
     expect(voiceOnly).not.toHaveBeenCalled();
     expect(h.mode.running()).toBe(action === "restart");
