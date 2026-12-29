@@ -389,9 +389,7 @@ export function createVoiceMode(platform: VoiceModePlatform) {
             },
           }),
       focused: (key) => {
-        const title = titleOf(key) ?? "a thread";
-        talks.narrowed({ key, title });
-        set({ about: { key, title } });
+        set({ about: { key, title: titleOf(key) ?? "a thread" } });
       },
     });
   }

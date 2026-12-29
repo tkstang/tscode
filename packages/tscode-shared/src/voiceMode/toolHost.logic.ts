@@ -8,7 +8,7 @@ import {
   READING_THEN_ACTING,
   readThread,
 } from "./documents.logic.ts";
-import { field, threadView } from "./fields.logic.ts";
+import { field, threadView, type ThreadView } from "./fields.logic.ts";
 import type { HandleTable } from "./handles.logic.ts";
 import {
   findThreads,
@@ -462,13 +462,13 @@ export interface ToolHostOptions {
   readonly now?: () => number;
   /** His turns say what was open on screen (`UserTurn.open`). If not, voice isn't told it could know. */
   readonly openThread?: boolean;
-  /** The session narrowed to a thread, or a single-thread session started. */
+  /** Only an explicit focus_thread changes the panel label. */
   readonly focused?: (key: string) => void;
   readonly acting?: ToolHostActing;
   /** No act after thread text reaches the model, until the user begins another turn. */
   readonly newTurnAfterReading?: boolean;
   /** The earlier conversations on this device. */
-  readonly talks?: Pick<VoiceTalks, "past" | "startedAt">;
+  readonly talks?: Pick<VoiceTalks, "past" | "startedAt" | "narrowed">;
   /** Files feedback about voice, outside the act gate. `kept`: on this device, to send later. */
   readonly feedback?: (text: string) => Promise<"sent" | "kept" | "lost">;
   /** All Thomas's turns this session, oldest first: what a call was asked for in. */
@@ -486,8 +486,9 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
 } {
   const { reads, handles } = options;
   const now = options.now ?? Date.now;
-  // A single-thread session's thread is always t1.
-  let focus = options.thread === undefined ? undefined : handles.handle(options.thread.key);
+  // Undefined starts unrestricted. Null means a failed lookup, so no earlier call is a match.
+  let focus: string | null | undefined =
+    options.thread === undefined ? undefined : handles.handle(options.thread.key);
   const { acting } = options;
   /** Thomas's turns whose feedback was filed. */
   const filedTurns = new Set<string>();
@@ -496,9 +497,13 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
     number,
     { readonly startedAt: string; readonly lastAt: string; readonly turn: string | undefined }
   >();
-  const setFocus = (next: string | undefined) => {
+  const setFocus = (thread: ThreadView | null) => {
+    const next = thread?.handle ?? null;
     if (next !== focus) offers.clear();
     focus = next;
+    if (thread === null) return;
+    const key = handles.itemKey(thread.handle);
+    if (key !== undefined) options.talks?.narrowed({ key, title: thread.title });
   };
   /** Launches and skill runs voice offered, exactly as they would go, and the turn that asked. */
   const starts = new Map<string, { readonly proposal: VoiceProposal; readonly turn: string }>();
@@ -597,14 +602,17 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
         return findThreads(args, reads, handles);
       case OPEN_THREAD.name: {
         const found = getOpenThread(args, turnWithWords(callTurn)?.open ?? [], reads, handles);
-        setFocus("thread" in found ? found.thread.handle : undefined);
+        setFocus("thread" in found ? found.thread : null);
         return found;
       }
       case "get_thread_status":
         if (outOfScope(args)) return { error: "other-thread" };
-        return getThreadStatus(args, reads, handles, focus);
+        return getThreadStatus(args, reads, handles, focus ?? undefined);
       case READ_THREAD.name:
-        return readThread(args, reads, handles, { focus, only: options.thread?.key });
+        return readThread(args, reads, handles, {
+          focus: focus ?? undefined,
+          only: options.thread?.key,
+        });
       case "get_activity":
         return getActivity(args, reads, handles, {
           now: now(),
@@ -616,9 +624,10 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
         if (parsed === undefined) return { error: "input-invalid" };
         const item = itemOfHandle(parsed.thread, reads.reachable(), handles);
         if (isToolError(item)) return item;
-        setFocus(handles.handle(item.key));
+        const focused = threadView(item, handles);
+        setFocus(focused);
         options.focused?.(item.key);
-        return { focused: threadView(item, handles) };
+        return { focused };
       }
       case "watch_thread": {
         if (outOfScope(args)) return { error: "other-thread" };
@@ -668,7 +677,7 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
             ? talk
             : { error: "ask-first", hint: CALL_CHANGED_HINT };
         }
-        const current = from === undefined ? undefined : handles.itemKey(from);
+        const current = typeof from === "string" ? (handles.itemKey(from) ?? null) : from;
         const past = await options.talks?.past(back, current);
         if (focus !== from) return moved;
         offers.delete(back);
@@ -858,12 +867,12 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
     },
     running: () => false,
     cancel: () => false,
-    focus: () => focus,
+    focus: () => focus ?? undefined,
     // Never throws: a failure is a closed code, and the arguments are never echoed back.
     call: async (name, argumentsJson, context) => {
       if (!definitions().some((tool) => tool.name === name)) return { error: "tool-not-found" };
       const failed = (error: string) => {
-        if (name === OPEN_THREAD.name) setFocus(undefined);
+        if (name === OPEN_THREAD.name) setFocus(null);
         return { error };
       };
       let args: unknown;

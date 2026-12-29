@@ -55,7 +55,8 @@ quickest, then the oldest); a question without options offers Yes, Done or Looks
 ## How it works
 
 - `openQuestions.ts` is the only reader. It asks `GET <endpoint>/reader/needs-you` every 3 seconds while any window, pop-out or Space
-  window is visible, with the endpoint and token that [Home](home-reader.md) saved. Nothing in the store changes unless the answer did.
+  window is visible or voice is running, even with every window hidden. It uses the endpoint and token that [Home](home-reader.md)
+  saved. Nothing in the store changes unless the answer did.
 - Each question the user is done with has a `localStorage` entry of its own, `tkstang:needs-you:closing:v1:<id>`, read afresh for each change.
   One shared list would let a window write back what another had just taken out, such as an Undo. An entry's key names the address it was read
   at, so no other Switchboard hears of it. The entry itself names the act that made it, so a late answer can't touch a newer one.

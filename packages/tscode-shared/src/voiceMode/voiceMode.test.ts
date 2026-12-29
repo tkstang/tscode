@@ -845,6 +845,33 @@ describe("an earlier conversation, by what it was about", () => {
     ).toMatchObject({ error: "read-since-asked" });
   });
 
+  it("asks before reading any earlier call after the open thread lookup fails", async () => {
+    const h = setup({
+      openThread: () => "nothing",
+      talks: talkStore({
+        talks: [call(11, "General words."), call(12, "Docs words.", about(DOCS))],
+      }),
+    });
+    await h.start();
+    h.say("u1", "What did we say about this one?");
+    expect(await h.call("r-u1", "get_open_thread", {})).toMatchObject({ error: "no-open-thread" });
+    const offer = await h.call("r-u1", ask, {});
+    expect(offer).toMatchObject({ otherCall: { about: "Docs" } });
+    expect(JSON.stringify(offer)).not.toContain("Docs words.");
+    expect(await h.call("r-u1", ask, { back: 2 })).toMatchObject({
+      otherCall: { aboutThread: "none" },
+    });
+    expect(await h.call("r-u1", ask, { back: 1, other: true })).toMatchObject({
+      error: "ask-first",
+    });
+    h.finish("r-u1");
+    await vi.advanceTimersByTimeAsync(1_000);
+    h.say("u2", "Yes, the docs one.");
+    expect(await h.call("r-u2", ask, { back: 1, other: true })).toMatchObject({
+      lines: [{ text: "Docs words." }],
+    });
+  });
+
   it("goes on into the other calls past this thread's own", async () => {
     const talks = talkStore({
       talks: [
@@ -896,6 +923,19 @@ describe("an earlier conversation, by what it was about", () => {
         error: "ask-first",
       });
       expect(await h.call("r-u2", ask, {})).toMatchObject({ lines: [{ text: "Docs words." }] });
+      expect(h.mode.view().about?.title).toBe(
+        tool === "get_open_thread" ? RELEASE.title : DOCS.title,
+      );
+      h.mode.stop();
+      await h.start(DOCS);
+      h.say("u3", "Where did we leave off?");
+      expect(await h.call("r-u3", ask, {})).toMatchObject({
+        about: DOCS.title,
+        lines: [
+          { text: "What did we say about the release?" },
+          { text: "What did we say about this one?" },
+        ],
+      });
     },
   );
 

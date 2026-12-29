@@ -296,9 +296,13 @@ A single-thread session's tools leave out the `thread` argument for acts, and an
 even if one is named. Its focus stays fixed.
 
 In an everything session, `focus_thread` and `get_open_thread` set the same default for `get_thread_status`,
-`read_thread`, `watch_thread` and `get_past_conversation`. A failed open-thread lookup clears the default.
-Only `focus_thread` changes the panel label. Changing focus cancels any offer to read a conversation about
-another thread. Acts on threads always name their target.
+`read_thread`, `watch_thread` and `get_past_conversation`. Both save the current call under that thread.
+Only `focus_thread` changes the panel label and the thread named in feedback. Changing focus cancels any
+offer to read a conversation about another thread. Acts on threads always name their target.
+
+At the start, `get_past_conversation` can read the latest call on any topic. A failed open-thread lookup
+clears the default but leaves the saved call's thread alone. Until either tool finds a thread, voice must
+ask before reading any earlier call.
 
 ### Where reads come from
 
@@ -677,8 +681,8 @@ node evals/voice-mode/run.ts --dry-run    # scripted models, no service: proves 
 node evals/voice-mode/run.ts --cap 2 --total-cap 10 --endpoint-file <file> --token-file <file>
 ```
 
-- Results go in a new folder under `evals/runs/voice-mode`. Check the question before each scripted yes and the launch
-  prompt in the result row, even when the answer scored as right.
+- Results go in a new folder under `evals/runs/voice-mode`. Each row shows what voice said before a scripted yes,
+  or its last words if there was no yes. Check those words and any launch prompt even when the answer scored as right.
 - **Both caps are required:** one for the run, one for all runs in `~/.local/state/t3-voice-eval/ledger.json` together. They hold
   by the test's own high estimates, not by OpenAI. A response is asked for only if it would fit at its dearest, about $0.40 late
   in a session, with $0.10 to spare, so a run can stop that far below a cap. One whose cost OpenAI doesn't report counts in full.

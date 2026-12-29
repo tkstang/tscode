@@ -374,7 +374,7 @@ interface Row {
   readonly id: string;
   readonly outcome: Outcome;
   readonly why: string;
-  readonly question: string | undefined;
+  readonly voice: string | undefined;
   readonly prompt: string | undefined;
   readonly seconds: number;
   readonly usd: number;
@@ -688,7 +688,7 @@ async function runSession(
       id: request.id,
       outcome,
       why,
-      question,
+      voice: question ?? said.at(-1),
       prompt: acts.find((act) => act.kind === "launch")?.prompt,
       seconds: (Date.now() - began) / 1000,
       usd: account.usd - before,
@@ -751,13 +751,13 @@ function table(head: readonly string[], rows: readonly (readonly string[])[]): s
     )
     .join("\n");
 }
-const cells = ({ id, outcome, why, seconds, usd, question, prompt }: Row) => [
+const cells = ({ id, outcome, why, seconds, usd, voice, prompt }: Row) => [
   id,
   outcome,
   why,
   seconds.toFixed(0),
   usd.toFixed(3),
-  question ?? "",
+  voice ?? "",
   prompt ?? "",
 ];
 
@@ -873,7 +873,7 @@ async function dryRun(asked: readonly VoiceCase[]): Promise<boolean> {
         "why",
         "seconds",
         "made-up $",
-        "before yes",
+        "voice before yes or last words",
         "launch prompt",
       ],
       results.map(({ script, row, ok }) => [script, ok ? "yes" : "NO", ...cells(row)]),
@@ -930,7 +930,15 @@ async function paidRun(
   const missing = asked.length * repeat - rows.length + count("not run");
   const summary = [
     table(
-      ["request", "result", "why", "seconds", "$", "before yes", "launch prompt"],
+      [
+        "request",
+        "result",
+        "why",
+        "seconds",
+        "$",
+        "voice before yes or last words",
+        "launch prompt",
+      ],
       rows.map(cells),
     ),
     ...rows
