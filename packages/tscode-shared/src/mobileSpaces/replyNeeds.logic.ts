@@ -232,6 +232,8 @@ function needWords(needs: readonly SaidNeed[], readEarlier: () => readonly SaidN
 
 /** Custom (tkstang/needs-card): a need as its line says it. */
 export interface NeedLine extends SaidNeed {
+  /** Before removing the label and punctuation, which can decide whose need this is. */
+  readonly detail: string;
   /** What it asks for, in the message's Markdown, without the label and the reply part. */
   readonly words: string;
   /** All of "(reply …)" but the brackets. */
@@ -251,7 +253,11 @@ const LISTED = /^\s*(?:[-*+]\s|\d+[.)]\s|#{1,6}\s|\|)/;
  * Custom (tkstang/needs-card): the needs a message closes with, and the rest of it. Null without a
  * need, or when code or a list among them would get lost.
  */
-export function readClosingNeeds(message: string, readEarlier: () => readonly string[]) {
+export function readClosingNeeds(
+  message: string,
+  readEarlier: () => readonly string[],
+  isListedDetail?: (words: string) => boolean,
+) {
   const block = lastBlock(message);
   const needs = readNeeds(block);
   const firstLine = block.findIndex(({ text }) => NEEDS_LINE.test(text));
@@ -279,7 +285,7 @@ export function readClosingNeeds(message: string, readEarlier: () => readonly st
       if (need.below) {
         const words = block[++index]?.text ?? "";
         // Of something else, as the next item of a status is.
-        if (LISTED.test(words)) return null;
+        if (LISTED.test(words) && !(LIST_MARK.test(words) && isListedDetail?.(words))) return null;
         own.push(words);
       }
     } else if (text.trim() === "") {
@@ -320,6 +326,7 @@ export function readClosingNeeds(message: string, readEarlier: () => readonly st
         label: label?.toUpperCase() ?? null,
         onPage,
         replyPart: onPage ? null : (REPLY_PART.exec(said)?.[1] ?? null),
+        detail: need.words,
         words: own.trim() || known[needs.indexOf(need.read)]!,
       };
     }),

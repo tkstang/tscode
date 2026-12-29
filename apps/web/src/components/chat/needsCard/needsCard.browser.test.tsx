@@ -80,6 +80,31 @@ it("sends one reply on the last pick and leaves an unconfirmed send for the user
   expect(sentTexts()).toEqual(["D1 B, D2 yes"]);
 });
 
+it.each(["", "D1: "])("names the approved need beside a listed approval (%s)", async (prefix) => {
+  const listed = `${prefix}[Maps](t3-thread://v2/desk/maps) merge the branch`;
+  const own = "May I email the printer?";
+  const report = [listed, prefix + own]
+    .map((line) => `Needs you: Approve · under a minute\n${line}`)
+    .join("\n\n");
+  const send = vi.fn(async () => "failed" as const);
+  await using _screen = await render(
+    <NeedsCard
+      id={`approval-${prefix}`}
+      card={readNeedsCard(report, undefined, new Set([listed]))!}
+      hideListed
+      threadRef={undefined}
+      cwd={undefined}
+      reply={{ send, edit: () => false }}
+      frozen={false}
+      scrollTo={() => {}}
+    />,
+  );
+  await button("Yes").click();
+  const expected = `${prefix ? "D1, " : ""}${own}: yes`;
+  expect(send.mock.calls).toEqual([[expected]]);
+  await expect.element(page.getByText(`“${expected}”`)).toBeVisible();
+});
+
 it("keeps a failed single answer for explicit Send even after reopening and changing it", async () => {
   const send = vi.fn(async () => "failed" as const);
   const card = readNeedsCard(NEEDS.split("\n\n")[0]!)!;

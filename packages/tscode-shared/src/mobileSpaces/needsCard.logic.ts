@@ -20,6 +20,8 @@ export interface NeedChoice {
 }
 
 export interface CardNeed {
+  /** Another thread takes this answer in the panel. */
+  readonly listed?: boolean;
   readonly kinds: readonly NeedKind[];
   readonly time: NeedTime | null;
   readonly noRush: boolean;
@@ -246,10 +248,15 @@ function cardNeed(
 export function readNeedsCard(
   message: string,
   readEarlier: () => readonly string[] = () => [],
+  listedDetails?: ReadonlySet<string>,
 ): NeedsCard | null {
   if (!/needs you/i.test(message)) return null;
   let earlier: readonly string[] = [];
-  const closing = readClosingNeeds(message, () => (earlier = readEarlier()));
+  const closing = readClosingNeeds(
+    message,
+    () => (earlier = readEarlier()),
+    (line) => listedDetails?.has(line) === true,
+  );
   if (closing === null) return null;
   // Code can hold examples of options.
   const linesOf = (text: string) => text.replace(/```[\s\S]*?(?:```|$)/g, "").split(/\r\n?|\n/);
@@ -264,7 +271,10 @@ export function readNeedsCard(
     after: closing.after.trim(),
     source: closing.source,
     needs: needs
-      .map((need) => cardNeed(need, isShared(need.label), before, linesBefore))
+      .map((need) => {
+        const row = cardNeed(need, isShared(need.label), before, linesBefore);
+        return listedDetails?.has(need.detail) ? { ...row, listed: true } : row;
+      })
       .sort((a, b) => Number(a.noRush) - Number(b.noRush) || speed(a) - speed(b)),
   };
 }

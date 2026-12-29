@@ -24,18 +24,22 @@ conversations. T3 stays the only place where the answer is said.
   the options as a list. The reason for a recommendation stands with its option. The indigo line shows that it isn't T3's question.
 - **Several show as a full list or one at a time, as the user chooses** (dec_5mmbw6tttxbl). One at a time works like T3's question: a pick goes on to the next one
   without an answer, and the arrows go back and forth. The choice is per device. A narrow window always shows one at a time, as the phone does.
-- **Open on a computer** and folded to one line on a narrow window (D7). Folding is remembered per thread on the
-  device, also when only the threads under it need something. A new question changes the count and never unfolds the panel.
-- **On the Mac, the last pick sends immediately** (Thomas, dec_gxgapag7t3xc, updating D8). A click or keyboard pick must leave
-  every question in the list answered by an option, even for one question or in the one-at-a-time view. An open field, empty or
-  filled, leaves sending to **Send**. Closing an empty field and picking counts again. **Send** also works for partial answers.
+- **Open on a computer** and normally folded to one line on a narrow window (D7). Folding is remembered per thread on the
+  device, also when only the threads under it need something. A new question never overrides that choice.
+- **On the Mac, a report shows the live questions of the threads it lists** (Thomas, dec_f6laq2mqfjoa and dec_pietkxxvnlr2,
+  `tkstang/listed-questions`). They follow the thread’s own questions in report order and start open even in a narrow window.
+  The panel stays open when the last listed question leaves. Each has the asking thread’s name. A thread listed twice or also nested appears once. Other nested threads keep their fold.
+- **On the Mac, the last pick sends immediately for that thread alone** (Thomas, dec_gxgapag7t3xc, updated for listed questions).
+  A click or keyboard pick must leave all that thread’s questions answered by options, even in the one-at-a-time view.
+  An open field, empty or filled, leaves that thread for **Send**. Closing an empty field and picking counts again.
+  Other threads keep their picks. One at a time, the next unanswered question shows once the sent questions leave.
+  Focus follows the pick to the next answer unless the user has moved elsewhere.
+  **Send** sends all answers, including partial and folded ones, with a count for folded answers.
   Each thread gets one message with each question quoted above its answer. The message box stays as it is.
   If the user switches threads during the last read, the message queues in the original thread.
 - **Only a fresh pick can send.** Reopening with picks, a failed or unconfirmed send, a snooze being saved or a stale list
   leaves the picks for **Send**. The pick handler uses the same `allOptionsPicked` check as the [reply card](needs-card.md).
 - **A pencil opens the field for own words,** as on the card (dec_bqrbdi5t7453). At first each question had an open field, which Thomas found too much.
-- **Folded questions under a lead don’t count toward completion.** If they hold answers, **Send** includes them and its count
-  names them. In that case the user must click **Send**, so a pick in the lead can’t silently answer another thread.
 - **First the message, then the close.** A question closed without its message would be lost, so a failed or unconfirmed message closes
   nothing. A failed close is tried again, also after a restart, and never sends the message again.
 - **The same answers to the same questions are one message to T3,** whatever window or repeat they come from: its ID is made from them, and
@@ -99,6 +103,12 @@ time, all of them take the room of the tallest, so the arrows stay under the poi
   scrolls within a smaller height, so that the buttons of both stay in the window.
 - The one that shows is held by its ID from the first moment. Were it always the first without an answer, one letter of an answer would replace it. A pick's
   timer checks again that the same question still shows with a pick.
+- `newestNeeds.ts` shares one read of the newest closing needs between the panel and the [reply card](needs-card.md).
+  `readListedNeeds` in `packages/tscode-shared` reads leading v2 thread links before the card sorts the items.
+  A link later in the request is only a mention. The answer stays with the thread that wrote it.
+  `leadQuestions.ts` looks up those keys in `byThread` at each change. It tries the ID as written first, then the
+  decoded ID if the first has no open questions. A percent escape can be part of the actual ID.
+  Listed and nested questions use the same sender.
 - `QuestionItem.tsx` has the parts of one question, which `NeedsYouPanel.tsx` puts together for both views. `WriteInField` and T3's `OptionRadio` are shared with
   the card and with T3's question.
 - `answers.ts` holds the picks outside React, so closing a pane mid-send loses nothing.
@@ -107,6 +117,7 @@ time, all of them take the room of the tallest, so the arrows stay under the poi
 
 ## Known gaps
 
+- The sidebar and Inbox can still count a report after its listed questions close. Saved reply records omit link destinations.
 - An answer by voice goes out as a message and doesn't close the question. Its agent does that when it reads the answer.
 - A question doesn't wake a snoozed thread, and an older settled thread that isn't loaded can't list. The lead's line does show the
   question, under "A thread that isn't loaded".

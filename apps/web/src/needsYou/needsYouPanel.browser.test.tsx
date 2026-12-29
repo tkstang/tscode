@@ -239,6 +239,157 @@ it("sends the last pick once, skipping folded questions without picks", async ()
   expect(sent()).toEqual([["both", "> Question first?\n\nDone\n\n> Question second?\n\nNear"]]);
 });
 
+it("shows listed questions live once and sends only the completed thread's answers", async () => {
+  const maps = "thread:delegated-task:command%3Amaps";
+  const print = "mcp:launch:print";
+  const report = [
+    "Two teams still need a decision.",
+    `**Needs you:** Approve · a few minutes\n[Maps](t3-thread://v2/${ENVIRONMENT_ID}/${maps}) publish the route`,
+    `**Needs you:** Do · under a minute\n[Print](t3-thread://v2/${ENVIRONMENT_ID}/${encodeURIComponent(print)}) check the proof`,
+    "The next update is on Friday.",
+  ].join("\n\n");
+  using _environment = installFakeEnvironment(
+    [
+      replying(threadWithHistory("report", 1), report),
+      { ...threadWithHistory(maps, 1), title: "Trail maps" },
+      { ...threadWithHistory(print, 1), title: "Field guide" },
+      threadWithHistory("unlisted", 1),
+    ],
+    { acceptCommands: true },
+  );
+  const lead = `${ENVIRONMENT_ID}:report`;
+  useThreadNestingStore.setState({
+    placed: { [`${ENVIRONMENT_ID}:${maps}`]: lead, [`${ENVIRONMENT_ID}:unlisted`]: lead },
+  });
+  using _nesting = { [Symbol.dispose]: () => useThreadNestingStore.setState({ placed: {} }) };
+  await using server = standIn([
+    question("print", print, {
+      question: "Is the print proof ready?",
+      options: [{ name: "Ready" }, { name: "Revise" }],
+    }),
+    question("a", maps, {
+      question: "Which route should we publish?",
+      options: [{ name: "Forest" }, { name: "Coast" }],
+    }),
+    question("b", maps, { question: "Include the elevation chart?", kind: "approve" }),
+    question("c", "unlisted", { kind: "do" }),
+    question("later", print, { snoozedUntil: "2099-02-01T00:00:00Z" }),
+  ]);
+  server.failReads = true;
+  await page.viewport(1200, 1100);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/report`);
+  const card = () => document.querySelector<HTMLElement>("[data-needs-card]");
+  await expect.poll(() => card()?.innerText).toContain("publish the route");
+  expect(card()!.querySelector("[aria-pressed]")).toBeNull();
+  server.failReads = false;
+  await readQuestionsNow();
+  await expect.poll(() => panel()?.innerText).toContain("Trail maps");
+  await expect.poll(card).toBeNull();
+  const questions = () =>
+    [...panel()!.querySelectorAll('[role="listitem"]')].map((row) => row.textContent);
+  expect(questions()).toEqual([
+    expect.stringContaining("Which route"),
+    expect.stringContaining("Include the elevation"),
+    expect.stringContaining("Is the print proof"),
+  ]);
+  await expect.element(inPanel("1 more in its threads")).toBeVisible();
+  await expect.element(page.getByText("Two teams still need a decision.")).toBeVisible();
+  await expect.element(page.getByText("The next update is on Friday.")).toBeVisible();
+  await page.getByRole("button", { name: /^Show what it needed/ }).click();
+  await expect.poll(() => card()?.innerText).toContain("check the proof");
+  expect(card()!.querySelector("[aria-pressed]")).toBeNull();
+  await page.getByRole("button", { name: /^Hide what it needed/ }).click();
+  await inPanel("Forest").click();
+  await inPanel("Ready").click();
+  await expect.poll(sent).toEqual([[print, "> Is the print proof ready?\n\nReady"]]);
+  await expect.element(inPanel("Forest")).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(questions).toHaveLength(2);
+  server.questions = [...server.questions, question("again", print, { kind: "do" })];
+  await readQuestionsNow();
+  await expect.poll(questions).toHaveLength(3);
+  await inPanel("Show one at a time").click();
+  using _view = { [Symbol.dispose]: () => setOneAtATime(false) };
+  inPanel("Yes").element().focus();
+  await userEvent.keyboard("{Enter>5/}");
+  await expect.poll(() => panel()?.innerText).toContain("Question again?");
+  expect(document.activeElement).toBe(inPanel("Done").element());
+  expect(sent()).toEqual([
+    [print, "> Is the print proof ready?\n\nReady"],
+    [maps, "> Which route should we publish?\n\nForest\n\n> Include the elevation chart?\n\nYes"],
+  ]);
+
+  await page.viewport(420, 900);
+  server.questions = [...server.questions, question("own", "report", { kind: "approve" })];
+  await readQuestionsNow();
+  await expect.poll(() => panel()?.innerText).toContain("2 of 2");
+  const held = Promise.withResolvers<void>();
+  server.holdRead = held.promise;
+  try {
+    await inPanel("Done").click();
+    inPanel("Fold the questions").element().focus();
+  } finally {
+    held.resolve();
+  }
+  await expect.element(inPanel("Yes")).toBeVisible();
+  await expect.element(inPanel("Fold the questions")).toHaveFocus();
+});
+
+it("keeps an unrecognized need as text when the only card row moves to the panel", async () => {
+  const report = [
+    `Needs you: Do · under a minute\n[Maps](t3-thread://v2/${ENVIRONMENT_ID}/remote) check the map`,
+    "Needs you: Please confirm the printer",
+  ].join("\n\n");
+  using _environment = installFakeEnvironment([replying(threadWithHistory("printer", 1), report)]);
+  await using _server = standIn([question("map", "remote", { kind: "do" })]);
+  await page.viewport(1200, 950);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/printer`);
+  await expect.poll(() => panel()?.innerText).toContain("Question map?");
+  await expect.poll(() => document.querySelector("[data-needs-card]")).toBeNull();
+  expect(document.body.innerText).toContain("Please confirm the printer");
+});
+
+it("keeps a report's own needs and page while its listed questions come and go", async () => {
+  const report = [
+    `Needs you: Approve · under a minute\n- D1: [Maps](t3-thread://v2/${ENVIRONMENT_ID}/remote) approve the colors`,
+    `Needs you: Do · under a minute\nSign the cover for [Maps](t3-thread://v2/${ENVIRONMENT_ID}/remote)`,
+    "Needs you: Do · under a minute\nCheck the binding",
+    "Needs you: answer on the page with Send: [Review](https://example.com/review)",
+  ].join("\n\n");
+  using _environment = installFakeEnvironment([replying(threadWithHistory("mixed", 1), report)]);
+  await using server = standIn([question("one", "remote", { kind: "do" })]);
+  server.failReads = true;
+  await page.viewport(1200, 950);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/mixed`);
+  const card = () => document.querySelector<HTMLElement>("[data-needs-card]");
+  await expect.poll(() => card()?.innerText).toContain("approve the colors");
+  const done = card()!.querySelector<HTMLElement>("[aria-pressed]")!;
+  done.focus();
+  server.failReads = false;
+  await readQuestionsNow();
+  await expect.poll(() => panel()?.innerText).toContain("Question one?");
+  await expect.poll(() => card()?.innerText).toContain("Sign the cover");
+  expect(card()!.innerText).toContain("Answer on the page");
+  expect(card()!.innerText).not.toContain("approve the colors");
+  expect(card()!.querySelector("[aria-pressed]")?.textContent).toBe("Done");
+  expect(document.activeElement?.closest("[data-need-row]")?.textContent).toContain(
+    "Sign the cover",
+  );
+  await inPanel("Fold the questions").click();
+  server.questions = [];
+  await readQuestionsNow();
+  await expect.poll(panel).toBeNull();
+  expect(card()!.innerText).not.toContain("approve the colors");
+  await page.getByRole("button", { name: /^Show what it needed/ }).click();
+  await expect.poll(() => card()?.innerText).toContain("approve the colors");
+  expect(card()!.querySelector("[data-need-row] [aria-pressed]")?.textContent).toBe("Done");
+  await page.getByRole("button", { name: /^Hide what it needed/ }).click();
+  await expect.poll(() => card()?.innerText).not.toContain("approve the colors");
+  server.questions = [question("two", "remote")];
+  await readQuestionsNow();
+  await expect.poll(() => panel()?.innerText).toContain("Question two?");
+  expect(panel()!.querySelector("[role=list]")).toBeNull();
+});
+
 it("a lead's thread shows what is under it, folded, and answers the thread that asked", async () => {
   const child = `${ENVIRONMENT_ID}:child`;
   useThreadNestingStore.setState({ placed: { [child]: `${ENVIRONMENT_ID}:lead` } });
@@ -294,28 +445,39 @@ it("a lead's thread shows what is under it, folded, and answers the thread that 
   await inPanel("Needs you 1 in its threads").click();
   // Folded again, it stays so when the lead gets a question of its own.
   await inPanel("Fold the questions").click();
-  server.questions = [...server.questions, question("own", "lead", { kind: "do" })];
+  server.questions = [
+    ...server.questions,
+    question("own", "lead", { kind: "do" }),
+    question("second", "child"),
+  ];
   lookAgain();
   await expect.poll(() => panel()!.innerText).toContain("Question own?");
   expect(panel()!.querySelectorAll("button")).toHaveLength(1);
   await inPanel(/^Needs you/).click();
-  await inPanel("1 more in its threads").click();
+  await inPanel("2 more in its threads").click();
   expect(panel()!.innerText).not.toContain("Question e?");
   await inPanel("Near").click();
-  // Folded, its answer still goes along, so the panel says so.
-  await inPanel("1 more in its threads").click();
+  // Only an explicit Send should take this folded answer along.
+  await inPanel("2 more in its threads").click();
   await expect.element(page.getByText("1 answered in its threads")).toBeVisible();
   await inPanel("Done").click();
-  await inPanel("Fold the questions").click();
-  await inPanel(/^Needs you/).click();
-  await expect.element(inPanel("Send")).toBeEnabled();
-  expect(sent()).toEqual([]);
+  await expect.poll(sent).toEqual([["lead", "> Question own?\n\nDone"]]);
+  await expect.element(inPanel("Needs you 2 in its threads")).toBeVisible();
+  server.questions = [
+    ...server.questions,
+    question("new", "lead", { kind: "do" }),
+    question("more", "lead"),
+  ];
+  await readQuestionsNow();
+  await expect.element(page.getByText("0 of 2 answered · 1 answered in its threads")).toBeVisible();
+  await inPanel("Done").click();
   await inPanel("Send").click();
   await expect.poll(sent).toEqual([
     ["lead", "> Question own?\n\nDone"],
+    ["lead", "> Question new?\n\nDone"],
     ["child", "> Question c?\n\nNear"],
   ]);
-  await expect.poll(() => server.closes.map(({ id }) => id)).toEqual(["own", "c"]);
+  await expect.poll(() => server.closes.map(({ id }) => id)).toEqual(["own", "new", "c"]);
 });
 
 it("keeps the last list while Switchboard doesn't answer, folds per thread, and dismisses with Undo", async () => {

@@ -6,10 +6,10 @@ import {
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
 import { wasThreadDeleted } from "@t3tools/client-runtime/state/deleted-threads";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import { type OpenQuestion, threadsUnder } from "@tscode/shared/mobile-spaces/openQuestions.logic";
+import { threadsUnder } from "@tscode/shared/mobile-spaces/openQuestions.logic";
 import { useEffect } from "react";
 
+import { useListedNeeds } from "../components/chat/needsCard/newestNeeds";
 import {
   mayHaveLaunchLink,
   requestLaunchLinks,
@@ -21,15 +21,11 @@ import { liveShellEnvironmentIdsAtom } from "../state/shell";
 import { useOpenQuestions } from "./openQuestions";
 
 /**
- * The threads under this one with open questions: those it started or delegated to, and those the
- * user nested there, at any depth. One the user detached is under none.
+ * Listed threads come first, even when detached. Other threads under the lead keep their fold.
  */
-export function useLeadQuestions(leadKey: string | null): ReadonlyArray<{
-  readonly key: string;
-  readonly shell: EnvironmentThreadShell | undefined;
-  readonly questions: readonly OpenQuestion[];
-}> {
+export function useLeadQuestions(leadKey: string | null) {
   const byThread = useOpenQuestions((state) => state.byThread);
+  const listed = useListedNeeds(leadKey)?.listed?.openThreads((key) => byThread.has(key));
   const links = useLaunchLinksStore((state) => state.links);
   const placed = useThreadNestingStore((state) => state.placed);
   const detached = useThreadNestingStore((state) => state.detached);
@@ -60,7 +56,14 @@ export function useLeadQuestions(leadKey: string | null): ReadonlyArray<{
       ? scopedThreadKey(scopeThreadRef(shell.environmentId, parentId))
       : null;
   };
-  const under = leadKey === null ? [] : threadsUnder(leadKey, others, parentOf);
+  const under =
+    leadKey === null
+      ? []
+      : threadsUnder(
+          leadKey,
+          others.filter((key) => !listed?.has(key)),
+          parentOf,
+        );
   // Text, so the effect runs when the threads change and not on each list. The retry count asks again
   // once a failed machine's wait ends.
   // A read that must fail would hold up the sidebar's own.
@@ -75,9 +78,13 @@ export function useLeadQuestions(leadKey: string | null): ReadonlyArray<{
     const [, ...keys] = JSON.parse(asking) as [number, ...string[]];
     requestLaunchLinks(keys);
   }, [asking]);
-  return under.map((key) => ({
+  const group = (key: string) => ({
     key,
-    shell: shellByKey.get(key),
+    title: shellByKey.get(key)?.title.trim() || listed?.get(key),
     questions: byThread.get(key)!,
-  }));
+  });
+  return {
+    listed: listed ? [...listed.keys()].map(group) : [],
+    under: under.map(group),
+  };
 }

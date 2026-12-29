@@ -72,9 +72,11 @@ Only the newest **Needs you** in a thread shows. To see an older one again, poin
 
 An agent can leave a question open and go on working. It joins the top of the thread's message box until you deal with it, however far the chat has moved on.
 
-**Picking an option for the last question sends your answers right away.** Each thread gets one message from you, with each question quoted above its answer. Those questions then close.
+When an item in a reply’s **Needs you** list starts with a thread link that names both the machine and the thread, that thread’s open questions appear here in list order. Older links without a machine and links later in a sentence leave the item on the reply card. Click a thread’s name to open it. The questions update as you work. Once Switchboard answers, the listed items leave the reply card. Click the hand below the reply to read them again, even if the thread has no open questions.
 
-Click **In your own words** to write an answer. While any field is open, you choose when to click **Send**. You can also use **Send** to answer just some questions. If a send fails or T3 can’t confirm it, check the thread before sending again.
+**Picking the last answer for a thread sends just that thread’s answers.** They go straight to the thread that asked, in one message with each question quoted above its answer. Those questions then close. Your picks for other threads stay where they are.
+
+Click **In your own words** to write an answer. While a field is open, that thread waits for **Send**. Click **Send** to send everything you’ve answered across all the threads, even if you’ve skipped some questions. If a send fails or T3 can’t confirm it, check the thread before sending again.
 
 - **Several questions:** the button at the top right switches between the full list and one at a time. One at a time, a pick moves on to the next question, and the arrows go back and forth. This device remembers your choice. A narrow window always shows one at a time.
 - Click the arrow (**⌄**) at the top right to fold it to one line. It stays folded in that thread, also when a new question arrives.
@@ -82,7 +84,7 @@ Click **In your own words** to write an answer. While any field is open, you cho
 - The question leaves **Needs you** and the Inbox on your devices until that time. A reminder in a reply won't bring it back. Other questions in the same thread still show. To bring it back early, click **Undo** or open the snoozed line above the message box in the thread that asked and click **Wake**.
 - To close a question without an answer, click its ✕. The agent isn't told. **Undo** shows for a few seconds.
 - If a question changes after you picked, the panel says so and your pick is gone.
-- A thread that leads others also has a line such as **3 more in its threads**. Folded questions don’t count toward the last pick. If you already answered some of them, the count beside **Send** shows how many. Click **Send** to include them, or unfold the line to change them.
+- Listed questions start open. Other questions from threads under a lead start folded under a line such as **3 more in its threads**. The count beside **Send** tells you how many folded answers it will include. Unfold the line to change them.
 - A thread with an open question stays in **Needs you**, even when you settle it.
 - When Switchboard can't be reached, the list is dimmed and shows when it was last read. Your picks wait for **Send**.
 

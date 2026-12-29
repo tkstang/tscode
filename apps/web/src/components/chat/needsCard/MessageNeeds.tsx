@@ -9,13 +9,14 @@ import {
   earlierMessages,
   isAnswered,
 } from "@tscode/shared/mobile-spaces/needsCard.logic";
+import { readListedNeeds } from "@tscode/shared/mobile-spaces/listedNeeds";
 import { aroundClosingNeeds } from "@tscode/shared/mobile-spaces/replyNeeds.logic";
 import type { LegendListRef } from "@legendapp/list/react";
 import { HandIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { create } from "zustand";
 
-import { threadKeyOf, useAllThreadQuestions } from "~/needsYou/openQuestions";
+import { threadKeyOf, useAllThreadQuestions, useOpenQuestions } from "~/needsYou/openQuestions";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useThreadStructureValue } from "~/state/entities";
@@ -27,7 +28,7 @@ import { SharedTooltipTrigger } from "../../ui/shared-tooltip";
 import { resolveTimelineIsAtEnd } from "../MessagesTimeline.logic";
 import type { TimelineRowSharedState } from "../timelineRowContext";
 import { NeedsCard } from "./NeedsCard";
-import { isFinished } from "./newestNeeds";
+import { isFinished, useListedNeeds } from "./newestNeeds";
 
 type Chat = Pick<
   TimelineRowSharedState,
@@ -53,25 +54,31 @@ const setNeedsView = (key: string, view: NeedsView | undefined) =>
 const keyOf = (chat: Chat, message: Pick<Message, "id">) => `${chat.routeThreadKey}:${message.id}`;
 
 /** A quote can prevent hiding an old question. It must never make the question answerable again. */
-function replacedNeeds(
-  chat: Chat,
-  message: Message,
-  status: string | undefined,
-  /** The thread's open questions show above the message box, and say what counts now. */
-  hasQuestions: boolean,
-) {
+function useReplacedNeeds(chat: Chat, message: Message, status: string | undefined) {
+  const key =
+    chat.threadRef && chat.needsReply && chat.canOperateThread ? threadKeyOf(chat.threadRef) : null;
+  // custom: snoozed questions still replace the reply's lines (tkstang/needs-you-snooze)
+  const hasQuestions = useAllThreadQuestions(key).length > 0;
+  const isNewest = chat.newestNeedsId === message.id;
+  const newest = useListedNeeds(isNewest ? key : null);
+  // A remembered timeline can appear before its rows load. Its links must already be read-only.
+  const listed =
+    newest?.messageId === message.id
+      ? newest.listed
+      : isNewest && key && chat.threadRef
+        ? readListedNeeds(message.text, chat.threadRef)
+        : null;
+  const ready = useOpenQuestions((state) => listed !== null && state.list !== null);
   const replaced =
     isFinished(message.streaming, status) &&
-    (hasQuestions || (chat.newestNeedsId != null && chat.newestNeedsId !== message.id));
-  const around = replaced ? aroundClosingNeeds(message.text) : null;
-  return { replaced, around: around === "unclear" ? null : around };
+    (hasQuestions ||
+      (chat.newestNeedsId != null && chat.newestNeedsId !== message.id) ||
+      (ready && listed?.all === true));
+  const surrounding = replaced ? aroundClosingNeeds(message.text) : null;
+  const around = surrounding === "unclear" ? null : surrounding;
+  const mixed = ready && !replaced;
+  return { replaced, around, listed, mixed, canToggle: around !== null || mixed };
 }
-
-const useHasQuestions = (chat: Chat) =>
-  // custom: snoozed questions still replace the reply's lines (tkstang/needs-you-snooze)
-  useAllThreadQuestions(
-    chat.threadRef && chat.needsReply && chat.canOperateThread ? threadKeyOf(chat.threadRef) : null,
-  ).length > 0;
 
 /** Through the list, which would take a scroll of the element's own back. */
 function scrollInChat(list: LegendListRef | null, element: HTMLElement) {
@@ -88,6 +95,7 @@ function MessageCard(props: {
   readonly chat: Chat;
   readonly messageId: MessageId;
   readonly card: Card;
+  readonly hideListed: boolean;
   /** Its needs are out of date. While held it keeps its size, with controls that do nothing. */
   readonly replaced: "held" | "shown" | null;
 }) {
@@ -101,6 +109,7 @@ function MessageCard(props: {
     <NeedsCard
       id={keyOf(chat, { id: messageId })}
       card={props.card}
+      hideListed={props.hideListed}
       threadRef={chat.threadRef ?? undefined}
       cwd={chat.markdownCwd}
       frozen={props.replaced === "held"}
@@ -126,17 +135,24 @@ export function useMessageNeeds(
   hasActions: boolean,
 ): { readonly text: string; readonly footer: ReactNode } {
   const { text } = message;
-  const { replaced, around } = replacedNeeds(chat, message, status, useHasQuestions(chat));
+  const { replaced, around, listed, mixed, canToggle } = useReplacedNeeds(chat, message, status);
   const key = keyOf(chat, message);
   const view = useNeedsViews((views) => views[key]);
-  // Needs the user can see now stay until they are out of sight, or the text they read would jump.
-  const [held, setHeld] = useState(around === null);
-  if (around === null && !held) setHeld(true);
-  const isVisible = view === "shown" || (held && view !== "hidden");
+  // Hold the same rows in sight when a newer reply replaces this one, or the text would jump.
+  const hidden = mixed && view !== "shown" ? listed?.details : undefined;
+  const [held, setHeld] = useState(around === null ? { hidden } : null);
+  if (around === null && (!held || Boolean(held.hidden) !== Boolean(hidden))) setHeld({ hidden });
+  const isVisible = view === "shown" || (held !== null && view !== "hidden");
+  const hiddenRows = around !== null && view !== "shown" ? held?.hidden : hidden;
   if (around !== null && !isVisible) {
-    const isEmpty = around.before.trim() === "" && around.after.trim() === "";
+    // An unrecognized need has no card row. Keep its original text when all the rows move out.
+    const before =
+      listed?.all && listed.others.length
+        ? [around.before.trimEnd(), ...listed.others].filter(Boolean).join("\n\n")
+        : around.before;
+    const isEmpty = before.trim() === "" && around.after.trim() === "";
     return {
-      text: around.before,
+      text: before,
       footer: (
         <>
           {around.after.trim() === "" ? null : (
@@ -148,9 +164,11 @@ export function useMessageNeeds(
           )}
           {isEmpty ? (
             <div data-needs-replaced="" className="text-xs text-muted-foreground">
-              {chat.newestNeedsId === message.id
-                ? "Needs you, above the message box"
-                : "Needs you, replaced below"}
+              {listed
+                ? "Needs you, in the listed threads"
+                : chat.newestNeedsId === message.id
+                  ? "Needs you, above the message box"
+                  : "Needs you, replaced below"}
             </div>
           ) : null}
           {hasActions ? null : <LooseShowNeeds chat={chat} message={message} />}
@@ -159,14 +177,17 @@ export function useMessageNeeds(
     };
   }
   const card = isFinished(message.streaming, status)
-    ? readNeedsCard(text, () =>
-        earlierMessages(
-          chat.threadRef
-            ? (appAtomRegistry.get(environmentThreadDetails.quietThreadAtom(chat.threadRef))
-                ?.projection.messages ?? [])
-            : [],
-          message,
-        ),
+    ? readNeedsCard(
+        text,
+        () =>
+          earlierMessages(
+            chat.threadRef
+              ? (appAtomRegistry.get(environmentThreadDetails.quietThreadAtom(chat.threadRef))
+                  ?.projection.messages ?? [])
+              : [],
+            message,
+          ),
+        hiddenRows ?? listed?.details,
       )
     : null;
   return {
@@ -178,13 +199,14 @@ export function useMessageNeeds(
             chat={chat}
             messageId={message.id}
             card={card}
+            hideListed={hiddenRows !== undefined}
             replaced={!replaced ? null : around === null || view === "shown" ? "shown" : "held"}
           />
         )}
         {around !== null && held && view !== "shown" ? (
-          <HeldNeeds viewKey={key} listRef={chat.listRef} onRelease={() => setHeld(false)} />
+          <HeldNeeds viewKey={key} listRef={chat.listRef} onRelease={() => setHeld(null)} />
         ) : null}
-        {around !== null && !hasActions ? <LooseShowNeeds chat={chat} message={message} /> : null}
+        {canToggle && !hasActions ? <LooseShowNeeds chat={chat} message={message} /> : null}
       </>
     ),
   };
@@ -237,10 +259,9 @@ export function ShowNeedsButton(props: {
   readonly status: string | undefined;
 }) {
   const { chat, message } = props;
-  const hasQuestions = useHasQuestions(chat);
-  return replacedNeeds(chat, message, props.status, hasQuestions).around === null ? null : (
+  return useReplacedNeeds(chat, message, props.status).canToggle ? (
     <ShowNeeds chat={chat} message={message} />
-  );
+  ) : null;
 }
 
 function ShowNeeds({ chat, message }: { readonly chat: Chat; readonly message: Message }) {

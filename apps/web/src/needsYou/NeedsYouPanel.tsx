@@ -19,7 +19,7 @@ import {
   GalleryVerticalIcon,
   ListIcon,
 } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { ComposerBanner } from "../components/chat/ComposerBanner";
@@ -46,6 +46,8 @@ import {
 } from "./answers";
 import { useLeadQuestions } from "./leadQuestions";
 import {
+  questionThreadKey,
+  readThreadQuestions,
   threadKeyOf,
   useAllThreadQuestions,
   useOpenQuestions,
@@ -64,9 +66,9 @@ export function NeedsYouPanel(props: {
   const threadKey = props.threadRef && threadKeyOf(props.threadRef);
   const own = useThreadQuestions(threadKey);
   const all = useAllThreadQuestions(threadKey);
-  const under = useLeadQuestions(threadKey);
+  const { listed, under } = useLeadQuestions(threadKey);
   if (threadKey === null || props.reply === null) return null;
-  if (all.length === 0 && under.length === 0) return null;
+  if (all.length === 0 && listed.length === 0 && under.length === 0) return null;
   const snoozed = snoozedQuestions(all);
   return (
     <Panel
@@ -77,6 +79,7 @@ export function NeedsYouPanel(props: {
       reply={props.reply}
       own={own}
       snoozed={snoozed}
+      listed={listed}
       under={under}
       onOpenThread={props.onOpenThread}
     />
@@ -86,16 +89,24 @@ export function NeedsYouPanel(props: {
 /** A pick shows for this long before the next question takes its place, as in T3's own panel. */
 const ADVANCE_MS = 200;
 
-function Panel(props: {
-  readonly threadRef: ScopedThreadRef;
-  readonly threadKey: string;
-  readonly reply: NeedsReply;
-  readonly own: readonly OpenQuestion[];
-  readonly snoozed: readonly SnoozedQuestion[];
-  readonly under: ReturnType<typeof useLeadQuestions>;
-  readonly onOpenThread: (threadId: ThreadId, environmentId?: EnvironmentId) => void;
-}) {
-  const { threadRef, threadKey, own, under } = props;
+function focusFirstAnswer(panel: HTMLElement) {
+  const option = panel.querySelector<HTMLElement>(
+    '[role="listitem"]:not([inert]) button[aria-pressed]',
+  );
+  (option ?? panel.querySelector<HTMLElement>("[data-question-words] button"))?.focus();
+}
+
+function Panel(
+  props: ReturnType<typeof useLeadQuestions> & {
+    readonly threadRef: ScopedThreadRef;
+    readonly threadKey: string;
+    readonly reply: NeedsReply;
+    readonly own: readonly OpenQuestion[];
+    readonly snoozed: readonly SnoozedQuestion[];
+    readonly onOpenThread: (threadId: ThreadId, environmentId?: EnvironmentId) => void;
+  },
+) {
+  const { threadRef, threadKey, own, listed, under } = props;
   const isNarrow = useMediaQuery("max-sm");
   const folds = usePanelFolds((state) => state.folds);
   const prefersOne = usePanelView((state) => state.oneAtATime);
@@ -104,9 +115,17 @@ function Panel(props: {
   const { picks, sending, snoozing, problems } = useAnswers();
   const underKey = `${threadKey}|under`;
   const isUnderFolded = folds[underKey] ?? true;
-  // With nothing of its own, all of it is the one line for the threads under it.
+  const main = [
+    ...own.map((question) => ({ question, from: null })),
+    ...listed.flatMap((from) => from.questions.map((question) => ({ question, from }))),
+  ];
+  // A narrow panel opened by a report stays open as its listed questions leave.
+  const [hadListed, setHadListed] = useState(listed.length > 0);
+  if (listed.length > 0 && !hadListed) setHadListed(true);
   const isFolded =
-    own.length > 0 ? (folds[threadKey] ?? isNarrow) : folds[threadKey] === true || isUnderFolded;
+    main.length > 0
+      ? (folds[threadKey] ?? (isNarrow && !hadListed))
+      : folds[threadKey] === true || isUnderFolded;
   const advanceTimer = useRef<number | null>(null);
   const stopAdvance = () => {
     if (advanceTimer.current !== null) window.clearTimeout(advanceTimer.current);
@@ -124,13 +143,13 @@ function Panel(props: {
     movesFocus.current = true;
     setPanelFolded(threadKey, !isFolded);
     // Both, so that a first question of its own finds the panel as the user left it.
-    if (own.length === 0) setPanelFolded(underKey, !isFolded);
+    if (main.length === 0) setPanelFolded(underKey, !isFolded);
   };
   const underCount = under.reduce((sum, { questions }) => sum + questions.length, 0);
-  const inItsThreads = `${underCount} ${own.length > 0 ? "more " : ""}in its threads`;
+  const inItsThreads = `${underCount} ${main.length > 0 ? "more " : ""}in its threads`;
   const threads = [
     { ref: threadRef, key: threadKey, questions: own, send: props.reply.send },
-    ...under.flatMap(({ key, questions }) => {
+    ...[...listed, ...under].flatMap(({ key, questions }) => {
       const ref = parseScopedThreadKey(key);
       return ref === null
         ? []
@@ -154,7 +173,7 @@ function Panel(props: {
 
   // Those open now, each with the thread that asked when that is another one.
   const items = [
-    ...own.map((question) => ({ question, from: null })),
+    ...main,
     ...(isUnderFolded
       ? []
       : under.flatMap((from) => from.questions.map((question) => ({ question, from })))),
@@ -169,7 +188,11 @@ function Panel(props: {
   const isSeveral = items.length > 1;
   const isOneAtATime = isSeveral && (isNarrow || prefersOne);
   // By its ID, since others come and go. Its place finds the one to show once it is gone itself.
-  const [current, setCurrent] = useState<{ readonly id: string | null; readonly at: number }>({
+  const [current, setCurrent] = useState<{
+    readonly id: string | null;
+    readonly at: number;
+    readonly next?: string;
+  }>({
     id: null,
     at: 0,
   });
@@ -178,8 +201,11 @@ function Panel(props: {
     items.findIndex(({ question }) => !isAnswered(question)),
     0,
   );
-  const at =
-    known >= 0 ? known : current.id === null ? firstOpen : Math.min(current.at, items.length - 1);
+  const nextOpen = current.next
+    ? items.findIndex(({ question }) => question.id === current.next)
+    : -1;
+  const fallback = current.id === null ? firstOpen : Math.min(current.at, items.length - 1);
+  const at = known >= 0 ? known : nextOpen >= 0 ? nextOpen : fallback;
   // Held from the start: else the first letter of an answer would make another one the first open.
   const heldId = items[at]?.question.id;
   if (heldId !== undefined && (current.id !== heldId || current.at !== at))
@@ -197,12 +223,26 @@ function Panel(props: {
     if (next) setCurrent({ id: next.question.id, at: index });
   };
   const panelRef = useRef<HTMLDivElement>(null);
-  /** On to the next one without an answer, or to Send when that was the last. */
-  const advance = useStableCallback(() => {
+  const nextUnanswered = () => {
     const { picks: now } = useAnswers.getState();
-    const next = items
+    return items
       .map((_, step) => (at + 1 + step) % items.length)
       .find((index) => index !== at && pickedAnswer(items[index]!.question, now) === null);
+  };
+  const focusAfterSend = useRef<Element | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- disabled buttons lose focus until the send finishes and the next question is mounted
+  useLayoutEffect(() => {
+    if (sending) return;
+    const from = focusAfterSend.current;
+    focusAfterSend.current = null;
+    const panel = panelRef.current;
+    if (!from || from.isConnected || !panel) return;
+    const doc = panel.ownerDocument;
+    if (doc.activeElement === doc.body) focusFirstAnswer(panel);
+  }, [sending]);
+  /** On to the next one without an answer, or to Send when that was the last. */
+  const advance = useStableCallback(() => {
+    const next = nextUnanswered();
     const panel = panelRef.current;
     // Not from the message box, where the user can be by now.
     const hadFocus = panel?.contains(panel.ownerDocument.activeElement) ?? false;
@@ -211,13 +251,7 @@ function Panel(props: {
       return;
     }
     flushSync(() => goTo(next));
-    if (!hadFocus) return;
-    // What had the focus went out of sight with its question.
-    const words = panel?.querySelector<HTMLElement>("[data-question-words] button");
-    (
-      panel?.querySelector<HTMLElement>('[role="listitem"]:not([inert]) button[aria-pressed]') ??
-      words
-    )?.focus();
+    if (hadFocus && panel) focusFirstAnswer(panel);
   });
   const step = (by: -1 | 1) => {
     flushSync(() => goTo(at + by));
@@ -233,26 +267,35 @@ function Panel(props: {
     if (!isOneAtATime || question?.id !== id) return;
     if (pickedAnswer(question, useAnswers.getState().picks) !== null) advance();
   });
-  const send = (mode: "manual" | "automatic") => {
+  const send = (only?: (typeof threads)[number]) => {
     stopAdvance();
-    void sendAnswers(threads, (title) => toastManager.add({ type: "warning", title }), mode);
+    void sendAnswers(
+      only ? [only] : threads,
+      (title) => toastManager.add({ type: "warning", title }),
+      only ? "automatic" : "manual",
+    );
   };
   const afterPick = (question: OpenQuestion, isPicked: boolean) => {
     stopAdvance();
     if (!isPicked) return;
     const { picks: now, sending: busy } = useAnswers.getState();
-    // Send includes folded picks. Require an explicit Send before answering a hidden question.
+    const thread = threads.find(({ key }) => key === questionThreadKey(question));
     if (
+      thread &&
       !busy &&
       canSendOnPick() &&
-      !items.some(({ from }) => problems[from?.key ?? threadKey]) &&
-      !folded.some((q) => currentPick(q, now)) &&
-      allOptionsPicked(
-        items.map((item) => item.question),
-        (q) => currentPick(q, now),
-      )
+      !problems[thread.key] &&
+      readThreadQuestions(thread.key) === thread.questions &&
+      allOptionsPicked(thread.questions, (q) => currentPick(q, now))
     ) {
-      send("automatic");
+      if (isOneAtATime) {
+        // Wait for the sent questions to leave. A refusal keeps this one in view.
+        focusAfterSend.current =
+          panelRef.current?.querySelector('[role="listitem"]:not([inert]):focus-within') ?? null;
+        const next = nextUnanswered();
+        if (next !== undefined) setCurrent({ id: question.id, at, next: items[next]!.question.id });
+      }
+      send(thread);
       return;
     }
     if (isOneAtATime)
@@ -266,7 +309,7 @@ function Panel(props: {
         {`From ${formatShortTimestamp(new Date(staleSince).toISOString(), timestampFormat)}`}
       </span>
     );
-  const onlySnoozed = own.length === 0 && underCount === 0;
+  const onlySnoozed = main.length === 0 && underCount === 0;
   const quiet = props.snoozed.length ? (
     <SnoozedQuestions key="snoozed" questions={props.snoozed} stale={onlySnoozed ? stale : null} />
   ) : null;
@@ -282,12 +325,12 @@ function Panel(props: {
           className="flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-1.5 text-start text-sm outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
           <span className={cn("shrink-0 font-semibold", NEEDS_INPUT_INDIGO.text)}>
-            {own.length > 1 ? `Needs you · ${own.length}` : "Needs you"}
+            {main.length > 1 ? `Needs you · ${main.length}` : "Needs you"}
           </span>
           <span className="min-w-0 flex-1 truncate text-muted-foreground">
-            {own.length === 0
+            {main.length === 0
               ? inItsThreads
-              : [own[0]!.question, ...(underCount > 0 ? [inItsThreads] : [])].join(" · ")}
+              : [main[0]!.question.question, ...(underCount > 0 ? [inItsThreads] : [])].join(" · ")}
           </span>
           {stale}
           <ChevronDownIcon aria-hidden className="size-3.5 shrink-0 rotate-180 text-icon-muted" />
@@ -363,12 +406,12 @@ function Panel(props: {
           if (ref) props.onOpenThread(ref.threadId, ref.environmentId);
         }}
       >
-        {from.shell?.title.trim() || "A thread that isn’t loaded"}
+        {from.title || "A thread that isn’t loaded"}
       </InlineButton>
     </div>
   );
   const underToggle =
-    own.length === 0 || underCount === 0 ? null : (
+    main.length === 0 || underCount === 0 ? null : (
       <button
         type="button"
         aria-expanded={!isUnderFolded}
@@ -446,7 +489,9 @@ function Panel(props: {
                   >
                     {index === 0 ? controls : null}
                   </QuestionMeta>
-                  {from !== null && from !== items[index - 1]?.from ? openFrom(from) : null}
+                  {from !== null && (index < main.length || from !== items[index - 1]?.from)
+                    ? openFrom(from)
+                    : null}
                   <QuestionBody
                     question={question}
                     disabled={sending}
@@ -492,7 +537,7 @@ function Panel(props: {
             }}
             size="xs"
             disabled={count === 0 || sending || answered.some(({ id }) => snoozing.includes(id))}
-            onClick={() => send("manual")}
+            onClick={() => send()}
           >
             {sending ? "Sending…" : "Send"}
           </Button>

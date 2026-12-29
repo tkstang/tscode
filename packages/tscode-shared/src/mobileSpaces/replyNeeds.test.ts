@@ -1,3 +1,5 @@
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { readListedNeeds } from "./listedNeeds.ts";
 import type { EnvironmentThreadShell, ThreadNeed } from "@t3tools/client-runtime/state/models";
 import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
 import { expect, it } from "vite-plus/test";
@@ -341,4 +343,29 @@ it("takes the newest reply with needs, in any form", () => {
   expect(newest(old, plain, other)).toBe("plain");
   expect(newest(other)).toBeUndefined();
   expect(newestWithNeeds([old, plain], (entry) => (entry === plain ? null : entry))).toBe(old);
+});
+
+it("takes only a leading thread link in a closing need, in source order across machines", () => {
+  const owner = { environmentId: EnvironmentId.make("desk"), threadId: ThreadId.make("list") };
+  const report = [
+    "[Aside](t3-thread://v2/desk/aside)",
+    "Needs you: Do · 10+ minutes\n[Travel](t3-thread://v2/laptop/list) and [Aside](t3-thread://v2/desk/aside)",
+    "Needs you: Do · under a minute\n[Self](t3-thread://v2/desk/list) and [Aside](t3-thread://v2/desk/aside)",
+    "Needs you: Review · under a minute\n[Old](t3-thread://v1/old)",
+    "Needs you: Review · under a minute\n**D1:** [Maps](t3-thread://v2/desk/maps%3Anorth)",
+    "Needs you: Approve · under a minute\nD2: may I send the draft to [Mobile](t3-thread://v2/desk/mobile)?",
+    "Needs you: Review · under a minute\n[Draft](https://example.com) for [Maps](t3-thread://v2/desk/maps)",
+    "Needs you: Do · under a minute\nD3, [Aside](t3-thread://v2/desk/aside)",
+    "Needs you: Approve · under a minute\n- D4. *[Guide](t3-thread://v2/desk/guide)*",
+    "Needs you: Approve · a few minutes\n[Again](t3-thread://v2/laptop/list)",
+    "Needs you: answer on the page with Send: [Page](t3-thread://v2/desk/page)",
+  ].join("\n\n");
+  const listed = readListedNeeds(report, owner)!;
+  expect([...listed.openThreads(() => true)]).toEqual([
+    ["laptop:list", "Travel"],
+    ["desk:maps%3Anorth", "Maps"],
+    ["desk:guide", "Guide"],
+  ]);
+  expect(listed.details.size).toBe(4);
+  expect(listed.all).toBe(false);
 });

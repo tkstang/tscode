@@ -42,7 +42,8 @@ know what A and B is."
   says beside its replies, as in "or what to change", still shows.
 - **A button never hides a condition.** When the reply part says more than which replies there are, as in "only after CI passes", or has
   two that would send the same, the row shows it as written and takes words.
-- **Each answer says which need it is for:** by its label, or by its words when it has none of its own.
+- **Each answer identifies its need.** The whole reply counts, including hidden rows. When a label is missing or shared,
+  the answer includes the question’s words so a “yes” cannot be mistaken for approval of another item.
 - **Only an agent's own finished message gets a card,** never the user's, a pull request or a file. One that streams or was cut off stays
   text.
 - **Nothing is lost.** A line of another form stays text above the card. When a list or code stands among the needs, all of them stay
@@ -55,6 +56,13 @@ know what A and B is."
 - **The newest stays after the user has written,** queued messages included, but goes quiet: readable, without buttons.
 - **The hand among a message's actions** shows its hidden needs again, and hides them. They come back without buttons. The copy button
   always gives the message as written.
+- **On the Mac, a leading v2 thread link names the thread that needs the answer** (Thomas, dec_f6laq2mqfjoa and dec_pietkxxvnlr2).
+  Only whitespace, emphasis, a list marker or a label such as `D1:` or `D1.` can precede the link on the detail line.
+  A mention later in the sentence, a link to this thread, any other link or a page with Send keeps the item here.
+  A v1 link can open on another machine, so the panel cannot tell which questions belong to it.
+  Until Switchboard answers, listed items are read-only. After the first list they leave the card, even when their questions have closed.
+  The [panel](needs-you-panel.md) shows the open questions and sends answers to the asking threads. The report’s own items
+  keep their answer positions. The hand brings listed items back to read, even when other items stay on the card.
 - **Open questions take the card's place.** While a thread has some in the [panel above the message box](needs-you-panel.md), its newest
   needs hide as well, and the faint line reads **Needs you, above the message box**. The panel's rows are this card's.
 - **Hiding never moves what is being read.** Needs on the screen when a newer reply replaces them keep their size, with controls that do

@@ -288,6 +288,9 @@ export function QuestionWords(props: {
         aria-label={isOpen ? "Close your own words" : undefined}
         aria-expanded={isOpen}
         disabled={props.disabled}
+        onKeyDown={(event) => {
+          if (event.repeat && event.key === "Enter") event.preventDefault();
+        }}
         onClick={toggle}
       >
         <PencilIcon />
