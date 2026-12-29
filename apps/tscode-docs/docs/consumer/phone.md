@@ -142,7 +142,7 @@ what to send.
   asks you first.
 - **Leaving the app ends voice.** It never listens in the background.
 - **After it reads you a thread, it waits for you to speak** before it sends anything.
-- **Hidden threads stay out,** unless a reply says what it needs from you. Without Space sync, **Voice** only brings up threads that need you.
+- **Hidden threads stay out** unless they need you: a question, an approval, or a reply that says what it needs. Without Space sync, **Voice** only brings up threads that need you.
 
 The first time, it asks for a key endpoint and a voice token. Change them in **More › Settings › Live voice**. [Voice mode](voice.md) explains both, and what is sent to
 OpenAI.
