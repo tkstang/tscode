@@ -465,13 +465,16 @@ uses a create-only provider mutation and the existing hidden-thread setting.
 T3 preapproves its own MCP tools. The Claude entry therefore denies MCP and acting tools in the launch
 settings, disables hooks, skills and permission bypass, and limits tools to Read, Glob and Grep. T3 also
 adds the shared attachments folder to the working directories, so the lock explicitly denies reads there.
+It also denies reads of `.env*` files inside the project. Check that Read, Grep and an `@.env` mention
+cannot return their contents.
 When changing Claude or its adapter, check both a new and a resumed SDK session with T3's MCP preapproval
 and a recording fake server. A normal entry must be able to send and write, and the locked one must do
 neither. Check that project files remain readable and outside files do not.
 
-The tool accepts one question per spoken turn without confirmation. It checks the requesting turn again
-before dispatch. A read can precede the question because the helper cannot act. The echo and note guards
-still apply. In a single-thread call only that thread's handle is valid.
+The tool checks the requesting turn when it accepts the question, so the user can keep talking while
+voice gathers the text. It accepts one question per spoken turn without confirmation. A read can precede
+the question because the helper cannot act. The echo and note guards still apply. In a single-thread
+call only that thread's handle is valid.
 
 Every question requests fresh context so another call or window cannot supply its history. Just before
 sending, `hands.logic.ts` gets the last six lines through `talks.unforgotten()`. It masks and quotes them,

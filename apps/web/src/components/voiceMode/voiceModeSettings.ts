@@ -21,7 +21,6 @@ const isHandsRef = Schema.is(HandsRef);
 
 export interface VoiceModeSettings {
   readonly hands?: HandsRef | undefined;
-  readonly disconnectedHands?: HandsRef | undefined;
   readonly endpoint: string;
   readonly token: string;
   /** Skills voice may launch by name (decision V4). */
@@ -41,9 +40,6 @@ function parse(raw: string | null): VoiceModeSettings {
     const record = value as Record<string, unknown>;
     return {
       hands: isHandsRef(record.hands) ? record.hands : undefined,
-      disconnectedHands: isHandsRef(record.disconnectedHands)
-        ? record.disconnectedHands
-        : undefined,
       endpoint: typeof record.endpoint === "string" ? record.endpoint : "",
       token: typeof record.token === "string" ? record.token : "",
       skills: Array.isArray(record.skills)
@@ -98,7 +94,6 @@ export function useVoiceModeSettings(): Omit<VoiceModeSettings, "token"> & {
   const settings = useSyncExternalStore(subscribe, readVoiceModeSettings, () => EMPTY);
   return {
     hands: settings.hands,
-    disconnectedHands: settings.disconnectedHands,
     endpoint: settings.endpoint,
     skills: settings.skills,
     hasToken: settings.token.trim() !== "",

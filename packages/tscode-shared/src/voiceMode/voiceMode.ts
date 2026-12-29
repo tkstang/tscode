@@ -585,7 +585,6 @@ export function createVoiceMode(platform: VoiceModePlatform) {
     forgetTalks: async (): Promise<boolean> => {
       // Nor may Copy bring it back from the card.
       copyOwner = {};
-      hands?.forgetTranscript();
       refusals = [];
       set({ captions: [] });
       const done = await Promise.all([talks.forget(), outbox?.forgetTranscripts() ?? true]);

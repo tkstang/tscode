@@ -1654,7 +1654,7 @@ describe("Voice Hands", () => {
       { ...SAID.messages[0]!, runId: "other", text: "Unrelated reply" },
     ],
   };
-  function withHands(source?: Promise<VoiceThreadState>, dispatch?: Promise<void>) {
+  function withHands(source?: Promise<VoiceThreadState>) {
     let changed = () => {};
     let online = true;
     let row: VoiceThreadItem = { ...item(helper), kind: "working" };
@@ -1669,7 +1669,6 @@ describe("Voice Hands", () => {
           ...helper,
           send: async (buildMessage, mayGo) => {
             const text = await buildMessage();
-            await dispatch;
             if (!mayGo()) return { error: "cancelled" };
             sends.push({ text });
             return { messageId: sends.length === 1 ? "mine" : "next" };
@@ -1734,17 +1733,18 @@ describe("Voice Hands", () => {
     }
   });
 
-  it("returns before reading finishes and drops the question if the user speaks again", async () => {
+  it("sends an accepted question once even if the user keeps talking before the read finishes", async () => {
     const pending = Promise.withResolvers<VoiceThreadState>();
     const h = withHands(pending.promise);
     await h.start(RELEASE);
     h.say("u", "Why is this ready?");
     expect(await h.call("r-u", "ask_hands", question)).toMatchObject({ checking: true });
     h.finish("r-u");
-    h.say("v", "Never mind.");
+    h.say("v", "How are the other projects doing?");
     pending.resolve(SAID);
     await vi.advanceTimersByTimeAsync(0);
-    expect(h.sends).toHaveLength(0);
+    expect(h.sends).toHaveLength(1);
+    expect(h.sends[0]!.text).toContain(question.question);
   });
 
   it("keeps the end of quoted thread text inside the data section", async () => {
@@ -1774,18 +1774,6 @@ describe("Voice Hands", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(h.sends).toHaveLength(1);
     expect(h.sends[0]!.text).not.toContain("Previously spoken detail");
-  });
-
-  it("does not dispatch a prepared message containing newly forgotten lines", async () => {
-    const pending = Promise.withResolvers<void>();
-    const h = withHands(undefined, pending.promise);
-    await h.start(RELEASE);
-    h.say("u", "Previously spoken detail");
-    await h.call("r-u", "ask_hands", question);
-    expect(await h.mode.forgetTalks()).toBe(true);
-    pending.resolve();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(h.sends).toHaveLength(0);
   });
 
   it("allows a follow-up after reading a message but still blocks an act", async () => {
@@ -1836,6 +1824,21 @@ describe("Voice Hands", () => {
     h.say("u3", "What about the other plan?");
     await h.call("r-u3", "ask_hands", question);
     expect(h.sends).toHaveLength(2);
+  });
+
+  it("retries one failed helper read without waiting for another change", async () => {
+    const h = withHands();
+    await h.start(RELEASE);
+    h.say("u", "Why is this ready?");
+    await h.call("r-u", "ask_hands", question);
+    h.finish("r-u");
+    const pending = Promise.withResolvers<VoiceThreadState>();
+    h.change(pending.promise);
+    h.change(reply);
+    pending.reject(new Error("Read interrupted"));
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(h.notes().join(" ")).toContain("Tests passed.");
+    expect(h.sends).toHaveLength(1);
   });
 
   it("reads this answer while a later question keeps the helper working", async () => {

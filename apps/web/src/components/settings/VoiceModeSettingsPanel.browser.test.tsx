@@ -125,7 +125,6 @@ it("creates a dedicated locked entry and an empty helper, then refuses to send o
   expect(await send("Withdrawn before dispatch", () => ++checks === 1)).toEqual({
     error: "cancelled",
   });
-  const lockedSettings = settings;
   settings = {
     ...settings,
     providerInstances: {
@@ -145,13 +144,8 @@ it("creates a dedicated locked entry and an empty helper, then refuses to send o
   await expect
     .poll(() => dispatchedCommands().filter((c) => c.type === "thread.visit"))
     .toContainEqual(expect.objectContaining({ threadId: created.threadId }));
-  settings = lockedSettings;
   await page.getByRole("button", { name: "Disconnect Voice Hands" }).click();
   expect(readVoiceModeSettings().hands).toBeUndefined();
-  await setup.click();
-  await expect.element(page.getByRole("button", { name: "Disconnect Voice Hands" })).toBeVisible();
-  expect(dispatchedCommands().filter((c) => c.type === "thread.create")).toHaveLength(1);
-  expect(readVoiceModeSettings().hands?.threadId).toBe(created.threadId);
 });
 
 it("offers the launch arguments and thread picker instead of replacing another entry", async () => {
@@ -164,7 +158,9 @@ it("offers the launch arguments and thread picker instead of replacing another e
   });
   await using _app = await openApp("/settings/voice-mode");
   await expect.element(page.getByText(/cannot safely add the provider/)).toBeVisible();
-  await expect.element(page.getByText(/--restricted --permission-mode/)).toBeVisible();
+  await expect
+    .element(page.getByText(/--restricted --permission-mode.*Read\(\*\*\/\.env\*\)/u))
+    .toBeVisible();
   await expect.element(page.getByLabelText("Choose a locked thread")).toBeDisabled();
   expect(dispatchedCommands().some((command) => command.type === "thread.create")).toBe(false);
 });

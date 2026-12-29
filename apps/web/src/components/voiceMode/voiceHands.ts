@@ -65,6 +65,7 @@ const lock = {
       "ReadMcpResourceTool",
       // T3 adds the shared attachment directory to every session's working directories.
       "Read(//**/attachments/**)",
+      "Read(**/.env*)",
     ],
     disableBypassPermissionsMode: "disable",
     disableAutoMode: "disable",
@@ -144,14 +145,6 @@ export async function setupHands(
     refresh,
   );
   if (config._tag === "Failure") return;
-  const previous = readVoiceModeSettings().disconnectedHands;
-  if (
-    previous?.environmentId === environmentId &&
-    previous.projectId === projectId &&
-    locked(config.value.providerInstances[previous.instanceId]) &&
-    (await readHandsThread(previous))
-  )
-    return previous;
   const existing = config.value.providerInstances[handsId];
   if (existing === undefined) {
     if (!readEnvironmentScope(environmentId, AuthProvidersManageScope)) return;

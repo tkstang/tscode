@@ -77,7 +77,6 @@ export class VoiceHands {
   readonly #listen: (check: () => void) => () => void;
   readonly #lines: () => Promise<readonly string[]>;
   #stop: (() => void) | undefined;
-  #forgotten = false;
 
   constructor(
     target: HandsTarget,
@@ -96,14 +95,11 @@ export class VoiceHands {
   get waiting() {
     return this.#stop !== undefined;
   }
-  forgetTranscript() {
-    this.#forgotten = true;
-  }
   clear() {
     this.#stop?.();
   }
 
-  ask(question: string, items: readonly VoiceThreadItem[], fresh: () => boolean) {
+  ask(question: string, items: readonly VoiceThreadItem[]) {
     const { environmentId, threadId } = this.#target;
     const reads = this.#reads;
     const connected = () => machineConnected(reads.machines(), environmentId);
@@ -146,9 +142,14 @@ export class VoiceHands {
       if (tried?.stamp === stamp) return;
       const attempt = { stamp };
       tried = attempt;
-      void reads
-        .read(environmentId, threadId)
-        .catch(() => "thread-unavailable" as const)
+      const read = () =>
+        reads.read(environmentId, threadId).catch(() => "thread-unavailable" as const);
+      void read()
+        .then((state) =>
+          typeof state === "string" && current() && tried === attempt && connected()
+            ? read()
+            : state,
+        )
         .then((state) => {
           if (!current() || tried !== attempt) return;
           if (!connected()) return check();
@@ -180,16 +181,11 @@ export class VoiceHands {
         }),
       );
       if (!current()) return;
-      // A prepared command can still be waiting behind another send when the call is forgotten.
-      let includesTranscript = false;
-      const mayGo = () =>
-        current() && fresh() && connected() && !(includesTranscript && this.#forgotten);
-      if (!mayGo()) return tell(connected() ? "cancelled" : "away");
-      const sent = await this.#target.send(async () => {
-        const lines = await this.#lines();
-        includesTranscript = !this.#forgotten && lines.length > 0;
-        return message(question, includesTranscript ? lines : [], sources);
-      }, mayGo);
+      if (!connected()) return tell("away");
+      const sent = await this.#target.send(
+        async () => message(question, await this.#lines(), sources),
+        () => current() && connected(),
+      );
       if (!current()) return;
       if ("error" in sent) return tell(connected() ? sent.error : "away");
       messageId = sent.messageId;

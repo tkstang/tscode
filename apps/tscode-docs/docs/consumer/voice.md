@@ -67,12 +67,12 @@ and gives the answer. It checks one question at a time. If the machine disconnec
 After 90 seconds it tells you how things stand. After four minutes it stops waiting and you can ask again.
 
 The hidden helper thread keeps a copy of the question, up to six recent lines of the call and the ends of
-the threads you asked about. It can read files in the chosen project. The work uses your Claude account
+the threads you asked about. It can read all files in the chosen project except files whose names start
+with `.env` and files in `attachments` folders. The work uses your Claude account
 separately from the voice cost shown below. Each question starts fresh. Forgetting conversations in voice
 settings stops the call's lines going to the helper. What it already received stays in its thread.
 
-**Disconnect Voice Hands** turns the helper off on this device. Set it up again for the same machine and
-project to reuse the thread while its read-only settings still match.
+**Disconnect Voice Hands** turns the helper off on this device. The thread and its history stay on the machine.
 
 ## Send a message, or start a thread
 

@@ -52,14 +52,13 @@ function Picker({
 }
 
 export function VoiceHandsSection() {
-  const { hands, disconnectedHands } = useVoiceModeSettings();
+  const { hands } = useVoiceModeSettings();
   const { environments } = useEnvironments();
   const projects = useProjects();
   const [machine, setMachine] = useState<string | null>(null);
   const [project, setProject] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [manual, setManual] = useState(false);
   const connected = environments.filter((e) => e.connection.phase === "connected");
   const host =
     connected.find((e) => e.environmentId === machine) ??
@@ -72,12 +71,7 @@ export function VoiceHandsSection() {
   const choices = projects.filter((p) => p.environmentId === id && !p.archivedAt && !p.isScratch);
   const selected =
     choices.find((p) => p.id === project) ?? (project === null ? choices[0] : undefined);
-  const reusable =
-    disconnectedHands?.environmentId === id &&
-    disconnectedHands.projectId === selected?.id &&
-    locked(config?.settings.providerInstances[disconnectedHands.instanceId]);
-  const fallback =
-    manual || failed || (!reusable && (instance === undefined ? !canAdd : !locked(instance)));
+  const fallback = failed || (instance === undefined ? !canAdd : !locked(instance));
   const threads = useVisibleThreadShells(!hands && fallback).filter(
     (t) =>
       t.environmentId === id &&
@@ -86,7 +80,7 @@ export function VoiceHandsSection() {
       locked(config?.settings.providerInstances[t.providerInstanceId]),
   );
   const save = (ref: HandsRef) => {
-    writeVoiceModeSettings({ hands: ref, disconnectedHands: undefined });
+    writeVoiceModeSettings({ hands: ref });
     if (readVoiceModeSettings().hands?.threadId !== ref.threadId) {
       setFailed(true);
       return;
@@ -110,7 +104,7 @@ export function VoiceHandsSection() {
     <SettingsSection
       id="voice-mode-hands"
       title="Voice Hands"
-      description="Ask a longer question and keep talking. A read-only Claude thread gets the question, six lines of the call and the end of the threads you ask about. It can also read project files."
+      description="Ask a longer question and keep talking. A read-only Claude thread gets the question, six lines of the call and the end of the threads you ask about. It can read all files in the project you choose except files whose names start with .env and files in attachments folders."
     >
       <div className="flex flex-col items-start gap-2 p-3 text-sm">
         {hands ? (
@@ -123,7 +117,7 @@ export function VoiceHandsSection() {
             <Button
               size="sm"
               variant="outline"
-              onClick={() => writeVoiceModeSettings({ hands: undefined, disconnectedHands: hands })}
+              onClick={() => writeVoiceModeSettings({ hands: undefined })}
             >
               Disconnect Voice Hands
             </Button>
@@ -138,7 +132,6 @@ export function VoiceHandsSection() {
                 setMachine(value);
                 setProject(null);
                 setFailed(false);
-                setManual(false);
               }}
               disabled={busy}
             />
@@ -160,9 +153,7 @@ export function VoiceHandsSection() {
                 <p>
                   {failed
                     ? "Setup could not finish. "
-                    : !manual
-                      ? "This connection cannot safely add the provider. "
-                      : ""}
+                    : "This connection cannot safely add the provider. "}
                   Use a dedicated Claude entry with the default command. Copy these launch
                   arguments, then create a Voice Hands thread with that entry in this project.
                 </p>
@@ -183,33 +174,13 @@ export function VoiceHandsSection() {
                       });
                   }}
                 />
-                {canAdd && (!instance || locked(instance)) ? (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => {
-                      setManual(false);
-                      setFailed(false);
-                    }}
-                  >
-                    Back to setup
-                  </Button>
-                ) : null}
               </>
             ) : (
               <>
-                <p>
-                  Use a dedicated provider and a hidden thread with Sonnet 5.6 at low effort. Setup
-                  reuses the last thread if it still has the read-only settings.
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  <Button size="sm" disabled={busy || !selected} onClick={() => void setup()}>
-                    Set up Voice Hands
-                  </Button>
-                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => setManual(true)}>
-                    Use an existing thread
-                  </Button>
-                </div>
+                <p>Use a dedicated provider and a hidden thread with Sonnet 5.6 at low effort.</p>
+                <Button size="sm" disabled={busy || !selected} onClick={() => void setup()}>
+                  Set up Voice Hands
+                </Button>
               </>
             )}
           </>

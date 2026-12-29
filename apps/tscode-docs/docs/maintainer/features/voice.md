@@ -328,7 +328,6 @@ Hands**, then **Set up Voice Hands**. This adds a separate Claude provider and a
 5.6 at low effort. An existing provider with the same ID is reused only if its lock matches. If setup can't
 add one safely, the page shows the launch arguments and offers threads on matching entries in this project.
 The machine must support a fresh context for every question. Disconnecting disables the helper on this device.
-Setup reuses the last thread for the same machine and project if it still has the lock.
 
 Voice answers simple questions itself. For a comparison or a question about why, it can pass the question
 and the relevant threads to the helper while the conversation continues. The helper can read its project.

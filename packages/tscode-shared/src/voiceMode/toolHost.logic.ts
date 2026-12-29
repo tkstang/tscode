@@ -690,7 +690,7 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
           items.push(item);
         }
         handsTurn = asked.turn.id;
-        options.hands.ask(maskSecrets(question.trim()), items, asked.fresh);
+        options.hands.ask(maskSecrets(question.trim()), items);
         return { checking: true };
       }
       case "watch_thread": {
