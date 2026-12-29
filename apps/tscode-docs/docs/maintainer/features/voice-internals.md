@@ -107,7 +107,8 @@ call is heard. Muting stops them.
 
 - **By Thomas:** End, Esc, the waveform or ⌘⇧Space.
 - **By itself:** 2 minutes with nothing happening, or 30 minutes in all. Activity is any server event, playback
-  moving on, or a tool result; a running tool, an unfinished response or audio still playing holds the end off.
+  moving on, or a tool result. A running tool, a note waiting for quiet, an unfinished response or audio
+  still playing holds the end off.
   Speech counts when it starts and stops, so one unbroken stretch of over 2 minutes could end the session.
 - **A launched skill doesn't hold the session open.** If Thomas stays quiet while it runs for more than 2
   minutes, the session ends and the result is never read out.
@@ -468,15 +469,18 @@ When changing Claude or its adapter, check both a new and a resumed SDK session 
 and a recording fake server. A normal entry must be able to send and write, and the locked one must do
 neither. Check that project files remain readable and outside files do not.
 
-The tool checks the requesting turn like an act, including just before dispatch. A name or open-thread
-lookup can supply handles. Reading thread text first requires a new turn. Each turn gets one question,
-without a confirmation. `hands.logic.ts` quotes and masks the question, six recent lines and the tail of
-each thread, sharing 12,000 characters including the instructions. Only a single-thread call's own handle
-is valid there. The first question of each call requests fresh context. Queueing gives each message its
-own run, so match its user message ID, then take the last assistant message with that run ID. A newer
-reply can belong to someone else.
+The tool accepts one question per spoken turn without confirmation. It checks the requesting turn again
+before dispatch. A read can precede the question because the helper cannot act. The echo and note guards
+still apply. In a single-thread call only that thread's handle is valid.
 
-Waiting counts as a running tool for the idle timer. The slow notice at 90 seconds leaves the wait open.
+Every question requests fresh context so another call or window cannot supply its history. Just before
+sending, `hands.logic.ts` gets the last six lines through `talks.unforgotten()`. It masks and quotes them,
+the question and each thread's tail within 12,000 characters including instructions. Queueing gives each
+message its own run. Match its user message ID, then take the last assistant message with that run ID.
+
+A disconnect after dispatch pauses reads until the machine returns. At 90 seconds voice reports a slow
+answer or an absent machine. At four minutes it releases the slot and ignores later results. Both a
+pending question and a note waiting for quiet count as busy for the idle timer.
 The answer uses the skill answer bound and arrives as quoted thread text in a note naming the question.
 The usual note rule blocks acts until new speech. Ending the session drops the listener and invalidates
 outstanding reads, leaving an answer in the helper thread.

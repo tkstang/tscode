@@ -63,12 +63,16 @@ with that entry in the project, then choose it here.
 Start a call and ask why a thread chose an approach, or ask to compare two named threads. In a call about
 one thread you can ask about that thread alone. Voice handles quick questions itself. For a longer one it
 can ask the helper without waiting for your yes. Keep talking. When there's a pause, voice names the question
-and gives the answer. It checks one question at a time and tells you if it's taking a while.
+and gives the answer. It checks one question at a time. If the machine disconnects, voice keeps waiting.
+After 90 seconds it tells you how things stand. After four minutes it stops waiting and you can ask again.
 
 The hidden helper thread keeps a copy of the question, up to six recent lines of the call and the ends of
 the threads you asked about. It can read files in the chosen project. The work uses your Claude account
-separately from the voice cost shown below. **Disconnect Voice Hands** removes the link on this device.
-The thread and its history stay on the machine.
+separately from the voice cost shown below. Each question starts fresh. Forgetting conversations in voice
+settings stops the call's lines going to the helper. What it already received stays in its thread.
+
+**Disconnect Voice Hands** turns the helper off on this device. Set it up again for the same machine and
+project to reuse the thread while its read-only settings still match.
 
 ## Send a message, or start a thread
 

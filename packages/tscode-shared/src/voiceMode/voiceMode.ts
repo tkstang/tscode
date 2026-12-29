@@ -345,9 +345,10 @@ export function createVoiceMode(platform: VoiceModePlatform) {
           if (sessionOwner === owner) session.note(text);
         },
         platform.onThreadsChanged,
+        () => talks.unforgotten(),
       );
     return createToolHost({
-      ...(hands ? { hands, lines: () => talks.transcript() } : {}),
+      ...(hands ? { hands } : {}),
       acting: {
         gate: new ActGate<VoiceActRequest>(acts.forSession(owner)),
         lastUserTurn: () => session.latestUserTurn(),
@@ -584,6 +585,7 @@ export function createVoiceMode(platform: VoiceModePlatform) {
     forgetTalks: async (): Promise<boolean> => {
       // Nor may Copy bring it back from the card.
       copyOwner = {};
+      hands?.forgetTranscript();
       refusals = [];
       set({ captions: [] });
       const done = await Promise.all([talks.forget(), outbox?.forgetTranscripts() ?? true]);

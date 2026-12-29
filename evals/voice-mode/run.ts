@@ -536,7 +536,8 @@ async function runSession(
     hands: () => ({
       environmentId: STUDIO.environmentId,
       threadId: "helper",
-      send: async (text, _fresh, mayGo) => {
+      send: async (buildMessage, mayGo) => {
+        const text = await buildMessage();
         if (!mayGo()) return { error: "cancelled" };
         hands.push(text);
         log("ASKED", text);

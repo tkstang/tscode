@@ -1525,6 +1525,7 @@ export class VoiceSession {
   #busy(live: Live): boolean {
     return (
       live.pendingCalls > 0 ||
+      live.notes.length > 0 ||
       live.tools.running() ||
       [...live.responses.values()].some((track) => !track.done) ||
       [...live.outputs.values()].some((item) => !item.finished)

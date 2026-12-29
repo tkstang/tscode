@@ -856,7 +856,10 @@ describe("an earlier conversation, by what it was about", () => {
     h.say("u1", "What did we say about this one?");
     expect(await h.call("r-u1", "get_open_thread", {})).toMatchObject({ error: "no-open-thread" });
     const offer = await h.call("r-u1", ask, {});
-    expect(offer).toMatchObject({ otherCall: { about: "Docs" } });
+    expect(offer).toMatchObject({
+      otherCall: { about: "Docs" },
+      hint: expect.stringContaining("current thread is unknown"),
+    });
     expect(JSON.stringify(offer)).not.toContain("Docs words.");
     expect(await h.call("r-u1", ask, { back: 2 })).toMatchObject({
       otherCall: { aboutThread: "none" },
@@ -1651,7 +1654,7 @@ describe("Voice Hands", () => {
       { ...SAID.messages[0]!, runId: "other", text: "Unrelated reply" },
     ],
   };
-  function withHands(source?: Promise<VoiceThreadState>) {
+  function withHands(source?: Promise<VoiceThreadState>, dispatch?: Promise<void>) {
     let changed = () => {};
     let online = true;
     let row = item(helper);
@@ -1659,15 +1662,17 @@ describe("Voice Hands", () => {
       ...SAID,
       runs: [{ ...run, status: "running" }],
     };
-    const sends: { text: string; fresh: boolean }[] = [];
+    const sends: { text: string }[] = [];
     const h = setup(
       {
         hands: () => ({
           ...helper,
-          send: async (text, fresh, mayGo) => {
+          send: async (buildMessage, mayGo) => {
+            const text = await buildMessage();
+            await dispatch;
             if (!mayGo()) return { error: "cancelled" };
-            sends.push({ text, fresh });
-            return { messageId: "mine" };
+            sends.push({ text });
+            return { messageId: sends.length === 1 ? "mine" : "next" };
           },
         }),
         onThreadsChanged: (notify) => {
@@ -1686,7 +1691,11 @@ describe("Voice Hands", () => {
             expectedOffline: false,
           },
         ],
-        reachable: () => [item(RELEASE), item(DOCS), row],
+        reachable: () => [
+          { ...item(RELEASE), kind: "approval", askedBy: [item(DOCS).key] },
+          { ...item(DOCS), inside: true },
+          row,
+        ],
         items: () => [item(RELEASE), item(DOCS), row],
         read: async (_, id) =>
           id === helper.threadId
@@ -1710,8 +1719,8 @@ describe("Voice Hands", () => {
         row = { ...row, kind, updatedAt: "later" };
         changed();
       },
-      disconnect() {
-        online = false;
+      connect(value: boolean) {
+        online = value;
         changed();
       },
     };
@@ -1754,28 +1763,57 @@ describe("Voice Hands", () => {
     expect(text).toContain('Thread "Release notes": "');
   });
 
-  it("only accepts his current words, once, without reading a thread or following a note first", async () => {
+  it("forgets the transcript even when a source read is in flight", async () => {
+    const pending = Promise.withResolvers<VoiceThreadState>();
+    const h = withHands(pending.promise);
+    await h.start(RELEASE);
+    h.say("u", "Previously spoken detail");
+    await h.call("r-u", "ask_hands", question);
+    expect(await h.mode.forgetTalks()).toBe(true);
+    pending.resolve(SAID);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.sends).toHaveLength(1);
+    expect(h.sends[0]!.text).not.toContain("Previously spoken detail");
+  });
+
+  it("does not dispatch a prepared message containing newly forgotten lines", async () => {
+    const pending = Promise.withResolvers<void>();
+    const h = withHands(undefined, pending.promise);
+    await h.start(RELEASE);
+    h.say("u", "Previously spoken detail");
+    await h.call("r-u", "ask_hands", question);
+    expect(await h.mode.forgetTalks()).toBe(true);
+    pending.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.sends).toHaveLength(0);
+  });
+
+  it("allows a follow-up after reading a message but still blocks an act", async () => {
+    const h = withHands(Promise.resolve(SAID));
+    await h.start(RELEASE);
+    h.say("u", "Why?");
+    expect(await h.call("r-u", "read_thread", {})).toHaveProperty("text");
+    expect(await h.call("r-u", "ask_hands", question)).toMatchObject({ checking: true });
+    expect(await h.call("r-u", "take_action", GO)).toMatchObject({ error: "read-since-asked" });
+  });
+
+  it("accepts a single current request after a lookup but never follows a note or a subagent handle", async () => {
     const h = withHands();
     await h.start(RELEASE);
     expect(await h.call("stray", "ask_hands", question)).toMatchObject({ error: "not-asked" });
-    h.say("u1", "Why is this ready?");
-    await h.call("r-u1", "get_thread_status", {});
-    expect(await h.call("r-u1", "ask_hands", question)).toMatchObject({
-      error: "read-since-asked",
-    });
-    expect(h.sends).toHaveLength(0);
-    h.finish("r-u1");
     h.say("u2", "Why is this ready?");
-    expect(
-      await h.call("r-u2", "ask_hands", { ...question, threads: ["t1", "t2"] }),
-    ).toHaveProperty("error");
+    expect(await h.call("r-u2", "get_thread_status", {})).toMatchObject({
+      thread: { askedBy: [{ handle: "t2", title: "Docs" }] },
+    });
+    expect(await h.call("r-u2", "ask_hands", { ...question, threads: ["t1", "t2"] })).toMatchObject(
+      { error: "other-thread" },
+    );
     expect(await h.call("r-u2", "ask_hands", question)).toMatchObject({ checking: true });
     expect(await h.call("r-u2", "ask_hands", question)).toMatchObject({
       error: "hands-busy",
       hint: expect.any(String),
     });
     expect(h.sends).toHaveLength(1);
-    expect(h.sends[0]?.fresh).toBe(true);
     const text = h.sends[0]!.text;
     expect(text.length).toBeLessThanOrEqual(12_000);
     expect(text).toContain("final detail");
@@ -1797,7 +1835,7 @@ describe("Voice Hands", () => {
     await vi.advanceTimersByTimeAsync(1_000);
     h.say("u3", "What about the other plan?");
     await h.call("r-u3", "ask_hands", question);
-    expect(h.sends.map((s) => s.fresh)).toEqual([true, false]);
+    expect(h.sends).toHaveLength(2);
   });
 
   it("keeps listening, reports a slow reply once, and drops a pending read at End", async () => {
@@ -1814,7 +1852,7 @@ describe("Voice Hands", () => {
     expect(h.notes().filter((n) => n?.includes("longer"))).toHaveLength(1);
     h.emit({ type: "response.created", response: { id: "slow" } });
     h.emit({ type: "response.done", response: { id: "slow", status: "completed" } });
-    await vi.advanceTimersByTimeAsync(151_000);
+    await vi.advanceTimersByTimeAsync(125_000);
     expect(h.mode.running()).toBe(true);
     expect(h.notes().filter((n) => n?.includes("longer"))).toHaveLength(1);
     const pending = Promise.withResolvers<VoiceThreadState>();
@@ -1826,16 +1864,63 @@ describe("Voice Hands", () => {
     expect(h.notes().join(" ")).not.toContain("Tests passed");
   });
 
+  it("releases the helper after four minutes and ignores the late result", async () => {
+    const h = withHands();
+    await h.start(RELEASE);
+    h.say("u", "Why?");
+    await h.call("r-u", "ask_hands", question);
+    h.finish("r-u");
+    await vi.advanceTimersByTimeAsync(92_000);
+    h.emit({ type: "response.created", response: { id: "slow" } });
+    h.finish("slow");
+    const pending = Promise.withResolvers<VoiceThreadState>();
+    h.change(pending.promise);
+    await vi.advanceTimersByTimeAsync(150_000);
+    expect(h.notes().join(" ")).toContain("no answer");
+    h.emit({ type: "response.created", response: { id: "timeout" } });
+    h.finish("timeout");
+    await vi.advanceTimersByTimeAsync(1_000);
+    h.say("again", "What about the alternative?");
+    expect(await h.call("r-again", "ask_hands", question)).toMatchObject({ checking: true });
+    pending.resolve({ ...reply, runs: [run] });
+    h.finish("r-again");
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(h.notes().join(" ")).not.toContain("Tests passed");
+  });
+
+  it("waits through a disconnect, mentions it at 90 seconds and reads the answer on reconnect", async () => {
+    const h = withHands();
+    await h.start(RELEASE);
+    h.say("u", "Why?");
+    await h.call("r-u", "ask_hands", question);
+    h.finish("r-u");
+    const oldRead = Promise.withResolvers<VoiceThreadState>();
+    h.change(oldRead.promise);
+    h.connect(false);
+    await vi.advanceTimersByTimeAsync(89_000);
+    expect(h.notes().join(" ")).not.toContain("away");
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(h.notes().join(" ")).toContain("away");
+    h.emit({ type: "response.created", response: { id: "slow" } });
+    h.finish("slow");
+    h.change(reply);
+    h.connect(true);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(h.notes().join(" ")).toContain("Tests passed");
+    oldRead.resolve(SAID);
+    await vi.advanceTimersByTimeAsync(0);
+  });
+
   it.each(["limited", "approval", "failed", "empty", "away"] as const)(
     "explains %s instead of taking an unrelated answer",
     async (kind) => {
       const h = withHands();
       await h.start(RELEASE);
       h.say("u", "Why is it ready?");
+      if (kind === "away") h.connect(false);
       await h.call("r-u", "ask_hands", question);
       h.finish("r-u");
-      if (kind === "away") h.disconnect();
-      else
+      if (kind !== "away")
         h.change(
           {
             ...SAID,

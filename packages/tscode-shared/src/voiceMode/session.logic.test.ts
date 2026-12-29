@@ -1597,6 +1597,18 @@ describe("the voice session (voice design §1, §3)", () => {
       expect(h.session.view()).toMatchObject({ state: "idle", ended: "idle" });
     });
 
+    it("keeps a note queued for quiet across the idle deadline", async () => {
+      const h = harness();
+      await h.live();
+      await vi.advanceTimersByTimeAsync(119_500);
+      h.session.note("An answer just arrived.");
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(h.session.view().state).not.toBe("idle");
+      expect(JSON.stringify(h.transport.of("conversation.item.create"))).toContain(
+        "An answer just arrived.",
+      );
+    });
+
     it("ends at 30 minutes whatever is under way", async () => {
       const h = harness();
       await h.live();

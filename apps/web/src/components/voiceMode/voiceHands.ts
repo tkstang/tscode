@@ -110,6 +110,24 @@ const refresh = { reportFailure: false, refresh: true };
 const supportsFresh = (id: EnvironmentId) =>
   readEnvironment(id)?.serverConfig?.environment.capabilities.freshContext === true;
 
+async function readHandsThread({ environmentId, threadId, projectId, instanceId }: HandsRef) {
+  const projection = await executeAtomQuery(
+    appAtomRegistry,
+    threadQuery({ environmentId, input: { threadId, fields: [] } }),
+    refresh,
+  );
+  if (projection._tag === "Failure") return;
+  const { thread } = projection.value;
+  return thread.id === threadId &&
+    thread.projectId === projectId &&
+    thread.archivedAt === null &&
+    thread.providerInstanceId === instanceId &&
+    thread.modelSelection.instanceId === instanceId &&
+    thread.worktreePath === null
+    ? thread
+    : undefined;
+}
+
 export async function setupHands(
   environmentId: EnvironmentId,
   projectId: ProjectId,
@@ -125,6 +143,14 @@ export async function setupHands(
     refresh,
   );
   if (config._tag === "Failure") return;
+  const previous = readVoiceModeSettings().disconnectedHands;
+  if (
+    previous?.environmentId === environmentId &&
+    previous.projectId === projectId &&
+    locked(config.value.providerInstances[previous.instanceId]) &&
+    (await readHandsThread(previous))
+  )
+    return previous;
   const existing = config.value.providerInstances[handsId];
   if (existing === undefined) {
     if (!readEnvironmentScope(environmentId, AuthProvidersManageScope)) return;
@@ -181,32 +207,19 @@ export function voiceHands(): HandsTarget | undefined {
   return {
     environmentId,
     threadId,
-    send: async (text, freshContext, mayGo) => {
+    send: async (buildMessage, mayGo) => {
       if (!supportsFresh(environmentId)) return { error: "unsupported" };
-      const [config, projection] = await Promise.all([
+      const [config, thread] = await Promise.all([
         executeAtomQuery(appAtomRegistry, settingsQuery({ environmentId, input: {} }), refresh),
-        executeAtomQuery(
-          appAtomRegistry,
-          threadQuery({ environmentId, input: { threadId, fields: [] } }),
-          refresh,
-        ),
+        readHandsThread(saved),
       ]);
       if (
         config._tag === "Failure" ||
-        projection._tag === "Failure" ||
+        !thread ||
         !locked(config.value.providerInstances[instanceId])
       )
         return { error: "lock" };
-      const { thread } = projection.value;
-      if (
-        thread.id !== threadId ||
-        thread.projectId !== projectId ||
-        thread.archivedAt !== null ||
-        thread.providerInstanceId !== instanceId ||
-        thread.modelSelection.instanceId !== instanceId ||
-        thread.worktreePath !== null
-      )
-        return { error: "lock" };
+      const text = await buildMessage();
       const allowed = () => {
         const current = readVoiceModeSettings().hands;
         return (
@@ -234,7 +247,7 @@ export function voiceHands(): HandsTarget | undefined {
             dispatchMode: "queue",
             // A reconnect could outlive both the call and the checked provider settings.
             resendAfterSocketLoss: false,
-            freshContext,
+            freshContext: true,
             modelSelection: selection(instanceId),
             runtimeMode: thread.runtimeMode,
             interactionMode: thread.interactionMode,

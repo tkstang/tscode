@@ -3,6 +3,7 @@ import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { useSidebarSpacesStore } from "../sidebar/spaces/sidebarSpacesStore";
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as DateTime from "effect/DateTime";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
@@ -11,6 +12,8 @@ import type { ProviderInstanceMutation } from "@t3tools/contracts/providerInstan
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import {
   answerRpc,
+  addFakeThread,
+  threadWithHistory,
   dispatchedCommands,
   ENVIRONMENT_ID,
   type FakeDriver,
@@ -80,6 +83,11 @@ it("creates a dedicated locked entry and an empty helper, then refuses to send o
   });
   using _projection = answerRpc(ORCHESTRATION_V2_WS_METHODS.getThreadProjection, () =>
     Effect.succeed({
+      runs: [],
+      messages: [],
+      turnItems: [],
+      runtimeRequests: [],
+      plans: [],
       thread: {
         ...created,
         id: created.threadId,
@@ -90,23 +98,40 @@ it("creates a dedicated locked entry and an empty helper, then refuses to send o
   );
   const { voiceHands } = await import("../voiceMode/voiceHands");
   const target = voiceHands()!;
-  expect(await target.send("Example", true, () => true)).toHaveProperty("messageId");
+  const send = (text: string, mayGo = () => true) => target.send(async () => text, mayGo);
+  expect(await send("Example")).toHaveProperty("messageId");
+  expect(await send("Follow up")).toHaveProperty("messageId");
   let checks = 0;
-  expect(await target.send("Withdrawn before dispatch", false, () => ++checks === 1)).toEqual({
+  expect(await send("Withdrawn before dispatch", () => ++checks === 1)).toEqual({
     error: "cancelled",
   });
+  const lockedSettings = settings;
   settings = {
     ...settings,
     providerInstances: {
       [instanceId]: { ...settings.providerInstances[instanceId]!, config: { launchArgs: "" } },
     },
   };
-  expect(await target.send("Must not go", false, () => true)).toEqual({ error: "lock" });
+  expect(await send("Must not go")).toEqual({ error: "lock" });
   expect(dispatchedCommands().filter((c) => c.type === "message.dispatch")).toMatchObject([
     { text: "Example", freshContext: true, dispatchMode: { type: "queue_after_active" } },
+    { text: "Follow up", freshContext: true, dispatchMode: { type: "queue_after_active" } },
   ]);
+  const completedAt = DateTime.nowUnsafe();
+  addFakeThread({
+    ...threadWithHistory(created.threadId, 1, created.modelSelection),
+    shell: { latestRunCompletedAt: completedAt, updatedAt: completedAt, lastVisitedAt: null },
+  });
+  await expect
+    .poll(() => dispatchedCommands().filter((c) => c.type === "thread.visit"))
+    .toContainEqual(expect.objectContaining({ threadId: created.threadId }));
+  settings = lockedSettings;
   await page.getByRole("button", { name: "Disconnect Voice Hands" }).click();
   expect(readVoiceModeSettings().hands).toBeUndefined();
+  await setup.click();
+  await expect.element(page.getByRole("button", { name: "Disconnect Voice Hands" })).toBeVisible();
+  expect(dispatchedCommands().filter((c) => c.type === "thread.create")).toHaveLength(1);
+  expect(readVoiceModeSettings().hands?.threadId).toBe(created.threadId);
 });
 
 it("offers the launch arguments and thread picker instead of replacing another entry", async () => {

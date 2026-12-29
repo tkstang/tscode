@@ -52,7 +52,7 @@ function Picker({
 }
 
 export function VoiceHandsSection() {
-  const { hands } = useVoiceModeSettings();
+  const { hands, disconnectedHands } = useVoiceModeSettings();
   const { environments } = useEnvironments();
   const projects = useProjects();
   const [machine, setMachine] = useState<string | null>(null);
@@ -72,7 +72,12 @@ export function VoiceHandsSection() {
   const choices = projects.filter((p) => p.environmentId === id && !p.archivedAt && !p.isScratch);
   const selected =
     choices.find((p) => p.id === project) ?? (project === null ? choices[0] : undefined);
-  const fallback = manual || failed || (instance === undefined ? !canAdd : !locked(instance));
+  const reusable =
+    disconnectedHands?.environmentId === id &&
+    disconnectedHands.projectId === selected?.id &&
+    locked(config?.settings.providerInstances[disconnectedHands.instanceId]);
+  const fallback =
+    manual || failed || (!reusable && (instance === undefined ? !canAdd : !locked(instance)));
   const threads = useVisibleThreadShells(!hands && fallback).filter(
     (t) =>
       t.environmentId === id &&
@@ -81,7 +86,7 @@ export function VoiceHandsSection() {
       locked(config?.settings.providerInstances[t.providerInstanceId]),
   );
   const save = (ref: HandsRef) => {
-    writeVoiceModeSettings({ hands: ref });
+    writeVoiceModeSettings({ hands: ref, disconnectedHands: undefined });
     if (readVoiceModeSettings().hands?.threadId !== ref.threadId) {
       setFailed(true);
       return;
@@ -118,7 +123,7 @@ export function VoiceHandsSection() {
             <Button
               size="sm"
               variant="outline"
-              onClick={() => writeVoiceModeSettings({ hands: undefined })}
+              onClick={() => writeVoiceModeSettings({ hands: undefined, disconnectedHands: hands })}
             >
               Disconnect Voice Hands
             </Button>
@@ -149,7 +154,7 @@ export function VoiceHandsSection() {
             ) : !canSend ? (
               <p>This connection cannot send questions.</p>
             ) : !config?.environment.capabilities.freshContext ? (
-              <p>Update T3 on this machine to start each call with a fresh context.</p>
+              <p>Update T3 on this machine to start each question with a fresh context.</p>
             ) : fallback ? (
               <>
                 <p>
@@ -194,7 +199,8 @@ export function VoiceHandsSection() {
             ) : (
               <>
                 <p>
-                  Set up a dedicated provider and a hidden thread using Sonnet 5.6 with low effort.
+                  Use a dedicated provider and a hidden thread with Sonnet 5.6 at low effort. Setup
+                  reuses the last thread if it still has the read-only settings.
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <Button size="sm" disabled={busy || !selected} onClick={() => void setup()}>

@@ -112,6 +112,12 @@ it("gives voice the threads with open questions, also with blocked threads not s
   expect(asked()).toEqual([true]);
 });
 
+it("warns voice when the reader has never returned a list", async () => {
+  lists[HOST] = null;
+  using page = await openWindow();
+  expect(page.replies.readReplyAsks([]).questionsStale).toBe(true);
+});
+
 it("keeps open questions current in a hidden window while voice runs and flags a failed read", async () => {
   let running = false;
   using page = await openWindow(() => running);
