@@ -14,6 +14,7 @@ import { installCommandPaletteCommands } from "./shortcuts/commandPaletteCommand
 import { useStableCallback } from "./hooks/useStableCallback";
 import { startReplyAskReads } from "./replyAsks/replyAsksReader";
 import { startGoneThreadChecks } from "./needsYou/goneThreads";
+import { voiceModeRunning } from "./components/voiceMode/voiceModeController";
 import { startOpenQuestionReads } from "./needsYou/openQuestions";
 import { appAtomRegistry } from "./rpc/atomRegistry";
 
@@ -37,7 +38,7 @@ function AppNotifications({ router }: { readonly router: AppRouter }) {
       // custom: tkstang/reply-asks
       startReplyAskReads(appAtomRegistry),
       // custom: tkstang/needs-you-panel
-      startOpenQuestionReads(),
+      startOpenQuestionReads(voiceModeRunning),
       startGoneThreadChecks(appAtomRegistry),
       startHostFreezeToasts(m),
       startLegacyThreadMigrationToast(m),

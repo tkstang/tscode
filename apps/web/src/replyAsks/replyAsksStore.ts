@@ -152,8 +152,9 @@ export function useThreadsWithReplyAsks(
 /** The threads marked, read once, and those still to be read, for voice (tkstang/voice). */
 export function readReplyAsks(threads: ReadonlyArray<EnvironmentThreadShell>) {
   const { records, shown } = useReplyAsksStore.getState();
-  const { byThread, allByThread } = useOpenQuestions.getState();
+  const { byThread, allByThread, staleSince } = useOpenQuestions.getState();
   return {
+    questionsStale: staleSince !== null,
     marked: threads.map((thread) => {
       const key = replyAskKey(thread);
       return markThread(

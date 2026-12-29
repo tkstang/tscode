@@ -69,7 +69,7 @@ time, all of them take the room of the tallest, so the arrows stay under the poi
 ## How it works
 
 - `openQuestions.ts` is the only reader. It asks `GET <endpoint>/reader/needs-you` every 3 seconds while any window, pop-out or Space
-  window is visible, with the endpoint and token that [Home](home-reader.md) saved. Each round also ends
+  window is visible or voice is running, even with every window hidden, with the endpoint and token that [Home](home-reader.md) saved. Each round also ends
   the snoozes that are over, whether or not Switchboard answers. Unchanged lists keep their identity.
 - Switchboard keeps a snoozed question in the list with `snoozedUntil`. Only a future time counts. `allByThread` keeps these questions
   for the thread itself and suppresses reply text. `byThread` has only what needs an answer now.

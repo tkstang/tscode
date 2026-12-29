@@ -31,7 +31,7 @@ import {
 } from "./voiceReads.logic.ts";
 
 /** Closed tool error codes; the model is told the code, never a message. */
-export type VoiceToolErrorCode = "input-invalid" | "thread-not-found";
+export type VoiceToolErrorCode = "input-invalid" | "thread-missing" | "thread-not-found";
 
 export interface VoiceToolError {
   readonly error: VoiceToolErrorCode;
@@ -84,11 +84,12 @@ export interface AttentionResult {
     readonly needsYou: number;
     readonly statedNeeds: number;
     readonly blocked: number;
-    /** Without those in `statedNeeds`. */
+    /** This and `working` without those in `statedNeeds`. */
     readonly finished: number;
     readonly working: number;
   };
-  readonly coverage: Coverage;
+  /** Left out when full: voice read it out, though told not to. */
+  readonly coverage?: Exclude<Coverage, "full">;
   /** Present unless coverage is full: speak it. */
   readonly coverageSentence?: string;
 }
@@ -133,7 +134,7 @@ function askedThreadViews(reads: Pick<VoiceReads, "reachable">, handles: HandleT
   };
 }
 
-/** A finished thread with what its last reply says it needs. */
+/** A thread with what its last reply says it needs, or what it asked and left open. */
 interface StatedNeedsView extends ThreadView {
   readonly needs: readonly {
     readonly kinds: ThreadNeed["kinds"];
@@ -147,13 +148,14 @@ interface StatedNeedsView extends ThreadView {
 function statedNeedsView(
   item: VoiceThreadItem,
   needs: readonly ThreadNeed[],
+  asking: boolean,
   handles: HandleTable,
 ): StatedNeedsView {
   const max = FIELDS.need.perThread;
   return {
     ...threadView(item, handles),
-    // One he has looked at is quiet by itself.
-    status: "finished",
+    // One he has looked at is quiet by itself. One with a question left open may have failed.
+    ...(item.kind === "quiet" && !asking ? { status: "finished" as const } : {}),
     needs: needs.slice(0, max).map(({ kinds, time, noRush, what }) => ({
       kinds,
       ...(time === null ? {} : { time }),
@@ -175,20 +177,26 @@ export function getAttention(
   const args = objectArgs(input, ["limit"]);
   const limit = optionalInteger(args?.limit, 1, ATTENTION_MAX_LIMIT, ATTENTION_DEFAULT_LIMIT);
   if (args === undefined || limit === undefined) return { error: "input-invalid" };
+  const listed = reads.items();
   // As in the Inbox: a subagent's request shows on the thread it works for, not as its own.
-  const items = reads.items().filter((item) => item.inside !== true);
+  const items = listed.filter((item) => item.inside !== true);
   const needsYou = items.filter((item) => NEEDS_YOU.has(item.kind)).sort(bySince);
-  const stopped = items
-    .filter((item) => item.kind === "failed" || item.kind === "limited")
-    .sort(bySince);
   const replies = reads.replies?.();
-  const stated = items
+  const asks = (item: VoiceThreadItem) => replies?.asking.has(item.key) === true;
+  const stated = listed
     .flatMap((item) => {
       const needs = replies?.needs.get(item.key);
-      const over = item.kind === "finished" || item.kind === "quiet";
-      return over && needs?.length ? [{ item, needs }] : [];
+      // No other thread carries a question left open, so one inside another shows it itself.
+      const stands = asks(item)
+        ? !NEEDS_YOU.has(item.kind)
+        : item.inside !== true && (item.kind === "finished" || item.kind === "quiet");
+      return stands && needs?.length ? [{ item, needs }] : [];
     })
     .sort((a, b) => needUrgency(a.needs[0]!) - needUrgency(b.needs[0]!) || bySince(a.item, b.item));
+  const others = items.filter((item) => !stated.some((each) => each.item === item));
+  const stopped = others
+    .filter((item) => item.kind === "failed" || item.kind === "limited")
+    .sort(bySince);
   const shown = needsYou.slice(0, limit);
   const shownStated = stated.slice(0, limit - shown.length);
   const view = askedThreadViews(reads, handles);
@@ -197,14 +205,24 @@ export function getAttention(
   const unread = [...(replies?.unreadOn ?? [])].some((id) =>
     machineConnected(reads.machines(), id),
   );
+  const questionsStale = replies?.questionsStale;
   const coverage =
-    (limited || unread) && machines.coverage === "full" ? "partial" : machines.coverage;
+    (limited || unread || questionsStale) && machines.coverage === "full"
+      ? "partial"
+      : machines.coverage;
   const sentence =
-    [machines.sentence, limited && LIMITED_SENTENCE, unread && UNREAD_SENTENCE]
+    [
+      machines.sentence,
+      limited && LIMITED_SENTENCE,
+      unread && UNREAD_SENTENCE,
+      questionsStale && "Open questions may be missing.",
+    ]
       .filter(Boolean)
       .join(" ") || undefined;
   const needsYouShown = shown.map(view);
-  const statedNeeds = shownStated.map(({ item, needs }) => statedNeedsView(item, needs, handles));
+  const statedNeeds = shownStated.map(({ item, needs }) =>
+    statedNeedsView(item, needs, asks(item), handles),
+  );
   const result: AttentionResult = {
     needsYou: needsYouShown,
     ...(statedNeeds.length === 0 ? {} : { statedNeeds }),
@@ -213,12 +231,10 @@ export function getAttention(
       needsYou: needsYou.length,
       statedNeeds: stated.length,
       blocked: stopped.length,
-      finished: items.filter(
-        (item) => item.kind === "finished" && !stated.some((each) => each.item === item),
-      ).length,
-      working: items.filter((item) => item.kind === "working").length,
+      finished: others.filter((item) => item.kind === "finished").length,
+      working: others.filter((item) => item.kind === "working").length,
     },
-    coverage,
+    ...(coverage === "full" ? {} : { coverage }),
     ...(sentence === undefined ? {} : { coverageSentence: sentence }),
   };
   if (shownStated.length > 0)
@@ -382,6 +398,7 @@ export function itemOfHandle(
   items: readonly VoiceThreadItem[],
   handles: HandleTable,
 ): VoiceThreadItem | VoiceToolError {
+  if (handle == null || handle === "") return { error: "thread-missing" };
   if (typeof handle !== "string" || !HANDLE_PATTERN.test(handle)) return { error: "input-invalid" };
   const key = handles.itemKey(handle);
   const item = key === undefined ? undefined : items.find((candidate) => candidate.key === key);

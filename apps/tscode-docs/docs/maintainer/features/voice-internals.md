@@ -279,13 +279,13 @@ never an exception.
 
 | Tool                    | Everything | One thread | Does                                                                                                                            |
 | ----------------------- | ---------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `get_attention`         | yes        | no         | What's waiting, and what finished threads say they need: 10 threads unless asked, 20 at most, with counts                       |
+| `get_attention`         | yes        | no         | What's waiting, and what threads say they need: 10 threads unless asked, 20 at most, with counts                                |
 | `find_threads`          | yes        | no         | Up to 5 matches for a spoken description                                                                                        |
 | `get_open_thread`       | yes        | no         | The thread open as he began to speak: its handle, title, project, machine and status. Only where the client passes `openThread` |
 | `get_thread_status`     | yes        | yes        | Status, open question, how the last 3 messages begin, up to the last reply                                                      |
 | `read_thread`           | yes        | yes        | A recent message in full, or a text file one names, a part at a time                                                            |
 | `get_activity`          | yes        | yes        | A recap of a time window, up to 48 hours                                                                                        |
-| `focus_thread`          | yes        | no         | Makes one thread the default for later status reads and earlier calls                                                           |
+| `focus_thread`          | yes        | no         | Sets the default thread for reads and watches and puts its title on the panel                                                   |
 | `watch_thread`          | yes        | yes        | Says later when the work a thread has under way stops                                                                           |
 | `get_past_conversation` | yes        | yes        | An earlier conversation on this device, this thread's own first; another is only named until Thomas says yes                    |
 | `stay_silent`           | yes        | yes        | Ends the response with nothing said and no follow-up, for words not meant for voice                                             |
@@ -293,15 +293,27 @@ never an exception.
 | `take_action`           | yes        | yes        | The acts that session allows; [voice.md](voice.md#what-you-can-say) lists them                                                  |
 
 A single-thread session's tools leave out the `thread` argument for acts, and an act on any other thread is refused
-even if one is named. `focus_thread` only changes a default: a focused session can still act on other threads.
+even if one is named. Its focus stays fixed.
+
+In an everything session, `focus_thread` and `get_open_thread` set the same default for `get_thread_status`,
+`read_thread`, `watch_thread` and `get_past_conversation`. Both save the current call under that thread.
+Only `focus_thread` changes the panel label and the thread named in feedback. Changing focus cancels any
+offer to read a conversation about another thread. Acts on threads always name their target.
+
+At the start, `get_past_conversation` can read the latest call on any topic. A failed open-thread lookup
+clears the default but leaves the saved call's thread alone. Until either tool finds a thread, voice must
+ask before reading any earlier call.
 
 ### Where reads come from
 
 - **The list of threads** is the page's live sidebar data, already loaded. `get_attention` makes no request.
 - **Stated needs** come from replies the client has read already. Its `replies` gives the threads marked by `markReplyAsk`,
   apart from the unmarked ones every other read uses, and those not read yet. `voiceStatedNeeds` keeps the marks with
-  `replyNeeds`, unless he has written since the run ended. Only `get_attention` asks for them, and gives them to the model as
+  `replyNeeds`, unless he has written since the run ended. A question left open (`markOpenQuestions`,
+  [needs-you-panel.md](needs-you-panel.md)) counts until it is closed, whatever its thread does. Only `get_attention` asks for them, and gives them to the model as
   `statedNeeds`, the most urgent first, for threads in `items()`. Unread replies on a connected machine, a hidden thread's too, make the coverage partial.
+  The web client keeps checking for open questions while voice runs, even with every window hidden. If the last
+  list goes stale, `get_attention` warns that open questions may be missing.
 - **Hidden threads** are left out by the same hook Home uses, `useHomeThreadFilter`. `VoiceModeThreadFilter` runs it
   while voice does and hands over the threads Home lists. A thread the rules haven't judged yet is left out, unless it waits on Thomas. Searches and recaps check the list again after their reads, so hiding a thread takes effect at once.
 - **`items()` and `reachable()`** are the two lists in `VoiceReads`. Anything that brings threads up uses `items()`.
@@ -652,11 +664,40 @@ vp run check apps/web/src/components/voiceMode   # from the repository root: for
   no test.
 - **`gate`, `acts` and `proposals`** cover when an act is allowed, sent and refused.
 - **The browser test** covers the panel staying reachable above a dialog.
-- **Nothing tests** real audio, OpenAI, how the model follows its instructions, or the worklets inside a browser.
-  Those
-  need a live session. [voice.md](voice.md#updating-t3) lists what to check.
+- **No automated test** covers real audio, OpenAI, how the model follows its instructions, or the worklets inside a
+  browser. The next section checks the instructions by hand. The rest needs a live session: [voice.md](voice.md#updating-t3)
+  lists what to check.
 
 A live check uses Thomas's key and can act on real threads, so it needs their agreement and a scratch thread.
+
+### Asking the real model
+
+`evals/voice-mode` speaks 11 requests to the real model, with the shipped instructions, tools and gates, and made-up threads.
+A fake sender and launcher only record, so nothing can reach a thread. Each answer is judged by what voice did and by facts
+planted in the threads, never by its wording. Run it by hand on a Mac before a voice release. It costs money, so CI never does.
+
+```sh
+node evals/voice-mode/run.ts --dry-run    # scripted models, no service: proves the test itself, in half a minute
+node evals/voice-mode/run.ts --cap 2 --total-cap 10 --endpoint-file <file> --token-file <file>
+```
+
+- Results go in a new folder under `evals/runs/voice-mode`. Each row shows what voice said before a scripted yes,
+  or its last words if there was no yes. Check those words and any launch prompt even when the answer scored as right.
+- **Both caps are required:** one for the run, one for all runs in `~/.local/state/t3-voice-eval/ledger.json` together. They hold
+  by the test's own high estimates, not by OpenAI. A response is asked for only if it would fit at its dearest, about $0.40 late
+  in a session, with $0.10 to spare, so a run can stop that far below a cap. One whose cost OpenAI doesn't report counts in full.
+- **One paid run at a time.** After a crash, delete `ledger.json.lock` if none is running.
+- **A full run takes 9 sessions** of the key endpoint's 30 a day, which Thomas's own devices share. `--only` asks fewer,
+  `--repeat` asks each again. The model varies, so repeat a failure before changing an instruction for it.
+- **A known gap** is reported apart: "this one", when voice asks something back and he opens another thread before he answers
+  ([voice.md](voice.md#accepted-limits)).
+- **"Look"** means a person decides from the transcript, mostly because voice asked something his scripted answer doesn't fit.
+  **"Not run"** is trouble with the service or a cap, and says nothing about voice.
+- **One difference from the app:** replies stop at 1,024 tokens, about 40 seconds of speech, so that the cap holds.
+- **It doesn't cover** echo, being cut off, noise, a real person's voice, the phone's rules, how T3's state becomes voice's
+  reads, or real sends.
+
+A new request goes in `cases.ts`, with a script that does it right and others the dry run must catch.
 
 ## When something goes wrong
 

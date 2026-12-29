@@ -126,6 +126,7 @@ describe("get_attention", () => {
           ["studio:b", needs("approve", false, "Ship with token=abc123secret")],
           ["studio:h", needs("approve", false, "Something hidden")],
         ]),
+        asking: new Set(),
         unreadOn: new Set(["studio"]),
       }),
     };
@@ -153,6 +154,47 @@ describe("get_attention", () => {
     expect(host.carriesThreadText?.("get_attention", result)).toBe(true);
     const again = getAttention({ limit: 3 }, reads, handles);
     expect(host.carriesThreadText?.("get_attention", again)).toBe(false);
+  });
+
+  it("says what a thread left open while it works on, or after it failed, once", () => {
+    const need = { kinds: ["decide"], time: null, noRush: false, what: "Which day?" } as const;
+    const kinds = { a: "working", b: "working", c: "failed", d: "input", e: "quiet" } as const;
+    const result = getAttention(
+      {},
+      {
+        ...fakeReads([
+          ...Object.entries(kinds).map(([id, kind]) => item(id, { title: id, kind })),
+          // Delegated by b, which carries only what T3 itself asks.
+          item("child", { title: "child", kind: "working", inside: true }),
+          item("quiet-child", { title: "quiet-child", kind: "finished", inside: true }),
+        ]),
+        machines: () => machines.filter((machine) => machine.connected),
+        replies: () => ({
+          questionsStale: true,
+          needs: new Map(
+            [...Object.keys(kinds), "child", "quiet-child"].map((id) => [`studio:${id}`, [need]]),
+          ),
+          // What b's last reply said was before the work it does now.
+          asking: new Set(["studio:a", "studio:c", "studio:d", "studio:e", "studio:child"]),
+          unreadOn: new Set(),
+        }),
+      },
+      new HandleTable(),
+    );
+    expect(result).toMatchObject({
+      coverage: "partial",
+      coverageSentence: expect.stringMatching(/open questions may be missing/iu),
+      needsYou: [{ title: "d" }],
+      statedNeeds: [
+        { title: "c", status: "failed", needs: [{ what: "Which day?" }] },
+        { title: "a", status: "working", needs: [{ what: "Which day?" }] },
+        { title: "child", status: "working" },
+        // Settled, it may have failed: it isn't called finished.
+        { title: "e", status: "quiet" },
+      ],
+      blocked: [],
+      counts: { needsYou: 1, statedNeeds: 4, blocked: 0, working: 1 },
+    });
   });
 
   it("names the subagent asking on its parent's row, without a row of its own", () => {
@@ -532,6 +574,35 @@ describe("threads Thomas hides", () => {
     expect(JSON.stringify(refused)).not.toContain("Payroll");
     expect(await open("not-t3")).toMatchObject({ error: "not-a-t3-thread" });
     expect(await open("nothing")).toMatchObject({ error: "no-open-thread" });
+    // A read without a thread is about the one focused or looked up last, and about none once a
+    // lookup found nothing.
+    const before = item("b", { title: "Release notes", kind: "finished" });
+    let onScreen: VoiceOpenThread = listed;
+    const focused: string[] = [];
+    const talk = createToolHost({
+      focused: (key) => focused.push(key),
+      reads: fakeReads([listed, before]),
+      handles: new HandleTable(),
+      timeZone: () => LA,
+      openThread: true,
+      turns: () => [{ id: "u1", notedSince: false, open: [onScreen] }],
+    });
+    const status = () => talk.call("get_thread_status", "");
+    await talk.call("find_threads", JSON.stringify({ description: "release notes" }));
+    await talk.call("focus_thread", '{"thread":"t1"}');
+    await talk.call("get_open_thread", "", { turn: "u1" });
+    expect(await status()).toMatchObject({ thread: { title: "Webhook docs" } });
+    expect(focused).toEqual([before.key]);
+    await talk.call("focus_thread", '{"thread":"t1"}');
+    expect(await status()).toMatchObject({ thread: { title: "Release notes" } });
+    onScreen = "nothing";
+    await talk.call("get_open_thread", "", { turn: "u1" });
+    expect(await status()).toMatchObject({ error: "thread-missing" });
+    expect(talk.focus()).toBeUndefined();
+    await talk.call("focus_thread", '{"thread":"t1"}');
+    await talk.call("get_open_thread", "{", { turn: "u1" });
+    expect(await status()).toMatchObject({ error: "thread-missing" });
+    expect(talk.focus()).toBeUndefined();
     // A client that can't say what is open doesn't offer it.
     expect(host().instructions()).not.toContain("get_open_thread");
     expect(await host().call("get_open_thread", "")).toEqual({ error: "tool-not-found" });
@@ -682,6 +753,10 @@ describe("the tool host", () => {
     });
     expect(host.definitions().map((tool) => tool.name)).toContain("focus_thread");
     await host.call("find_threads", JSON.stringify({ description: "webhooks" }));
+    expect(await host.call("get_thread_status", "")).toMatchObject({
+      error: "thread-missing",
+      hint: expect.stringContaining("needs thread"),
+    });
     expect(await host.call("focus_thread", '{"thread":"t1"}')).toMatchObject({
       focused: { handle: "t1", title: "Retry webhooks" },
     });
@@ -846,6 +921,17 @@ describe("the tool host", () => {
       error: "input-invalid",
       hint: expect.stringContaining("one entry per question"),
     });
+    // The focused thread isn't assumed: an act names its own.
+    await host.call("focus_thread", '{"thread":"t1"}');
+    for (const args of [
+      { action: "answer", answers: [{ question: 1, text: "Go ahead" }] },
+      { action: "reply", text: "Go ahead" },
+    ])
+      expect(await act({ ...args, thread: undefined })).toMatchObject({
+        error: "thread-missing",
+        hint: expect.stringContaining("needs thread"),
+      });
+    expect(submitted).toEqual([]);
     expect(
       await act({ action: "answer", answers: [{ question: 1, text: "Testing across threads" }] }),
     ).toHaveProperty("done");

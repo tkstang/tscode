@@ -68,10 +68,11 @@ export interface VoiceReadsPlatform<R, ER> {
   readonly projects: () => readonly EnvironmentProject[];
   /** Without marks from replies, which belong in `replies`. */
   readonly shells: () => readonly EnvironmentThreadShell[];
-  /** The shells marked by `markReplyAsk`, and those whose reply is still to be read. */
+  /** The shells marked by `markReplyAsk` and `markOpenQuestions`, and those whose reply is still to be read. */
   readonly replies?: () => {
     readonly marked: readonly EnvironmentThreadShell[];
     readonly unread: readonly EnvironmentThreadShell[];
+    readonly questionsStale?: boolean;
   };
   /** Downloads a pasted or attached file. React Native's own can't stream one: pass Expo's. */
   readonly fetch?: (
@@ -208,9 +209,14 @@ export function createVoiceReads<R, ER>(
   };
 
   const replies = (): VoiceReplies => {
-    const { marked, unread } = platform.replies?.() ?? { marked: [], unread: [] };
+    const {
+      marked,
+      unread,
+      questionsStale = false,
+    } = platform.replies?.() ?? { marked: [], unread: [] };
     return {
-      needs: voiceStatedNeeds(marked, new Date().toISOString()),
+      ...voiceStatedNeeds(marked, new Date().toISOString()),
+      questionsStale,
       unreadOn: new Set(unread.map((shell) => shell.environmentId)),
     };
   };

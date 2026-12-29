@@ -208,9 +208,9 @@ export class VoiceTalks {
 
   /**
    * The conversation `back` before the running one. With a `thread`, those about it count first; past
-   * them, only what one of the others was about, without its words.
+   * them, only what one of the others was about, without its words. Null matches no conversation.
    */
-  async past(back: number, thread?: string): Promise<PastTalk | OtherTalk | undefined> {
+  async past(back: number, thread?: string | null): Promise<PastTalk | OtherTalk | undefined> {
     const talks = await this.#earlier();
     const isOwn = (talk: VoiceTalk) => thread === undefined || talk.thread === thread;
     const own = talks.filter(isOwn);

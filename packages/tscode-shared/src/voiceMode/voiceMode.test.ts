@@ -845,6 +845,33 @@ describe("an earlier conversation, by what it was about", () => {
     ).toMatchObject({ error: "read-since-asked" });
   });
 
+  it("asks before reading any earlier call after the open thread lookup fails", async () => {
+    const h = setup({
+      openThread: () => "nothing",
+      talks: talkStore({
+        talks: [call(11, "General words."), call(12, "Docs words.", about(DOCS))],
+      }),
+    });
+    await h.start();
+    h.say("u1", "What did we say about this one?");
+    expect(await h.call("r-u1", "get_open_thread", {})).toMatchObject({ error: "no-open-thread" });
+    const offer = await h.call("r-u1", ask, {});
+    expect(offer).toMatchObject({ otherCall: { about: "Docs" } });
+    expect(JSON.stringify(offer)).not.toContain("Docs words.");
+    expect(await h.call("r-u1", ask, { back: 2 })).toMatchObject({
+      otherCall: { aboutThread: "none" },
+    });
+    expect(await h.call("r-u1", ask, { back: 1, other: true })).toMatchObject({
+      error: "ask-first",
+    });
+    h.finish("r-u1");
+    await vi.advanceTimersByTimeAsync(1_000);
+    h.say("u2", "Yes, the docs one.");
+    expect(await h.call("r-u2", ask, { back: 1, other: true })).toMatchObject({
+      lines: [{ text: "Docs words." }],
+    });
+  });
+
   it("goes on into the other calls past this thread's own", async () => {
     const talks = talkStore({
       talks: [
@@ -870,25 +897,47 @@ describe("an earlier conversation, by what it was about", () => {
     });
   });
 
-  it("lets an offer lapse when the session moves to another thread", async () => {
-    const payroll = call(12, "Payroll words.");
-    const h = setup({
-      talks: talkStore({ talks: [call(10, "Docs words.", about(DOCS)), payroll] }),
-    });
-    await h.start();
-    h.say("u1", "What did we say about the release?");
-    await h.call("r-u1", "find_threads", { description: "release notes" });
-    await h.call("r-u1", "focus_thread", { thread: "t1" });
-    expect(await h.call("r-u1", ask, {})).toMatchObject({ otherCall: { aboutThread: "none" } });
-    h.finish("r-u1");
-    await vi.advanceTimersByTimeAsync(1_000);
-    h.say("u2", "Go to the docs one.");
-    await h.call("r-u2", "find_threads", { description: "docs" });
-    expect(await h.call("r-u2", "focus_thread", { thread: "t2" })).toHaveProperty("focused");
-    expect(await h.call("r-u2", ask, { back: 1, other: true })).toMatchObject({
-      error: "ask-first",
-    });
-  });
+  it.each(["focus_thread", "get_open_thread"])(
+    "lets an offer lapse when %s moves to another thread",
+    async (tool) => {
+      const payroll = call(12, "Payroll words.");
+      const h = setup({
+        openThread: () => DOCS,
+        talks: talkStore({ talks: [call(10, "Docs words.", about(DOCS)), payroll] }),
+      });
+      await h.start();
+      h.say("u1", "What did we say about the release?");
+      await h.call("r-u1", "find_threads", { description: "release notes" });
+      await h.call("r-u1", "focus_thread", { thread: "t1" });
+      expect(await h.call("r-u1", ask, {})).toMatchObject({ otherCall: { aboutThread: "none" } });
+      h.finish("r-u1");
+      await vi.advanceTimersByTimeAsync(1_000);
+      h.say("u2", "What did we say about this one?");
+      if (tool === "get_open_thread") {
+        expect(await h.call("r-u2", tool, {})).toHaveProperty("thread");
+      } else {
+        await h.call("r-u2", "find_threads", { description: "docs" });
+        expect(await h.call("r-u2", tool, { thread: "t2" })).toHaveProperty("focused");
+      }
+      expect(await h.call("r-u2", ask, { back: 1, other: true })).toMatchObject({
+        error: "ask-first",
+      });
+      expect(await h.call("r-u2", ask, {})).toMatchObject({ lines: [{ text: "Docs words." }] });
+      expect(h.mode.view().about?.title).toBe(
+        tool === "get_open_thread" ? RELEASE.title : DOCS.title,
+      );
+      h.mode.stop();
+      await h.start(DOCS);
+      h.say("u3", "Where did we leave off?");
+      expect(await h.call("r-u3", ask, {})).toMatchObject({
+        about: DOCS.title,
+        lines: [
+          { text: "What did we say about the release?" },
+          { text: "What did we say about this one?" },
+        ],
+      });
+    },
+  );
 
   it("reads nothing if he moves on, takes his yes back, or the call goes on meanwhile", async () => {
     const docs = call(12, "Docs words.", about(DOCS));
