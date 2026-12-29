@@ -8,6 +8,10 @@ import { expect, it } from "vite-plus/test";
 import { deriveWaitingForYou } from "../waitingForYou.ts";
 import {
   answerMessage,
+  answerSelection,
+  brokenRetryPicks,
+  type Picked,
+  type PickGroup,
   closeOutcome,
   isQuestionSnoozed,
   markOpenQuestions,
@@ -212,4 +216,59 @@ it("a thread with open questions waits on the user once, also when settled or as
     ]);
   expect(home(marked)).toEqual([["blocked", "2026-01-01T10:00:00.000Z"]]);
   expect(home(shell)).toEqual([]);
+});
+
+it("excludes unconfirmed answers from the panel and retries only the original message in order", () => {
+  const questions = read(raw("a"), raw("b"));
+  const a = { revision: 1, threadKey: "env:thread", pick: { option: "Monday" } };
+  const b = { revision: 1, threadKey: "env:thread", pick: { words: "Friday" } };
+  const picks = { a, b };
+  const uncertain = new WeakMap<Picked, PickGroup>();
+  const original = new Map<string, Picked>([["a", a]]);
+  uncertain.set(a, original);
+  expect(answerSelection(questions, picks, uncertain).map((item) => item.answer)).toEqual([
+    "Friday",
+  ]);
+  expect(answerSelection(questions, picks, uncertain, original).map((item) => item.answer)).toEqual(
+    ["Monday"],
+  );
+  const together = new Map<string, Picked>([
+    ["a", a],
+    ["b", b],
+  ]);
+  expect(answerSelection(questions, picks, uncertain, together)).toEqual([]);
+  uncertain.set(a, together);
+  uncertain.set(b, together);
+  expect(
+    answerSelection([...questions].reverse(), picks, uncertain, together).map(
+      (item) => item.answer,
+    ),
+  ).toEqual(["Monday", "Friday"]);
+  expect(answerSelection(questions.slice(1), picks, uncertain, together)).toEqual([]);
+  expect(answerSelection(questions, { ...picks, b: { ...b } }, uncertain, together)).toEqual([]);
+});
+
+it("releases a broken retry group without turning any of it into a new answer", () => {
+  const make = (words: string) => ({ revision: 1, threadKey: "env:thread", pick: { words } });
+  const picks = { a: make("Monday"), b: make("Friday"), c: make("Tuesday") };
+  const group = new Map([
+    ["a", picks.a],
+    ["b", picks.b],
+  ] as const);
+  const uncertain = new WeakMap<Picked, PickGroup>([
+    [picks.a, group],
+    [picks.b, group],
+  ]);
+  const dropped = (items: readonly OpenQuestion[]) =>
+    brokenRetryPicks(picks, uncertain, new Map([["env:thread", items]]));
+  expect(dropped(read(raw("a"), raw("b"))).size).toBe(0);
+  for (const items of [read(raw("b")), read(raw("a", { revision: 2 }), raw("b"))]) {
+    const removed = dropped(items);
+    expect(removed).toEqual(group);
+    const remaining = Object.fromEntries(Object.entries(picks).filter(([id]) => !removed.has(id)));
+    expect(answerSelection(items, remaining, uncertain)).toEqual([]);
+    expect(
+      answerSelection(items, { ...remaining, b: make("Saturday") }, uncertain)[0]?.answer,
+    ).toBe("Saturday");
+  }
 });

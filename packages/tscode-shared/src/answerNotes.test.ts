@@ -36,6 +36,11 @@ describe("a note beside a pick", () => {
     expect(answer(question, pickedFirst)).toEqual(sent);
   });
 
+  it("waits for an attachment even when both the pick and its note are ready", () => {
+    const both = pick(single, type(single, undefined, "see image"), "I have notes");
+    expect(answer(single, { ...both, attachmentsBlocked: true })).toBeUndefined();
+  });
+
   it("leaves the text alone once the pick is taken back", () => {
     const both = pick(single, type(single, undefined, "neither"), "Skip");
     expect(answer(single, pick(single, both, "Skip"))).toBe("neither");
@@ -51,6 +56,11 @@ describe("a note beside a pick", () => {
     {
       name: "an optional form field, such as Antigravity's",
       question: { ...single, required: false },
+      option: "Skip",
+    },
+    {
+      name: "a prefilled answer",
+      question: { ...single, initialAnswer: "default" },
       option: "Skip",
     },
     { name: "Claude's resume question", question: resume, option: "Compact and continue" },

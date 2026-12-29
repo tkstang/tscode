@@ -23,7 +23,7 @@ conversations. T3 stays the only place where the answer is said.
   wanted all of its information kept and a clearer order: one line with **Needs you**, the kind and the time, then the question in bold, its background, and
   the options as a list. The reason for a recommendation stands with its option. The indigo line shows that it isn't T3's question.
 - **Several show as a full list or one at a time, as the user chooses** (dec_5mmbw6tttxbl). One at a time works like T3's question: a pick goes on to the next one
-  without an answer, and the arrows go back and forth. The choice is per device. A narrow window always shows one at a time, as the phone will.
+  without an answer, and the arrows go back and forth. The choice is per device. A narrow window always shows one at a time, as the phone does.
 - **Open on a computer** and folded to one line on a narrow window (D7). Folding is remembered per thread on the
   device, also when only the threads under it need something. A new question changes the count and never unfolds the panel.
 - **Picks gather, and one Send sends them** (D8), as the user's own message, with each question quoted above its answer. The message box
@@ -115,8 +115,16 @@ do. Both answer from a stand-in for Switchboard. Never test sending against the 
 
 ## Ports
 
-The iPhone, under `apps/mobile/src/features/needs-you/`, with the same shared rules. Where it differs:
+On iPhone, the panel takes the [needs card](needs-card.md)’s place even when folded. They share the answer rows
+in `apps/mobile/src/features/needs-you/QuestionBody.tsx`. The [Inbox pass](swipe-answers.md) shares those picks and uses the same sender.
 
+### Where the phone differs from the Mac
+
+- **An unconfirmed message stays separate.** Send leaves its picks out of the count and the next message.
+  After checking the thread, **Send again** repeats the original group in order with the same ID.
+  When a member changes or leaves the open list, the phone drops the group’s picks together and warns
+  the user to check the thread before answering the others afresh. Pending permission, interaction mode
+  or model changes must go through the thread’s message box.
 - **Open at first** (Thomas, 2026-12-28, replacing D7 on the phone). **Settings › Needs you** can start it folded.
   The phone remembers a choice made in a thread over that default. Questions from threads under a lead start folded,
   even when they’re all it has. A new panel waits for the message box to lose focus unless opened by hand.

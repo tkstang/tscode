@@ -6,6 +6,8 @@ import type { MessageId } from "@t3tools/contracts/baseSchemas";
 import {
   type NeedsCard as Card,
   readNeedsCard,
+  earlierMessages,
+  isAnswered,
 } from "@tscode/shared/mobile-spaces/needsCard.logic";
 import { aroundClosingNeeds } from "@tscode/shared/mobile-spaces/replyNeeds.logic";
 import type { LegendListRef } from "@legendapp/list/react";
@@ -69,38 +71,6 @@ const useHasQuestions = (chat: Chat) =>
   useAllThreadQuestions(
     chat.threadRef && chat.needsReply && chat.canOperateThread ? threadKeyOf(chat.threadRef) : null,
   ).length > 0;
-
-/** The agent's messages of the same run before this one, oldest first. */
-function earlierMessages(chat: Chat, message: Message): string[] {
-  const { threadRef } = chat;
-  const messages =
-    (threadRef && appAtomRegistry.get(environmentThreadDetails.quietThreadAtom(threadRef)))
-      ?.projection.messages ?? [];
-  const own = messages.filter(({ role, runId }) => role === "assistant" && runId === message.runId);
-  const at = own.findIndex(({ id }) => id === message.id);
-  return own.slice(0, Math.max(at, 0)).map(({ text }) => text);
-}
-
-/** Whether the user wrote since. */
-function isAnswered(structure: ThreadStructure | null, id: MessageId): boolean {
-  // A queued message is no row yet, and an older one can have its row alone.
-  const rows = structure?.visibleTurnItems ?? [];
-  const row = rows.findIndex(
-    ({ item }) => item.type === "assistant_message" && item.messageId === id,
-  );
-  const wrote =
-    row >= 0 &&
-    rows
-      .slice(row + 1)
-      .some(({ item }) => item.type === "user_message" && item.createdBy === "user");
-  if (wrote) return true;
-  const messages = structure?.messages ?? [];
-  const at = messages.findIndex((message) => message.id === id);
-  return (
-    at >= 0 &&
-    messages.slice(at + 1).some(({ role, createdBy }) => role === "user" && createdBy === "user")
-  );
-}
 
 /** Through the list, which would take a scroll of the element's own back. */
 function scrollInChat(list: LegendListRef | null, element: HTMLElement) {
@@ -188,7 +158,15 @@ export function useMessageNeeds(
     };
   }
   const card = isFinished(message.streaming, status)
-    ? readNeedsCard(text, () => earlierMessages(chat, message))
+    ? readNeedsCard(text, () =>
+        earlierMessages(
+          chat.threadRef
+            ? (appAtomRegistry.get(environmentThreadDetails.quietThreadAtom(chat.threadRef))
+                ?.projection.messages ?? [])
+            : [],
+          message,
+        ),
+      )
     : null;
   return {
     text: card?.before ?? text,

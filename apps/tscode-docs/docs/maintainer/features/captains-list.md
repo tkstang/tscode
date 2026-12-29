@@ -7,7 +7,7 @@ description: "The hat in the footer that lists coordinating threads with their r
 
 It builds on Spaces, space dots, sidebar calm, sidebar answer and Home's Overview. Edits in upstream
 files are marked `custom: … (tkstang/captains-list)`. A hat in the sidebar's footer lists the
-threads that coordinate other threads. Web and desktop only. Decisions live in the `t3-home-design`
+threads that coordinate other threads. The phone lists them under **More**. Decisions live in the `t3-home-design`
 Meta.
 
 **Why.** Thomas runs a captain thread that coordinates others, expects to have more of them and wanted
@@ -62,7 +62,7 @@ search results don't; a temporary Space never colors a hat.
   two counts, so it renders again only when a count changes.
 - Captains and their waits come from the sidebar's own sections across every Space
   (`partitionEverySpace`), so the hat agrees with Needs you and adds no subscriptions.
-- `home/latestThreadReply.ts` is the request Overview already made, now shared. It runs only while
+- `mobileSpaces/latestThreadReply.ts` in `@tscode/shared` holds the request Overview already made. It runs only while
   a reader is on screen: once per captain, and again when that captain's latest run changes.
 - Escape goes through `shortcuts/dispatcher.ts`, which hears it before the open chat. With a
   listener of its own, Escape stopped the open thread's run instead of leaving the view.
@@ -72,6 +72,7 @@ search results don't; a temporary Space never colors a hat.
 
 ## Known gaps
 
+- On the phone, open a linked thread to answer it. Its status in the report is read-only.
 - While voice mode runs, Escape ends the voice session instead of closing Captains
   ([one-build.md](one-build.md)).
 
@@ -89,5 +90,9 @@ Checks after a T3 update:
 - Scroll the list, open Captains, open a linked thread, go back: the list is where it was.
 
 ## Ports
+
+- On iPhone, **More › Captains** shows the same reports. Tap a preview to expand it and a title to open its chat.
+  The phone uses the Inbox’s live waits and reads reports only while the list is visible and the app is in front.
+  Both lists use `mobileSpaces/captainReport.ts` for the preview, links and order.
 
 - **6800** (2026-12-25), `SidebarChrome.tsx`: upstream lets footer buttons shrink when the row is tight. The hat and the voice button do the same, and the widths set by hand are gone.

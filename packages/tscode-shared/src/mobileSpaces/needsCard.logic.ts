@@ -1,5 +1,7 @@
 // Custom (tkstang/needs-card): the needs a message closes with, as the card in the chat shows them:
 // with the replies to pick from, and the names the message gives them.
+import type { ThreadStructure } from "@t3tools/client-runtime/state/models";
+import type { MessageId } from "@t3tools/contracts/baseSchemas";
 import {
   type NeedKind,
   type NeedLine,
@@ -291,4 +293,45 @@ export function replyFor(
   });
   const hasWords = Object.values(answers).some((answer) => isWords(answer) && answer.words.trim());
   return given.join(hasWords ? "\n" : ", ");
+}
+
+/** The agent's messages of the same run before this one, oldest first. */
+export function earlierMessages(
+  messages: ThreadStructure["messages"],
+  message: { readonly id: string; readonly runId?: string | null | undefined },
+): string[] {
+  const own = messages.filter(({ role, runId }) => role === "assistant" && runId === message.runId);
+  const at = own.findIndex(({ id }) => id === message.id);
+  return own.slice(0, Math.max(at, 0)).map(({ text }) => text);
+}
+
+/** Whether the user wrote since. */
+export function isAnswered(structure: ThreadStructure | null, id: MessageId): boolean {
+  // A queued message is no row yet, and an older one can have its row alone.
+  const rows = structure?.visibleTurnItems ?? [];
+  const row = rows.findIndex(
+    ({ item }) => item.type === "assistant_message" && item.messageId === id,
+  );
+  const wrote =
+    row >= 0 &&
+    rows
+      .slice(row + 1)
+      .some(({ item }) => item.type === "user_message" && item.createdBy === "user");
+  if (wrote) return true;
+  const messages = structure?.messages ?? [];
+  const at = messages.findIndex((message) => message.id === id);
+  return (
+    at >= 0 &&
+    messages.slice(at + 1).some(({ role, createdBy }) => role === "user" && createdBy === "user")
+  );
+}
+
+/** On a phone the explanation opens over the row, from the label onwards. */
+export function explanationFrom(before: string, label: string) {
+  const lines = before.split(/\r?\n/);
+  const matches = lines
+    .map((line, index) => ({ line, index }))
+    .filter(({ line }) => starts(line, label));
+  const match = matches.find(({ line }) => HEADING.test(line)) ?? matches[0];
+  return match ? lines.slice(match.index).join("\n") : before;
 }

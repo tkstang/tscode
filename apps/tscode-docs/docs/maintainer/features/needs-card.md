@@ -68,8 +68,8 @@ words put each answer on a line of its own; picks are kept until the app restart
 
 - `replyNeeds.logic.ts` finds the needs for the sidebar and the card alike, so both always agree on which there are.
   `readClosingNeeds` also gives what is around them. `needsCard.logic.ts` adds the answers, the names and the message they make.
-- `newestWithNeeds` in `replyNeeds.logic.ts` says which reply counts, and `aroundClosingNeeds` where its lines start and end. The phone is to
-  use the same two. The timeline asks once for all its messages, so a row knows from its first render.
+- `newestWithNeeds` in `replyNeeds.logic.ts` says which reply counts, and `aroundClosingNeeds` where its lines start and end. The phone uses
+  the same two. The timeline asks once for all its messages, so a row knows from its first render.
 - `useMessageNeeds` decides per message. The text before the needs goes to `ChatMarkdown` as its text and the card as its
   `footer`, so a selection across both is copied by one handler. `data-markdown-copy` holds the lines.
 - `NeedRow.tsx` knows nothing of messages or Markdown, for other places that will show a need.
@@ -84,9 +84,25 @@ After an update, run `needsCard.browser.test.tsx`, then answer a card while the 
 
 ## Ports
 
-The iPhone has no card. It hides out of date needs by the same two functions (`messageNeeds.ts` under
-`apps/mobile/src/features/needs-you/`), with the hand among a reply's actions to show them again. Needs on the screen when a newer reply
-replaces them stay until their row has scrolled away.
+On iPhone, `NeedsCard.tsx` and `messageNeeds.ts` under `apps/mobile/src/features/needs-you/` use the same rules.
+The panel takes the card’s place. A replaced card in view stays still until it scrolls away or the reader returns
+to the end. The hand brings it back without buttons. Unsent picks belong to the thread and message, so reusing a
+row can’t give another reply those picks. **Send from here instead** clears the card’s handoff after **Edit first**.
+It leaves the message box intact.
+
+Every attempt requires a live thread and a confirmed connection and checks both feeds for questions and approvals.
+A lost connection leaves the result uncertain. **Send again** repeats those checks with the same message ID.
+A permission, interaction mode or model change waiting in the composer requires **Edit first** so the composer
+can apply it before sending. This also applies to **Send again**, which keeps the original warning.
+Once the live thread confirms a mode and no send is pending, the phone clears that choice from the draft.
+That lets later changes on another device reach the card, the panel and the Inbox.
+
+**Write in** has a full row like the panel’s. An explanation opens over the chat so closing it leaves the reader
+where they were.
+
+## Known gaps
+
+On the phone a text selection stays within one block. Use the reply’s copy button for the whole original message.
 
 ## Key files
 

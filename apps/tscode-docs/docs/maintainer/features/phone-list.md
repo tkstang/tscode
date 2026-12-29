@@ -112,4 +112,6 @@ list does not show, such as a pinned thread away in Working, so a move can need 
 Project folders retain their existing layout, without Needs you or Working. Use All to load older settled history.
 
 **Captains** lists open threads whose title starts with `[Capt]` or `[Captain]` across Spaces on the selected machines.
-Open a captain to read the report and follow thread links in chat. A Space grants no access to a machine.
+Tap the title for chat or the preview to show the report’s time and linked threads. The first report starts open.
+Threads waiting on the user come first, then the others in report order. The [Mac and phone](captains-list.md#ports)
+share the rules. A Space grants no access to a machine.

@@ -2,13 +2,11 @@
 // (subscribed for the sidebar) and each environment's live scheduled-task list.
 // No server change: every field read here is in the 6042 shell and scheduled-task contracts.
 import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
 import type { ScheduledTask } from "@t3tools/contracts/scheduledTask";
 import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import type { EnvironmentShellStatus } from "@t3tools/client-runtime/state/shell";
 import { compareIso, isLive, type HomeThread } from "@tscode/shared/waiting-for-you";
-import * as DateTime from "effect/DateTime";
 
 export {
   deriveWaitingForYou,
@@ -381,40 +379,4 @@ export function formatAgo(iso: string | null | undefined, nowMs: number): string
   return `${Math.floor(hours / 24)}d`;
 }
 
-// Overview shows the answer of the latest finished run. A reply written mid-run, or a run that
-// failed or was interrupted, never replaces the last report. A stop hook can make the agent go on
-// after its report; T3 marks what came before as an answer, so both are kept. A message sent
-// mid-run starts over, as a new run would. Without turn items only the closing message counts.
-export function latestReply(
-  projection: Pick<OrchestrationV2ThreadProjection, "runs" | "messages" | "turnItems">,
-) {
-  const runs = projection.runs.toSorted((a, b) => b.ordinal - a.ordinal);
-  const newest = runs[0];
-  const working = newest !== undefined && newest.completedAt === null && !newest.queueHeld;
-  const answers = new Set(
-    projection.turnItems.flatMap((item) =>
-      item.type === "assistant_message" && item.phase === "final_answer" ? [item.messageId] : [],
-    ),
-  );
-  for (const run of runs) {
-    if (run.status !== "completed" || !run.completedAt) continue;
-    const messages = projection.messages.filter((m) => m.runId === run.id && !m.streaming);
-    const closing = messages.findLast((m) => m.role === "assistant");
-    const asked = messages.findLastIndex((m) => m.role === "user");
-    const parts = messages
-      .filter((m, index) => m === closing || (index > asked && answers.has(m.id)))
-      .map((m) => ({ messageId: m.id, text: m.text.trim() }))
-      .filter((part) => part.text !== "");
-    if (parts.length === 0) continue;
-    return {
-      working,
-      reply: {
-        at: DateTime.formatIso(run.completedAt),
-        runId: run.id,
-        parts,
-        text: parts.map((part) => part.text).join("\n\n"),
-      },
-    };
-  }
-  return { working, reply: null };
-}
+export { latestReply } from "@tscode/shared/mobile-spaces/latestThreadReply";

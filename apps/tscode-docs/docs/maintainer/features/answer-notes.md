@@ -43,7 +43,7 @@ options such as an MCP server's form fields, get no new ✕.
 
 ## Known gaps
 
-- The phone app and voice mode's answers keep upstream's behavior. Voice can close a question, with or without his
+- Voice mode’s answers keep upstream’s behavior. Voice can close a question, with or without his
   words ([voice.md](voice.md)). Dictating into a question's text box doesn't
   differ from typing.
 - What upstream's recovery drops is dropped here too: an attachment over the limit, and text typed in one place while
@@ -62,4 +62,7 @@ dismissal of live questions, use that for the ✕. `chat/answerNotes.browser.tes
 
 ## Ports
 
-None yet.
+On iPhone, `PendingUserInputCard.tsx` and `use-selected-thread-requests.ts` use the same rules, exceptions and
+closing answer. The phone keeps **Submit answer**, so a note can come before or after the pick. For a live question,
+**Close and reply in text** returns typed text and attachments to the draft when the question closes. An async
+question keeps **Dismiss without answering**.

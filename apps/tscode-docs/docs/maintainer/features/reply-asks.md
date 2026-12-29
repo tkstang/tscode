@@ -138,9 +138,14 @@ Whether to show it is `localStorage["tkstang:reply-asks:shown"]` (`"false"`, abs
   finished replies often sign off with it.
 - If a background wake starts a run after a question and its reply doesn't repeat the question, the mark
   goes away.
-- Desktop notifications and the command palette don't include it. The phone has its own reader ([phone-list.md](phone-list.md)). [Voice](voice.md) tells only of threads
+- Desktop notifications and the command palette don't include it. [Voice](voice.md) tells only of threads
   whose `Needs you:` lines say what they need.
 - Records and dismissals are per device.
+
+## Ports
+
+The phone has its own [reader](phone-list.md). The [card in chat](needs-card.md) uses the same closing lines
+as the Mac, even when the Inbox’s Blocked filter is off. A guess from wording alone never makes a card.
 
 ## Key files
 

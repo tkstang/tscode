@@ -1,3 +1,5 @@
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { canDeliverNeedsReply, createNeedsDraft, pendingReplySettings } from "./needsCardDraft.ts";
 import { expect, it } from "vite-plus/test";
 
 import { type CardNeed, readNeedsCard, replyFor } from "./needsCard.logic.ts";
@@ -198,4 +200,74 @@ it("makes one reply that says which need each answer is for", () => {
   expect(replyFor(shared, { 0: { reply: "A" }, 1: { reply: "B" } })).toBe(
     "D1, the release: A, D1, the region: B",
   );
+});
+
+it("hands the preview to the editor once and never also sends it from the card", async () => {
+  const draft = createNeedsDraft();
+  const need = only("Needs you: Do · a few minutes\nD1, sign in");
+  draft.answer([need], 0, { reply: "done" });
+  let text = "Already typed";
+  const append = () => {
+    text += "\n" + draft.read().text;
+    return true;
+  };
+  draft.edit("D1 done", append);
+  draft.edit("D1 done", append);
+  const sent: string[] = [];
+  const send = async () => {
+    sent.push(draft.read().text);
+    return "sent" as const;
+  };
+  await draft.send("D1 done", send);
+  expect(text).toBe("Already typed\nD1 done");
+  expect(sent).toEqual([]);
+  draft.answer([need], 0, { words: "tomorrow" });
+  await Promise.all([draft.send("D1: tomorrow", send), draft.send("D1: tomorrow", send)]);
+  await draft.send("D1: tomorrow", send);
+  expect(sent).toEqual(["D1: tomorrow"]);
+});
+
+it("stops a card send when a question or approval has reached only one feed", () => {
+  const shell = { hasPendingApprovals: false, hasPendingUserInput: false };
+  const pending = { approvals: [], userInputs: [] };
+  expect(canDeliverNeedsReply(shell, pending)).toBe(true);
+  expect(canDeliverNeedsReply({ ...shell, hasPendingUserInput: true }, pending)).toBe(false);
+  expect(canDeliverNeedsReply({ ...shell, hasPendingApprovals: true }, pending)).toBe(false);
+  expect(canDeliverNeedsReply(shell, { ...pending, userInputs: [{}] })).toBe(false);
+  expect(canDeliverNeedsReply(shell, { ...pending, approvals: [{}] })).toBe(false);
+});
+
+it("requires the composer when it has a different permission, interaction mode or model", () => {
+  const modelSelection = { instanceId: ProviderInstanceId.make("codex"), model: "one" };
+  const thread = {
+    modelSelection,
+    runtimeMode: "full-access",
+    interactionMode: "default",
+  } as const;
+  expect(pendingReplySettings(thread, {})).toBe(false);
+  expect(pendingReplySettings(thread, { ...thread, modelSelection: { ...modelSelection } })).toBe(
+    false,
+  );
+  expect(pendingReplySettings(thread, { runtimeMode: "approval-required" })).toBe(true);
+  expect(pendingReplySettings(thread, { interactionMode: "plan" })).toBe(true);
+  expect(
+    pendingReplySettings(thread, { modelSelection: { ...modelSelection, model: "two" } }),
+  ).toBe(true);
+});
+
+it("releases Edit first without sending or editing the box, then holds an uncertain reply for exact retry", async () => {
+  const draft = createNeedsDraft();
+  const needs = [only("Needs you: Do · a few minutes\nD1, check it")];
+  draft.answer(needs, 0, { reply: "done" });
+  const text = draft.read().text;
+  draft.edit(text, () => true);
+  draft.sendHereInstead(text);
+  expect(draft.read()).toMatchObject({ edited: null, text, state: "idle" });
+  await draft.send(text, async () => "unknown");
+  draft.answer(needs, 0, { words: "later" });
+  expect(draft.read().text).toBe(text);
+  await draft.send(text, async () => "failed");
+  expect(draft.read().state).toBe("unknown");
+  await draft.send(text, async () => "sent");
+  expect(draft.read().state).toBe("sent");
 });

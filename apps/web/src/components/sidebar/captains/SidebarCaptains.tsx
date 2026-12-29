@@ -7,7 +7,6 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import { threadWokeAt } from "@t3tools/client-runtime/state/thread-settled";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useGT } from "gt-react";
 import { ChevronDownIcon } from "lucide-react";
 import { useState } from "react";
@@ -22,7 +21,7 @@ import { formatDayAwareTimestamp } from "~/timestampFormat";
 import { useUiStateStore } from "~/uiStateStore";
 import { EnvironmentMachineIcon } from "../../EnvironmentMachineIcon";
 import { useLatestThreadReply } from "../../home/latestThreadReply";
-import { threadsMentioned } from "../../home/overviewSend.logic";
+import { reportThreads } from "@tscode/shared/mobile-spaces/captainReport";
 import { resolveThreadLastVisitedAt, UNREAD_TITLE_CLASS_NAME } from "../../Sidebar.logic";
 import { InlineButton } from "../../ui/button";
 import { SharedTooltipTrigger } from "../../ui/shared-tooltip";
@@ -271,14 +270,13 @@ function LinkedThreads({
   const { actions } = context;
   const threadByKey = new Map(threads.map((thread) => [keyOf(thread), thread]));
   const waitingKeys = new Set(shared.waitingThreads.map(keyOf));
-  const waits = (ref: ScopedThreadRef) => Number(waitingKeys.has(scopedThreadKey(ref)));
-  const linked = threadsMentioned(
+  const linked = reportThreads(
     report,
     environmentId,
+    captainKey,
     threads.map((thread) => scopeThreadRef(thread.environmentId, thread.id)),
-  )
-    .filter(({ ref }) => scopedThreadKey(ref) !== captainKey)
-    .toSorted((a, b) => waits(b.ref) - waits(a.ref));
+    waitingKeys,
+  );
   if (linked.length === 0) {
     return (
       <p className="ps-9 pt-1 text-xs text-sidebar-muted-foreground">

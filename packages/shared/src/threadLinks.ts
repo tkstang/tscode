@@ -352,6 +352,13 @@ function createLabelParser() {
 }
 let labelParser: ReturnType<typeof createLabelParser> | undefined;
 
+// Custom (tkstang/captains-list): use the same Markdown parser for a line outside a link.
+export function markdownLineText(line: string): string {
+  return plainText((labelParser ??= createLabelParser()).parse(line))
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 /** A written label as the text a Markdown renderer shows: escapes, entities and emphasis resolved. */
 export function threadLinkLabelText(label: string): string {
   if (!LABEL_SYNTAX.test(label)) return label;

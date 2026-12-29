@@ -378,3 +378,59 @@ export function markOpenQuestions(
   markedThreads.set(thread, { questions, marked });
   return marked;
 }
+
+// A retry is the entire original message, in its original order, or nothing.
+export interface Picked {
+  readonly revision: number;
+  readonly threadKey: string;
+  readonly pick: { readonly option: string } | { readonly words: string };
+}
+export type PickGroup = ReadonlyMap<string, Picked>;
+
+/** A broken group has no safe retry. Discard its picks together so Send cannot take a subset. */
+export function brokenRetryPicks(
+  picks: Readonly<Record<string, Picked>>,
+  uncertain: WeakMap<Picked, PickGroup>,
+  open: QuestionGroups["byThread"],
+) {
+  const groups = new Set(Object.values(picks).map((picked) => uncertain.get(picked)));
+  const dropped = new Map<string, Picked>();
+  for (const group of groups) {
+    if (!group) continue;
+    const intact = [...group].every(
+      ([id, picked]) =>
+        picks[id] === picked &&
+        open.get(picked.threadKey)?.some((q) => q.id === id && q.revision === picked.revision),
+    );
+    if (!intact)
+      for (const [id, picked] of group) if (picks[id] === picked) dropped.set(id, picked);
+  }
+  return dropped;
+}
+
+export function answerSelection(
+  questions: readonly OpenQuestion[],
+  picks: Readonly<Record<string, Picked>>,
+  uncertain: WeakMap<Picked, PickGroup>,
+  only?: PickGroup,
+) {
+  const selected = questions.flatMap((question) => {
+    const picked = picks[question.id];
+    if (
+      !picked ||
+      picked.revision !== question.revision ||
+      picked.threadKey !== questionThreadKey(question)
+    )
+      return [];
+    if (only && only.get(question.id) !== picked) return [];
+    const original = uncertain.get(picked);
+    if (original && original !== only) return [];
+    const answer = ("option" in picked.pick ? picked.pick.option : picked.pick.words).trim();
+    return answer ? [{ question, picked, answer }] : [];
+  });
+  if (!only) return selected;
+  if (selected.length !== only.size) return [];
+  if (!selected.length || uncertain.get(selected[0]!.picked) !== only) return selected;
+  const byId = new Map(selected.map((item) => [item.question.id, item]));
+  return [...only.keys()].map((id) => byId.get(id)!);
+}

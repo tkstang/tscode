@@ -36,6 +36,27 @@ the quickest first, with what they need under the title.
 - For another order, tap the filter button and choose the agent's last message, your last message or name.
 - To see the rest of what is open too, turn on **Show idle threads** there. They list last.
 
+## Answer one question at a time
+
+Tap **Go through all** in the Inbox. If you picked a kind, you’ll stay with that kind until you leave.
+Tap an answer to send it, or swipe left to leave the question open.
+Swipe right to go back. **Open thread** shows the conversation, and Back returns you to the question.
+
+Needs you answers from one thread go out together when you finish them, move to another thread or reach the end.
+Picks from the panel stay selected until you tap or edit them here. **X sends what you’ve typed here too.**
+Switching apps keeps unfinished words for later. If the question changes while you type, you can copy
+your old words and answer the new version. The old words won’t go out on their own.
+
+To add a note to a Needs you or Blocked answer, type it before tapping an option. The option goes first,
+followed by your note. T3 forms wait until you’ve seen every field and offer notes where supported.
+You can send a correction as a new message afterward.
+
+At the end, go through the open questions again. If a send fails, retry or keep your answers while the app runs.
+Leaving puts a failed correction after any text in that thread’s message box. If a send takes more than
+ten seconds after you close, you can leave while it finishes. Check the thread before trying again.
+**Send again** repeats the same message. If a question in it changed or closed, check which answers
+arrived before answering the remaining questions afresh.
+
 ## Switch between Spaces
 
 Tap the Space name at the top of the list, which starts as **All Spaces**, and pick one. The numbers count
@@ -112,7 +133,8 @@ choose **Folded** in **More › Settings › Needs you**. Tap the line to open i
 to fold it. The phone remembers your choice for that thread.
 
 A new panel waits while you type or an approval needs your attention. Questions from other threads start folded. With several questions you see one at a time: a pick goes on to the next one, and the arrows go back and forth. Tap
-**In your own words** to write an answer. **Send** sends all your answers, in one message to each thread that asked. The **✕** dismisses a question without telling the agent.
+**In your own words** to write an answer. **Send** sends your picks in one message per thread. It leaves out answers T3 hasn’t confirmed.
+Check the thread before using **Send again** for those answers. The **✕** dismisses a question without telling the agent.
 
 To set it up, open **More › Settings › Needs you**, tap **Switchboard address and token**, and enter the address and a reader token
 made for this phone. If the phone offers to save a password, choose **Not Now**.
@@ -120,7 +142,33 @@ made for this phone. If the phone offers to save a password, choose **Not Now**.
 **Save** checks the connection. **Connected** tells you how many questions are open. If the phone can’t reach
 Switchboard, check Tailscale. **Save anyway** keeps the address and token for when you’re back online.
 
-In a chat, only the newest **Needs you** lines show. Tap the hand under an older reply to see what it needed.
+## Answer in chat
+
+When a reply ends with **Needs you**, pick answers or tap **Write in**. Check the message below your picks.
+**Send** sends it as your message. **Edit first** adds it after what you’ve typed in the message box.
+**Send from here instead** lets you return to the card without clearing the box. If you changed the model
+or permissions, send from the message box to apply them.
+Open questions take the card’s place. Tap the hand under an older reply to see what it needed.
+
+On T3’s own question card, you can add a note to a pick before tapping **Submit answer**. If you see
+**Close and reply in text**, it asks the agent to wait and moves your words and attachments to the message box.
+Questions that need an exact choice keep their usual controls.
+
+## Send one message to several threads
+
+Select threads and choose **More actions › Send message**. Or press and hold a group heading and
+choose **Send message**. A group includes its listed threads even in folded sections. It leaves
+settled and snoozed threads alone. Selecting a settled thread yourself reopens it when you send.
+
+Type your message or start a skill with `$`. Check the names and machines, then tap **Leave out**
+beside anyone you want to skip. The list explains why a thread can't receive the message. Tap
+**Send** once. Each thread keeps its model, and a busy thread queues the message.
+
+Check the result beside each name. **Retry** sends only to failed threads. If a send says
+**not confirmed**, check the thread first. If the sheet is already closed when a send fails or
+goes unconfirmed, tap **Open** in the alert to see the results. You can also choose **More actions ›
+Resume message** in selection mode. Closing the sheet keeps unfinished messages and clears a
+completed message and its exclusions. **New message** starts over.
 
 ## Send one message to several threads
 
@@ -156,8 +204,9 @@ Space that lists the outer group. Tap the outer heading to fold both levels.
 
 ## Check your captains
 
-When you have open captains, tap **Captains** to list them from every Space, with their state, machine and last
-activity. Tap one to open its conversation, where its latest report is. See [Captains](captains.md).
+Open **More › Captains** to see the latest report from each open captain across Spaces. Tap a preview to see
+when it was written and the threads it links to. Threads waiting on you come first. Tap a captain’s name
+or a linked thread to open its chat. See [Captains](captains.md).
 
 ## Find the threads of a Meta
 
