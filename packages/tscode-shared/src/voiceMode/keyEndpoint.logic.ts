@@ -34,7 +34,10 @@ const STATUS_CODES: Readonly<Record<number, VoiceKeyFailure>> = {
 /** `<endpoint>/voice/session-key`, tolerating a trailing slash; undefined when not http(s). */
 export const sessionKeyUrl = (endpoint: string) => voiceUrl(endpoint, "session-key");
 
-function voiceUrl(endpoint: string, path: "session-key" | "feedback"): string | undefined {
+export function voiceUrl(
+  endpoint: string,
+  path: "session-key" | "feedback" | "live-call",
+): string | undefined {
   let url: URL;
   try {
     url = new URL(endpoint.trim());

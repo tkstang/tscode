@@ -1,4 +1,4 @@
-// oxlint-disable effecttsgo/global-date -- voice runs outside Effect
+// oxlint-disable effecttsgo/global-date, effecttsgo/global-timers -- voice runs outside Effect
 /* oxlint-disable t3code/no-untranslated-copy -- the model's notes and Thomas's English-only panel */
 // Custom (tkstang/voice): the client's one voice session, its audio and what the panel shows. Each
 // client passes its own audio, state and commands. See fork/features/voice.md.
@@ -22,6 +22,7 @@ import {
   type VoiceKeyResult,
   type VoicePlayed,
   type VoiceStateView,
+  type VoiceSessionOptions,
   type VoiceTools,
 } from "./session.logic.ts";
 import {
@@ -31,6 +32,13 @@ import {
   type SkillWatch,
 } from "./skillResults.logic.ts";
 import { VoiceTalks, type VoiceTalkStore } from "./talks.logic.ts";
+import {
+  carryLines,
+  switchNote,
+  voiceOnlyNote,
+  type VoiceOnlyCall,
+  type VoiceOnlyOptions,
+} from "./voiceOnly.logic.ts";
 import { createToolHost } from "./toolHost.logic.ts";
 import {
   machineConnected,
@@ -54,6 +62,7 @@ const FEEDBACK_TEXT_MAX = 4_000;
 const FEEDBACK_TRANSCRIPT_MAX = 40_000;
 
 export interface VoiceModeView {
+  readonly voiceOnly?: boolean;
   readonly state: VoiceStateView;
   readonly captions: readonly VoiceCaption[];
   /** The microphone or playback failed to open. */
@@ -103,6 +112,7 @@ export interface VoiceAudioOptions {
 
 /** What a client provides. */
 export interface VoiceModePlatform {
+  readonly voiceOnly?: (options: VoiceOnlyOptions) => VoiceOnlyCall;
   /** The one clock capture times, played reports and the session share. */
   readonly now: () => number;
   readonly connect: ConnectRealtime;
@@ -178,6 +188,10 @@ export function createVoiceMode(platform: VoiceModePlatform) {
   }
 
   let startThread: VoiceModeThread | undefined;
+  let lastThread: VoiceModeThread | undefined;
+  let carried = "";
+  type Handover = { muted: boolean; context: ReturnType<typeof topic> };
+  let switched: Handover | undefined;
   let navigate: ((environmentId: string, threadId: string) => void) | undefined;
   let shownSelection = 0;
 
@@ -345,7 +359,7 @@ export function createVoiceMode(platform: VoiceModePlatform) {
           if (sessionOwner === owner) session.note(text);
         },
         platform.onThreadsChanged,
-        () => talks.unforgotten(),
+        async () => (await talks.unforgotten()) ?? [],
       );
     return createToolHost({
       ...(hands ? { hands } : {}),
@@ -395,7 +409,7 @@ export function createVoiceMode(platform: VoiceModePlatform) {
               // Another conversation may have begun meanwhile, and that one isn't what he reported.
               // Nor is a forgotten one's text, even if the device lost the note of that.
               const transcript =
-                copyOwner === owner ? said.join("\n").slice(-FEEDBACK_TRANSCRIPT_MAX) : "";
+                copyOwner === owner && said ? said.join("\n").slice(-FEEDBACK_TRANSCRIPT_MAX) : "";
               return outbox.file(
                 {
                   text: redact(text, FEEDBACK_TEXT_MAX),
@@ -436,7 +450,18 @@ export function createVoiceMode(platform: VoiceModePlatform) {
   /** Why acts were refused in this conversation, for a copied transcript. */
   let refusals: string[] = [];
 
-  const session = new VoiceSession({
+  let onlyCall: VoiceOnlyCall | undefined;
+  let waitingForList: ((ready: boolean) => void) | undefined;
+  let switching: Promise<string[] | undefined> | undefined;
+  let tap:
+    | { key: string | undefined; running: boolean; timer: ReturnType<typeof setTimeout> }
+    | undefined;
+  function cancelTap() {
+    clearTimeout(tap?.timer);
+    tap = undefined;
+  }
+
+  const sessionOptions: VoiceSessionOptions = {
     observe: (event) => {
       if (event.type === "tool" && event.name === "take_action" && event.code !== undefined)
         refusals.push(event.code);
@@ -466,14 +491,16 @@ export function createVoiceMode(platform: VoiceModePlatform) {
         return true;
       } catch (error) {
         // A refused permission is a denial; anything else is an audio failure.
-        audioFailed = !platform.microphoneDenied(error);
+        if (abort === controller) audioFailed = !platform.microphoneDenied(error);
         return false;
       }
     },
     sink: {
       state: (state) => {
-        const terminal = !voiceActive(state) && state.state !== "connecting";
+        const terminal = !voiceActive(state);
         if (terminal) {
+          waitingForList?.(false);
+          onlyCall = undefined;
           releaseAudio();
           sessionOwner = undefined;
           clearWatches();
@@ -500,10 +527,105 @@ export function createVoiceMode(platform: VoiceModePlatform) {
       output: (output) => audio?.play(output.id, output.audio),
       flush: () => audio?.flush(),
     },
-  });
+  };
+  const session = new VoiceSession(sessionOptions);
 
-  const voiceModeRunning = (): boolean =>
-    voiceActive(view.state) || view.state.state === "connecting";
+  const voiceModeRunning = (): boolean => voiceActive(view.state);
+
+  function topic(only: boolean, focus?: VoiceModeThread) {
+    const open = only && !focus ? platform.openThread?.() : undefined;
+    const key =
+      open && typeof open !== "string"
+        ? threadItemKey(open.environmentId, open.threadId)
+        : undefined;
+    return { focus, key };
+  }
+
+  // Home mounts its filter only while a call is running. Wait for it before reading even the title.
+  function openThreadNote(key: string, previous?: string): VoiceOnlyOptions["note"] {
+    const note = (ready: boolean) => {
+      const thread =
+        ready && !voiceModeReads.limited?.()
+          ? voiceModeReads.items().find((item) => item.key === key)
+          : undefined;
+      if (thread) {
+        lastThread = thread;
+        const about = { key, title: thread.title };
+        talks.narrowed(about);
+        set({ about });
+      }
+      return voiceOnlyNote(voiceModeReads.read, thread, previous);
+    };
+    if (!voiceModeReads.limited?.()) return note(true);
+    return new Promise((resolve) => {
+      const finish = (ready: boolean) => {
+        clearTimeout(timer);
+        waitingForList = undefined;
+        resolve(note(ready));
+      };
+      const timer = setTimeout(() => finish(false), 5_000);
+      waitingForList = finish;
+    });
+  }
+
+  function begin(thread: VoiceModeThread | undefined, only: boolean, from?: Handover) {
+    if (voiceModeRunning() && !switching) return;
+    switching = undefined;
+    cancelTap();
+    audioFailed = false;
+    startThread = thread;
+    switched = from;
+    if (!from) {
+      lastThread = thread;
+      carried = "";
+    }
+    const { focus, key } = from?.context ?? topic(only, thread);
+    const muted = from?.muted ?? false;
+    const previous = switchNote(carried, only ? undefined : lastThread?.title);
+    shownSelection = 0;
+    const about = focus && {
+      key: threadItemKey(focus.environmentId, focus.threadId),
+      title: focus.title,
+    };
+    talks.begin(about);
+    refusals = [];
+    replace({
+      ...CLOSED,
+      acts: view.acts,
+      open: true,
+      voiceOnly: only,
+      everything: !only && thread === undefined,
+      state: { state: "connecting", muted },
+      ...(about && { about }),
+    });
+    if (only && platform.voiceOnly) {
+      copyOwner = {};
+      onlyCall = platform.voiceOnly({
+        note: key
+          ? openThreadNote(key, previous)
+          : voiceOnlyNote(voiceModeReads.read, focus, previous),
+        muted,
+        caption: sessionOptions.sink.caption,
+        state: sessionOptions.sink.state,
+      });
+      return;
+    }
+    void outbox?.sendKept();
+    void session.start(previous);
+    if (muted) session.mute(true);
+  }
+
+  function resume(only: boolean, from: Handover, retry = false) {
+    const pending = talks.unforgotten();
+    switching = pending;
+    set({ state: { state: "connecting", muted: from.muted }, voiceOnly: only });
+    void pending.then((lines) => {
+      if (switching !== pending) return;
+      if (lines === undefined) carried = "";
+      else if (!retry) carried = carryLines(carried, lines);
+      begin(startThread, only, from);
+    });
+  }
 
   const mode = {
     view: () => view,
@@ -516,33 +638,50 @@ export function createVoiceMode(platform: VoiceModePlatform) {
     /** What the client's hide rules list now; undefined until they have run. */
     setListed(next: ReadonlySet<string> | undefined): void {
       listed = next;
+      if (next !== undefined) waitingForList?.(true);
     },
-    /** Starts a session about everything, or about one thread (V7). */
+    canSwitch: platform.voiceOnly !== undefined,
     start(thread?: VoiceModeThread): void {
-      if (voiceModeRunning()) return;
-      audioFailed = false;
-      startThread = thread;
-      shownSelection = 0;
-      const about = thread && {
-        key: threadItemKey(thread.environmentId, thread.threadId),
-        title: thread.title,
-      };
-      talks.begin(about);
-      refusals = [];
-      void outbox?.sendKept();
-      replace({
-        ...CLOSED,
-        acts: view.acts,
-        open: true,
-        everything: thread === undefined,
-        state: { state: "connecting", muted: false },
-        ...(about && { about }),
-      });
-      void session.start();
+      begin(thread, false);
     },
-    /** Starts again with the last session's scope. */
     restart(): void {
-      mode.start(startThread);
+      const only = view.voiceOnly === true;
+      if (switched && view.state.state === "unavailable") resume(only, switched, true);
+      else begin(startThread, only);
+    },
+    pendingTap: () => tap !== undefined,
+    cancelTap,
+    tap(thread?: VoiceModeThread): void {
+      const running = voiceModeRunning();
+      const key = thread && threadItemKey(thread.environmentId, thread.threadId);
+      const here = key === undefined || key === view.about?.key;
+      const single = () => {
+        cancelTap();
+        if (!running) mode.start(thread);
+        else if (here && voiceModeRunning()) mode.stop();
+      };
+      if (!platform.voiceOnly) return single();
+      const first = tap;
+      cancelTap();
+      if (first && first.key === key) {
+        // A dropped call between taps mustn't turn the second tap into a new session.
+        if (first.running) mode.switchMode();
+        else begin(thread, true);
+        return;
+      }
+      tap = { key, running, timer: setTimeout(single, 300) };
+    },
+    switchMode(): void {
+      if (!platform.voiceOnly || !voiceModeRunning() || switching) return;
+      const only = !view.voiceOnly;
+      const muted = view.state.muted;
+      if (only && view.about) {
+        lastThread =
+          voiceModeReads.reachable().find((item) => item.key === view.about?.key) ?? startThread;
+      }
+      const context = topic(only, only ? lastThread : startThread);
+      mode.stop();
+      resume(only, { muted, context });
     },
     /** Where a thread voice names opens; the main window's router registers it. */
     setNavigator(next: typeof navigate): () => void {
@@ -552,14 +691,17 @@ export function createVoiceMode(platform: VoiceModePlatform) {
       };
     },
     stop(reason: VoiceEndReason = "button"): void {
-      session.stop(reason);
-    },
-    toggle(): void {
-      if (voiceModeRunning()) mode.stop("button");
-      else mode.start();
+      cancelTap();
+      if (!onlyCall && !switching) session.stop(reason);
+      else {
+        switching = undefined;
+        onlyCall?.stop();
+        sessionOptions.sink.state({ state: "idle", muted: false, ended: reason });
+      }
     },
     mute(): void {
       const next = !view.state.muted;
+      if (onlyCall) return onlyCall.mute(next);
       // Close the page's frame gate at once, before the session publishes its state.
       audio?.mute(next);
       session.mute(next);
@@ -583,6 +725,7 @@ export function createVoiceMode(platform: VoiceModePlatform) {
     },
     /** Deletes the kept conversations. False when the device refused. */
     forgetTalks: async (): Promise<boolean> => {
+      carried = "";
       // Nor may Copy bring it back from the card.
       copyOwner = {};
       refusals = [];

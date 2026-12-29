@@ -24,10 +24,10 @@ export function useVoiceModeIcon(): SidebarIconProps {
     icon: <AudioWaveformIcon />,
     name: on ? "End voice" : "Voice",
     label: on ? "End voice" : "Start voice",
-    tooltip: `${on ? "End voice" : "Voice"} · ${VOICE_MODE_SHORTCUT_LABEL}`,
+    tooltip: `${on ? "End voice" : "Voice"} · ${VOICE_MODE_SHORTCUT_LABEL}${voiceMode.canSwitch ? (on ? " · Double-tap to switch" : " · Double-tap for voice only") : ""}`,
     mark: on ? { dot: DOTS[status] } : null,
     pressed: on,
     active: on && status !== "connecting",
-    onClick: voiceMode.toggle,
+    onClick: () => voiceMode.tap(),
   };
 }

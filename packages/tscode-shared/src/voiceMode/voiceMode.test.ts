@@ -6,6 +6,7 @@ import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 
 import type { SendResult } from "./acts.logic.ts";
 import type { VoiceActRequest } from "./intents.logic.ts";
+import type { VoiceListScope } from "./reads.ts";
 import type { ClientEvent, TransportHandlers } from "./realtime.logic.ts";
 import type { VoiceTalkStore } from "./talks.logic.ts";
 import { createVoiceMode, type VoiceAudioOptions, type VoiceModePlatform } from "./voiceMode.ts";
@@ -39,7 +40,10 @@ function talkStore(kept: unknown = null): VoiceTalkStore {
   };
 }
 
-function setup(phone: Partial<VoiceModePlatform> = {}, reads: Partial<VoiceReads> = {}) {
+function setup(
+  phone: Partial<VoiceModePlatform> = {},
+  reads: Partial<VoiceReads> | ((scope: VoiceListScope) => Partial<VoiceReads>) = {},
+) {
   let handlers: TransportHandlers | undefined;
   let audio: VoiceAudioOptions | undefined;
   let frames = 0;
@@ -61,7 +65,7 @@ function setup(phone: Partial<VoiceModePlatform> = {}, reads: Partial<VoiceReads
       return { stop: async () => {}, mute: () => {}, play: () => {}, flush: () => {} };
     },
     microphoneDenied: () => false,
-    reads: () => ({
+    reads: (scope) => ({
       machines: () => [
         { environmentId: "studio", label: "Studio", connected: true, expectedOffline: false },
       ],
@@ -74,7 +78,7 @@ function setup(phone: Partial<VoiceModePlatform> = {}, reads: Partial<VoiceReads
         read: async () => ({ error: "file-missing" }),
         attachment: async () => ({ error: "file-missing" }),
       },
-      ...reads,
+      ...(typeof reads === "function" ? reads(scope) : reads),
     }),
     onThreadsChanged: () => () => {},
     sender: {
@@ -1962,4 +1966,316 @@ describe("Voice Hands", () => {
       expect(h.notes().join(" ")).not.toContain("Ship it");
     },
   );
+});
+
+describe("switching voice on the Mac", () => {
+  const fakeOnly = () =>
+    vi.fn<NonNullable<VoiceModePlatform["voiceOnly"]>>(() => ({ stop: vi.fn(), mute: vi.fn() }));
+
+  const home = (read: VoiceReads["read"]) => (scope: VoiceListScope) => ({
+    read,
+    limited: () => scope.listed() === undefined,
+    items: () => [item(RELEASE), item(DOCS)].filter(({ key }) => scope.listed()?.has(key) ?? true),
+  });
+
+  it("starts idle, then uses the thread open at the double tap once Home lists it", async () => {
+    const voiceOnly = fakeOnly();
+    const talks = talkStore();
+    const read = vi.fn(async () => SAID);
+    let open = RELEASE;
+    const h = setup({ voiceOnly, talks, openThread: () => open }, home(read));
+    expect(h.mode.running()).toBe(false);
+    h.mode.tap();
+    h.mode.tap();
+    const call = voiceOnly.mock.calls[0]![0];
+    expect(h.mode.running()).toBe(true);
+    expect(read).not.toHaveBeenCalled();
+    open = DOCS;
+    await vi.advanceTimersByTimeAsync(4_999);
+    h.mode.setListed(new Set([item(RELEASE).key, item(DOCS).key]));
+    expect(await call.note).toMatchObject({
+      text: expect.stringContaining("Ready. Ship it?"),
+      title: RELEASE.title,
+    });
+    expect(read).toHaveBeenCalledWith(RELEASE.environmentId, RELEASE.threadId);
+    expect(h.mode.view().about?.title).toBe(RELEASE.title);
+    call.caption({ role: "user", text: "Hello", id: "u", final: true });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await talks.load()).toMatchObject({ talks: [{ thread: item(RELEASE).key }] });
+  });
+
+  it("keeps full voice about everything after discussing the open thread in voice only", async () => {
+    const voiceOnly = fakeOnly();
+    const h = setup({ voiceOnly, openThread: () => RELEASE });
+    h.mode.tap();
+    h.mode.tap();
+    const only = voiceOnly.mock.calls[0]![0];
+    await only.note;
+    only.caption({ role: "user", text: "What changed?", id: "u", final: true });
+    h.mode.switchMode();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.mode.view().everything).toBe(true);
+    expect(h.wire[0]).toMatchObject({
+      session: {
+        tools: expect.arrayContaining([expect.objectContaining({ name: "get_attention" })]),
+      },
+    });
+    h.emit({ type: "session.updated", session: {} });
+    expect(h.notes()[0]).toContain(RELEASE.title);
+  });
+
+  it("keeps the topic and earlier words across a silent hop and retry, until a fresh start", async () => {
+    const voiceOnly = fakeOnly();
+    let open = RELEASE;
+    const h = setup({ voiceOnly, openThread: () => open });
+    h.mode.tap();
+    h.mode.tap();
+    const first = voiceOnly.mock.calls[0]![0];
+    await first.note;
+    first.caption({
+      role: "user",
+      text: "Too old " + "x".repeat(1_000) + " Earlier words",
+      id: "u",
+      final: true,
+    });
+    open = DOCS;
+    h.mode.switchMode();
+    await vi.advanceTimersByTimeAsync(0);
+    h.mode.switchMode();
+    await vi.advanceTimersByTimeAsync(0);
+    const second = voiceOnly.mock.calls[1]![0];
+    const note = await second.note;
+    expect(note.text).toContain("Earlier words");
+    expect(note.text).not.toContain("Too old");
+    expect(note.title).toBe(RELEASE.title);
+    second.state({ state: "unavailable", muted: false, code: "voice-only-busy" });
+    h.mode.restart();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await voiceOnly.mock.calls[2]![0].note).toEqual(note);
+    h.mode.stop();
+    h.mode.restart();
+    const fresh = await voiceOnly.mock.calls[3]![0].note;
+    expect(fresh.text).not.toContain("Earlier words");
+    expect(fresh.title).toBe(DOCS.title);
+  });
+
+  it.each(["here", "elsewhere"])(
+    "drops carried words forgotten %s before retrying a switch",
+    async (where) => {
+      const voiceOnly = fakeOnly();
+      const talks = talkStore();
+      const h = setup({ voiceOnly, talks });
+      await h.start(RELEASE);
+      h.say("u", "Old words");
+      h.mode.switchMode();
+      await vi.advanceTimersByTimeAsync(0);
+      const call = voiceOnly.mock.calls[0]![0];
+      expect((await call.note).text).toContain("Old words");
+      call.state({ state: "unavailable", muted: false, code: "voice-only-busy" });
+      await (where === "here" ? h : setup({ talks })).mode.forgetTalks();
+      h.mode.restart();
+      await vi.advanceTimersByTimeAsync(0);
+      expect((await voiceOnly.mock.calls[1]![0].note).text).not.toContain("Old words");
+    },
+  );
+
+  it("keeps whole emoji at the start of the message excerpt", async () => {
+    const voiceOnly = fakeOnly();
+    const h = setup(
+      { voiceOnly },
+      {
+        read: async () => ({
+          ...SAID,
+          messages: [{ ...SAID.messages[0]!, text: "🌱".repeat(2000) }],
+        }),
+      },
+    );
+    for (const thread of [RELEASE, DOCS]) {
+      h.mode.tap(thread);
+      h.mode.tap(thread);
+      const { text } = await voiceOnly.mock.calls.at(-1)![0].note;
+      expect(text.length).toBeLessThanOrEqual(3000);
+      expect(text).toContain("assistant: 🌱");
+      expect(text.isWellFormed()).toBe(true);
+      h.mode.stop();
+    }
+  });
+
+  it.each(["hidden", "timeout", "end"])(
+    "ignores a later list that includes the thread after %s",
+    async (reason) => {
+      const voiceOnly = fakeOnly();
+      const read = vi.fn(async () => SAID);
+      const h = setup({ voiceOnly, openThread: () => RELEASE }, home(read));
+      h.mode.tap();
+      h.mode.tap();
+      if (reason === "hidden") h.mode.setListed(new Set([item(DOCS).key]));
+      if (reason === "timeout") await vi.advanceTimersByTimeAsync(5_000);
+      if (reason === "end") h.mode.stop();
+      h.mode.setListed(new Set([item(RELEASE).key]));
+      expect((await voiceOnly.mock.calls[0]![0].note).text).toContain("No thread notes");
+      expect(h.mode.view().about).toBeUndefined();
+      expect(read).not.toHaveBeenCalled();
+      h.mode.stop();
+      h.mode.setListed(new Set());
+      h.mode.tap(RELEASE);
+      h.mode.tap(RELEASE);
+      expect((await voiceOnly.mock.calls[1]![0].note).text).toContain("Ready. Ship it?");
+    },
+  );
+
+  it("keeps the focused thread when switching, and leaves forgotten words out even from another window", async () => {
+    const voiceOnly = fakeOnly();
+    const talks = talkStore();
+    const h = setup({ voiceOnly, talks, openThread: () => DOCS });
+    await h.start();
+    h.say("u1", "Private request");
+    await h.call("r-u1", "find_threads", { description: "release notes" });
+    await h.call("r-u1", "focus_thread", { thread: "t1" });
+    expect(await setup({ talks }).mode.forgetTalks()).toBe(true);
+    h.mode.switchMode();
+    await vi.advanceTimersByTimeAsync(0);
+    const { text: note } = await voiceOnly.mock.calls[0]![0].note;
+    expect(note).not.toContain("Private request");
+    expect(note).toContain(RELEASE.title);
+  });
+
+  it.each(["end", "restart"])("drops a switch still checking storage on %s", async (action) => {
+    const voiceOnly = fakeOnly();
+    const blocked = Promise.withResolvers<unknown>();
+    const h = setup({ voiceOnly, talks: { load: () => blocked.promise, save: async () => {} } });
+    await h.start(RELEASE);
+    h.mode.switchMode();
+    if (action === "end") h.mode.stop();
+    else h.mode.start(DOCS);
+    blocked.resolve(null);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(voiceOnly).not.toHaveBeenCalled();
+    expect(h.mode.running()).toBe(action === "restart");
+    if (action === "restart") expect(h.mode.view().about?.title).toBe(DOCS.title);
+  });
+
+  it("does not turn a second tap into a paid call after the first call drops", async () => {
+    const voiceOnly = fakeOnly();
+    const h = setup({ voiceOnly });
+    h.mode.tap();
+    h.mode.tap();
+    h.mode.tap();
+    voiceOnly.mock.calls[0]![0].state({
+      state: "unavailable",
+      code: "voice-socket-failed",
+      muted: false,
+    });
+    h.mode.tap();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(h.wire).toEqual([]);
+    expect(h.mode.running()).toBe(false);
+    expect(voiceOnly).toHaveBeenCalledOnce();
+  });
+
+  it("keeps taps on different threads separate and leaves the running call alone", async () => {
+    const voiceOnly = fakeOnly();
+    const h = setup({ voiceOnly });
+    h.mode.tap();
+    h.mode.tap(RELEASE);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(voiceOnly).not.toHaveBeenCalled();
+    expect(h.mode.running()).toBe(true);
+    h.mode.tap(DOCS);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(h.mode.running()).toBe(true);
+    h.mode.tap(DOCS);
+    h.mode.tap(DOCS);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(voiceOnly).toHaveBeenCalledOnce();
+    expect(h.mode.view().about?.title).toBe(RELEASE.title);
+  });
+
+  it("keeps the immediate single tap on clients without voice only", () => {
+    const h = setup();
+    h.mode.tap(RELEASE);
+    h.mode.tap(DOCS);
+    expect(h.mode.running()).toBe(true);
+    h.mode.tap(RELEASE);
+    expect(h.mode.running()).toBe(false);
+  });
+
+  it("waits for a second tap, never starting full voice on a double or reopening after End", async () => {
+    const voiceOnly = fakeOnly();
+    const h = setup({ voiceOnly });
+    h.mode.tap();
+    await vi.advanceTimersByTimeAsync(299);
+    expect(h.mode.running()).toBe(false);
+    h.mode.tap();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(voiceOnly).toHaveBeenCalledOnce();
+    expect(h.wire).toEqual([]);
+    h.mode.tap();
+    h.mode.stop("escape");
+    await vi.advanceTimersByTimeAsync(300);
+    expect(h.mode.running()).toBe(false);
+
+    h.mode.tap(RELEASE);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(h.wire[0]?.type).toBe("session.update");
+    expect(h.mode.view().about?.title).toBe(RELEASE.title);
+    h.mode.tap();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(h.mode.running()).toBe(false);
+  });
+
+  it("passes only masked notes and requires a fresh spoken turn before acting", async () => {
+    const talks = talkStore();
+    const h = setup(
+      {
+        talks,
+        openThread: () => RELEASE,
+        voiceOnly: ({ caption, note }) => {
+          void note.then(({ text }) => notes.push(text));
+          caption({ role: "user", text: "Send it. token=private", id: "u", final: true });
+          return { stop: vi.fn(), mute: vi.fn() };
+        },
+      },
+      {
+        read: async () => ({
+          ...SAID,
+          messages: [
+            { ...SAID.messages[0]!, text: "x".repeat(5_000) + " final line password=private" },
+          ],
+        }),
+      },
+    );
+    const notes: string[] = [];
+    h.mode.tap(RELEASE);
+    h.mode.tap(RELEASE);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(h.wire).toEqual([]);
+    expect(notes[0]).toContain("Release notes");
+    expect(notes[0]).toContain("final line");
+    expect(notes[0]).not.toContain("private");
+    expect(notes[0]!.length).toBeLessThanOrEqual(3_000);
+    expect(await talks.load()).toMatchObject({ talks: [{ thread: "studio:release" }] });
+    h.mode.switchMode();
+    await vi.advanceTimersByTimeAsync(0);
+    h.emit({ type: "session.updated", session: {} });
+    h.emit({ type: "response.created", response: { id: "greeting" } });
+    expect(h.mode.view().everything).toBe(false);
+    expect(h.mode.view().about?.title).toBe(RELEASE.title);
+    expect(h.notes()).toHaveLength(1);
+    expect(h.notes()[0]).toContain("Send it");
+    expect(h.notes()[0]).not.toContain("private");
+    expect(await h.call("greeting", "take_action", GO)).toMatchObject({ error: "not-asked" });
+    expect(h.sent).toEqual([]);
+    h.finish("greeting");
+    await vi.advanceTimersByTimeAsync(1_000);
+    h.say("again", "Send that now.");
+    await h.call("r-again", "take_action", GO);
+    expect(h.sent).toHaveLength(1);
+    h.mode.tap();
+    h.mode.tap();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(notes[1]).toContain("Send it.");
+    expect(notes[1]).toContain("Send that now.");
+    expect(notes[1]).not.toContain("private");
+  });
 });
