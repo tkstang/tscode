@@ -26,6 +26,7 @@ export interface OpenQuestion {
   readonly recommendation: string | null;
   readonly askedAt: string;
   readonly changedAt: string | null;
+  readonly snoozedUntil: string | null;
 }
 
 export interface QuestionList {
@@ -62,6 +63,7 @@ function readQuestion(entry: unknown): OpenQuestion[] {
   const [question, askedAt] = [text(item.question), text(item.askedAt)];
   const kind = NEED_KINDS.find((known) => known === item.kind);
   const { revision } = item;
+  const until = text(item.snoozedUntil);
   if (!id || !environmentId || !threadId || !question || !askedAt || !kind) return [];
   if (typeof revision !== "number" || !Number.isInteger(revision)) return [];
   return [
@@ -83,6 +85,10 @@ function readQuestion(entry: unknown): OpenQuestion[] {
       recommendation: text(item.recommendation),
       askedAt,
       changedAt: text(item.changedAt),
+      snoozedUntil:
+        until && /^\d{4}-\d{2}-\d{2}T/.test(until) && Number.isFinite(Date.parse(until))
+          ? until
+          : null,
     },
   ];
 }
@@ -103,6 +109,11 @@ export function parseQuestions(body: unknown): QuestionList | null {
     questions: read.filter(({ id }) => counts.get(id) === 1),
     truncated: truncated === true || [...counts.values()].some((count) => count > 1),
   };
+}
+
+/** The reader can keep a past time on a question. At that instant it is open again. */
+export function isQuestionSnoozed(question: OpenQuestion, now: number): boolean {
+  return question.snoozedUntil !== null && Date.parse(question.snoozedUntil) > now;
 }
 
 const speed = (time: NeedTime | null) =>
@@ -179,7 +190,9 @@ export const answerMessage = (answers: readonly QuestionAnswer[]): string =>
  * What Switchboard says to closing a question. "open" shows it again as it is now, since a repeat
  * can't close it. "retry" is safe: it closes a question once.
  */
-export function closeOutcome(status: number): "closed" | "open" | "retry" {
+export function closeOutcome(status: number, body?: unknown): "closed" | "open" | "retry" {
+  if (status === 409 && (body as { code?: unknown } | null)?.code === "answer-uncertain")
+    return "retry";
   if (status === 200 || status === 404) return "closed";
   if (status === 409 || status === 400 || status === 413) return "open";
   return "retry";

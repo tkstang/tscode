@@ -77,6 +77,8 @@ An agent can leave a question open and go on working. It joins the top of the th
 
 - **Several questions:** the button at the top right switches between the full list and one at a time. One at a time, a pick moves on to the next question, and the arrows go back and forth. This device remembers your choice. A narrow window always shows one at a time.
 - Click the arrow (**⌄**) at the top right to fold it to one line. It stays folded in that thread, also when a new question arrives.
+- To put off one question, click the clock beside **Dismiss**. Pick a time just as you would for a thread, or choose **Custom…**. Once Switchboard confirms, your pick for that question clears. Nothing goes to the thread. If the clock can’t reach Switchboard, try again when you’re back online.
+- The question leaves **Needs you** and the Inbox on your devices until that time. A reminder in a reply won't bring it back. Other questions in the same thread still show. To bring it back early, click **Undo** or open the snoozed line above the message box in the thread that asked and click **Wake**.
 - To close a question without an answer, click its ✕. The agent isn't told. **Undo** shows for a few seconds.
 - If a question changes after you picked, the panel says so and your pick is gone.
 - A thread that leads others also has a line such as **3 more in its threads**. Open it to answer them there. Each answer goes to the thread that asked.

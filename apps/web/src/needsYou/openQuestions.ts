@@ -4,6 +4,7 @@ import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environ
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
   closeOutcome,
+  isQuestionSnoozed,
   type OpenQuestion,
   orderQuestions,
   parseQuestions,
@@ -41,6 +42,8 @@ interface OpenQuestionsState {
   readonly staleSince: number | null;
   /** What is open here, in order, by thread key. */
   readonly byThread: ReadonlyMap<string, readonly OpenQuestion[]>;
+  /** Includes snoozed questions for their own panel and archive cleanup. */
+  readonly allByThread: ReadonlyMap<string, readonly OpenQuestion[]>;
 }
 
 const NONE: ReadonlyMap<string, readonly OpenQuestion[]> = new Map();
@@ -50,6 +53,7 @@ export const useOpenQuestions = create<OpenQuestionsState>(() => ({
   list: null,
   staleSince: null,
   byThread: NONE,
+  allByThread: NONE,
 }));
 
 export const questionThreadKey = (question: Pick<OpenQuestion, "environmentId" | "threadId">) =>
@@ -87,36 +91,53 @@ function noteOver(id: string, closing: Closing | null | undefined) {
   });
 }
 
-/** Applies a change, keeping each thread's questions the same object while they are equal. */
-function update(patch: Partial<Omit<OpenQuestionsState, "byThread">> = {}) {
-  const state = { ...useOpenQuestions.getState(), ...patch };
-  const closings: Closings = state.reader === null ? {} : readClosings(state.reader);
-  for (const [id, closing] of Object.entries(closings)) noteOver(id, closing);
-  const open = (state.list?.questions ?? []).filter((question) => {
-    const closing = closings[question.id];
-    if (question.revision <= (over.get(question.id)?.revision ?? -Infinity)) return false;
-    return (
-      closing === undefined || question.revision > closing.revision || ownSends.has(closing.op)
-    );
-  });
-  const grouped = new Map<string, OpenQuestion[]>();
-  for (const question of open) {
+/** Counts the snoozes and wakes that went through. A list asked for before one can lack it. */
+let confirmed = 0;
+
+function group(questions: readonly OpenQuestion[], previous: OpenQuestionsState["byThread"]) {
+  const grouped = new Map<string, readonly OpenQuestion[]>();
+  for (const question of questions) {
     const key = questionThreadKey(question);
     grouped.set(key, [...(grouped.get(key) ?? []), question]);
   }
-  const previous = state.byThread;
-  const byThread = new Map(
-    [...grouped].map(([key, questions]) => {
-      const ordered = orderQuestions(questions);
-      const known = previous.get(key);
-      return [key, known && same(known, ordered) ? known : ordered] as const;
-    }),
-  );
-  const isSame =
-    byThread.size === previous.size &&
-    [...byThread].every(([key, questions]) => previous.get(key) === questions);
-  if (isSame && Object.keys(patch).length === 0) return;
-  useOpenQuestions.setState({ ...state, byThread: isSame ? previous : byThread });
+  for (const [key, entries] of grouped) {
+    const ordered = orderQuestions(entries);
+    const known = previous.get(key);
+    grouped.set(key, known && same(known, ordered) ? known : ordered);
+  }
+  return grouped.size === previous.size &&
+    [...grouped].every(([key, entries]) => previous.get(key) === entries)
+    ? previous
+    : grouped;
+}
+
+/** Applies a change, keeping each thread's questions the same object while they are equal. */
+function update(patch: Partial<Omit<OpenQuestionsState, "byThread" | "allByThread">> = {}) {
+  const state = { ...useOpenQuestions.getState(), ...patch };
+  const closings: Closings = state.reader === null ? {} : readClosings(state.reader);
+  for (const [id, closing] of Object.entries(closings)) noteOver(id, closing);
+  const now = Date.now();
+  const all: OpenQuestion[] = [];
+  const open: OpenQuestion[] = [];
+  for (const question of state.list?.questions ?? []) {
+    if (question.revision <= (over.get(question.id)?.revision ?? -Infinity)) continue;
+    const closing = closings[question.id];
+    if (closing && question.revision <= closing.revision && !ownSends.has(closing.op)) continue;
+    const isSnoozed = isQuestionSnoozed(question, now);
+    const current =
+      isSnoozed || question.snoozedUntil === null ? question : { ...question, snoozedUntil: null };
+    if (!isSnoozed) open.push(current);
+    all.push(current);
+  }
+  const byThread = group(open, state.byThread);
+  const allByThread = open.length === all.length ? byThread : group(all, state.allByThread);
+  if (
+    byThread === state.byThread &&
+    allByThread === state.allByThread &&
+    Object.keys(patch).length === 0
+  )
+    return;
+  useOpenQuestions.setState({ ...state, byThread, allByThread });
 }
 
 const request = ({ url, token }: Access, init: RequestInit = {}) =>
@@ -148,6 +169,7 @@ function syncAccess(): Access | null {
 
 /** One read. False when Switchboard didn't answer, which keeps the last list. */
 async function read(own: Access): Promise<boolean> {
+  const before = confirmed;
   const startedAt = Date.now();
   let list: QuestionList | null = null;
   try {
@@ -157,6 +179,7 @@ async function read(own: Access): Promise<boolean> {
     // The list keeps its time, which says enough.
   }
   if (syncAccess() !== own) return false;
+  if (list !== null && confirmed !== before) return read(own);
   if (list === null) {
     // Without a list there is nothing to date, and the chat doesn't complain.
     if (lastAnswerAt !== null && useOpenQuestions.getState().staleSince !== lastAnswerAt)
@@ -224,7 +247,10 @@ async function sendClosings(): Promise<void> {
             ...(answer === undefined ? {} : { answer: answer.slice(0, MAX_ANSWER) }),
           }),
         });
-        const outcome = closeOutcome(response.status);
+        const outcome = closeOutcome(
+          response.status,
+          response.status === 409 ? await response.json().catch(() => null) : null,
+        );
         if (outcome === "retry") return;
         replaceClosing(own.url, id, op, {
           state: outcome === "closed" ? "closed" : "rejected",
@@ -303,6 +329,54 @@ export function takeQuestions(
   };
 }
 
+export function currentQuestion(question: OpenQuestion) {
+  return useOpenQuestions
+    .getState()
+    .allByThread.get(questionThreadKey(question))
+    ?.find((item) => item.id === question.id && item.revision === question.revision);
+}
+
+/**
+ * Sends the change once, since a late retry could undo a later choice on another device. Gives the
+ * status Switchboard has now, which can be a closed one.
+ */
+export async function setQuestionSnooze(
+  question: OpenQuestion,
+  until: string | null,
+  reader: string | null,
+) {
+  const own = syncAccess();
+  // A menu or Undo can outlive its reader or be for an earlier snooze.
+  if (
+    !own ||
+    own.url !== reader ||
+    currentQuestion(question)?.snoozedUntil !== question.snoozedUntil
+  )
+    return "changed";
+  const { id, revision } = question;
+  const status = until === null ? "open" : "snoozed";
+  const response = await request(own, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ v: 1, id, revision, status, until: until ?? undefined }),
+  }).catch(() => null);
+  const body = response?.status === 200 ? await response.json().catch(() => null) : null;
+  if (syncAccess() !== own || !currentQuestion(question)) return "changed";
+  if (body?.id !== id || typeof body.status !== "string") {
+    void readQuestionsNow();
+    // An older Switchboard doesn't know the status. A current one refuses a time that has passed.
+    const isOutdated = response?.status === 400 && until !== null && Date.parse(until) > Date.now();
+    return isOutdated ? "outdated" : "failed";
+  }
+  confirmed += 1;
+  const { list } = useOpenQuestions.getState();
+  const questions = (list?.questions ?? []).flatMap((item) =>
+    item.id !== id ? [item] : body.status === status ? [{ ...item, snoozedUntil: until }] : [],
+  );
+  update({ list: list && { ...list, questions } });
+  return body.status as string;
+}
+
 /** Closes a question without an answer. Within `delayMs`, the returned function takes it back. */
 export function dismissQuestion(question: OpenQuestion, delayMs = 0): () => void {
   const { id, revision } = question;
@@ -310,7 +384,7 @@ export function dismissQuestion(question: OpenQuestion, delayMs = 0): () => void
   // Another window can have taken it just now.
   update();
   const reader = access?.url;
-  if (reader === undefined || !isOpen(question)) return () => {};
+  if (reader === undefined || !currentQuestion(question)) return () => {};
   writeClosing(reader, id, { op, revision, state: "dismissed", at: Date.now() + delayMs });
   update();
   if (delayMs === 0) void sendClosings();
@@ -334,6 +408,8 @@ function isAnyWindowVisible(): boolean {
 export function startOpenQuestionReads(): () => void {
   const tick = () => {
     const own = syncAccess();
+    // A snooze ends on time also while Switchboard doesn't answer.
+    update();
     if (own !== null && isAnyWindowVisible()) void readOnce(own).then(sendClosings);
   };
   tick();
@@ -357,6 +433,10 @@ export function startOpenQuestionReads(): () => void {
 
 const NO_QUESTIONS: readonly OpenQuestion[] = [];
 
+export const useAllThreadQuestions = (key: string | null): readonly OpenQuestion[] =>
+  useOpenQuestions((state) =>
+    key === null ? NO_QUESTIONS : (state.allByThread.get(key) ?? NO_QUESTIONS),
+  );
 export const useThreadQuestions = (threadKey: string | null): readonly OpenQuestion[] =>
   useOpenQuestions((state) =>
     threadKey === null ? NO_QUESTIONS : (state.byThread.get(threadKey) ?? NO_QUESTIONS),

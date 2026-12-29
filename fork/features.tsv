@@ -47,5 +47,6 @@ needs-card	data-needs-card
 header-logo	TS Code home
 sidebar-icons	tscode:sidebar-icons:v1
 needs-you-panel	data-needs-you-panel
+needs-you-snooze	data-snoozed-questions
 pinned-only	pinnedThreadsOnly
 meta-kind-icons	kindIconSize

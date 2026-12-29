@@ -378,7 +378,10 @@ export function voiceStatedNeeds(
   marked: readonly EnvironmentThreadShell[],
   now: string,
 ): VoiceReplies["needs"] {
-  const stated = marked.filter((shell) => shell.replyNeeds?.length && !answeredSince(shell));
+  // custom: writing in the thread doesn't close a Switchboard question (tkstang/needs-you-snooze)
+  const stated = marked.filter(
+    (shell) => shell.replyNeeds?.length && (shell.openQuestions || !answeredSince(shell)),
+  );
   const byKey = new Map(stated.map((shell) => [shellKey(shell), shell.replyNeeds ?? []]));
   return new Map(
     deriveWaitingForYou(stated, { now }).flatMap(({ environmentId, threadId, reason }) => {

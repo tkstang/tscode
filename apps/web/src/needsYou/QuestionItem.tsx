@@ -1,6 +1,7 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 // Custom (tkstang/needs-you-panel): one question's parts. The panel puts them together, as a list or
 // one at a time.
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { needName } from "@tscode/shared/mobile-spaces/replyNeeds.logic";
 import {
   type OpenQuestion,
@@ -9,19 +10,20 @@ import {
   recommendedOption,
 } from "@tscode/shared/mobile-spaces/openQuestions.logic";
 import { PencilIcon, XIcon } from "lucide-react";
-import { type ReactNode, useRef } from "react";
+import { type ReactNode, useRef, useState } from "react";
 
 import ChatMarkdown from "../components/ChatMarkdown";
 import { OptionRadio } from "../components/chat/ComposerPendingUserInputPanel";
 import { WriteInField } from "../components/chat/needsCard/WriteInField";
 import { NEEDS_INPUT_INDIGO } from "../components/Sidebar.logic";
-import { TopStatusIcon } from "../components/sidebar/SidebarThreadRow";
+import { useClientSettings } from "../hooks/useSettings";
+import { SnoozeMenuButton, TopStatusIcon } from "../components/sidebar/SidebarThreadRow";
 import { Button } from "../components/ui/button";
 import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
 import { toastManager } from "../components/ui/toast";
 import { cn } from "../lib/utils";
 import { setPick, useAnswers } from "./answers";
-import { dismissQuestion } from "./openQuestions";
+import { dismissQuestion, setQuestionSnooze, useOpenQuestions } from "./openQuestions";
 
 /** Dismissing waits this long, so that Undo can still take it back. */
 const DISMISS_DELAY_MS = 8_000;
@@ -38,6 +40,63 @@ function usePick(question: OpenQuestion) {
     pick: isStale ? undefined : picked?.pick,
     isDropped: isStale && !("words" in picked.pick && picked.pick.words.trim() === ""),
   };
+}
+
+/** Snoozes, or wakes with null. Says so when that failed. */
+export function useChangeSnooze() {
+  const reader = useOpenQuestions((state) => state.reader);
+  return async (question: OpenQuestion, until: string | null) => {
+    const result = await setQuestionSnooze(question, until, reader);
+    if (result === "failed" || result === "outdated")
+      toastManager.add({
+        type: "error",
+        title:
+          result === "outdated"
+            ? "Update Switchboard to snooze questions."
+            : `Couldn’t ${until === null ? "wake" : "snooze"} the question. Try again.`,
+      });
+    return result;
+  };
+}
+
+function SnoozeQuestion({ question, disabled }: { question: OpenQuestion; disabled: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const changeSnooze = useChangeSnooze();
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const label = `Snooze ${question.label ?? "this question"}`;
+  return (
+    <SnoozeMenuButton
+      label={label}
+      trigger={{
+        render: <Button size="icon-xs" variant="ghost-muted" aria-label={label} />,
+        disabled: disabled || isSaving,
+      }}
+      open={open}
+      onOpenChange={setOpen}
+      onDismissWoke={null}
+      timestampFormat={timestampFormat}
+      environmentId={EnvironmentId.make(question.environmentId)}
+      onSnooze={async ({ snoozedUntil }) => {
+        setIsSaving(true);
+        const result = await changeSnooze(question, snoozedUntil);
+        setIsSaving(false);
+        if (result !== "snoozed") return;
+        const toast = toastManager.add({
+          type: "info",
+          title: `Snoozed ${question.label ?? "the question"}`,
+          timeout: DISMISS_DELAY_MS - 1_000,
+          actionProps: {
+            children: "Undo",
+            onClick: async () => {
+              if ((await changeSnooze({ ...question, snoozedUntil }, null)) !== "failed")
+                toastManager.close(toast);
+            },
+          },
+        });
+      }}
+    />
+  );
 }
 
 /** The line above a question: what kind it is and what it takes, then what acts on it. */
@@ -69,7 +128,7 @@ export function QuestionMeta(props: {
     });
   };
   return (
-    <div className="flex min-h-6 items-center gap-2.5 text-xs text-muted-foreground">
+    <div className="flex min-h-6 items-center gap-2.5 text-xs text-muted-foreground max-sm:gap-1.5">
       <span aria-hidden className={cn("flex w-4 shrink-0 justify-center", NEEDS_INPUT_INDIGO.text)}>
         <TopStatusIcon icon={question.kind} className="size-4" />
       </span>
@@ -82,6 +141,7 @@ export function QuestionMeta(props: {
       </span>
       <span className="flex shrink-0 items-center">
         {props.children}
+        <SnoozeQuestion key={question.id} question={question} disabled={props.disabled} />
         <SharedTooltipTrigger
           label="Dismiss without an answer"
           render={

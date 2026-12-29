@@ -6,10 +6,13 @@ import { create } from "zustand";
 
 import type { SectionMenu } from "../components/sidebar/bulk/openAsSplit";
 import { decodeNeeds } from "@tscode/shared/mobile-spaces/replyNeeds.logic";
-import { markOpenQuestions } from "@tscode/shared/mobile-spaces/openQuestions.logic";
+import {
+  markOpenQuestions,
+  type OpenQuestion,
+} from "@tscode/shared/mobile-spaces/openQuestions.logic";
 import { readLocalApi } from "../localApi";
 import {
-  readThreadQuestions,
+  useAllThreadQuestions,
   useOpenQuestions,
   useThreadQuestions,
 } from "../needsYou/openQuestions";
@@ -125,32 +128,38 @@ export function recordReplyRead(threadKey: string, record: ReplyAskRecord): void
 export const replyAskKey = (thread: Pick<EnvironmentThreadShell, "environmentId" | "id">) =>
   scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
 
-const NO_RECORDS: ReplyAskRecords = {};
+// custom: even a snoozed question takes the place of its reply text (tkstang/needs-you-snooze)
+function markThread(
+  thread: EnvironmentThreadShell,
+  record: ReplyAskRecord | undefined,
+  hasQuestions: boolean,
+  open: readonly OpenQuestion[] | undefined,
+  inPlace = false,
+) {
+  return hasQuestions ? markOpenQuestions(thread, open) : markReplyAsk(thread, record, inPlace);
+}
 
 /** The sidebar's threads, marked. With blocked threads not shown in Needs you, in their places. */
 export function useSidebarThreadsWithReplyAsks(
   threads: ReadonlyArray<EnvironmentThreadShell>,
 ): ReadonlyArray<EnvironmentThreadShell> {
-  const records = useReplyAsksStore((state) => state.records);
-  const shown = useReplyAsksStore((state) => state.shown);
-  // custom: a question left open counts whatever the switch says (tkstang/needs-you-panel)
-  const questions = useOpenQuestions((state) => state.byThread);
-  const marked = threads.map((thread) => {
-    const key = replyAskKey(thread);
-    return markOpenQuestions(markReplyAsk(thread, records[key], !shown), questions.get(key));
-  });
-  return marked.some((thread, index) => thread !== threads[index]) ? marked : threads;
+  return useThreadsWithReplyAsks(threads, true);
 }
 
 /** The threads, with those whose last reply waits on the user marked while Needs you lists them. */
 export function useThreadsWithReplyAsks(
   threads: ReadonlyArray<EnvironmentThreadShell>,
+  showInPlace = false,
 ): ReadonlyArray<EnvironmentThreadShell> {
-  const records = useReplyAsksStore((state) => (state.shown ? state.records : NO_RECORDS));
+  const records = useReplyAsksStore((state) =>
+    state.shown || showInPlace ? state.records : undefined,
+  );
+  const shown = useReplyAsksStore((state) => state.shown);
   const questions = useOpenQuestions((state) => state.byThread);
+  const all = useOpenQuestions((state) => state.allByThread);
   const marked = threads.map((thread) => {
     const key = replyAskKey(thread);
-    return markOpenQuestions(markReplyAsk(thread, records[key]), questions.get(key));
+    return markThread(thread, records?.[key], all.has(key), questions.get(key), !shown);
   });
   return marked.some((thread, index) => thread !== threads[index]) ? marked : threads;
 }
@@ -158,10 +167,23 @@ export function useThreadsWithReplyAsks(
 /** The threads marked, read once, and those still to be read, for voice (tkstang/voice). */
 export function readReplyAsks(threads: ReadonlyArray<EnvironmentThreadShell>) {
   const { records, shown } = useReplyAsksStore.getState();
-  if (!shown) return { marked: [], unread: [] };
+  const { byThread, allByThread } = useOpenQuestions.getState();
   return {
-    marked: threads.map((thread) => markReplyAsk(thread, records[replyAskKey(thread)])),
-    unread: threads.filter((thread) => needsReplyRead(thread, records[replyAskKey(thread)])),
+    marked: threads.map((thread) => {
+      const key = replyAskKey(thread);
+      return markThread(
+        thread,
+        shown ? records[key] : undefined,
+        allByThread.has(key),
+        byThread.get(key),
+      );
+    }),
+    unread: shown
+      ? threads.filter((thread) => {
+          const key = replyAskKey(thread);
+          return !allByThread.has(key) && needsReplyRead(thread, records[key]);
+        })
+      : [],
   };
 }
 
@@ -174,10 +196,10 @@ export function useThreadWithReplyAsk(thread: EnvironmentThreadShell | null) {
     thread === null ? undefined : state.records[replyAskKey(thread)],
   );
   const shown = useReplyAsksStore((state) => state.shown);
-  const questions = useThreadQuestions(thread === null ? null : replyAskKey(thread));
-  return thread === null
-    ? null
-    : markOpenQuestions(markReplyAsk(thread, record, !shown), questions);
+  const key = thread === null ? null : replyAskKey(thread);
+  const questions = useThreadQuestions(key);
+  const all = useAllThreadQuestions(key);
+  return thread === null ? null : markThread(thread, record, all.length > 0, questions, !shown);
 }
 
 type ReplyAskActionId = "reply-ask-dismiss" | "reply-ask-restore";
@@ -191,7 +213,7 @@ export function replyAskActions(thread: EnvironmentThreadShell) {
     !isCurrentRecord(thread, record) ||
     !record.asks ||
     // custom: its questions list it, whatever its reply says (tkstang/needs-you-panel)
-    readThreadQuestions(key).length > 0
+    useOpenQuestions.getState().allByThread.has(key)
       ? null
       : record.dismissed
         ? { id: "reply-ask-restore", label: "Blocked on me" }

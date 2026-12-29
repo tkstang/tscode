@@ -519,7 +519,10 @@ function SidebarThreadTooltip({
   );
 }
 
-function SnoozeMenuButton(props: {
+// custom: the panel opens this menu from a button of its own (tkstang/needs-you-snooze)
+export function SnoozeMenuButton(props: {
+  label?: string;
+  trigger?: Parameters<typeof MenuTrigger>[0];
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSnooze: (preset: Pick<SnoozePreset, "snoozedUntil">) => void;
@@ -554,9 +557,10 @@ function SnoozeMenuButton(props: {
                 )}
               />
             }
+            {...props.trigger}
           />
         }
-        label={onDismissWoke ? gt`Woke from snooze` : <T>Snooze thread</T>}
+        label={props.label ?? (onDismissWoke ? gt`Woke from snooze` : <T>Snooze thread</T>)}
       >
         {onDismissWoke ? (
           <AlarmClockFilledIcon className="size-3" />

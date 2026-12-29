@@ -69,9 +69,14 @@ it("takes what a finished thread says it needs until he answers, and never a gue
     // Its answer is still held in the queue, so the finished run is the latest.
     states("answered", { latestUserAuthoredMessageAt: after }),
     states("answered-older-server", { latestUserMessageAt: after }),
+    states("still-open", {
+      latestUserAuthoredMessageAt: after,
+      openQuestions: { since: before, version: "q@1" },
+    }),
     states("agent-wrote", { latestUserAuthoredMessageAt: before, latestUserMessageAt: after }),
   ];
   expect([...voiceStatedNeeds(marked, "2026-12-27T11:00:00Z")]).toEqual([
+    ["studio:still-open", [need]],
     ["studio:waits", [need]],
     ["studio:agent-wrote", [need]],
   ]);

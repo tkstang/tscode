@@ -1,6 +1,7 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 // Custom (tkstang/needs-you-panel): the questions agents left open, above the message box. They stay
 // there until the user answers. See the maintainer page needs-you-panel.md.
+import { isIndefiniteSnooze } from "@t3tools/client-runtime/state/thread-settled";
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
@@ -9,6 +10,7 @@ import {
   ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
+  ClockIcon,
   GalleryVerticalIcon,
   ListIcon,
 } from "lucide-react";
@@ -19,19 +21,29 @@ import { ComposerBanner } from "../components/chat/ComposerBanner";
 import type { NeedsReply } from "../components/chat/needsCard/needsReply";
 import { sendToThread } from "../components/home/overviewSend";
 import { NEEDS_INPUT_INDIGO } from "../components/Sidebar.logic";
+import { SnoozeWakeLabel } from "../components/sidebar/SidebarThreadRow";
 import { Button, InlineButton } from "../components/ui/button";
+import { toastManager } from "../components/ui/toast";
 import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
+import { useNowMinute } from "../hooks/useNowMinute";
 import { useClientSettings } from "../hooks/useSettings";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { useStableCallback } from "../hooks/useStableCallback";
 import { cn } from "../lib/utils";
-import { formatShortTimestamp } from "../timestampFormat";
+import { formatShortTimestamp, formatUpcomingTimestamp } from "../timestampFormat";
 import { pickedAnswer, sendAnswers, useAnswers } from "./answers";
 import { useLeadQuestions } from "./leadQuestions";
-import { threadKeyOf, useOpenQuestions, useThreadQuestions } from "./openQuestions";
+import {
+  threadKeyOf,
+  useAllThreadQuestions,
+  useOpenQuestions,
+  useThreadQuestions,
+} from "./openQuestions";
 import { setPanelFolded, usePanelFolds } from "./panelFolds";
 import { setOneAtATime, usePanelView } from "./panelView";
-import { QuestionBody, QuestionMeta, QuestionWords } from "./QuestionItem";
+import { QuestionBody, QuestionMeta, QuestionWords, useChangeSnooze } from "./QuestionItem";
+
+type SnoozedQuestion = OpenQuestion & { readonly snoozedUntil: string };
 
 export function NeedsYouPanel(props: {
   readonly threadRef: ScopedThreadRef | null;
@@ -41,9 +53,13 @@ export function NeedsYouPanel(props: {
 }) {
   const threadKey = props.threadRef && threadKeyOf(props.threadRef);
   const own = useThreadQuestions(threadKey);
+  const all = useAllThreadQuestions(threadKey);
   const under = useLeadQuestions(threadKey);
   if (threadKey === null || props.reply === null) return null;
-  if (own.length === 0 && under.length === 0) return null;
+  if (all.length === 0 && under.length === 0) return null;
+  const snoozed = all
+    .filter((q): q is SnoozedQuestion => q.snoozedUntil !== null)
+    .sort((a, b) => Date.parse(a.snoozedUntil) - Date.parse(b.snoozedUntil));
   return (
     <Panel
       // Another thread's picks and folds are its own.
@@ -52,6 +68,7 @@ export function NeedsYouPanel(props: {
       threadKey={threadKey}
       reply={props.reply}
       own={own}
+      snoozed={snoozed}
       under={under}
       onOpenThread={props.onOpenThread}
     />
@@ -66,6 +83,7 @@ function Panel(props: {
   readonly threadKey: string;
   readonly reply: NeedsReply;
   readonly own: readonly OpenQuestion[];
+  readonly snoozed: readonly SnoozedQuestion[];
   readonly under: ReturnType<typeof useLeadQuestions>;
   readonly onOpenThread: (threadId: ThreadId, environmentId?: EnvironmentId) => void;
 }) {
@@ -214,6 +232,11 @@ function Panel(props: {
         {`From ${formatShortTimestamp(new Date(staleSince).toISOString(), timestampFormat)}`}
       </span>
     );
+  const onlySnoozed = own.length === 0 && underCount === 0;
+  const quiet = props.snoozed.length ? (
+    <SnoozedQuestions key="snoozed" questions={props.snoozed} stale={onlySnoozed ? stale : null} />
+  ) : null;
+  if (onlySnoozed) return <PanelFrame>{quiet}</PanelFrame>;
   if (isFolded)
     return (
       <PanelFrame>
@@ -235,6 +258,7 @@ function Panel(props: {
           {stale}
           <ChevronDownIcon aria-hidden className="size-3.5 shrink-0 rotate-180 text-icon-muted" />
         </button>
+        {quiet}
       </PanelFrame>
     );
 
@@ -271,7 +295,7 @@ function Panel(props: {
           >
             <ChevronLeftIcon />
           </Button>
-          <span className="min-w-10 text-center text-xs whitespace-nowrap tabular-nums">
+          <span className="min-w-10 text-center text-xs whitespace-nowrap tabular-nums max-sm:min-w-8">
             {`${at + 1} of ${items.length}`}
           </span>
           <Button
@@ -433,14 +457,83 @@ function Panel(props: {
             disabled={count === 0 || sending}
             onClick={() => {
               stopAdvance();
-              void sendAnswers(threads);
+              void sendAnswers(threads, (title) => toastManager.add({ type: "warning", title }));
             }}
           >
             {sending ? "Sending…" : "Send"}
           </Button>
         </div>
       </div>
+      {quiet}
     </PanelFrame>
+  );
+}
+
+function SnoozedQuestions(props: {
+  readonly questions: readonly SnoozedQuestion[];
+  readonly stale: ReactNode;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const { questions } = props;
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const now = Date.parse(`${useNowMinute()}Z`);
+  const until = questions.length === 1 ? questions[0]!.snoozedUntil : null;
+  return (
+    <div
+      data-snoozed-questions=""
+      className={cn("px-3 text-xs text-muted-foreground", props.stale && "opacity-60")}
+    >
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}
+        className="flex w-full cursor-pointer items-center gap-2.5 rounded-md py-1.5 text-start outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      >
+        <ClockIcon aria-hidden className="size-3.5 shrink-0" />
+        <span className="min-w-0 flex-1 truncate">
+          {`${questions.length} snoozed`}
+          {until === null
+            ? null
+            : isIndefiniteSnooze(until)
+              ? " indefinitely"
+              : ` until ${formatUpcomingTimestamp(until, timestampFormat, now)}`}
+        </span>
+        {props.stale}
+        <ChevronDownIcon aria-hidden className={cn("size-3 shrink-0", !expanded && "-rotate-90")} />
+      </button>
+      {expanded ? (
+        <ComposerBanner.Scroll className="max-h-[15dvh]">
+          {questions.map((question) => (
+            <SnoozedRow key={question.id} question={question} isOnly={questions.length === 1} />
+          ))}
+        </ComposerBanner.Scroll>
+      ) : null}
+    </div>
+  );
+}
+
+function SnoozedRow({ question, isOnly }: { question: SnoozedQuestion; isOnly: boolean }) {
+  const [isSaving, setIsSaving] = useState(false);
+  const changeSnooze = useChangeSnooze();
+  const name = [question.label, question.question].filter(Boolean).join(" ");
+  return (
+    <div className="flex items-center gap-2 py-1 ps-6">
+      <span className="min-w-0 flex-1 wrap-anywhere text-foreground">{name}</span>
+      {isOnly ? null : <SnoozeWakeLabel snoozedUntil={question.snoozedUntil} />}
+      <Button
+        size="xs"
+        variant="ghost-muted"
+        disabled={isSaving}
+        aria-label={isOnly ? undefined : `Wake ${name}`}
+        onClick={async () => {
+          setIsSaving(true);
+          await changeSnooze(question, null);
+          setIsSaving(false);
+        }}
+      >
+        Wake
+      </Button>
+    </div>
   );
 }
 

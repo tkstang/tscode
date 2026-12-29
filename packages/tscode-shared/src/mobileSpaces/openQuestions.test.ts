@@ -9,6 +9,7 @@ import { deriveWaitingForYou } from "../waitingForYou.ts";
 import {
   answerMessage,
   closeOutcome,
+  isQuestionSnoozed,
   markOpenQuestions,
   type OpenQuestion,
   orderQuestions,
@@ -76,6 +77,17 @@ it("reads Switchboard's list field by field, and drops only what it can't use", 
   expect(parseQuestions("<html>")).toBeNull();
 });
 
+it("only snoozes through a valid future time, even if the list stays unchanged", () => {
+  const [later, broken] = read(
+    raw("later", { snoozedUntil: "2026-01-01T12:00:00+01:00" }),
+    raw("broken", { snoozedUntil: "2099" }),
+  );
+  const wake = Date.parse("2026-01-01T11:00:00Z");
+  expect(isQuestionSnoozed(later!, wake - 1)).toBe(true);
+  expect(isQuestionSnoozed(later!, wake)).toBe(false);
+  expect(broken!.snoozedUntil).toBeNull();
+});
+
 it("asks at the saved address only", () => {
   expect(questionsUrl(" https://host.invalid/base/?x=1#y ")).toBe(
     "https://host.invalid/base/reader/needs-you",
@@ -133,7 +145,8 @@ it("quotes each question over its answer", () => {
 });
 
 it("repeats a close only where that can help", () => {
-  expect([200, 404, 409, 400, 401, 408, 500, 503].map(closeOutcome)).toEqual([
+  expect(closeOutcome(409, { code: "answer-uncertain" })).toBe("retry");
+  expect([200, 404, 409, 400, 401, 408, 500, 503].map((status) => closeOutcome(status))).toEqual([
     "closed",
     "closed",
     "open",
