@@ -28,8 +28,9 @@ feedback outbox or thread controls.
   with `code: busy` gets one retry, after two seconds with the same offer, unless the call ended.
 - On `session.started`, the page sends up to 3,000 characters in 500-character `session.context.append`
   pieces. Only the masked title, latest user and assistant prose and any switch note go in. The thread
-  comes from the composer or, once Home has loaded its rules, from the open thread in `items()`.
-  Looking up the open thread through `reachable()` would leak hidden threads.
+  comes from the composer or the thread open at the double tap. Home only runs its filters during a call.
+  Start connecting, then wait up to five seconds for the first filtered list before looking up that key in
+  `items()`. On timeout, leave the thread out. Using `reachable()` here would leak hidden threads.
   Appending context doesn't make the model speak. A local English system voice reads the greeting while
   microphone input is disabled. The caption stands alone if no local voice is available or speech is busy.
 - Every `delegation.created` gets the same `delegation.context.append` with the item's ID. It asks the
@@ -42,7 +43,8 @@ feedback outbox or thread controls.
   possible and releases the microphone, peer and playback even on failure.
 - Switching closes the old call first. `unforgotten()` checks whether another window forgot it.
   Ending or starting a call during that check cancels the switch. `switchNote` masks the last 1,000 characters
-  before handing them over. Full voice appends a system note before its tool-free greeting, with no
+  before handing them over. Full voice keeps its original scope. A thread named in the background
+  doesn't limit the tools it offers. Full voice appends a system note before its tool-free greeting, with no
   user turn to authorize an act. Only a new spoken turn can do that.
 
 ## The shape of full voice

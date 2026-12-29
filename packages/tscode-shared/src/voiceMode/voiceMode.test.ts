@@ -6,6 +6,7 @@ import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 
 import type { SendResult } from "./acts.logic.ts";
 import type { VoiceActRequest } from "./intents.logic.ts";
+import type { VoiceListScope } from "./reads.ts";
 import type { ClientEvent, TransportHandlers } from "./realtime.logic.ts";
 import type { VoiceTalkStore } from "./talks.logic.ts";
 import { createVoiceMode, type VoiceAudioOptions, type VoiceModePlatform } from "./voiceMode.ts";
@@ -39,7 +40,10 @@ function talkStore(kept: unknown = null): VoiceTalkStore {
   };
 }
 
-function setup(phone: Partial<VoiceModePlatform> = {}, reads: Partial<VoiceReads> = {}) {
+function setup(
+  phone: Partial<VoiceModePlatform> = {},
+  reads: Partial<VoiceReads> | ((scope: VoiceListScope) => Partial<VoiceReads>) = {},
+) {
   let handlers: TransportHandlers | undefined;
   let audio: VoiceAudioOptions | undefined;
   let frames = 0;
@@ -61,7 +65,7 @@ function setup(phone: Partial<VoiceModePlatform> = {}, reads: Partial<VoiceReads
       return { stop: async () => {}, mute: () => {}, play: () => {}, flush: () => {} };
     },
     microphoneDenied: () => false,
-    reads: () => ({
+    reads: (scope) => ({
       machines: () => [
         { environmentId: "studio", label: "Studio", connected: true, expectedOffline: false },
       ],
@@ -74,7 +78,7 @@ function setup(phone: Partial<VoiceModePlatform> = {}, reads: Partial<VoiceReads
         read: async () => ({ error: "file-missing" }),
         attachment: async () => ({ error: "file-missing" }),
       },
-      ...reads,
+      ...(typeof reads === "function" ? reads(scope) : reads),
     }),
     onThreadsChanged: () => () => {},
     sender: {
@@ -1643,28 +1647,78 @@ describe("switching voice on the Mac", () => {
   const fakeOnly = () =>
     vi.fn<NonNullable<VoiceModePlatform["voiceOnly"]>>(() => ({ stop: vi.fn(), mute: vi.fn() }));
 
-  it.each([true, false])(
-    "keeps an unlisted open thread private unless started there explicitly (limited=%s)",
-    async (limited) => {
+  const home = (read: VoiceReads["read"]) => (scope: VoiceListScope) => ({
+    read,
+    limited: () => scope.listed() === undefined,
+    items: () => [item(RELEASE), item(DOCS)].filter(({ key }) => scope.listed()?.has(key) ?? true),
+  });
+
+  it("starts idle, then uses the thread open at the double tap once Home lists it", async () => {
+    const voiceOnly = fakeOnly();
+    const talks = talkStore();
+    const read = vi.fn(async () => SAID);
+    let open = RELEASE;
+    const h = setup({ voiceOnly, talks, openThread: () => open }, home(read));
+    expect(h.mode.running()).toBe(false);
+    h.mode.tap();
+    h.mode.tap();
+    const call = voiceOnly.mock.calls[0]![0];
+    expect(h.mode.running()).toBe(true);
+    expect(read).not.toHaveBeenCalled();
+    open = DOCS;
+    await vi.advanceTimersByTimeAsync(4_999);
+    h.mode.setListed(new Set([item(RELEASE).key, item(DOCS).key]));
+    expect(await call.note).toMatchObject({
+      text: expect.stringContaining("Ready. Ship it?"),
+      title: RELEASE.title,
+    });
+    expect(read).toHaveBeenCalledWith(RELEASE.environmentId, RELEASE.threadId);
+    expect(h.mode.view().about?.title).toBe(RELEASE.title);
+    call.caption({ role: "user", text: "Hello", id: "u", final: true });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await talks.load()).toMatchObject({ talks: [{ thread: item(RELEASE).key }] });
+  });
+
+  it("keeps full voice about everything after discussing the open thread in voice only", async () => {
+    const voiceOnly = fakeOnly();
+    const h = setup({ voiceOnly, openThread: () => RELEASE });
+    h.mode.tap();
+    h.mode.tap();
+    const only = voiceOnly.mock.calls[0]![0];
+    await only.note;
+    only.caption({ role: "user", text: "What changed?", id: "u", final: true });
+    h.mode.switchMode();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.mode.view().everything).toBe(true);
+    expect(h.wire[0]).toMatchObject({
+      session: {
+        tools: expect.arrayContaining([expect.objectContaining({ name: "get_attention" })]),
+      },
+    });
+    h.emit({ type: "session.updated", session: {} });
+    expect(h.notes()[0]).toContain(RELEASE.title);
+  });
+
+  it.each(["hidden", "timeout", "end"])(
+    "ignores a later list that includes the thread after %s",
+    async (reason) => {
       const voiceOnly = fakeOnly();
       const read = vi.fn(async () => SAID);
-      const h = setup(
-        { voiceOnly, openThread: () => RELEASE },
-        {
-          limited: () => limited,
-          items: () => (limited ? [item(RELEASE)] : [item(DOCS)]),
-          read,
-        },
-      );
+      const h = setup({ voiceOnly, openThread: () => RELEASE }, home(read));
       h.mode.tap();
       h.mode.tap();
-      expect(await voiceOnly.mock.calls[0]![0].note).toContain("No thread is open");
+      if (reason === "hidden") h.mode.setListed(new Set([item(DOCS).key]));
+      if (reason === "timeout") await vi.advanceTimersByTimeAsync(5_000);
+      if (reason === "end") h.mode.stop();
+      h.mode.setListed(new Set([item(RELEASE).key]));
+      expect((await voiceOnly.mock.calls[0]![0].note).text).toContain("No thread is open");
       expect(h.mode.view().about).toBeUndefined();
       expect(read).not.toHaveBeenCalled();
       h.mode.stop();
+      h.mode.setListed(new Set());
       h.mode.tap(RELEASE);
       h.mode.tap(RELEASE);
-      expect(await voiceOnly.mock.calls[1]![0].note).toContain("Ready. Ship it?");
+      expect((await voiceOnly.mock.calls[1]![0].note).text).toContain("Ready. Ship it?");
     },
   );
 
@@ -1679,7 +1733,7 @@ describe("switching voice on the Mac", () => {
     expect(await setup({ talks }).mode.forgetTalks()).toBe(true);
     h.mode.switchMode();
     await vi.advanceTimersByTimeAsync(0);
-    const note = await voiceOnly.mock.calls[0]![0].note;
+    const { text: note } = await voiceOnly.mock.calls[0]![0].note;
     expect(note).not.toContain("Private request");
     expect(note).toContain(RELEASE.title);
   });
@@ -1775,7 +1829,7 @@ describe("switching voice on the Mac", () => {
         talks,
         openThread: () => RELEASE,
         voiceOnly: ({ caption, note }) => {
-          void note.then((text) => notes.push(text));
+          void note.then(({ text }) => notes.push(text));
           caption({ role: "user", text: "Send it. token=private", id: "u", final: true });
           return { stop: vi.fn(), mute: vi.fn() };
         },
@@ -1790,8 +1844,8 @@ describe("switching voice on the Mac", () => {
       },
     );
     const notes: string[] = [];
-    h.mode.tap();
-    h.mode.tap();
+    h.mode.tap(RELEASE);
+    h.mode.tap(RELEASE);
     await vi.advanceTimersByTimeAsync(1);
     expect(h.wire).toEqual([]);
     expect(notes[0]).toContain("Release notes");
@@ -1803,6 +1857,8 @@ describe("switching voice on the Mac", () => {
     await vi.advanceTimersByTimeAsync(0);
     h.emit({ type: "session.updated", session: {} });
     h.emit({ type: "response.created", response: { id: "greeting" } });
+    expect(h.mode.view().everything).toBe(false);
+    expect(h.mode.view().about?.title).toBe(RELEASE.title);
     expect(h.notes()).toHaveLength(1);
     expect(h.notes()[0]).toContain("Send it");
     expect(h.notes()[0]).not.toContain("private");

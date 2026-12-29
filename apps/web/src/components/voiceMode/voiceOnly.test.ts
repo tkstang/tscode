@@ -20,7 +20,7 @@ function call(status = 200, code = "") {
       state,
       caption,
       muted: false,
-      note: Promise.resolve("n".repeat(501)),
+      note: Promise.resolve({ text: "n".repeat(501), title: "Release notes" }),
     },
     { endpoint: "https://example.invalid/base/", token: "test" },
     fake.microphone,
@@ -61,6 +61,9 @@ it("posts just the offer, declines delegations locally and closes even mid-sente
     })),
   ]);
   expect(h.track.enabled).toBe(true);
+  expect(h.caption).toHaveBeenCalledWith(
+    expect.objectContaining({ text: "Let's talk about Release notes." }),
+  );
   h.caption.mockClear();
   h.handle.mute(true);
   expect(h.track.enabled).toBe(false);

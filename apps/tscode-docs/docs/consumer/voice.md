@@ -43,8 +43,10 @@ Wait for the greeting. If you open another thread, the call stays with the first
 you can still talk, but voice has no thread notes. It can't look up more, send a message or change anything.
 
 To act, click **Switch to full voice** or double-tap again, then say what you want done. The new call gets
-the last few lines for context. You have to ask again before full voice can act. Switch back the
-same way. Each switch starts another session and keeps your microphone muted if you muted it.
+the last few lines for context. You have to ask again before full voice can act. If you started from the
+sidebar or shortcut, full voice can check all your threads. If you started on a thread's waveform,
+full voice stays on that thread. Switch back the same way. Each switch starts another session and keeps
+your microphone muted if you muted it.
 
 ## Ask for something in full voice
 

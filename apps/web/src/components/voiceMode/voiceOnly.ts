@@ -169,10 +169,8 @@ export function startVoiceOnly(
     });
   }
 
-  function greet() {
-    const text = options.title
-      ? `Let's talk about ${options.title}.`
-      : "Hi, I'm here. No thread is open.";
+  function greet(title?: string) {
+    const text = title ? `Let's talk about ${title}.` : "Hi, I'm here. No thread is open.";
     options.caption({ role: "assistant", id: "greeting", text, final: true });
     // Context appends don't trigger speech. Keep the title on-device and out of the microphone.
     const synth = globalThis.speechSynthesis;
@@ -190,7 +188,7 @@ export function startVoiceOnly(
   }
 
   async function ready() {
-    const note = await options.note;
+    const { text: note, title } = await options.note;
     if (signal.aborted) return;
     for (let i = 0; i < note.length; i += 500) {
       channel!.send(
@@ -207,7 +205,7 @@ export function startVoiceOnly(
       SESSION_LIMIT_MS,
     );
     activity();
-    greet();
+    greet(title);
   }
 
   function line(role: VoiceCaption["role"], text: string, final: boolean) {

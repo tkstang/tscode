@@ -51,7 +51,8 @@ else up or change a thread. Both modes share the local history, endpoint, token 
 Only full voice uses a session key and records dollar estimates.
 
 Double-tap again or use the panel switch to end one call and start the other. Mute carries over.
-The new call uses the thread voice focused, then falls back to the starting thread or the listed open one.
+Voice only uses the thread voice focused, then falls back to the starting thread or the listed open one.
+Full voice covers everything unless the first call started on a thread's own waveform.
 The last lines become background. Full voice needs a fresh spoken request before it can act.
 [Voice only inside](voice-internals.md#voice-only) explains the connection and the handover.
 
