@@ -81,7 +81,7 @@ Full voice needs a fresh spoken request before it can act.
   and usage-limited ones: 10 unless asked for more, 20 at most. Other finished threads are only counted.
 - **Finished threads that say what they need** (Thomas, 2026-12-27) are those **Blocked** with `Needs you:` lines
   ([reply-asks.md](reply-asks.md)). Voice sums them up by kind and time, as in "Two approvals, under a minute each. One
-  decision, a few minutes, no rush." One that is Blocked only by a guess from its wording is left out, and so is one he has
+  decision, 1-5 minutes, no rush." One that is Blocked only by a guess from its wording is left out, and so is one he has
   written to since its last run ended, even if that message still waits in the queue. The Inbox keeps listing those until a run
   starts. A thread dismissed with **Not blocked on me** isn't named, and with **Show blocked in Needs you** off none are. While
   some replies haven't been read for this yet, voice says so.

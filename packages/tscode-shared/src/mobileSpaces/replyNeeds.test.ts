@@ -168,6 +168,19 @@ it("keeps saved needs only when it can read them all", () => {
   expect(decodeNeeds("x")).toBeUndefined();
 });
 
+it("reads a range written with either dash", () => {
+  const time = (said: string) => parseNeeds(`Needs you: Do · ${said} · no rush\nsign in`)[0];
+  for (const said of ["15-30 minutes", "15–30 minutes"])
+    expect(time(said)).toEqual({
+      kinds: ["do"],
+      time: "15-30 minutes",
+      noRush: true,
+      what: "sign in",
+    });
+  expect(time("30+ minutes")?.time).toBe("30+ minutes");
+  expect(time("20-40 minutes")?.time).toBeNull();
+});
+
 it("lists requests, then blocked threads by the time of their most urgent need", () => {
   const blocked = (key: string, time?: ThreadNeed["time"], noRush = false) => ({
     key,
@@ -184,6 +197,9 @@ it("lists requests, then blocked threads by the time of their most urgent need",
     blocked("long", "10+ minutes"),
     { key: "asks", thread: {} },
     blocked("short", "a few minutes"),
+    blocked("longest", "30+ minutes"),
+    blocked("range", "5-15 minutes"),
+    blocked("quick", "1-5 minutes"),
   ];
   const listed = inboxSectionsByTime(rows, (row) => row.thread as EnvironmentThreadShell);
   expect(
@@ -191,11 +207,17 @@ it("lists requests, then blocked threads by the time of their most urgent need",
   ).toEqual([
     "Questions and approvals 1",
     "asks",
+    "1-5 minutes 1",
+    "quick",
     "A few minutes 2",
     "short",
     "later",
+    "5-15 minutes 1",
+    "range",
     "10+ minutes 1",
     "long",
+    "30+ minutes 1",
+    "longest",
     "No time given 1",
     "plain",
   ]);

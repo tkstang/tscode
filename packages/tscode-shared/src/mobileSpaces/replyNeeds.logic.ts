@@ -16,8 +16,16 @@ export const NEED_NAMES: Readonly<Record<NeedKind, string>> = {
   review: "Review",
   do: "Do",
 };
-/** Quickest first. */
-export const NEED_TIMES: readonly NeedTime[] = ["under a minute", "a few minutes", "10+ minutes"];
+/** Quickest first, each of the older wordings after the range closest to it. */
+export const NEED_TIMES: readonly NeedTime[] = [
+  "under a minute",
+  "1-5 minutes",
+  "a few minutes",
+  "5-15 minutes",
+  "10+ minutes",
+  "15-30 minutes",
+  "30+ minutes",
+];
 
 const isKind = (value: unknown): value is NeedKind => NEED_KINDS.some((kind) => kind === value);
 const isTime = (value: unknown): value is NeedTime => NEED_TIMES.some((time) => time === value);
@@ -132,7 +140,8 @@ function readNeeds(lines: readonly Line[]): ReadNeed[] {
       .split("+")
       .map((kind) => kind.trim().toLowerCase());
     if (!kinds.every(isKind)) return [];
-    const said = plain(rest[0]).toLowerCase();
+    // Agents write a range with either dash.
+    const said = plain(rest[0]).toLowerCase().replace("–", "-");
     const time = isTime(said) ? said : null;
     if (time !== null || OTHER_TIME.test(said)) rest.shift();
     const noRush = /^no rush\b/i.test(plain(rest[0]));

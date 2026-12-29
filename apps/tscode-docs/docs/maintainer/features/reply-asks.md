@@ -78,7 +78,7 @@ Code is marked `tkstang/needs-kinds`. Everything was just Blocked, and Thomas wa
 (dec_ki7m2j4gbem5, 2026-12-27). Agents on his Macs end a turn that needs him with two lines per need, and a blank line between needs:
 
 ```text
-Needs you: Review + Decide · 10+ minutes · no rush
+Needs you: Review + Decide · 5-15 minutes · no rush
 D1, pick a layout (reply "D1 A" or "D1 B")
 ```
 
@@ -89,6 +89,10 @@ D1, pick a layout (reply "D1 A" or "D1 B")
   kinds shows the first, which is what the user does first. This applies wherever a row shows its status.
 - **Urgency:** what work waits on, then "no rush". Within each, Approve, Decide, Do, Review. An open question card
   or approval always wins. The order was an agents' proposal, shown to Thomas before he approved the build.
+- **Times** are "under a minute", "1-5 minutes", "5-15 minutes", "15-30 minutes" and "30+ minutes", with either dash.
+  Thomas chose ranges (2026-12-29) because "10+ minutes" held both a quick note to send and an hour of questions. The
+  older "a few minutes" and "10+ minutes" are still read, shown as written, and sorted after the range closest to them.
+  A build must know a time before agents say it: one it doesn't know shows as no time.
 - **Older sessions** write a need on one line, with its words at the end. Both forms are read. A time in other words,
   such as "five minutes", counts as no time.
 - **A line of another form** leaves the thread plain Blocked. "Answer on the page" counts as Review + Decide without a

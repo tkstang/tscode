@@ -207,7 +207,16 @@ function threadRunStatusIsActive(status: ThreadRuntimeSummary["status"]): boolea
 export interface ThreadNeed {
   /** In the order the user does them. */
   readonly kinds: ReadonlyArray<"approve" | "decide" | "review" | "do">;
-  readonly time: "under a minute" | "a few minutes" | "10+ minutes" | null;
+  readonly time:
+    | "under a minute"
+    | "1-5 minutes"
+    | "5-15 minutes"
+    | "15-30 minutes"
+    | "30+ minutes"
+    // What agents said before the ranges. Older replies and questions still do.
+    | "a few minutes"
+    | "10+ minutes"
+    | null;
   /** No work waits on it. */
   readonly noRush: boolean;
   readonly what: string;

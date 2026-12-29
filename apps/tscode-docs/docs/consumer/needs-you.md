@@ -10,8 +10,8 @@ Threads that can't go on without you list in **Needs you**, at the very top of t
 ## Focus on your Inbox
 
 Click the tray between **Home** and **Captains**. Questions and approvals come first. Below them are the threads
-that asked in a reply, quickest first: **Under a minute**, **A few minutes**, **10+ minutes**, then those that don't
-say how long you need. Click a row to answer in the thread. You can also snooze or settle it, or right-click and
+that asked in a reply, quickest first: **Under a minute**, **1-5 minutes**, **5-15 minutes**, **15-30 minutes**, **30+ minutes**, then those
+that don't say how long you need. Older requests can still say **A few minutes** or **10+ minutes**. Click a row to answer in the thread. You can also snooze or settle it, or right-click and
 choose **Not blocked on me**. Use **Undo** to put it back.
 
 - Click **Approve**, **Decide**, **Do** or **Review** to see only threads that need that. Click it again for all.
