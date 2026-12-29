@@ -1,5 +1,5 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
-// Custom (tkstang/home-reader): Settings › Custom T3 › Home. Everything here stays in this
+// Custom (tkstang/home-reader): Settings › TS Code › Home. Everything here stays in this
 // browser's storage. See fork/features/home-reader.md.
 import { useState } from "react";
 

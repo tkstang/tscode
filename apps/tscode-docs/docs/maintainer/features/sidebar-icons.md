@@ -15,7 +15,7 @@ menu: "I would never really wanna hide any. It would just be like collapse into 
 
 ## The icons
 
-- **Settings → Custom T3 → Sidebar → Sidebar icons** lists every icon in order, with a "More menu" line in the list. Drag
+- **Settings → TS Code → Sidebar → Sidebar icons** lists every icon in order, with a "More menu" line in the list. Drag
   one to move it, by its handle or with the arrow keys on the handle. What is under the line is in More. The button on each row moves it
   to the end of the other side. The arrow in the heading resets the list.
 - **Nothing is in More at first,** and the row is the one T3 and the fork always had. There is no More button while

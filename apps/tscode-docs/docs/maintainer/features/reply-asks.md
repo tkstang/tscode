@@ -55,7 +55,7 @@ them to, so for those this is a safety net.
   subagent, a guest's message, work still
   running in the background, or a plan the same run proposed.
 - **Show blocked in Needs you**, on by default and per device, decides whether blocked threads list there. Off, only
-  real requests do: right-click or ⌘-click the Needs you heading, or use Settings › Custom T3 › Sidebar, as Thomas asked,
+  real requests do: right-click or ⌘-click the Needs you heading, or use Settings › TS Code › Sidebar, as Thomas asked,
   or the sidebar's Filters menu (dec_ic3qo4xnb7wc). Filters has it because the heading goes away when only
   blocked threads were listed. Off lights the Filters dot and takes blocked threads out of Home
   and every count.

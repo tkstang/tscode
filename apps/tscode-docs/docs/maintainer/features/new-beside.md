@@ -29,7 +29,7 @@ view, to start something related without leaving it (approved 2026-12-24, dec_r4
 - An unsent thread can be dragged to another place in the grid, but not into a message.
 - In a narrow window, where splits are off, the new thread opens by itself. In a Space's own window, which
   has no splits, the keys do nothing.
-- **The keys can be changed** in Settings › Custom T3 › Home, on this device. The default gives way to a T3
+- **The keys can be changed** in Settings › TS Code › Home, on this device. The default gives way to a T3
   keybinding on the same keys; chosen keys win over one.
 
 Agent calls, not decided by Thomas: the keys. ⌘N is T3's new thread, so this adds Control. ⌘\, the usual split

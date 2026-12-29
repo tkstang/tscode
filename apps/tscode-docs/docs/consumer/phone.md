@@ -49,7 +49,7 @@ activity. Tap one to open its conversation, where its latest report is. See [Cap
 Your Mac sends your Spaces to a private service you run, and the phone reads a copy from there. This is off until you
 turn it on.
 
-1. In the desktop app on your Mac, open **Settings › Custom T3 › Spaces** and choose **Edit** under
+1. In the desktop app on your Mac, open **Settings › TS Code › Spaces** and choose **Edit** under
    [Share Spaces between your Macs](spaces.md#share-spaces-between-your-macs). Enter the service's full `https://` address,
    ending in `/spaces`, and the write token, and choose **Start editing**.
 2. On the phone, tap the Space name, then **Space sync**. Enter the same address as

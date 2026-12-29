@@ -14,7 +14,7 @@ Code is marked `tkstang/header-logo`. Web and desktop only. Thomas asked for it 
 > Thomas. When they agree, record the decision and update this page in the same change.
 
 - The logo stands before "Code" in the sidebar's header. Its link is called "TS Code home".
-- **Settings → Custom T3 → Sidebar → Logo** has Green, the default, and Text color. It is saved per device.
+- **Settings → TS Code → Sidebar → Logo** has Green, the default, and Text color. It is saved per device.
 - **Over header artwork it is always white,** whichever is chosen, as the text there is.
 - T3's mark stays wherever it means T3, such as tool activity and Wrapped.
 

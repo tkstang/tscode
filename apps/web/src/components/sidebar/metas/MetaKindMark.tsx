@@ -1,0 +1,140 @@
+// Custom (tkstang/meta-kind-icons): what kind of Meta a thread leads, as an icon or a word. The Metas
+// plugin for Obsidian uses the same icons. See metas-view.md in the maintainer docs.
+import {
+  KIND_NAMES,
+  type KindPlace,
+  kindWords,
+  leadKinds,
+  type MetaKind,
+  titleWithoutKind,
+} from "@tscode/shared/metas-view";
+import { InfinityIcon, LayersIcon, type LucideIcon, RocketIcon, TargetIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { useStore } from "zustand";
+
+import { cn } from "~/lib/utils";
+import { textDirection } from "~/textDirection";
+import type { Index } from "../../metas/contract";
+import { useReader } from "../../metas/reader";
+import { SharedTooltipTrigger } from "../../ui/shared-tooltip";
+import { type KindIconSize, useMetasViewStore } from "./metasViewStore";
+
+const ICONS: Readonly<Record<MetaKind, LucideIcon>> = {
+  portfolio: LayersIcon,
+  area: InfinityIcon,
+  project: TargetIcon,
+  mission: RocketIcon,
+};
+const SIZES: Readonly<Record<KindIconSize, string>> = {
+  small: "size-3",
+  medium: "size-3.5",
+  large: "size-4.5",
+};
+
+// Every row asks, so each index is walked once.
+const kindsByIndex = new WeakMap<Index, ReturnType<typeof leadKinds>>();
+function kindsOf(index: Index) {
+  const known = kindsByIndex.get(index);
+  if (known) return known;
+  const kinds = leadKinds(index);
+  kindsByIndex.set(index, kinds);
+  return kinds;
+}
+
+/** The kind of the open Meta this thread leads, while the list is to say it. */
+function useLeadMetaKind(threadKey: string): MetaKind | undefined {
+  const isOn = useMetasViewStore((state) => state.kindLabel !== "none");
+  const index = useReader((state) => state.index);
+  return useStore(index.store, ({ data }) =>
+    isOn && data ? kindsOf(data).get(threadKey) : undefined,
+  );
+}
+
+/** A row's title with the kind of Meta its thread leads. The thread's own title stays as it is. */
+export function useKindTitle(threadKey: string, title: string) {
+  const kind = useLeadMetaKind(threadKey);
+  const isIcon = useMetasViewStore((state) => state.kindLabel === "icon");
+  const text = kind ? titleWithoutKind(title, kind) : title;
+  return {
+    kind,
+    text,
+    /** For a screen reader, which hears the row's label in place of what is in it. */
+    spoken: kind ? `${text}, ${KIND_NAMES[kind]}` : title,
+    hasIcon: kind !== undefined && isIcon,
+  };
+}
+type KindTitle = ReturnType<typeof useKindTitle>;
+
+export const KindTitleText = ({ title: { kind, text } }: { readonly title: KindTitle }) =>
+  kind === undefined ? (
+    text
+  ) : (
+    <>
+      <KindWords kind={kind} at="before" />
+      {text}
+      <KindWords kind={kind} at="after" />
+    </>
+  );
+
+/** Puts the icon beside the title's element, which shortens while the icon doesn't. */
+export function BesideKindIcon(props: {
+  readonly title: KindTitle;
+  /** The room the title takes in its line, which this takes in its place. */
+  readonly className: string | undefined;
+  readonly children: ReactNode;
+}) {
+  const { kind, hasIcon, text } = props.title;
+  if (kind === undefined || !hasIcon) return props.children;
+  return (
+    <span
+      dir={textDirection(text)}
+      className={cn("flex min-w-0 items-center gap-1.5", props.className)}
+    >
+      <KindIcon kind={kind} at="before" />
+      {props.children}
+      <KindIcon kind={kind} at="after" />
+    </span>
+  );
+}
+
+interface MarkProps {
+  readonly kind: MetaKind;
+  /** The side of the name this one is on. It draws nothing when the user picked the other. */
+  readonly at: KindPlace;
+}
+
+export function KindWords({ kind, at }: MarkProps) {
+  const words = useMetasViewStore((state) =>
+    state.kindLabel === "word" && state.kindPlace === at
+      ? kindWords(kind, state.kindStyle, at)
+      : null,
+  );
+  return words === null ? null : (
+    <span data-custom="meta-kind" className="font-normal text-sidebar-muted-foreground">
+      {words}
+    </span>
+  );
+}
+
+export function KindIcon({ kind, at }: MarkProps) {
+  const size = useMetasViewStore((state) =>
+    state.kindLabel === "icon" && state.kindPlace === at ? state.kindIconSize : null,
+  );
+  if (size === null) return null;
+  const Icon = ICONS[kind];
+  return (
+    <SharedTooltipTrigger
+      label={KIND_NAMES[kind]}
+      render={
+        <span
+          role="img"
+          aria-label={KIND_NAMES[kind]}
+          data-custom="meta-kind"
+          className="flex shrink-0 items-center text-icon-muted"
+        />
+      }
+    >
+      <Icon aria-hidden className={cn("shrink-0", SIZES[size])} />
+    </SharedTooltipTrigger>
+  );
+}

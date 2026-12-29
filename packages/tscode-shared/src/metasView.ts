@@ -62,6 +62,66 @@ export function attachedThreads(metas: Iterable<MetaEntry>): ReadonlyMap<string,
   return found;
 }
 
+/** The kind of Meta that each leading thread leads. */
+export function leadKinds(metas: ReadonlyMap<string, MetaEntry>): ReadonlyMap<string, MetaKind> {
+  return new Map(
+    [...attachedThreads(metas.values())].flatMap(([key, { metaId, role }]) =>
+      role === "lead" ? [[key, metas.get(metaId)!.kind] as const] : [],
+    ),
+  );
+}
+
+export const KIND_NAMES: Readonly<Record<MetaKind, string>> = {
+  area: "Area",
+  project: "Project",
+  mission: "Mission",
+  portfolio: "Portfolio",
+};
+
+/** How the kind can stand beside a name as a word: with these around it, or one between the two. */
+export const KIND_WRAPPERS = ["()", "[]", "{}"] as const;
+// oxlint-disable-next-line t3code/no-em-dash-copy -- a separator the user can pick for their own names
+export const KIND_SEPARATORS = ["-", "\u2014", "\u00b7", "|", "/", ":"] as const;
+export type KindStyle = (typeof KIND_WRAPPERS)[number] | (typeof KIND_SEPARATORS)[number];
+export const KIND_PLACES = ["after", "before"] as const;
+export type KindPlace = (typeof KIND_PLACES)[number];
+
+/** What stands beside the name, with its space: " (Area)" or ": Area" after it, "Area: " before it. */
+export function kindWords(kind: MetaKind, style: KindStyle, place: KindPlace): string {
+  const name = KIND_NAMES[kind];
+  const isBefore = place === "before";
+  if (style.length === 2) {
+    const wrapped = `${style[0]}${name}${style[1]}`;
+    return isBefore ? `${wrapped} ` : ` ${wrapped}`;
+  }
+  const between = style === ":" ? ": " : ` ${style} `;
+  return isBefore ? name + between : between + name;
+}
+
+function saidKind(kind: MetaKind) {
+  const wrapped = `(?:\\(${kind}\\)|\\[${kind}\\]|\\{${kind}\\})`;
+  // oxlint-disable-next-line t3code/no-em-dash-copy -- what the user may have typed
+  const between = "(?:\\s+[-\u2013\u2014\u00b7\u2022|/]|:)\\s+";
+  return [
+    new RegExp(`^(.*\\S)(?:\\s+${wrapped}|${between}${kind})\\s*$`, "isu"),
+    new RegExp(`^\\s*(?:${wrapped}\\s+|${kind}${between})(\\S.*)$`, "isu"),
+  ];
+}
+const SAID_KINDS: Readonly<Record<MetaKind, readonly RegExp[]>> = {
+  area: saidKind("area"),
+  project: saidKind("project"),
+  mission: saidKind("mission"),
+  portfolio: saidKind("portfolio"),
+};
+/** "Bakery (Area)" without what the list adds itself. A title that says another kind keeps it. */
+export function titleWithoutKind(title: string, kind: MetaKind): string {
+  for (const said of SAID_KINDS[kind]) {
+    const rest = said.exec(title)?.[1];
+    if (rest !== undefined) return rest;
+  }
+  return title;
+}
+
 /**
  * Adds the threads that an attached one started, directly or through others. One with a Meta of its
  * own belongs to that Meta only. `startedBy` answers undefined while that is not known yet: those

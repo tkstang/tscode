@@ -187,6 +187,7 @@ import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { visibleClock } from "~/lib/visibleClock";
 import { useThreadHasUnsentDraft } from "../../composerDraftStore";
+import { BesideKindIcon, KindTitleText, useKindTitle } from "./metas/MetaKindMark";
 import { ThreadNestArrow } from "./nesting/ThreadNestArrow";
 import { awayRowId } from "./superpin/superpinRows.logic";
 import { useIsPinRefused } from "./nesting/nestRefusal";
@@ -1455,8 +1456,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       </span>
     ) : null;
 
+  // custom: the kind of Meta it leads, beside the name (tkstang/meta-kind-icons)
+  const kindTitle = useKindTitle(threadKey, thread.title);
   const accessibility = resolveSidebarRowAccessibility({
-    title: thread.title,
+    title: kindTitle.spoken,
     statusLabel: pendingSync ? gt`Pending` : (topStatus?.label ?? null),
     projectDisplayName: props.projectDisplayName,
     isActive: props.isActive,
@@ -1476,7 +1479,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     (["top", "middle", "bottom"] as const).some((line) =>
       props.layout[line].some((token) => token.id === "title" && token.form === "wrap"),
     );
-  const title = isRenaming ? (
+  const titleFlex = sidebarRowItemFlexClassName(
+    { id: "title", form: null, key: "title" },
+    titleStretches,
+  );
+  const titleNode = isRenaming ? (
     <ThreadRenameInput
       edited={renamingTitle !== thread.title}
       title={renamingTitle}
@@ -1495,7 +1502,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       ref={isRegeneratingTitle ? observeVisibleAnimation : undefined}
       className={cn(
         "min-w-0 text-start text-sm transition-opacity motion-reduce:transition-none",
-        sidebarRowItemFlexClassName({ id: "title", form: null, key: "title" }, titleStretches),
+        kindTitle.hasIcon ? null : titleFlex,
         emphasizedTitleClassName ?? (shouldRecede ? "font-normal" : "font-medium"),
         isRegeneratingTitle
           ? "relative truncate text-muted-foreground"
@@ -1527,18 +1534,27 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         : "text-secondary-label/70",
               ),
       )}
-      dir={textDirection(thread.title)}
+      dir={textDirection(kindTitle.text)}
     >
-      {thread.title}
+      <KindTitleText title={kindTitle} />
       {props.titleNote ? (
         <span className="text-xs font-normal text-sidebar-muted-foreground">
           {` · ${props.titleNote}`}
         </span>
       ) : null}
       {isRegeneratingTitle ? (
-        <ActivityShimmerOverlay className="truncate">{thread.title}</ActivityShimmerOverlay>
+        <ActivityShimmerOverlay className="truncate">
+          <KindTitleText title={kindTitle} />
+        </ActivityShimmerOverlay>
       ) : null}
     </span>
+  );
+  const title = isRenaming ? (
+    titleNode
+  ) : (
+    <BesideKindIcon title={kindTitle} className={titleFlex}>
+      {titleNode}
+    </BesideKindIcon>
   );
 
   const prBadgeShape = useSharedThreadPullRequestBadge(
@@ -2616,13 +2632,15 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
   const thread =
     useQuietThreadShell(scopeThreadRef(props.thread.environmentId, props.thread.id)) ??
     props.thread;
+  const threadRef = scopeThreadRef(thread.environmentId, thread.id);
+  // custom: as in the list (tkstang/meta-kind-icons)
+  const kindTitle = useKindTitle(scopedThreadKey(threadRef), thread.title);
   const accessibility = resolveSidebarRowAccessibility({
-    title: thread.title,
+    title: kindTitle.spoken,
     statusLabel: null,
     projectDisplayName: props.projectDisplayName,
     isActive: props.isRouteActive,
   });
-  const threadRef = scopeThreadRef(thread.environmentId, thread.id);
   // Results only drag out as chat context; the row keeps its own listbox attributes.
   const { listeners: dragListeners, setNodeRef: setDragNodeRef } = useDraggable({
     id: scopedThreadKey(threadRef),
@@ -2771,24 +2789,29 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
         ) : null}
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex min-w-0 items-center gap-2.5">
-            <span
-              ref={isRegeneratingTitle ? observeVisibleAnimation : undefined}
-              className={cn(
-                "min-w-0 flex-1 truncate",
-                props.isSettled ? "font-normal" : "font-medium",
-                isRegeneratingTitle
-                  ? "relative text-muted-foreground"
-                  : props.isSettled && !props.isHighlighted && !props.isRouteActive
-                    ? "text-secondary-label/70 group-hover/sidebar-row:text-foreground"
-                    : "text-foreground",
-              )}
-              dir={textDirection(thread.title)}
-            >
-              {thread.title}
-              {isRegeneratingTitle ? (
-                <ActivityShimmerOverlay className="truncate">{thread.title}</ActivityShimmerOverlay>
-              ) : null}
-            </span>
+            <BesideKindIcon title={kindTitle} className="flex-1">
+              <span
+                ref={isRegeneratingTitle ? observeVisibleAnimation : undefined}
+                className={cn(
+                  "min-w-0 truncate",
+                  kindTitle.hasIcon ? null : "flex-1",
+                  props.isSettled ? "font-normal" : "font-medium",
+                  isRegeneratingTitle
+                    ? "relative text-muted-foreground"
+                    : props.isSettled && !props.isHighlighted && !props.isRouteActive
+                      ? "text-secondary-label/70 group-hover/sidebar-row:text-foreground"
+                      : "text-foreground",
+                )}
+                dir={textDirection(kindTitle.text)}
+              >
+                <KindTitleText title={kindTitle} />
+                {isRegeneratingTitle ? (
+                  <ActivityShimmerOverlay className="truncate">
+                    <KindTitleText title={kindTitle} />
+                  </ActivityShimmerOverlay>
+                ) : null}
+              </span>
+            </BesideKindIcon>
             <span id={`${props.resultId}-pr`} className="contents">
               <ThreadSearchPullRequestNumber
                 thread={thread}

@@ -230,10 +230,10 @@ export function readerNotes(input: {
       : ` What it supplies is from ${input.formatTime(input.answeredAt)}.`;
   if (input.failure === "no-token")
     notes.push(
-      "Add the reader token in Settings › Custom T3 › Home to list Orca and super.engineering and show recaps.",
+      "Add the reader token in Settings › TS Code › Home to list Orca and super.engineering and show recaps.",
     );
   else if (input.failure === "token-refused")
-    notes.push("Switchboard refused the reader token. Check Settings › Custom T3 › Home.");
+    notes.push("Switchboard refused the reader token. Check Settings › TS Code › Home.");
   else if (input.failure === "not-ready") notes.push(`Switchboard is still starting.${since}`);
   else if (input.failure !== null) notes.push(`Switchboard isn’t answering.${since}`);
   if (input.answer === null) return notes;

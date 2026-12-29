@@ -508,7 +508,7 @@ are safety limits. Changing one needs Thomas and a review by a different model.
 ### Measurements
 
 Since 2026-12-24 each session records numbers about itself in this browser's storage, under
-`t3code:custom:voice-mode:measures:v1`. Settings › Custom T3 › Voice mode › Recent sessions shows the latest
+`t3code:custom:voice-mode:measures:v1`. Settings › TS Code › Voice mode › Recent sessions shows the latest
 five, and copies or clears all 50.
 
 | Recorded                      | Means                                                                                                                                                                                                                 |

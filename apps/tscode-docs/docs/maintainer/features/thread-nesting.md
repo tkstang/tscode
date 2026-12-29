@@ -90,7 +90,7 @@ A thread that an agent started from another thread lists under that thread.
   or works can't be put in another place, from either row. A nested row
   can be dragged to the composer, out of its nest or under another thread, not to a place in the order.
 - Jump keys, next and previous thread, and Shift-click ranges skip folded rows.
-- **Nest started threads**, on by default, is in the Sort and fold menu and in Settings → Custom T3 →
+- **Nest started threads**, on by default, is in the Sort and fold menu and in Settings → TS Code →
   Sidebar.
 
 Agent calls, not decided by Thomas: a pinned thread is never nested, since folding would hide what

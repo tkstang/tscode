@@ -69,13 +69,13 @@ If the thread doesn't start, your message stays in the box.
 
 ## See sessions from other coding apps
 
-The Inbox can also list Orca and super.engineering sessions that wait on you. Add the Switchboard **Endpoint URL** and **Reader token** in **Settings > Custom T3 > Home**.
+The Inbox can also list Orca and super.engineering sessions that wait on you. Add the Switchboard **Endpoint URL** and **Reader token** in **Settings > TS Code > Home**.
 
 Home's options button, at the top right, then lets you choose **Mixed in**, **Own group** or **Hidden**. Home can't open these sessions. Selecting one tells you where to find it, and **Hide until it changes** removes it for now.
 
 ## Open Home when T3 starts
 
-Tick **Open on start** in Home's options button, or turn on **Open Home when T3 starts** in **Settings > Custom T3 > Home**. It is off by default. It needs at least one project, and does nothing when T3 opens straight to a thread.
+Tick **Open on start** in Home's options button, or turn on **Open Home when T3 starts** in **Settings > TS Code > Home**. It is off by default. It needs at least one project, and does nothing when T3 opens straight to a thread.
 
 ## Good to know
 

@@ -10,7 +10,7 @@ answer it, or start a new one, without typing.
 
 ## Set it up
 
-1. Open **Settings › Custom T3 › Voice mode**.
+1. Open **Settings › TS Code › Voice mode**.
 2. Under **Key endpoint**, save the **Endpoint URL** and the **Voice token**. Both come from a service you run,
    described in [Tools and services](tools.md).
 3. Under **Skills voice can launch**, add or remove skills. It starts with `debrief` and `next-steps`.
@@ -80,7 +80,7 @@ The panel shows how long the session has run and an estimate of its cost in doll
 it. The service that issues voice keys can also set a daily limit. If you reach it, the panel says
 **Today's voice limit is reached**.
 
-To compare sessions, open **Settings › Custom T3 › Voice mode** and look under **Recent sessions**. It lists your last
+To compare sessions, open **Settings › TS Code › Voice mode** and look under **Recent sessions**. It lists your last
 five, with each one's length, estimated cost, and how long voice usually took to start answering: **Reply** when it
 answered directly, and **Reply after a tool** when it had to look something up or do something first. A session is
 added when it ends.

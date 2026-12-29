@@ -4,8 +4,14 @@ import {
   arrangeMetas,
   attachedThreads,
   groupMetas,
+  KIND_PLACES,
+  KIND_SEPARATORS,
+  KIND_WRAPPERS,
+  kindWords,
+  leadKinds,
   type MetaEntry,
   placeMetaThreads,
+  titleWithoutKind,
 } from "./metasView.ts";
 
 const link = (id: string) => `t3-thread://v2/env/${id}`;
@@ -172,4 +178,55 @@ it("groups a Meta's threads with those below it, and leaves one that works alone
   });
   expect(links).toEqual({ "meta:Oven": "meta:Bakery" });
   expect([...outers.values()]).toEqual([{ id: "meta:Bakery", name: "Bakery" }]);
+});
+
+it("knows the kind each leading thread leads, and leaves it out of a title that says it", () => {
+  const metas = [
+    meta("Bakery", "area", { lead: "b", helper: "h" }),
+    meta("Oven", "project", { lead: "o" }),
+    meta("Old", "mission", { lead: "x", closed: true }),
+  ];
+  expect([...leadKinds(new Map(metas.map((entry) => [entry.id, entry])))]).toEqual([
+    [key("b"), "area"],
+    [key("o"), "project"],
+  ]);
+  for (const title of ["Bakery (Area)", "Bakery [area]", "Bakery \u2013 Area ", "Area: Bakery"])
+    expect(titleWithoutKind(title, "area")).toBe("Bakery");
+  const kept = ["Bakery (Project)", "Bakery Area", "Area Bakery", "Play-area", "(Area)"];
+  for (const title of [...kept, "calculate(area)", "cache[area]", "[area].value"])
+    expect(titleWithoutKind(title, "area")).toBe(title);
+});
+
+it("leaves out every way it can write the kind itself", () => {
+  const written = KIND_PLACES.map((place) =>
+    [...KIND_WRAPPERS, ...KIND_SEPARATORS].map((style) => {
+      const words = kindWords("project", style, place);
+      return place === "before" ? `${words}Oven` : `Oven${words}`;
+    }),
+  );
+  expect(written).toEqual([
+    [
+      "Oven (Project)",
+      "Oven [Project]",
+      "Oven {Project}",
+      "Oven - Project",
+      "Oven \u2014 Project",
+      "Oven \u00b7 Project",
+      "Oven | Project",
+      "Oven / Project",
+      "Oven: Project",
+    ],
+    [
+      "(Project) Oven",
+      "[Project] Oven",
+      "{Project} Oven",
+      "Project - Oven",
+      "Project \u2014 Oven",
+      "Project \u00b7 Oven",
+      "Project | Oven",
+      "Project / Oven",
+      "Project: Oven",
+    ],
+  ]);
+  for (const title of written.flat()) expect(titleWithoutKind(title, "project")).toBe("Oven");
 });

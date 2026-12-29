@@ -1,6 +1,6 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 // Custom (tkstang/home-reader): Home's options button, which replaced its ⋯ menu. Settings ›
-// Custom T3 › Home has the same choices plus the Switchboard endpoint and token.
+// TS Code › Home has the same choices plus the Switchboard endpoint and token.
 import { useNavigate } from "@tanstack/react-router";
 import { SlidersHorizontalIcon } from "lucide-react";
 import { useState } from "react";

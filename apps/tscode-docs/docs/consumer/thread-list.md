@@ -84,17 +84,17 @@ After you snooze a thread with **Custom…**, every snooze menu also offers **La
 
 ## Arrange the icons at the bottom
 
-In **Settings → Custom T3 → Sidebar**, under **Sidebar icons**, drag the icons into the order you want, or press the arrow keys on a handle. Icons under the **More menu** line move into a **More** (**⋯**) menu at the end of the row. **Move to More** and **Move to bar** do the same with a click, and the arrow beside the heading resets everything.
+In **Settings → TS Code → Sidebar**, under **Sidebar icons**, drag the icons into the order you want, or press the arrow keys on a handle. Icons under the **More menu** line move into a **More** (**⋯**) menu at the end of the row. **Move to More** and **Move to bar** do the same with a click, and the arrow beside the heading resets everything.
 
 More has a dot when something in it does. If the sidebar gets too narrow for the row, the last icons move into More until there is room.
 
 ## Change the logo's color
 
-In **Settings → Custom T3 → Sidebar**, under **Logo**, choose **Green** or **Text color**. Over header artwork the logo is always white.
+In **Settings → TS Code → Sidebar**, under **Logo**, choose **Green** or **Text color**. Over header artwork the logo is always white.
 
 ## Shorten machine names
 
-In **Settings → Custom T3 → Sidebar**, under **Sidebar environment names**, type a nickname beside a machine. Leave it blank to use the real name. Pickers and the rest of Settings keep the real name.
+In **Settings → TS Code → Sidebar**, under **Sidebar environment names**, type a nickname beside a machine. Leave it blank to use the real name. Pickers and the rest of Settings keep the real name.
 
 ## Good to know
 

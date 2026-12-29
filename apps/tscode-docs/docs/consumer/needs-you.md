@@ -83,7 +83,7 @@ An agent can leave a question open and go on working. It joins the top of the th
 - A thread with an open question stays in **Needs you**, even when you settle it.
 - When Switchboard can't be reached, the list is dimmed and shows when it was last read.
 
-This needs Switchboard's address and token in **Settings → Custom T3 → Home**.
+This needs Switchboard's address and token in **Settings → TS Code → Home**.
 
 ## Answer without opening the thread
 
@@ -106,7 +106,7 @@ For the other labels, and for a few requests that can't be answered in the box, 
 
 **Blocked** is mostly a guess from the wording of the reply. When it is wrong, right-click the thread and choose **Not blocked on me**. **Blocked on me** brings it back.
 
-To stop listing blocked threads, right-click or ⌘-click the **Needs you** heading and turn off **Show blocked in Needs you**. Each goes back to its usual place, where its icon still says what it needs. If its group is closed or it is folded under another thread, the group's heading shows a **Needs you** mark, or the arrow turns indigo. The switch is on by default. The same one is in the sidebar's **Filters** menu and in **Settings → Custom T3 → Sidebar**.
+To stop listing blocked threads, right-click or ⌘-click the **Needs you** heading and turn off **Show blocked in Needs you**. Each goes back to its usual place, where its icon still says what it needs. If its group is closed or it is folded under another thread, the group's heading shows a **Needs you** mark, or the arrow turns indigo. The switch is on by default. The same one is in the sidebar's **Filters** menu and in **Settings → TS Code → Sidebar**.
 
 ## Follow what is working
 
@@ -122,7 +122,7 @@ With a Space open, both sections list only that Space's threads. Three switches 
 - **Blocked from all Spaces**: blocked threads.
 - **Working from all Spaces**: working threads.
 
-Find them under **Every Space** in the **Filters** menu, or in **Settings → Custom T3 → Sidebar**. The first two are also in the Space drop-down. The added threads list below your own, under **Other Spaces**. Opening one keeps you in your Space.
+Find them under **Every Space** in the **Filters** menu, or in **Settings → TS Code → Sidebar**. The first two are also in the Space drop-down. The added threads list below your own, under **Other Spaces**. Opening one keeps you in your Space.
 
 ## Good to know
 
