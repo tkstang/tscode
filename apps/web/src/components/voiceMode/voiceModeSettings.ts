@@ -1,4 +1,7 @@
 // Custom (tkstang/voice): voice mode's settings, in this browser's storage only. See fork/features/voice.md.
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import * as Schema from "effect/Schema";
 import { useSyncExternalStore } from "react";
 
 // One fork-owned key. The token is never written anywhere else, logged or shown after entry, so
@@ -7,7 +10,17 @@ const STORAGE_KEY = "t3code:custom:voice-mode:v1";
 
 export const DEFAULT_VOICE_SKILLS: readonly string[] = ["debrief", "next-steps"];
 
+const HandsRef = Schema.Struct({
+  environmentId: EnvironmentId,
+  projectId: ProjectId,
+  threadId: ThreadId,
+  instanceId: ProviderInstanceId,
+});
+export type HandsRef = typeof HandsRef.Type;
+const isHandsRef = Schema.is(HandsRef);
+
 export interface VoiceModeSettings {
+  readonly hands?: HandsRef | undefined;
   readonly endpoint: string;
   readonly token: string;
   /** Skills voice may launch by name (decision V4). */
@@ -26,6 +39,7 @@ function parse(raw: string | null): VoiceModeSettings {
     if (typeof value !== "object" || value === null) return EMPTY;
     const record = value as Record<string, unknown>;
     return {
+      hands: isHandsRef(record.hands) ? record.hands : undefined,
       endpoint: typeof record.endpoint === "string" ? record.endpoint : "",
       token: typeof record.token === "string" ? record.token : "",
       skills: Array.isArray(record.skills)
@@ -79,6 +93,7 @@ export function useVoiceModeSettings(): Omit<VoiceModeSettings, "token"> & {
 } {
   const settings = useSyncExternalStore(subscribe, readVoiceModeSettings, () => EMPTY);
   return {
+    hands: settings.hands,
     endpoint: settings.endpoint,
     skills: settings.skills,
     hasToken: settings.token.trim() !== "",

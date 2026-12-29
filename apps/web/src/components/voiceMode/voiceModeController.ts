@@ -6,6 +6,7 @@ import { fetchSessionKey, sendVoiceFeedback } from "@tscode/shared/voice-mode/ke
 import { browserRealtime } from "@tscode/shared/voice-mode/realtimeSocket";
 import { createVoiceMode, type VoiceModeView } from "@tscode/shared/voice-mode/voiceMode";
 import { randomUUID } from "../../lib/utils";
+import { voiceHands } from "./voiceHands";
 import { voiceClock } from "./voiceClock";
 import { startVoiceAudio } from "./voiceModeAudio";
 import { voiceModeLaunch } from "./voiceModeLaunch";
@@ -29,6 +30,7 @@ export const voiceMode = createVoiceMode({
   onThreadsChanged: onVoiceThreadsChanged,
   openThread: voiceOpenThread,
   sender: voiceModeSender,
+  hands: voiceHands,
   launch: voiceModeLaunch,
   recordMeasures: recordVoiceMeasures,
   talks: voiceTalkStore,

@@ -1638,3 +1638,228 @@ it("copies only this conversation, with what was answered", async () => {
   h.say("u2", "Hello.");
   expect(h.mode.transcript()).toBe("You: Hello.");
 });
+
+describe("Voice Hands", () => {
+  const helper = { ...RELEASE, threadId: "hands", title: "Voice Hands" };
+  const question = { question: "Why was it ready?", threads: ["t1"] };
+  const run = { id: "right", ordinal: 2, userMessageId: "mine", status: "completed" } as const;
+  const reply = {
+    ...SAID,
+    runs: [run, { ...run, id: "other", ordinal: 3, userMessageId: "later" }],
+    messages: [
+      { ...SAID.messages[0]!, runId: "right", text: "Tests passed. token=privateValue" },
+      { ...SAID.messages[0]!, runId: "other", text: "Unrelated reply" },
+    ],
+  };
+  function withHands(source?: Promise<VoiceThreadState>) {
+    let changed = () => {};
+    let online = true;
+    let row = item(helper);
+    let state: VoiceThreadState | Promise<VoiceThreadState> = {
+      ...SAID,
+      runs: [{ ...run, status: "running" }],
+    };
+    const sends: { text: string; fresh: boolean }[] = [];
+    const h = setup(
+      {
+        hands: () => ({
+          ...helper,
+          send: async (text, fresh, mayGo) => {
+            if (!mayGo()) return { error: "cancelled" };
+            sends.push({ text, fresh });
+            return { messageId: "mine" };
+          },
+        }),
+        onThreadsChanged: (notify) => {
+          changed = notify;
+          return () => {
+            changed = () => {};
+          };
+        },
+      },
+      {
+        machines: () => [
+          {
+            environmentId: helper.environmentId,
+            label: "Host",
+            connected: online,
+            expectedOffline: false,
+          },
+        ],
+        reachable: () => [item(RELEASE), item(DOCS), row],
+        items: () => [item(RELEASE), item(DOCS), row],
+        read: async (_, id) =>
+          id === helper.threadId
+            ? state
+            : (source ?? {
+                ...SAID,
+                messages: [
+                  {
+                    ...SAID.messages[0]!,
+                    text: "early" + "x".repeat(14_000) + " password=privateValue final detail",
+                  },
+                ],
+              }),
+      },
+    );
+    return {
+      ...h,
+      sends,
+      change(next: typeof state, kind: VoiceThreadItem["kind"] = "finished") {
+        state = next;
+        row = { ...row, kind, updatedAt: "later" };
+        changed();
+      },
+      disconnect() {
+        online = false;
+        changed();
+      },
+    };
+  }
+
+  it("omits the tool without device setup, including on the phone", async () => {
+    for (const h of [setup(), phone()]) {
+      await h.start(RELEASE);
+      expect(JSON.stringify(h.wire)).not.toContain("ask_hands");
+      h.mode.stop();
+    }
+  });
+
+  it("returns before reading finishes and drops the question if the user speaks again", async () => {
+    const pending = Promise.withResolvers<VoiceThreadState>();
+    const h = withHands(pending.promise);
+    await h.start(RELEASE);
+    h.say("u", "Why is this ready?");
+    expect(await h.call("r-u", "ask_hands", question)).toMatchObject({ checking: true });
+    h.finish("r-u");
+    h.say("v", "Never mind.");
+    pending.resolve(SAID);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.sends).toHaveLength(0);
+  });
+
+  it("keeps the end of quoted thread text inside the data section", async () => {
+    const h = withHands(
+      Promise.resolve({
+        ...SAID,
+        messages: [{ ...SAID.messages[0]!, text: '"'.repeat(14_000) + " final detail" }],
+      }),
+    );
+    await h.start(RELEASE);
+    h.say("u", "Why is this ready?");
+    await h.call("r-u", "ask_hands", question);
+    const text = h.sends[0]!.text;
+    expect(text.length).toBeLessThanOrEqual(12_000);
+    expect(text).toContain("final detail");
+    expect(text).toContain('Thread "Release notes": "');
+  });
+
+  it("only accepts his current words, once, without reading a thread or following a note first", async () => {
+    const h = withHands();
+    await h.start(RELEASE);
+    expect(await h.call("stray", "ask_hands", question)).toMatchObject({ error: "not-asked" });
+    h.say("u1", "Why is this ready?");
+    await h.call("r-u1", "get_thread_status", {});
+    expect(await h.call("r-u1", "ask_hands", question)).toMatchObject({
+      error: "read-since-asked",
+    });
+    expect(h.sends).toHaveLength(0);
+    h.finish("r-u1");
+    h.say("u2", "Why is this ready?");
+    expect(
+      await h.call("r-u2", "ask_hands", { ...question, threads: ["t1", "t2"] }),
+    ).toHaveProperty("error");
+    expect(await h.call("r-u2", "ask_hands", question)).toMatchObject({ checking: true });
+    expect(await h.call("r-u2", "ask_hands", question)).toMatchObject({
+      error: "hands-busy",
+      hint: expect.any(String),
+    });
+    expect(h.sends).toHaveLength(1);
+    expect(h.sends[0]?.fresh).toBe(true);
+    const text = h.sends[0]!.text;
+    expect(text.length).toBeLessThanOrEqual(12_000);
+    expect(text).toContain("final detail");
+    expect(text).toContain("Why is this ready?");
+    expect(text).not.toMatch(/privateValue|early/u);
+    h.change(reply);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await h.call("r-u2", "ask_hands", question)).toMatchObject({ error: "already-done" });
+    h.finish("r-u2");
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(h.notes().join(" ")).toContain(question.question);
+    expect(h.notes().join(" ")).toContain("Tests passed.");
+    expect(h.notes().join(" ")).not.toMatch(/privateValue|Unrelated reply/u);
+    h.emit({ type: "response.created", response: { id: "note" } });
+    expect(await h.call("note", "take_action", GO)).toHaveProperty("error");
+    expect(await h.call("note", "ask_hands", question)).toHaveProperty("error");
+    expect(h.sent).toHaveLength(0);
+    h.finish("note");
+    await vi.advanceTimersByTimeAsync(1_000);
+    h.say("u3", "What about the other plan?");
+    await h.call("r-u3", "ask_hands", question);
+    expect(h.sends.map((s) => s.fresh)).toEqual([true, false]);
+  });
+
+  it("keeps listening, reports a slow reply once, and drops a pending read at End", async () => {
+    const h = withHands();
+    await h.start();
+    h.say("u", "Check the release notes");
+    expect(
+      JSON.stringify(await h.call("r-u", "find_threads", { description: "Voice Hands" })),
+    ).not.toContain(helper.title);
+    await h.call("r-u", "find_threads", { description: "Release notes" });
+    expect(await h.call("r-u", "ask_hands", question)).toMatchObject({ checking: true });
+    h.finish("r-u");
+    await vi.advanceTimersByTimeAsync(92_000);
+    expect(h.notes().filter((n) => n?.includes("longer"))).toHaveLength(1);
+    h.emit({ type: "response.created", response: { id: "slow" } });
+    h.emit({ type: "response.done", response: { id: "slow", status: "completed" } });
+    await vi.advanceTimersByTimeAsync(151_000);
+    expect(h.mode.running()).toBe(true);
+    expect(h.notes().filter((n) => n?.includes("longer"))).toHaveLength(1);
+    const pending = Promise.withResolvers<VoiceThreadState>();
+    h.change(pending.promise);
+    h.mode.stop();
+    await h.start(RELEASE);
+    pending.resolve(reply);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(h.notes().join(" ")).not.toContain("Tests passed");
+  });
+
+  it.each(["limited", "approval", "failed", "empty", "away"] as const)(
+    "explains %s instead of taking an unrelated answer",
+    async (kind) => {
+      const h = withHands();
+      await h.start(RELEASE);
+      h.say("u", "Why is it ready?");
+      await h.call("r-u", "ask_hands", question);
+      h.finish("r-u");
+      if (kind === "away") h.disconnect();
+      else
+        h.change(
+          {
+            ...SAID,
+            runs: [
+              {
+                ...run,
+                status: kind === "approval" ? "waiting" : kind === "empty" ? "completed" : "failed",
+              },
+            ],
+            ...(kind === "approval" ? { pending: { kind: "needs-you-in-app" as const } } : {}),
+          },
+          kind === "empty" ? "finished" : kind,
+        );
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(h.notes().join(" ")).toMatch(
+        {
+          limited: /usage limit/,
+          approval: /approval/,
+          failed: /failed/,
+          empty: /without an answer/,
+          away: /away/,
+        }[kind],
+      );
+      expect(h.notes().join(" ")).not.toContain("Ship it");
+    },
+  );
+});

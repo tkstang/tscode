@@ -13,6 +13,7 @@ import { clearVoiceMeasures, useVoiceMeasures } from "../voiceMode/voiceModeMeas
 import { voiceMode } from "../voiceMode/voiceModeController";
 import { VOICE_MODE_SHORTCUT_LABEL } from "../voiceMode/voiceModeShortcut.logic";
 import { Button } from "../ui/button";
+import { VoiceHandsSection } from "./VoiceHandsSection";
 import { SettingsPageContainer, SettingsSection } from "./settingsLayout";
 
 const inputStyle =
@@ -22,6 +23,7 @@ export function VoiceModeSettingsPanel() {
   return (
     <SettingsPageContainer>
       <KeyEndpointSection />
+      <VoiceHandsSection />
       <SkillsSection />
       <ConversationsSection />
       <MeasuresSection />

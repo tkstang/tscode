@@ -7,6 +7,7 @@ import { DoneWatches } from "./doneWatch.logic.ts";
 import { field } from "./fields.logic.ts";
 import { FeedbackOutbox, type VoiceFeedbackPlatform } from "./feedback.logic.ts";
 import { ActGate } from "./gate.logic.ts";
+import { VoiceHands, type HandsTarget } from "./hands.logic.ts";
 import type { HandleTable } from "./handles.logic.ts";
 import type { VoiceActRequest } from "./intents.logic.ts";
 import { resolveLaunchTarget, type VoiceLaunchPlatform } from "./launchTarget.ts";
@@ -119,6 +120,7 @@ export interface VoiceModePlatform {
    * only when they refer to it. Left out, voice doesn't offer it.
    */
   readonly openThread?: () => VoiceOpenThread;
+  readonly hands?: () => HandsTarget | undefined;
   readonly sender: ActSender;
   readonly launch: VoiceLaunchPlatform;
   /** False when voice's own sound reaches the microphone, as on a phone's speaker. Default true. */
@@ -247,6 +249,7 @@ export function createVoiceMode(platform: VoiceModePlatform) {
   let stopWatching: (() => void) | undefined;
   /** The live session's own, so a late read from an ended one can't speak into the next. */
   let doneWatches: DoneWatches | undefined;
+  let hands: VoiceHands | undefined;
 
   const watching = () => skillWatches.length + (doneWatches?.size ?? 0) > 0;
 
@@ -304,6 +307,8 @@ export function createVoiceMode(platform: VoiceModePlatform) {
   }
 
   function clearWatches() {
+    hands?.clear();
+    hands = undefined;
     launched.clear();
     skillWatches = [];
     doneWatches?.clear();
@@ -329,7 +334,20 @@ export function createVoiceMode(platform: VoiceModePlatform) {
     });
     sessionHandles = handles;
     doneWatches = watches;
+    const target = platform.hands?.();
+    const visible = (item: VoiceThreadItem) =>
+      item.environmentId !== target?.environmentId || item.threadId !== target.threadId;
+    if (target)
+      hands = new VoiceHands(
+        target,
+        voiceModeReads,
+        (text) => {
+          if (sessionOwner === owner) session.note(text);
+        },
+        platform.onThreadsChanged,
+      );
     return createToolHost({
+      ...(hands ? { hands, lines: () => talks.transcript() } : {}),
       acting: {
         gate: new ActGate<VoiceActRequest>(acts.forSession(owner)),
         lastUserTurn: () => session.latestUserTurn(),
@@ -338,7 +356,13 @@ export function createVoiceMode(platform: VoiceModePlatform) {
           resolveLaunchTarget(platform.launch, voiceModeReads.machines(), machine, project),
         skills: platform.skills,
       },
-      reads: voiceModeReads,
+      reads: target
+        ? {
+            ...voiceModeReads,
+            items: () => voiceModeReads.items().filter(visible),
+            reachable: () => voiceModeReads.reachable().filter(visible),
+          }
+        : voiceModeReads,
       handles,
       openThread: platform.openThread !== undefined,
       turns: () => session.turns(),

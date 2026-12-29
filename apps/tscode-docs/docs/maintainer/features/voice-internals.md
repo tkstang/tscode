@@ -286,6 +286,7 @@ never an exception.
 | `read_thread`           | yes        | yes        | A recent message in full, or a text file one names, a part at a time                                                            |
 | `get_activity`          | yes        | yes        | A recap of a time window, up to 48 hours                                                                                        |
 | `focus_thread`          | yes        | no         | Sets the default thread for reads and watches and puts its title on the panel                                                   |
+| `ask_hands`             | if set up  | if set up  | Passes a question about the named threads to a read-only helper                                                                 |
 | `watch_thread`          | yes        | yes        | Says later when the work a thread has under way stops                                                                           |
 | `get_past_conversation` | yes        | yes        | An earlier conversation on this device, this thread's own first; another is only named until Thomas says yes                    |
 | `stay_silent`           | yes        | yes        | Ends the response with nothing said and no follow-up, for words not meant for voice                                             |
@@ -452,6 +453,34 @@ failed, was stopped, or needs Thomas. It carries the thread's title and no other
 the session and end with it: **after 2 quiet minutes there is nobody left to tell,** which the model is told to
 say.
 
+### Voice Hands
+
+Only the web and desktop host supplies a helper. The device keeps machine, project, provider and thread
+IDs. The title is for display. Before each send, `voiceHands.ts` fetches the provider settings and thread
+again and requires the saved association, the project root, the exact Claude launch arguments and support
+for `freshContext`. It refuses custom commands, configuration folders and environment overrides. Setup
+uses a create-only provider mutation and the existing hidden-thread setting.
+
+T3 preapproves its own MCP tools. The Claude entry therefore denies MCP and acting tools in the launch
+settings, disables hooks, skills and permission bypass, and limits tools to Read, Glob and Grep. T3 also
+adds the shared attachments folder to the working directories, so the lock explicitly denies reads there.
+When changing Claude or its adapter, check both a new and a resumed SDK session with T3's MCP preapproval
+and a recording fake server. A normal entry must be able to send and write, and the locked one must do
+neither. Check that project files remain readable and outside files do not.
+
+The tool checks the requesting turn like an act, including just before dispatch. A name or open-thread
+lookup can supply handles. Reading thread text first requires a new turn. Each turn gets one question,
+without a confirmation. `hands.logic.ts` quotes and masks the question, six recent lines and the tail of
+each thread, sharing 12,000 characters including the instructions. Only a single-thread call's own handle
+is valid there. The first question of each call requests fresh context. Queueing gives each message its
+own run, so match its user message ID, then take the last assistant message with that run ID. A newer
+reply can belong to someone else.
+
+Waiting counts as a running tool for the idle timer. The slow notice at 90 seconds leaves the wait open.
+The answer uses the skill answer bound and arrives as quoted thread text in a note naming the question.
+The usual note rule blocks acts until new speech. Ending the session drops the listener and invalidates
+outstanding reads, leaving an answer in the helper thread.
+
 ## The key endpoint
 
 The endpoint is a route on Thomas's Switchboard server, outside this repository. A client needs only this contract:
@@ -462,7 +491,7 @@ The endpoint is a route on Thomas's Switchboard server, outside this repository.
 - **The client chooses nothing.** Model, voice and expiry are set on the server. Trying another model means
   changing
   the server.
-- **Limits:** keys per day across every voice client, 30 unless configured. Each request is counted before OpenAI
+- **Limits:** 100 keys a day shared across all voice clients. Each request is counted before OpenAI
   is asked, and given back only if OpenAI was never asked or refused outright. A lost answer, or a key that
   starts no session, still uses one up.
 - **Checks:** the `Host` must be one it knows. `Origin` is ignored, and any origin may read the answer, so the
@@ -650,8 +679,8 @@ On the speaker, with the volume up, in a real room:
 ## Testing
 
 ```sh
-(cd packages/client-runtime && vp test run src/voiceMode)   # the logic and the wiring
-(cd apps/web && vp test run src/components/voiceMode)       # web audio and one browser test
+(cd packages/tscode-shared && vp test run src/voiceMode)   # the logic and the wiring
+(cd apps/web && vp test run src/components/voiceMode src/components/settings/VoiceModeSettingsPanel.browser.test.tsx)
 vp run check apps/web/src/components/voiceMode   # from the repository root: format, lint and types
 ```
 
@@ -663,7 +692,7 @@ vp run check apps/web/src/components/voiceMode   # from the repository root: for
 - **`readTools.logic.test.ts`** covers what `read_thread` gives and refuses, on fake files. The requests in `reads.ts` have
   no test.
 - **`gate`, `acts` and `proposals`** cover when an act is allowed, sent and refused.
-- **The browser test** covers the panel staying reachable above a dialog.
+- **The browser tests** cover the panel above a dialog, helper setup, a queued send and refusal after a lock change.
 - **No automated test** covers real audio, OpenAI, how the model follows its instructions, or the worklets inside a
   browser. The next section checks the instructions by hand. The rest needs a live session: [voice.md](voice.md#updating-t3)
   lists what to check.
@@ -672,7 +701,7 @@ A live check uses Thomas's key and can act on real threads, so it needs their ag
 
 ### Asking the real model
 
-`evals/voice-mode` speaks 11 requests to the real model, with the shipped instructions, tools and gates, and made-up threads.
+`evals/voice-mode` speaks 13 requests to the real model, with the shipped instructions, tools and gates, and made-up threads.
 A fake sender and launcher only record, so nothing can reach a thread. Each answer is judged by what voice did and by facts
 planted in the threads, never by its wording. Run it by hand on a Mac before a voice release. It costs money, so CI never does.
 
@@ -687,7 +716,7 @@ node evals/voice-mode/run.ts --cap 2 --total-cap 10 --endpoint-file <file> --tok
   by the test's own high estimates, not by OpenAI. A response is asked for only if it would fit at its dearest, about $0.40 late
   in a session, with $0.10 to spare, so a run can stop that far below a cap. One whose cost OpenAI doesn't report counts in full.
 - **One paid run at a time.** After a crash, delete `ledger.json.lock` if none is running.
-- **A full run takes 9 sessions** of the key endpoint's 30 a day, which Thomas's own devices share. `--only` asks fewer,
+- **A full run takes 11 sessions** of the key endpoint's 100 a day, which Thomas's own devices share. `--only` asks fewer,
   `--repeat` asks each again. The model varies, so repeat a failure before changing an instruction for it.
 - **A known gap** is reported apart: "this one", when voice asks something back and he opens another thread before he answers
   ([voice.md](voice.md#accepted-limits)).

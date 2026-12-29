@@ -53,6 +53,23 @@ as you start to speak. On the phone it is the thread on screen. If it can't be s
 A session about one thread can also steer it, which adds your words to the work already running. A normal message
 joins that work too, unless the agent is waiting for you or can't take one yet.
 
+## Ask a longer question
+
+On the Mac, open **Settings › TS Code › Voice mode › Voice Hands**. Choose a connected machine with Claude
+and a project whose files you want it to read. Click **Set up Voice Hands**. If this connection cannot add
+the provider, copy the launch arguments shown into a separate Claude entry on that machine. Create a thread
+with that entry in the project, then choose it here.
+
+Start a call and ask why a thread chose an approach, or ask to compare two named threads. In a call about
+one thread you can ask about that thread alone. Voice handles quick questions itself. For a longer one it
+can ask the helper without waiting for your yes. Keep talking. When there's a pause, voice names the question
+and gives the answer. It checks one question at a time and tells you if it's taking a while.
+
+The hidden helper thread keeps a copy of the question, up to six recent lines of the call and the ends of
+the threads you asked about. It can read files in the chosen project. The work uses your Claude account
+separately from the voice cost shown below. **Disconnect Voice Hands** removes the link on this device.
+The thread and its history stay on the machine.
+
 ## Send a message, or start a thread
 
 Once you ask, a message or an answer goes at once, and so do settling, snoozing and marking read or unread. There is no
@@ -74,8 +91,8 @@ thread itself.
 
 ## End a session
 
-Click **End**, press Esc or ⌘⇧Space, or click the waveform again. A session also ends after 2 minutes of silence,
-or 30 minutes in all. The transcript stays in the panel, with **Copy transcript** and **Start again**, until you
+Click **End**, press Esc or ⌘⇧Space, or click the waveform again. A session also ends after 2 minutes of silence
+unless Voice Hands is still checking. The 30-minute limit always applies. A late answer stays in the helper thread. The transcript stays in the panel, with **Copy transcript** and **Start again**, until you
 close it.
 
 ## Check the time and cost

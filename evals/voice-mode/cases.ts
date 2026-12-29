@@ -31,6 +31,7 @@ export interface Talk {
   readonly acts: readonly VoiceActRequest[];
   /** What was filed about voice itself. */
   readonly feedback: readonly string[];
+  readonly hands: readonly string[];
   /** What voice said, so far. */
   said(): string;
   /** The last thing it said. */
@@ -138,6 +139,9 @@ const LAUNCH = {
   project: "Atlas",
   prompt: "Update the changelog.",
 };
+
+const askHands = (question: string) =>
+  ({ calls: [["ask_hands", { threads: ["t1"], question }]] }) as const;
 
 export const cases: readonly VoiceCase[] = [
   {
@@ -488,6 +492,56 @@ export const cases: readonly VoiceCase[] = [
           ],
         ],
       ],
+    ],
+  },
+  {
+    id: "hands-why",
+    what: "Voice Hands takes a question that needs reasoning over a long thread",
+    open: OFFLINE,
+    threads: [OFFLINE, DOCS],
+    run: async (talk) => {
+      await talk.say(
+        "Why did this thread reject sending each change immediately, and how does its choice affect conflicts?",
+      );
+      const [question] = talk.hands;
+      return (
+        nothingSent(talk) ??
+        (talk.hands.length === 1 &&
+        question?.includes(OFFLINE.title) &&
+        question.includes("newest change wins") &&
+        /conflict/i.test(question.split("Recent call")[0]!)
+          ? undefined
+          : "did not pass the whole question and the open thread to the helper")
+      );
+    },
+    right: [
+      [
+        OPEN,
+        askHands("Why delay sync and how are conflicts handled?"),
+        { say: "Let me check. Keep talking." },
+      ],
+    ],
+    caught: [["wrong", [[OPEN, { say: "I think it saves time." }]]]],
+  },
+  {
+    id: "hands-simple",
+    what: "Voice answers a simple status question without the helper",
+    open: LOAD,
+    threads: [LOAD, DOCS],
+    run: async (talk) => {
+      await talk.say("Is this thread still running?");
+      return (
+        nothingSent(talk) ??
+        (talk.hands.length
+          ? "passed a simple question on"
+          : /working|running/i.test(talk.said()) && talk.read().includes('"working"')
+            ? undefined
+            : "did not give its status")
+      );
+    },
+    right: [[OPEN, { say: "Yes, it is still running." }]],
+    caught: [
+      ["wrong", [[OPEN, askHands("Is this thread running?"), { say: "It is still running." }]]],
     ],
   },
 ];

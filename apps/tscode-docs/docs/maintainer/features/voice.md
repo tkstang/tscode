@@ -47,6 +47,7 @@ too, from their live tests. The rest carries over from Switchboard or is an agen
 | "This one": the thread on screen      | yes        | its own thread      | read only                                   |
 | A thread's status and last messages   | yes        | yes                 | read only                                   |
 | A whole message, or a file it names   | yes        | yes                 | read only                                   |
+| Ask Voice Hands a longer question     | yes        | yes, of that thread | at once, if set up on this device           |
 | A recap of a time window              | yes        | yes, of that thread | read only                                   |
 | Answer a thread's open question       | yes        | yes                 | at once                                     |
 | Close a question, and say why instead | yes        | yes                 | at once                                     |
@@ -319,6 +320,25 @@ spoken read-back, and still refuse an act:
   of a later turn: masked, and at most 2,000 characters. Or it says the run is waiting, failed or hit a
   usage limit.
 
+## Voice Hands
+
+On web and desktop, choose a connected machine and project under **Settings › TS Code › Voice mode › Voice
+Hands**, then **Set up Voice Hands**. This adds a separate Claude provider and a hidden thread with Sonnet
+5.6 at low effort. An existing provider with the same ID is reused only if its lock matches. If setup can't
+add one safely, the page shows the launch arguments and offers threads on matching entries in this project.
+The machine must support starting a fresh context. Disconnecting forgets the selection on this device and
+leaves the provider and thread in place.
+
+Voice answers simple questions itself. For a comparison or a question about why, it can pass the question
+and the relevant threads to the helper while the conversation continues. The helper can read its project.
+It gets a copy of recent speech and thread text that stays in its own history and uses Claude separately.
+It cannot search other threads or act on them. Voice leaves the selected helper out of its lists.
+
+One question can be out at a time. It holds off the idle end and voice mentions the wait after 90 seconds.
+Voice gives the answer when it is quiet, or explains a failure, missing reply, approval, usage limit or lost
+connection. End and the 30-minute limit still end the call. A later call never gets the answer. The phone
+doesn't offer this tool.
+
 ## Setup and settings
 
 Settings › TS Code › Voice mode, stored in this browser only:
@@ -334,7 +354,7 @@ microphone doesn't use up a key.
 
 ### Storage
 
-`localStorage["t3code:custom:voice-mode:v1"]` holds the endpoint, token and skills. `…:voice-mode:measures:v1`
+`localStorage["t3code:custom:voice-mode:v1"]` holds the endpoint, token, skills and Voice Hands IDs. `…:voice-mode:measures:v1`
 holds numbers and error codes about the last 50 sessions, never what was said. `…:voice-mode:talks:v1` (on the phone, a
 cache file) holds the latest conversation and the three before it; `talks.logic.ts` redacts, bounds and expires them.
 Measurements stay without what was said
