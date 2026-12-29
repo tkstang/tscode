@@ -189,4 +189,8 @@ it("passes the whole group to Edit group when Superpins hides a member", async (
   expect(request?.kind).toBe("rename");
   expect(request?.threads.map(({ id }) => id).toSorted()).toEqual(["apples", "pears"]);
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  // The view lists no drafts, so a new thread would seem to go nowhere.
+  await page.getByRole("button", { name: "Group actions for Orchard" }).click({ force: true });
+  await page.getByRole("menuitem", { name: /New thread/ }).click();
+  await expect.element(page.getByText(hidden.title, { exact: true })).toBeVisible();
 });

@@ -302,6 +302,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu({
       className={cn(
         "flex-row items-center @max-[19rem]:[&>li]:-mx-0.5",
         "[&>li]:shrink [&>li:has(>button)]:min-w-3.5 [&>li>button]:max-w-full",
+        "[&>[data-sidebar-update]>button]:aspect-square [&>[data-sidebar-update]>button]:h-auto",
         "@max-[14.5rem]:has-[[data-host-pressure]]:[&_[data-size=icon]]:max-w-[min(100%,1.5rem)]",
       )}
     >

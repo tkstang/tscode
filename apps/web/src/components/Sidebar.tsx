@@ -352,7 +352,7 @@ import { attentionIcon } from "./sidebar/attentionIcon";
 import { HatIcon } from "./sidebar/captains/CaptainsHat";
 import { MetasIcon } from "./metas/MetasIcon";
 import { resolveCaptains } from "./sidebar/captains/captains.logic";
-import { showPickedSpace, useSidebarViewStore } from "./sidebar/sidebarViewStore";
+import { returnToThreads, showPickedSpace, useSidebarViewStore } from "./sidebar/sidebarViewStore";
 // custom: other orders for the main list (tkstang/sidebar-sort)
 import {
   isOwnOrder,
@@ -2054,6 +2054,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   });
   const startThreadInProjectFolder = useStableCallback((group: SidebarProjectSnapshot) => {
     if (isMobile) setOpenMobile(false);
+    // custom: Superpins lists no drafts, so show where the new thread goes (tkstang/superpin)
+    if (superpinsOpen) returnToThreads();
     const [entry] = buildSidebarProjectPickerEntries({
       groups: [group],
       preferredProjectRef: resolveThreadActionProjectRef({
@@ -6536,6 +6538,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             }
                             onNewThread={(projectRef) => {
                               if (isMobile) setOpenMobile(false);
+                              // custom: Superpins lists no drafts (tkstang/superpin)
+                              if (superpinsOpen) returnToThreads();
                               void handleNewThread(projectRef, { group: outline.group });
                             }}
                             onEdit={(kind) => {

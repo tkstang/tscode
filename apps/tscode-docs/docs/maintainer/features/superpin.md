@@ -23,6 +23,8 @@ thread in a fixed place while its usual row still moves (dec_iahiy7oxh6tw).
 The filled pin in the sidebar footer opens the ordinary thread list with just superpins and their children.
 It follows the current Space, machines and Filters. The dot counts waiting threads across Spaces. Search
 still finds every thread. Unpinning the last superpin leaves the view open until you go back.
+Starting a thread in a group or folder goes back to the full list, since this view shows no drafts.
+An archived superpin keeps its saved key, so its open children still list here.
 As in a Space, [Pin group](pinned-only.md) pins the rows listed under the heading. Rename, New subgroup and Move act on the whole group.
 
 The `tscode` Meta records the view decisions. **Agent call** on what counts as a child. Follow the chain of

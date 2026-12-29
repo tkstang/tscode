@@ -293,7 +293,7 @@ describe("SidebarChromeFooter", () => {
     const footer = screen.container.querySelector<HTMLElement>('[data-sidebar="footer"]')!;
     const wrapper = footer.closest<HTMLElement>('[data-slot="sidebar-wrapper"]')!;
     const checkButtons = (undo: boolean) => {
-      for (const width of [208, 310, 400, 436]) {
+      for (const width of [208, 256, 310, 400, 436]) {
         wrapper.style.setProperty("--sidebar-width", `${width}px`);
         // Usage and Wrapped are intentionally hidden at 208px. Zero-width controls still have a box.
         const buttons = [...footer.querySelectorAll("button")].filter(
@@ -306,6 +306,11 @@ describe("SidebarChromeFooter", () => {
         expect(boxes[0]!.left).toBeGreaterThanOrEqual(bounds.left);
         expect(boxes.slice(1).every((box, i) => box.left >= boxes[i]!.right - 0.5)).toBe(true);
         expect(boxes.at(-1)!.right).toBeLessThanOrEqual(bounds.right);
+        for (const update of footer.querySelectorAll("[data-sidebar-update] > button")) {
+          const box = update.getBoundingClientRect();
+          // At the narrowest, a 14px button still holds an 18px icon with its border.
+          expect(Math.abs(box.width - box.height)).toBeLessThanOrEqual(4);
+        }
         if (undo) {
           expect(
             screen.getByRole("button", { name: /undo/i }).element().getBoundingClientRect().width,

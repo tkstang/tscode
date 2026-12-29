@@ -150,6 +150,7 @@ Whether to show it is `localStorage["tkstang:reply-asks:shown"]` (`"false"`, abs
 ## Known gaps
 
 - Clicking to approve records no message, so the report can keep its mark until its next reply.
+- A plain request above the list isn't detected, so the report can clear without an answer to it.
 - A report can clear too early if two machines' clocks differ by a few seconds, a queued message is promoted
   after the report or a disconnected machine's cached thread looks answered. The asking thread still lists
   in **Needs you** when it has an open request.
