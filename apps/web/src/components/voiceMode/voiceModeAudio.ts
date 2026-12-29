@@ -27,6 +27,12 @@ const PROCESSING: MediaTrackConstraints = {
   autoGainControl: true,
 };
 
+export async function voiceMicrophone(signal: AbortSignal): Promise<MediaStream> {
+  const device = await chooseRecordingMicrophone();
+  signal.throwIfAborted();
+  return requestMicrophone(device, signal, PROCESSING);
+}
+
 /** Opens the microphone (the chosen one, as dictation uses) and both worklets. */
 export async function startVoiceAudio(options: AudioOptions): Promise<VoiceAudio> {
   const { signal } = options;
@@ -47,7 +53,7 @@ export async function startVoiceAudio(options: AudioOptions): Promise<VoiceAudio
   offs.push(() => signal.removeEventListener("abort", onAbort));
   try {
     signal.throwIfAborted();
-    stream = await requestMicrophone(await chooseRecordingMicrophone(), signal, PROCESSING);
+    stream = await voiceMicrophone(signal);
     signal.throwIfAborted();
     const audio = new AudioContext();
     context = audio;

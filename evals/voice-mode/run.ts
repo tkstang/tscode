@@ -51,7 +51,7 @@ const HELP = `Speaks ${cases.length} requests to voice about made-up threads, an
       The real model. It costs money, so it needs a cap for this run and one for all runs in
       ~/.local/state/t3-voice-eval/ledger.json together. The caps use this test's own high estimates.
       The endpoint file holds the key service address without /voice/session-key. All devices
-      share its 30 sessions a day. Results go in a new folder in evals/runs/voice-mode.
+      share its 100 sessions a day. Results go in a new folder in evals/runs/voice-mode.
 
   --only <id,id>   only these: ${cases.map(({ id }) => id).join(", ")}
   --repeat <n>     each one n times`;
@@ -401,6 +401,7 @@ async function runSession(
   let open: MadeUpThread | undefined;
   let acts: VoiceActRequest[] = [];
   let feedback: string[] = [];
+  let hands: string[] = [];
   let said: string[] = [];
   let question: string | undefined;
   let heard: string[] = [];
@@ -532,6 +533,17 @@ async function runSession(
     },
     microphoneDenied: () => false,
     reads: () => madeUpReads(() => threads),
+    hands: () => ({
+      environmentId: STUDIO.environmentId,
+      threadId: "helper",
+      send: async (buildMessage, mayGo) => {
+        const text = await buildMessage();
+        if (!mayGo()) return { error: "cancelled" };
+        hands.push(text);
+        log("ASKED", text);
+        return { messageId: "question" };
+      },
+    }),
     onThreadsChanged: () => () => {},
     openThread: () =>
       open === undefined ? "nothing" : { environmentId: STUDIO.environmentId, threadId: open.id },
@@ -637,6 +649,7 @@ async function runSession(
     let lines = 0;
     return {
       acts,
+      hands,
       feedback,
       said: () => said.join(" "),
       lastSaid: () => said.at(-1) ?? "",
@@ -701,6 +714,7 @@ async function runSession(
       acts = [];
       question = undefined;
       feedback = [];
+      hands = [];
       said = [];
       heard = [];
       read = [];
@@ -903,7 +917,7 @@ async function paidRun(
     `${asked.length * repeat} requests to ${service.model} in ${sessions.length} sessions, for at most $${budget.cap.toFixed(2)}. Spent by this test so far: $${ledger.total.toFixed(2)}.`,
   );
   console.log(
-    `The key endpoint allows 30 sessions a day for all devices. This test has used ${ledger.sessionsToday()} today.`,
+    `The key endpoint allows 100 sessions a day for all devices. This test has used ${ledger.sessionsToday()} today.`,
   );
   const counted: Service = {
     ...service,

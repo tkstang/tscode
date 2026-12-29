@@ -89,7 +89,14 @@ export type VoiceStateName =
   | "unavailable";
 
 /** Why a session can't run (§1); the key endpoint's codes come from `keyEndpoint.logic.ts`. */
-export type VoiceUnavailableCode = VoiceKeyFailure | "voice-socket-failed" | "microphone-denied";
+export type VoiceUnavailableCode =
+  | VoiceKeyFailure
+  | "voice-socket-failed"
+  | "microphone-denied"
+  | "voice-only-busy"
+  | "voice-only-missing"
+  | "voice-only-unavailable"
+  | "voice-audio-failed";
 
 /** Why a session ended. */
 export type VoiceEndReason =
@@ -484,11 +491,12 @@ export class VoiceSession {
    * One session per installation: a second start while one runs is
    * refused and leaves it alone.
    */
-  async start(): Promise<VoiceStartResult> {
+  async start(background?: string): Promise<VoiceStartResult> {
     if (this.#live !== undefined) {
       return { ok: false, code: "voice-session-limit", state: this.#view };
     }
     const live = new Live(this.#options.tools, DEFAULT_REALTIME_MODEL, this.#now());
+    if (background) live.notes.push(background);
     this.#live = live;
     this.#observe({ type: "started" });
     let stepAt = this.#now();
@@ -1054,6 +1062,12 @@ export class VoiceSession {
     if (this.#live !== live) {
       return;
     }
+    this.#appendNotes(live);
+    this.#requestResponse(live, live.lastTurn?.id);
+    this.#derive(live);
+  }
+
+  #appendNotes(live: Live): void {
     // The model may act on what a note says; only a new turn of Thomas's can prompt an act again.
     for (const turn of live.turns) turn.notedSince = true;
     live.notedAt = this.#now();
@@ -1069,8 +1083,6 @@ export class VoiceSession {
         },
       });
     }
-    this.#requestResponse(live, live.lastTurn?.id);
-    this.#derive(live);
   }
 
   #ready(live: Live): void {
@@ -1089,6 +1101,8 @@ export class VoiceSession {
       ),
     );
     this.#armIdle(live, this.#options.idleMs ?? IDLE_END_MS);
+    // A switch carries no user turn. The tool-free greeting is the only response.
+    if (live.notes.length) this.#appendNotes(live);
     live.greet = true;
     this.#derive(live);
     live.settle?.();
@@ -1525,6 +1539,7 @@ export class VoiceSession {
   #busy(live: Live): boolean {
     return (
       live.pendingCalls > 0 ||
+      live.notes.length > 0 ||
       live.tools.running() ||
       [...live.responses.values()].some((track) => !track.done) ||
       [...live.outputs.values()].some((item) => !item.finished)

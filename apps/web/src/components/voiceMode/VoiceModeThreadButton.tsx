@@ -5,7 +5,7 @@ import { AudioWaveformIcon } from "lucide-react";
 
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { useVoiceMode, voiceActive, voiceMode, voiceModeRunning } from "./voiceModeController";
+import { useVoiceMode, voiceActive, voiceMode } from "./voiceModeController";
 import { threadItemKey } from "@tscode/shared/voice-mode/voiceReads.logic";
 
 export function VoiceModeThreadButton(props: {
@@ -14,10 +14,13 @@ export function VoiceModeThreadButton(props: {
   readonly title: string;
 }) {
   const { state, about } = useVoiceMode();
-  const here =
-    (voiceActive(state) || state.state === "connecting") &&
-    about?.key === threadItemKey(props.environmentId, props.threadId);
-  const label = here ? "End voice about this thread" : "Talk about this thread";
+  const running = voiceActive(state);
+  const here = running && about?.key === threadItemKey(props.environmentId, props.threadId);
+  const label = here
+    ? "End voice about this thread"
+    : running
+      ? "A voice session is already running"
+      : "Talk about this thread";
   return (
     <SharedTooltipTrigger
       render={
@@ -29,20 +32,18 @@ export function VoiceModeThreadButton(props: {
           aria-pressed={here}
           className="shrink-0"
           onPointerDown={(event) => event.preventDefault()}
-          onClick={() => {
-            if (here) voiceMode.stop("button");
-            else if (!voiceModeRunning())
-              voiceMode.start({
-                environmentId: props.environmentId,
-                threadId: props.threadId,
-                title: props.title,
-              });
-          }}
+          onClick={() => voiceMode.tap(props)}
         >
           <AudioWaveformIcon />
         </Button>
       }
-      label={voiceModeRunning() && !here ? "A voice session is already running" : label}
+      label={
+        !voiceMode.canSwitch
+          ? label
+          : running && !here
+            ? "One tap leaves the call alone · Double-tap to switch modes"
+            : `${label} · ${running ? "Double-tap to switch" : "Double-tap for voice only"}`
+      }
     />
   );
 }

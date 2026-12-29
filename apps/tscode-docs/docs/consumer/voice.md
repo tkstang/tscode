@@ -30,9 +30,28 @@ access the first time.
 
 Wait for **Listening**, then speak. Only one session runs at a time.
 
-## Ask for something
+## Talk through one thread on a Mac
 
-In either kind of session you can say things like:
+Double-click either waveform or press **⌘⇧Space** twice quickly to start **Voice only**. It uses your ChatGPT
+plan and the same voice token. A single click or shortcut waits 300 ms for the second tap, then
+starts **Full voice** or ends the call. Press Esc to cancel a pending tap. A single click on another
+thread's waveform leaves the call alone. Double-click there to switch modes on the original thread.
+
+Voice only gets the open thread's title and the end of its messages once, up to 3,000 characters in all.
+To talk about a hidden thread, use its own waveform. The sidebar and shortcut skip hidden threads.
+Wait for the greeting. Voice names the thread or says it has no thread notes. Either way you can
+talk and ask for advice. Voice only can't look up more, send a message or change anything.
+
+To act, click **Switch to full voice** or double-tap again, then say what you want done. The new call gets
+the last few lines for context. You have to ask again before full voice can act. If you started from the
+sidebar or shortcut, full voice can check all your threads. If you started on a thread's waveform,
+full voice stays on that thread. Switch back the same way. Voice only picks up the last thread you
+discussed, even if you've opened another one. Each switch starts another session and keeps your
+microphone muted if you muted it.
+
+## Ask for something in full voice
+
+In either kind of full voice session you can say things like:
 
 - "What's the status of this one?"
 - "Catch me up on today." Recaps go back up to 48 hours.
@@ -52,6 +71,27 @@ as you start to speak. On the phone it is the thread on screen. If it can't be s
 
 A session about one thread can also steer it, which adds your words to the work already running. A normal message
 joins that work too, unless the agent is waiting for you or can't take one yet.
+
+## Ask a longer question
+
+On the Mac, open **Settings › TS Code › Voice mode › Voice Hands**. Choose a connected machine with Claude
+and a project whose files you want it to read. Click **Set up Voice Hands**. If this connection cannot add
+the provider, copy the launch arguments shown into a separate Claude entry on that machine. Create a thread
+with that entry in the project, then choose it here.
+
+Start a call and ask why a thread chose an approach, or ask to compare two named threads. In a call about
+one thread you can ask about that thread alone. Voice handles quick questions itself. For a longer one it
+can ask the helper without waiting for your yes. Keep talking. When there's a pause, voice names the question
+and gives the answer. It checks one question at a time. If the machine disconnects, voice keeps waiting.
+After 90 seconds it tells you how things stand. After four minutes it stops waiting and you can ask again.
+
+The hidden helper thread keeps a copy of the question, up to six recent lines of the call and the ends of
+the threads you asked about. It can read all files in the chosen project except files whose names start
+with `.env` and files in `attachments` folders. The work uses your Claude account
+separately from the voice cost shown below. Each question starts fresh. Forgetting conversations in voice
+settings stops the call's lines going to the helper. What it already received stays in its thread.
+
+**Disconnect Voice Hands** turns the helper off on this device. The thread and its history stay on the machine.
 
 ## Send a message, or start a thread
 
@@ -74,17 +114,17 @@ thread itself.
 
 ## End a session
 
-Click **End**, press Esc or ⌘⇧Space, or click the waveform again. A session also ends after 2 minutes of silence,
-or 30 minutes in all. The transcript stays in the panel, with **Copy transcript** and **Start again**, until you
+Click **End**, press Esc or ⌘⇧Space, or click the waveform again. A session also ends after 2 minutes of silence
+unless Voice Hands is still checking. The 30-minute limit always applies. A late answer stays in the helper thread. The transcript stays in the panel, with **Copy transcript** and **Start again**, until you
 close it.
 
 ## Check the time and cost
 
-The panel shows how long the session has run and an estimate of its cost in dollars, and keeps both after you end
-it. The service that issues voice keys can also set a daily limit. If you reach it, the panel says
+The panel shows how long the session has run. Full voice also shows its estimated cost in dollars.
+Voice only uses the ChatGPT plan and shares the daily session limit with full voice. If you reach it, the panel says
 **Today's voice limit is reached**.
 
-To compare sessions, open **Settings › TS Code › Voice mode** and look under **Recent sessions**. It lists your last
+To compare full voice sessions, open **Settings › TS Code › Voice mode** and look under **Recent sessions**. It lists your last
 five, with each one's length, estimated cost, and how long voice usually took to start answering: **Reply** when it
 answered directly, and **Reply after a tool** when it had to look something up or do something first. A session is
 added when it ends.

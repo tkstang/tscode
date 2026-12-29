@@ -14,7 +14,43 @@ Checked against `tkstang/custom-6683` at 43818c19d0 (2026-12-24), then updated f
 wrong updates this page in the same commit. The shared files are in `packages/tscode-shared/src/voiceMode/`, and the web
 client's own (`voiceMode*.ts`, the worklets, the panel) in `apps/web/src/components/voiceMode/`.
 
-## The shape of it
+## Voice only
+
+On the Mac, `voiceModeController.ts` supplies a second call adapter, `voiceOnly.ts`. All other clients
+keep the ordinary single tap. Both calls use the same microphone choice, panel, session limits and
+`VoiceTalks` store. The adapter gets a note and caption and state callbacks. It has no tool host, sender,
+feedback outbox or thread controls.
+
+- The page opens a WebRTC peer with the microphone and an ordered `oai-events` data channel. It posts
+  only `{v: 1, sdp: offer}` to `<endpoint>/voice/live-call` with the saved bearer token. Switchboard
+  sets up a ChatGPT-plan call and returns `{v: 1, sdp: answer}`. The page plays the remote audio track.
+  The route is experimental. A 404 means it isn't installed and a 502 means setup failed. Only a 503
+  with `code: busy` gets one retry, after two seconds with the same offer, unless the call ended.
+- On `session.started`, the page sends up to 3,000 characters in 500-character `session.context.append`
+  pieces. Only the masked title, latest user and assistant prose and any switch note go in. The thread
+  comes from the composer or the thread open at the double tap. Home only runs its filters during a call.
+  Start connecting, then wait up to five seconds for the first filtered list before looking up that key in
+  `items()`. On timeout, leave the thread out. Using `reachable()` here would leak hidden threads.
+  Set the channel to `commentary` on every piece. Omitting it can make voice read thread text aloud.
+  After 300 ms, send one `speakable` request for a short greeting naming the thread or saying there
+  are no thread notes. Its audio and caption arrive like any other reply.
+- Every `delegation.created` gets the same `delegation.context.append` with the item's ID. It asks the
+  model to give advice with a reason, acknowledge missing facts or explain how to switch for an action.
+- Each speaker can start before the other's `turn.done`. Keep one unfinished line per speaker from
+  `input_transcript.added` and `output_transcript.added`, replace it with the final transcript, and
+  keep unfinished lines on exit. Captions are masked and clipped before display
+  and Copy. Each update resets the quiet timer. A disconnected peer gets eight seconds to recover.
+  A failed or closed peer ends the call immediately. Ending sends `session.close` if
+  possible and releases the microphone, peer and playback even on failure.
+- Switching closes the old call first. `unforgotten()` checks whether another window forgot it.
+  Ending or starting a call during that check cancels the switch. Keep the latest 1,000 masked characters
+  across switches, including silent calls. Forgetting clears those lines and cancels a switch still connecting.
+  Retry reuses the handover only if the switch never connected. After a drop, it includes the latest
+  words, topic and mute state. A fresh start clears the lines and topic. Full voice keeps its original scope.
+  A thread named in the background doesn't limit the tools it offers. Full voice appends a system note
+  before its tool-free greeting, with no user turn to authorize an act. Only a new spoken turn can do that.
+
+## The shape of full voice
 
 Voice is a client feature. The page holds the conversation with OpenAI itself, runs the tools itself, and acts on
 threads with the same commands T3's own buttons use. No T3 server knows voice exists.
@@ -107,7 +143,8 @@ call is heard. Muting stops them.
 
 - **By Thomas:** End, Esc, the waveform or ⌘⇧Space.
 - **By itself:** 2 minutes with nothing happening, or 30 minutes in all. Activity is any server event, playback
-  moving on, or a tool result; a running tool, an unfinished response or audio still playing holds the end off.
+  moving on, or a tool result. A running tool, a note waiting for quiet, an unfinished response or audio
+  still playing holds the end off.
   Speech counts when it starts and stops, so one unbroken stretch of over 2 minutes could end the session.
 - **A launched skill doesn't hold the session open.** If Thomas stays quiet while it runs for more than 2
   minutes, the session ends and the result is never read out.
@@ -286,6 +323,7 @@ never an exception.
 | `read_thread`           | yes        | yes        | A recent message in full, or a text file one names, a part at a time                                                            |
 | `get_activity`          | yes        | yes        | A recap of a time window, up to 48 hours                                                                                        |
 | `focus_thread`          | yes        | no         | Sets the default thread for reads and watches and puts its title on the panel                                                   |
+| `ask_hands`             | if set up  | if set up  | Passes a question about the named threads to a read-only helper                                                                 |
 | `watch_thread`          | yes        | yes        | Says later when the work a thread has under way stops                                                                           |
 | `get_past_conversation` | yes        | yes        | An earlier conversation on this device, this thread's own first; another is only named until Thomas says yes                    |
 | `stay_silent`           | yes        | yes        | Ends the response with nothing said and no follow-up, for words not meant for voice                                             |
@@ -452,6 +490,40 @@ failed, was stopped, or needs Thomas. It carries the thread's title and no other
 the session and end with it: **after 2 quiet minutes there is nobody left to tell,** which the model is told to
 say.
 
+### Voice Hands
+
+Only the web and desktop host supplies a helper. The device keeps machine, project, provider and thread
+IDs. The title is for display. Before each send, `voiceHands.ts` fetches the provider settings and thread
+again and requires the saved association, the project root, the exact Claude launch arguments and support
+for `freshContext`. It refuses custom commands, configuration folders and environment overrides. Setup
+uses a create-only provider mutation and the existing hidden-thread setting.
+
+T3 preapproves its own MCP tools. The Claude entry therefore denies MCP and acting tools in the launch
+settings, disables hooks, skills and permission bypass, and limits tools to Read, Glob and Grep. T3 also
+adds the shared attachments folder to the working directories, so the lock explicitly denies reads there.
+It also denies reads of `.env*` files inside the project. Check that Read, Grep and an `@.env` mention
+cannot return their contents.
+When changing Claude or its adapter, check both a new and a resumed SDK session with T3's MCP preapproval
+and a recording fake server. A normal entry must be able to send and write, and the locked one must do
+neither. Check that project files remain readable and outside files do not.
+
+The tool checks the requesting turn when it accepts the question, so the user can keep talking while
+voice gathers the text. It accepts one question per spoken turn without confirmation. A read can precede
+the question because the helper cannot act. The echo and note guards still apply. In a single-thread
+call only that thread's handle is valid.
+
+Every question requests fresh context so another call or window cannot supply its history. Just before
+sending, `hands.logic.ts` gets the last six lines through `talks.unforgotten()`. It masks and quotes them,
+the question and each thread's tail within 12,000 characters including instructions. Queueing gives each
+message its own run. Match its user message ID, then take the last assistant message with that run ID.
+
+A disconnect after dispatch pauses reads until the machine returns. At 90 seconds voice reports a slow
+answer or an absent machine. At four minutes it releases the slot and ignores later results. Both a
+pending question and a note waiting for quiet count as busy for the idle timer.
+The answer uses the skill answer bound and arrives as quoted thread text in a note naming the question.
+The usual note rule blocks acts until new speech. Ending the session drops the listener and invalidates
+outstanding reads, leaving an answer in the helper thread.
+
 ## The key endpoint
 
 The endpoint is a route on Thomas's Switchboard server, outside this repository. A client needs only this contract:
@@ -462,7 +534,7 @@ The endpoint is a route on Thomas's Switchboard server, outside this repository.
 - **The client chooses nothing.** Model, voice and expiry are set on the server. Trying another model means
   changing
   the server.
-- **Limits:** keys per day across every voice client, 30 unless configured. Each request is counted before OpenAI
+- **Limits:** 100 sessions a day shared by both modes across devices. Each request is counted before OpenAI
   is asked, and given back only if OpenAI was never asked or refused outright. A lost answer, or a key that
   starts no session, still uses one up.
 - **Checks:** the `Host` must be one it knows. `Origin` is ignored, and any origin may read the answer, so the
@@ -650,8 +722,8 @@ On the speaker, with the volume up, in a real room:
 ## Testing
 
 ```sh
-(cd packages/client-runtime && vp test run src/voiceMode)   # the logic and the wiring
-(cd apps/web && vp test run src/components/voiceMode)       # web audio and one browser test
+(cd packages/tscode-shared && vp test run src/voiceMode)   # the logic and the wiring
+(cd apps/web && vp test run src/components/voiceMode src/components/settings/VoiceModeSettingsPanel.browser.test.tsx)   # web audio, fake WebRTC, the panel and the settings
 vp run check apps/web/src/components/voiceMode   # from the repository root: format, lint and types
 ```
 
@@ -663,7 +735,9 @@ vp run check apps/web/src/components/voiceMode   # from the repository root: for
 - **`readTools.logic.test.ts`** covers what `read_thread` gives and refuses, on fake files. The requests in `reads.ts` have
   no test.
 - **`gate`, `acts` and `proposals`** cover when an act is allowed, sent and refused.
-- **The browser test** covers the panel staying reachable above a dialog.
+- **The browser tests** cover the panel above a dialog, switching from voice only to full voice, helper setup, a queued send and refusal after a lock change.
+- **Voice only** uses a fake peer and route. Check the real handshake, greeting, microphone, echo and
+  switching in the Mac app before release.
 - **No automated test** covers real audio, OpenAI, how the model follows its instructions, or the worklets inside a
   browser. The next section checks the instructions by hand. The rest needs a live session: [voice.md](voice.md#updating-t3)
   lists what to check.
@@ -672,7 +746,7 @@ A live check uses Thomas's key and can act on real threads, so it needs their ag
 
 ### Asking the real model
 
-`evals/voice-mode` speaks 11 requests to the real model, with the shipped instructions, tools and gates, and made-up threads.
+`evals/voice-mode` speaks 13 requests to the real model, with the shipped instructions, tools and gates, and made-up threads.
 A fake sender and launcher only record, so nothing can reach a thread. Each answer is judged by what voice did and by facts
 planted in the threads, never by its wording. Run it by hand on a Mac before a voice release. It costs money, so CI never does.
 
@@ -687,7 +761,7 @@ node evals/voice-mode/run.ts --cap 2 --total-cap 10 --endpoint-file <file> --tok
   by the test's own high estimates, not by OpenAI. A response is asked for only if it would fit at its dearest, about $0.40 late
   in a session, with $0.10 to spare, so a run can stop that far below a cap. One whose cost OpenAI doesn't report counts in full.
 - **One paid run at a time.** After a crash, delete `ledger.json.lock` if none is running.
-- **A full run takes 9 sessions** of the key endpoint's 30 a day, which Thomas's own devices share. `--only` asks fewer,
+- **A full run takes 11 sessions** of the shared 100 a day. `--only` asks fewer,
   `--repeat` asks each again. The model varies, so repeat a failure before changing an instruction for it.
 - **A known gap** is reported apart: "this one", when voice asks something back and he opens another thread before he answers
   ([voice.md](voice.md#accepted-limits)).
@@ -705,7 +779,7 @@ Voice writes no log. [Measurements](#measurements) show times and error codes, n
 transcript and act list are the only record of that, and closing the panel or starting
 again drops the captions (voice can still look the conversation up). Copy first: it gives up to 200 captions, more than the
 card shows, then this conversation's acts still on the card and how each ended, and the codes of what was refused. After a
-dropped connection the Mac shows the acts but neither captions nor Copy; the phone still shows all three.
+dropped connection the Mac keeps the captions and Copy alongside the acts.
 
 | Symptom                                      | Likely cause                                                                                                                                                                                                                                         | Look at                                                 |
 | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |

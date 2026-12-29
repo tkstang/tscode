@@ -76,7 +76,7 @@ export function VoiceModeShortcut() {
         onKeyDown: (event) => {
           if (!isVoiceModeShortcut(event, isMac) || boundElsewhere(event)) return false;
           event.preventDefault();
-          voiceMode.toggle();
+          voiceMode.tap();
         },
       },
     );
@@ -89,7 +89,7 @@ export function VoiceModeShortcut() {
         capture: true,
         when: (event) =>
           event.key === "Escape" &&
-          voiceModeRunning() &&
+          (voiceModeRunning() || voiceMode.pendingTap()) &&
           !event.isComposing &&
           !isInsideKeybindingCapture(event.target) &&
           !overlayOwnsKeys(event, view) &&
@@ -102,7 +102,9 @@ export function VoiceModeShortcut() {
         },
       },
     );
+    view.addEventListener("pagehide", voiceMode.cancelTap);
     return () => {
+      view.removeEventListener("pagehide", voiceMode.cancelTap);
       toggle();
       escape();
     };

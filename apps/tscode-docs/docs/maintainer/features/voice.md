@@ -38,7 +38,26 @@ too, from their live tests. The rest carries over from Switchboard or is an agen
   tools, and if he speaks before it starts he is answered instead.
 - A session ends by itself after 2 minutes idle or 30 minutes in all. Only one runs at a time.
 
-## What you can say
+## Voice only on the Mac
+
+A double tap on either waveform or ⌘⇧Space starts **Voice only** on the ChatGPT plan. Both gestures wait
+300 ms for a second tap. The sidebar and shortcut count together. Taps on different threads count separately.
+Esc cancels the wait. The panel names the mode.
+
+The call takes one masked note about the thread it started on, otherwise the one open in the main window
+or Home Inbox. The open thread must be on the list after Home applies its filters. The thread's own
+waveform chooses it explicitly, even when hidden. Voice only has no tools and can't look anything
+else up or change a thread. Both modes share the local history, endpoint, token and daily limit.
+Only full voice uses a session key and records dollar estimates.
+
+Double-tap again or use the panel switch to end one call and start the other. Mute carries over.
+Voice only returns to the last thread discussed, falling back to the listed open one.
+Full voice covers everything unless the first call started on a thread's own waveform.
+The last lines carry across switches and retries as background until forgotten or a fresh start.
+Full voice needs a fresh spoken request before it can act.
+[Voice only inside](voice-internals.md#voice-only) explains the connection and the handover.
+
+## What you can say in full voice
 
 | Ask for                               | Everything | One thread          | When it is sent                             |
 | ------------------------------------- | ---------- | ------------------- | ------------------------------------------- |
@@ -47,6 +66,7 @@ too, from their live tests. The rest carries over from Switchboard or is an agen
 | "This one": the thread on screen      | yes        | its own thread      | read only                                   |
 | A thread's status and last messages   | yes        | yes                 | read only                                   |
 | A whole message, or a file it names   | yes        | yes                 | read only                                   |
+| Ask Voice Hands a longer question     | yes        | yes, of that thread | at once, if set up on this device           |
 | A recap of a time window              | yes        | yes, of that thread | read only                                   |
 | Answer a thread's open question       | yes        | yes                 | at once                                     |
 | Close a question, and say why instead | yes        | yes                 | at once                                     |
@@ -113,7 +133,7 @@ too, from their live tests. The rest carries over from Switchboard or is an agen
   wasn't sent, to copy or forget.
 - **A subagent's request shows on the thread it works for,** as in the Inbox. Voice names the subagent and
   the kind of approval (a command, a file change), never the command itself; approving stays in the app.
-- **A dropped call can be picked up.** Voice starts each conversation fresh. When Thomas refers to an earlier
+- **A dropped call can be picked up.** Except when switching modes, voice starts each conversation fresh. When Thomas refers to an earlier
   one or says he was cut off, it looks it up with `get_past_conversation`; it never does so unasked
   (2026-12-25). Each device keeps its last few conversations, redacted, as they happen:
   this browser's storage, or a file on the phone that isn't backed up. After a week they are deleted the next time
@@ -125,15 +145,16 @@ too, from their live tests. The rest carries over from Switchboard or is an agen
   other, only in a later turn than the one it was named in, and the page enforces that. With several named, voice has to
   say which. An offer lapses when the session moves to another thread. Whether he said yes is
   the model's reading. Nothing comes back if he speaks again, the session moves to another thread or that call goes on
-  in another window first. A session about everything that hasn't narrowed reads the latest. A call that moved between
-  threads counts as about the last one.
+  in another window first. A session about everything that hasn't narrowed reads the latest. If voice tried to
+  identify the open thread and couldn't, it asks before reading any earlier call until it finds a thread.
+  A call that moved between threads counts as about the last one.
 - **Voice can file feedback about itself** (`submit_voice_feedback`, Thomas, 2026-12-26) with the transcript and the codes
   of what it refused. It only files a report, so unlike an act it still goes when he has gone on talking or a sound came after. It
   goes once for each thing he said, and not after a system note or thread text that needs his next words: after a note, after reading a
   whole message, a file or an earlier conversation, or after reading a thread's status on the phone, it needs his next words first, as
   acts do. It goes to the Switchboard owner's `/voice/feedback` with the voice token, never through the act gate, so
   it works when sending doesn't. Unsent feedback stays on the
-  device for up to 30 days and goes when voice next starts, only to the endpoint it was meant for. Forget removes
+  device for up to 30 days and goes when full voice next starts, only to the endpoint it was meant for. Forget removes
   the conversations from it. Two windows sending at once, or an
   answer lost on the way back, can file a report twice; the owner gives each its own ID and ignores ours. Copy on the voice card, on the phone and the Mac, gives the same to paste.
 - **An option can be said short,** by how its label begins when only one does. Words beyond the label are refused, since
@@ -319,11 +340,33 @@ spoken read-back, and still refuse an act:
   of a later turn: masked, and at most 2,000 characters. Or it says the run is waiting, failed or hit a
   usage limit.
 
+## Voice Hands
+
+On web and desktop, choose a connected machine and project under **Settings › TS Code › Voice mode › Voice
+Hands**, then **Set up Voice Hands**. This adds a separate Claude provider and a hidden thread with Sonnet
+5.6 at low effort. An existing provider with the same ID is reused only if its lock matches. If setup can't
+add one safely, the page shows the launch arguments and offers threads on matching entries in this project.
+The machine must support a fresh context for every question. Disconnecting disables the helper on this device.
+
+Voice answers simple questions itself. For a comparison or a question about why, it can pass the question
+and the relevant threads to the helper while the conversation continues. The helper can read its project.
+It gets a copy of recent speech and thread text that stays in its own history and uses Claude separately.
+Forgetting conversations stops further transcript sharing for the call. It leaves copies already sent in
+the helper thread. The helper cannot search other threads or act on them. Voice leaves it out of its lists.
+The Mac marks its finished replies read and skips completion notifications.
+
+One question can be out at a time. Voice says at once when the machine is away before sending. A disconnect
+after sending leaves the question open. After 90 seconds voice says whether the machine is away or the
+answer is slow. At four minutes it reports no answer and stops waiting. Until then voice gives the answer
+when it is quiet, or explains a failure, missing reply, approval or usage limit. The wait and any queued
+note hold off the idle end. End and the 30-minute limit still end the call. A later call never gets the
+answer. The phone doesn't offer this tool.
+
 ## Setup and settings
 
 Settings › TS Code › Voice mode, stored in this browser only:
 
-- **Endpoint URL and voice token.** The endpoint is a route on the Switchboard server. For each session it
+- **Endpoint URL and voice token.** The endpoint is a route on the Switchboard server. For each full voice session it
   takes the token and returns an OpenAI key that must be used within 60 seconds (V1), so the page never
   holds the real key. A leaked token can still spend on Thomas's bill, up to a daily limit, until revoked.
 - **The token is never shown again** once saved, never logged and never written elsewhere.
@@ -334,7 +377,7 @@ microphone doesn't use up a key.
 
 ### Storage
 
-`localStorage["t3code:custom:voice-mode:v1"]` holds the endpoint, token and skills. `…:voice-mode:measures:v1`
+`localStorage["t3code:custom:voice-mode:v1"]` holds the endpoint, token, skills and Voice Hands IDs. `…:voice-mode:measures:v1`
 holds numbers and error codes about the last 50 sessions, never what was said. `…:voice-mode:talks:v1` (on the phone, a
 cache file) holds the latest conversation and the three before it; `talks.logic.ts` redacts, bounds and expires them.
 Measurements stay without what was said
@@ -345,7 +388,7 @@ results and audio stay in memory.
 
 The short version. [voice-internals.md](voice-internals.md) has the detail.
 
-- **Connection.** The page opens a WebSocket to `wss://api.openai.com/v1/realtime`, with the key in a
+- **Full voice connection.** The page opens a WebSocket to `wss://api.openai.com/v1/realtime`, with the key in a
   subprotocol, and sends and plays raw 24 kHz PCM16 itself (V2). That way the page's own clocks say when
   the assistant was audible. Echo cancellation, noise suppression and auto gain are requested.
 - **Timing errs strict.** Speech is dated by the audio clock less the microphone's latency, and playback
@@ -409,6 +452,9 @@ Upstream and shared files it edits:
   `routes/_chat.settings.voice-mode.tsx`.
 
 Checks after a T3 update:
+
+- On a Mac, double-tap a waveform, listen for the thread title and ask for an action. Check that nothing
+  changes. Switch to full voice and check that it waits for a new spoken request.
 
 - The waveform sits right of Home, after the Captains hat when there is one. Clicking it, or ⌘⇧Space, also
   in Settings and a Space window, shows "Connecting…"; again ends it.

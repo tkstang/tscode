@@ -161,14 +161,14 @@ export class VoiceTalks {
       .map((line) => `${line.role === "user" ? "You" : "Voice"}: ${line.text}`);
   }
 
-  /** `transcript`, or nothing once Thomas has had this conversation forgotten. */
-  async unforgotten(): Promise<string[]> {
+  /** An empty call can still carry earlier lines. Forgetting must drop them too. */
+  async unforgotten(): Promise<string[] | undefined> {
     const startedAt = this.#startedAt;
     const kept = await this.#inTurn(() => this.#load());
     return startedAt === undefined ||
       kept === undefined ||
       (kept.forgottenAt !== undefined && startedAt <= kept.forgottenAt)
-      ? []
+      ? undefined
       : this.transcript();
   }
 
