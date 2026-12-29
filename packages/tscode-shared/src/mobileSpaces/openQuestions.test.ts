@@ -65,6 +65,9 @@ it("reads Switchboard's list field by field, and drops only what it can't use", 
     ],
   })!;
   expect(list.truncated).toBe(true);
+  expect(
+    parseQuestions({ v: 1, questions: [raw("other-kind", { kind: "guess" })] })?.truncated,
+  ).toBe(true);
   expect(list.questions).toMatchObject([
     {
       id: "full",

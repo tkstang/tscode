@@ -1,6 +1,6 @@
 import { isThreadAwaitingUser } from "@t3tools/client-runtime/state/thread-list";
 import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
-import { RunId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { replyInTextAnswers } from "@tscode/shared/answer-notes";
@@ -240,7 +240,29 @@ it("requires the current run's finished reply and gives its proposed plan preced
         ...change,
       } as unknown as Parameters<typeof replyAskFromProjection>[0],
       runId,
+      { environmentId: EnvironmentId.make("desk"), threadId: ThreadId.make("report") },
     );
+  const link = "Needs you: Do · under a minute\n[Maps](t3-thread://v2/desk/maps%3Anorth)";
+  const proof = "[Proof](t3-thread://v2/desk/proof) approve the colors";
+  const approve = `**Needs you:** Approve · 1-5 minutes\n${proof}`;
+  const listed = (text: string) => read({ messages: [{ ...message, text }] })?.listed;
+  expect(listed(link)).toEqual([["desk:maps%3Anorth", "desk:maps:north"]]);
+  expect(listed(`${approve}\n\n${link}\n\nThe next update is on Friday.`)).toEqual([
+    ["desk:proof"],
+    ["desk:maps%3Anorth", "desk:maps:north"],
+  ]);
+  for (const earlier of [approve, "Needs you: Do · under a minute\nCheck the binding"])
+    expect.soft(listed(`### Quick\n\n${earlier}\n\n### Longer\n\n${link}`)).toBeUndefined();
+  expect.soft(listed(`${link}\n${proof}`)).toBeUndefined();
+  for (const own of [
+    "Needs you: Do · under a minute\nCheck the binding",
+    "Needs you: Please confirm the printer",
+    "Needs you:\nPlease approve my plan",
+    "Needs you: answer on the page with Send: [Proof](https://example.com/proof)",
+    "Also, which printer do you want me to use?",
+    "**Needs your input:** pick the printer",
+  ])
+    expect.soft(listed(link + "\n\n" + own)).toBeUndefined();
   expect(read()).toEqual({ runId, asks: true });
   expect(read({ plans: [{ ...olderPlan, runId }] })).toEqual({ runId, asks: false });
   expect(read({ messages: [{ ...message, streaming: true }] })).toBeUndefined();

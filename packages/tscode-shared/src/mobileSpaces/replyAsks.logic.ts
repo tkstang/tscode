@@ -1,5 +1,8 @@
 // Custom (tkstang/reply-asks): a thread that asks in prose, not with a question card, looks
 // finished. These rules read its last reply and say whether it is blocked on Thomas.
+import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { threadLinkCandidates } from "@t3tools/shared/threadLinks";
 import type { RunId } from "@t3tools/contracts/baseSchemas";
 import {
   isListedThreadLineage,
@@ -9,7 +12,12 @@ import {
 import * as DateTime from "effect/DateTime";
 
 import { isReplyInText } from "../answerNotes.ts";
-import { markOpenQuestions, type OpenQuestion } from "./openQuestions.logic.ts";
+import { readListedNeeds } from "./listedNeeds.ts";
+import {
+  markOpenQuestions,
+  type OpenQuestion,
+  type QuestionGroups,
+} from "./openQuestions.logic.ts";
 import { needsOfRun } from "./replyNeeds.logic.ts";
 import type { EnvironmentThreadShell, ThreadNeed } from "@t3tools/client-runtime/state/models";
 
@@ -19,6 +27,8 @@ export interface ReplyAskRecord {
   readonly asks: boolean;
   /** What it asks for, most urgent first, when its closing lines say. */
   readonly needs?: readonly ThreadNeed[] | undefined;
+  /** One group of candidate keys per closing need, only when every need belongs elsewhere. */
+  readonly listed?: readonly (readonly string[])[] | undefined;
   /** From before needs were kept. It is read again if it is ever to show. */
   readonly unread?: boolean;
   /** Thomas said this reply isn't waiting on him. */
@@ -219,6 +229,7 @@ type ReplyAskProjection = Pick<
 export function replyAskFromProjection(
   projection: ReplyAskProjection,
   runId: RunId,
+  owner?: ScopedThreadRef,
 ): ReplyAskRecord | undefined {
   const run = projection.runs.find((candidate) => candidate.id === runId);
   if (
@@ -240,9 +251,55 @@ export function replyAskFromProjection(
     )
     ?.text.trim();
   if (!text) return undefined;
+  return replyAskFromText(projection, runId, text, owner);
+}
+
+export function replyAskFromText(
+  projection: ReplyAskProjection,
+  runId: string,
+  text: string,
+  owner?: ScopedThreadRef,
+): ReplyAskRecord {
   const asks = runAsksUser(projection, runId, text);
   const needs = asks ? needsOfRun(projection, runId) : [];
-  return { runId, asks, ...(needs.length > 0 ? { needs } : {}) };
+  if (!needs.length) return { runId, asks };
+  const listed = owner && readListedNeeds(text, owner);
+  // The card reads only the last block. An earlier group or a bare heading can still need an answer.
+  return listed?.all &&
+    !listed.others.length &&
+    listed.links.length === needs.length &&
+    (text.match(/^[^\p{L}>\r\n]*needs you[ \t*_]*:/gimu)?.length ?? 0) === needs.length &&
+    !listed.hasListedContinuation &&
+    !replyAsksUser(listed.after)
+    ? { runId, asks, needs, listed: listed.links.map(({ keys }) => keys) }
+    : { runId, asks, needs };
+}
+
+/** Never recover a partial list: losing even one destination could hide its unanswered request. */
+export function decodeListedNeeds(
+  value: unknown,
+  owner: string,
+  count: number,
+): ReplyAskRecord["listed"] {
+  if (!Array.isArray(value) || !count || value.length !== count) return undefined;
+  for (const keys of value) {
+    if (!Array.isArray(keys) || typeof keys[0] !== "string" || keys.includes(owner))
+      return undefined;
+    try {
+      const written = parseScopedThreadKey(keys[0]);
+      if (!written) return undefined;
+      const expected = threadLinkCandidates(written, written.environmentId);
+      if (
+        keys.length !== expected.length ||
+        expected.some((ref, i) => scopedThreadKey(ref) !== keys[i])
+      )
+        return undefined;
+    } catch {
+      // An invalid branded ID must not take other saved replies down with it.
+      return undefined;
+    }
+  }
+  return value;
 }
 
 const sameNeeds = (a: readonly ThreadNeed[] = [], b: readonly ThreadNeed[] = []) =>
@@ -281,6 +338,67 @@ export function markReplyAsk(
   return marked;
 }
 
+type Answered = (thread: EnvironmentThreadShell, record: ReplyAskRecord) => boolean;
+const indexes = new WeakMap<
+  readonly EnvironmentThreadShell[],
+  ReadonlyMap<string, EnvironmentThreadShell>
+>();
+
+/** The rows and lists share an index, built only when a report actually needs it. */
+export function answeredLists(
+  threads: readonly EnvironmentThreadShell[],
+  records: ReplyAskRecords,
+  { byThread, allByThread }: QuestionGroups,
+): Answered {
+  const known = new Map<EnvironmentThreadShell, boolean>();
+  const answered: Answered = (thread, record) => {
+    const at = thread.latestRun?.completedAt;
+    if (!record.listed?.length || !at) return false;
+    const previous = known.get(thread);
+    if (previous !== undefined) return previous;
+    // A cycle can't prove that either report has been answered.
+    known.set(thread, false);
+    let index = indexes.get(threads);
+    if (!index) {
+      index = new Map(threads.map((item) => [`${item.environmentId}:${item.id}`, item]));
+      indexes.set(threads, index);
+    }
+    const end = Date.parse(at);
+    const handled = record.listed.every((keys) => {
+      // The panel looks for open questions as written, then under the decoded ID.
+      const key =
+        keys.find((candidate) => byThread.has(candidate)) ??
+        keys.find((candidate) => index.has(candidate));
+      if (!key) return false;
+      const target = index.get(key);
+      if (!target) return false;
+      if (target.archivedAt != null || target.settledOverride === "settled") return true;
+      if (
+        byThread.has(key) ||
+        target.hasPendingUserInput ||
+        target.hasPendingApprovals ||
+        (target.pendingGuestMessageCount ?? 0) > 0 ||
+        target.pendingSubagentRequest != null ||
+        !target.latestUserAuthoredMessageAt ||
+        !(Date.parse(target.latestUserAuthoredMessageAt) > end)
+      )
+        return false;
+      if (allByThread.has(key)) return true;
+      const next = records[key];
+      if (needsReplyRead(target, next)) return false;
+      return (
+        !isCurrentRecord(target, next) ||
+        !next.asks ||
+        next.dismissed === true ||
+        answered(target, next)
+      );
+    });
+    known.set(thread, handled);
+    return handled;
+  };
+  return answered;
+}
+
 // custom: even a snoozed question takes the place of its reply text (tkstang/needs-you-snooze)
 export function markThread(
   thread: EnvironmentThreadShell,
@@ -288,6 +406,10 @@ export function markThread(
   hasQuestions: boolean,
   open: readonly OpenQuestion[] | undefined,
   inPlace = false,
+  answered?: Answered,
 ) {
-  return hasQuestions ? markOpenQuestions(thread, open) : markReplyAsk(thread, record, inPlace);
+  if (hasQuestions) return markOpenQuestions(thread, open);
+  if (record?.listed && isCurrentRecord(thread, record) && answered?.(thread, record))
+    return thread;
+  return markReplyAsk(thread, record, inPlace);
 }

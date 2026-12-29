@@ -268,6 +268,7 @@ export function readClosingNeeds(
   const known = needWords(needs, () => readEarlier().flatMap(readSaidNeeds));
   const others: string[] = [];
   const own: string[] = [];
+  let hasListedContinuation = false;
   let current: { readonly runOn: string[] } | null = null;
   const lines = new Map(
     needs.map((need) => [need.index, { ...need, read: need, runOn: [] as string[] }]),
@@ -297,6 +298,7 @@ export function readClosingNeeds(
       others.push(text);
     } else if (LISTED.test(text)) return null;
     else {
+      hasListedContinuation ||= isListedDetail?.(text) === true;
       current.runOn.push(text.trim());
       own.push(text);
     }
@@ -305,6 +307,7 @@ export function readClosingNeeds(
   return {
     before: message.slice(0, start),
     after: message.slice(end),
+    hasListedContinuation,
     /** The needs as written, without the others. */
     source: own
       .join("\n")

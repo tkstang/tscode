@@ -1,5 +1,6 @@
 // Custom (tkstang/reply-asks): reads a thread's last reply once per finished run. Thread
 // shells carry no message text, so only the reply itself tells a question from a result.
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
   createEnvironmentRpcQueryAtomFamily,
@@ -12,8 +13,7 @@ import { latestReply } from "../components/home/homePage.logic";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { liveShellEnvironmentIdsAtom } from "../state/shell";
 import { environmentThreadShells } from "../state/threads";
-import { needsOfRun } from "@tscode/shared/mobile-spaces/replyNeeds.logic";
-import { closedQuestion, needsReplyRead, runAsksUser } from "./replyAsks.logic";
+import { closedQuestion, needsReplyRead, replyAskFromText } from "./replyAsks.logic";
 import { recordReplyRead, replyAskKey, useReplyAsksStore } from "./replyAsksStore";
 
 const MAX_READS_AT_ONCE = 3;
@@ -68,12 +68,17 @@ export function startReplyAskReads(registry: AtomRegistry.AtomRegistry): () => v
       const proposesPlan = result.value.plans.some(
         (plan) => plan.runId === runId && plan.kind === "proposed_plan" && plan.status === "active",
       );
-      const asks = !proposesPlan && runAsksUser(result.value, runId, reply.text);
-      recordReplyRead(replyAskKey(thread), {
-        runId,
-        asks,
-        needs: asks ? needsOfRun(result.value, runId) : undefined,
-      });
+      recordReplyRead(
+        replyAskKey(thread),
+        proposesPlan
+          ? { runId, asks: false }
+          : replyAskFromText(
+              result.value,
+              runId,
+              reply.text,
+              scopeThreadRef(thread.environmentId, thread.id),
+            ),
+      );
     } else {
       const attempt = (attempts.get(readKey) ?? 0) + 1;
       attempts.set(readKey, attempt);

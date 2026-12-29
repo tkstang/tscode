@@ -108,7 +108,8 @@ time, all of them take the room of the tallest, so the arrows stay under the poi
   A link later in the request is only a mention. The answer stays with the thread that wrote it.
   `leadQuestions.ts` looks up those keys in `byThread` at each change. It tries the ID as written first, then the
   decoded ID if the first has no open questions. A percent escape can be part of the actual ID.
-  Listed and nested questions use the same sender.
+  Listed and nested questions use the same sender. The [Blocked mark](reply-asks.md) can leave a report
+  once all its listed threads are handled, without another reply in the report itself.
 - `QuestionItem.tsx` has the parts of one question, which `NeedsYouPanel.tsx` puts together for both views. `WriteInField` and T3's `OptionRadio` are shared with
   the card and with T3's question.
 - `answers.ts` holds the picks outside React, so closing a pane mid-send loses nothing.
@@ -117,7 +118,6 @@ time, all of them take the room of the tallest, so the arrows stay under the poi
 
 ## Known gaps
 
-- The sidebar and Inbox can still count a report after its listed questions close. Saved reply records omit link destinations.
 - An answer by voice goes out as a message and doesn't close the question. Its agent does that when it reads the answer.
 - A question doesn't wake a snoozed thread, and an older settled thread that isn't loaded can't list. The lead's line does show the
   question, under "A thread that isn't loaded".

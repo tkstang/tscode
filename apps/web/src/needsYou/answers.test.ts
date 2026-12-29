@@ -1,8 +1,9 @@
 // What several windows, late answers and a changed address can do to an answer. Each window is the
 // real store with its own memory, over one storage.
-import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
+import { makeThreadFixture } from "../test-fixtures";
 import type { SendOutcome } from "../components/home/overviewSend";
 
 const HOST = "https://switchboard.invalid";
@@ -110,6 +111,90 @@ it("gives voice the threads with open questions, also with blocked threads not s
   expect(asked()).toEqual([true]);
   page.replies.useReplyAsksStore.setState({ shown: false });
   expect(asked()).toEqual([true]);
+});
+
+it("clears a saved report only with fresh questions and a later user message in every listed thread", async () => {
+  const before = "2026-01-01T10:00:00.000Z";
+  const after = "2026-01-01T10:01:00.000Z";
+  const report = makeThreadFixture({
+    id: ThreadId.make("report"),
+    environmentId: ref.environmentId,
+    latestRun: {
+      runId: RunId.make("report-run"),
+      status: "completed",
+      completedAt: before,
+      requestedAt: before,
+      startedAt: before,
+      assistantMessageId: null,
+    },
+    runtime: null,
+  });
+  const asks = makeThreadFixture({
+    environmentId: ref.environmentId,
+    id: ref.threadId,
+    latestUserMessageAt: after,
+    latestUserAuthoredMessageAt: after,
+  });
+  const other = { ...asks, id: ThreadId.make("other") };
+  const need = { kinds: ["do"], time: null, noRush: false, what: "Choose" };
+  const record = { runId: "report-run", asks: true, needs: [need, need] };
+  stored.set(
+    "tkstang:reply-asks:v3",
+    JSON.stringify({
+      "env:report": { ...record, listed: [["env:asks"], ["env:other"]] },
+      "env:other": { ...record, listed: [["env:asks"], ["env: "]] },
+    }),
+  );
+  lists[HOST] = null;
+  using page = await openWindow();
+  const blocked = (...targets: Array<typeof asks>) =>
+    page.replies.readReplyAsks([report, ...targets]).marked[0]!.replyAsks === true;
+  expect(blocked(asks, other)).toBe(true);
+  lists[HOST] = { questions: [] };
+  await page.look();
+  expect(blocked(asks)).toBe(true);
+  expect(blocked(asks, { ...other, latestUserAuthoredMessageAt: null })).toBe(true);
+  expect(blocked(asks, { ...other, latestUserAuthoredMessageAt: "2026-01-01T09:59:00.000Z" })).toBe(
+    true,
+  );
+  expect(blocked(asks, { ...other, latestUserAuthoredMessageAt: before })).toBe(true);
+  expect(blocked(asks, { ...other, hasPendingApprovals: true })).toBe(true);
+  expect(blocked(asks, { ...other, hasPendingUserInput: true })).toBe(true);
+  expect(blocked(asks, { ...other, pendingGuestMessageCount: 1 })).toBe(true);
+  expect(blocked(asks, other)).toBe(false);
+  expect(
+    blocked(asks, { ...other, latestUserAuthoredMessageAt: null, settledOverride: "settled" }),
+  ).toBe(false);
+  lists[HOST] = null;
+  await page.look();
+  expect(blocked(asks, other)).toBe(true);
+  lists[HOST] = { questions: [], truncated: true };
+  await page.look();
+  expect(blocked(asks, other)).toBe(true);
+  lists[HOST] = { questions: [question("again")] };
+  await page.look();
+  expect(blocked(asks, other)).toBe(true);
+  lists[HOST] = { questions: [{ ...question("again"), snoozedUntil: "2099-01-01T00:00:00Z" }] };
+  await page.look();
+  expect(blocked(asks, other)).toBe(false);
+  expect(blocked({ ...asks, latestUserAuthoredMessageAt: null }, other)).toBe(true);
+  // A malformed group can't let a second report pass as answered.
+  const second = { ...report, id: other.id, latestUserAuthoredMessageAt: after };
+  expect(blocked(asks, second)).toBe(true);
+  // Neither report can prove the other is done, even when the user wrote to both.
+  page.replies.useReplyAsksStore.setState(({ records }) => ({
+    records: {
+      ...records,
+      "env:other": { ...records["env:other"]!, listed: [["env:report"], ["env:asks"]] },
+    },
+  }));
+  const cycle = [{ ...report, latestUserAuthoredMessageAt: after }, second, asks];
+  expect(
+    page.replies
+      .readReplyAsks(cycle)
+      .marked.slice(0, 2)
+      .map((t) => t.replyAsks),
+  ).toEqual([true, true]);
 });
 
 it("warns voice when the reader has never returned a list", async () => {

@@ -62,5 +62,6 @@ export function readListedNeeds(message: string, owner: ScopedThreadRef) {
     }
     return threads;
   };
-  return { openThreads, details, all, others: closing.others };
+  const { others, after, hasListedContinuation } = closing;
+  return { openThreads, details, all, others, links, after, hasListedContinuation };
 }

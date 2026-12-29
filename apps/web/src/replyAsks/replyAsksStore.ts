@@ -1,11 +1,14 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 // Custom (tkstang/reply-asks): what each thread's last reply said, per device.
+import { useAtomValue } from "@effect/atom-react";
+import * as Atom from "effect/reactivity/Atom";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { create } from "zustand";
 
 import type { SectionMenu } from "../components/sidebar/bulk/openAsSplit";
 import { decodeNeeds } from "@tscode/shared/mobile-spaces/replyNeeds.logic";
+import { environmentThreadShells } from "../state/threads";
 import { readLocalApi } from "../localApi";
 import {
   useAllThreadQuestions,
@@ -13,6 +16,8 @@ import {
   useThreadQuestions,
 } from "../needsYou/openQuestions";
 import {
+  answeredLists,
+  decodeListedNeeds,
   isCurrentRecord,
   markThread,
   needsReplyRead,
@@ -36,9 +41,9 @@ function read(): ReplyAskRecords {
         // v2 didn't keep what a reply asks for, so its asks are read again.
         if (saved === null && record.asks && record.dismissed !== true) return [];
         const unread = record.unread === true || (saved === null && record.asks);
-        return [
-          [key, { ...record, needs: decodeNeeds(record.needs), ...(unread ? { unread } : {}) }],
-        ];
+        const needs = decodeNeeds(record.needs);
+        const listed = decodeListedNeeds(record.listed, key, needs?.length ?? 0);
+        return [[key, { ...record, needs, listed, ...(unread ? { unread } : {}) }]];
       }),
     );
   } catch {
@@ -124,6 +129,9 @@ export function recordReplyRead(threadKey: string, record: ReplyAskRecord): void
 export const replyAskKey = (thread: Pick<EnvironmentThreadShell, "environmentId" | "id">) =>
   scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
 
+const fresh = ({ list, staleSince }: ReturnType<typeof useOpenQuestions.getState>) =>
+  list?.truncated === false && staleSince === null;
+
 /** The sidebar's threads, marked. With blocked threads not shown in Needs you, in their places. */
 export function useSidebarThreadsWithReplyAsks(
   threads: ReadonlyArray<EnvironmentThreadShell>,
@@ -142,9 +150,14 @@ export function useThreadsWithReplyAsks(
   const shown = useReplyAsksStore((state) => state.shown);
   const questions = useOpenQuestions((state) => state.byThread);
   const all = useOpenQuestions((state) => state.allByThread);
+  const ready = useOpenQuestions(fresh);
+  const answered =
+    ready && records
+      ? answeredLists(threads, records, { byThread: questions, allByThread: all })
+      : undefined;
   const marked = threads.map((thread) => {
     const key = replyAskKey(thread);
-    return markThread(thread, records?.[key], all.has(key), questions.get(key), !shown);
+    return markThread(thread, records?.[key], all.has(key), questions.get(key), !shown, answered);
   });
   return marked.some((thread, index) => thread !== threads[index]) ? marked : threads;
 }
@@ -152,7 +165,10 @@ export function useThreadsWithReplyAsks(
 /** The threads marked, read once, and those still to be read, for voice (tkstang/voice). */
 export function readReplyAsks(threads: ReadonlyArray<EnvironmentThreadShell>) {
   const { records, shown } = useReplyAsksStore.getState();
-  const { byThread, allByThread, reader, list, staleSince } = useOpenQuestions.getState();
+  const questions = useOpenQuestions.getState();
+  const { byThread, allByThread, reader, list, staleSince } = questions;
+  const answered =
+    shown && fresh(questions) ? answeredLists(threads, records, questions) : undefined;
   return {
     questionsStale: staleSince !== null || (reader !== null && list === null),
     marked: threads.map((thread) => {
@@ -162,6 +178,8 @@ export function readReplyAsks(threads: ReadonlyArray<EnvironmentThreadShell>) {
         shown ? records[key] : undefined,
         allByThread.has(key),
         byThread.get(key),
+        false,
+        answered,
       );
     }),
     unread: shown
@@ -172,6 +190,8 @@ export function readReplyAsks(threads: ReadonlyArray<EnvironmentThreadShell>) {
       : [],
   };
 }
+
+const noThreads = Atom.make<readonly EnvironmentThreadShell[]>([]);
 
 export function useThreadWithReplyAsk(thread: EnvironmentThreadShell): EnvironmentThreadShell;
 export function useThreadWithReplyAsk(
@@ -185,7 +205,14 @@ export function useThreadWithReplyAsk(thread: EnvironmentThreadShell | null) {
   const key = thread === null ? null : replyAskKey(thread);
   const questions = useThreadQuestions(key);
   const all = useAllThreadQuestions(key);
-  return thread === null ? null : markThread(thread, record, all.length > 0, questions, !shown);
+  // Only report rows depend on changes to other threads.
+  const groups = useOpenQuestions((state) => (record?.listed && fresh(state) ? state : undefined));
+  const records = useReplyAsksStore((state) => (groups ? state.records : undefined));
+  const threads = useAtomValue(groups ? environmentThreadShells.quietThreadShellsAtom : noThreads);
+  const answered = groups && records ? answeredLists(threads, records, groups) : undefined;
+  return thread === null
+    ? null
+    : markThread(thread, record, all.length > 0, questions, !shown, answered);
 }
 
 type ReplyAskActionId = "reply-ask-dismiss" | "reply-ask-restore";
@@ -198,6 +225,7 @@ export function replyAskActions(thread: EnvironmentThreadShell) {
   const item: { id: ReplyAskActionId; label: string } | null =
     !isCurrentRecord(thread, record) ||
     !record.asks ||
+    (record.listed && !record.dismissed && !thread.replyAsks) ||
     // custom: its questions list it, whatever its reply says (tkstang/needs-you-panel)
     useOpenQuestions.getState().allByThread.has(key)
       ? null

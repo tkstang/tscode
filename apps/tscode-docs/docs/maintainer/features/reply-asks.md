@@ -40,6 +40,18 @@ them to, so for those this is a safety net.
 - Like any waiting thread it lists even when the Filters would hide it (dec_qaklr4zcd3ht), so an automation
   that ends on a question shows with Show automations off.
 - A new run or settling clears it. Snoozing moves the thread out until it wakes.
+- **On the Mac, a report stops counting once every listed thread is handled.** This was an agent call after
+  the user asked “You mean even if I answered everything?” All `Needs you:` lines must form one block, each
+  with a detail that starts with a link to another thread, as in the [panel](needs-you-panel.md). A separate
+  need of the report's own, a page item, a second linked line under one heading or a request detected after
+  the block keeps the mark. A plain request on a continuation line can look like a wrapped description.
+  - A loaded, settled thread is handled. Otherwise the user must have written there after the report's run
+    ended, and it must have no open question, question card, approval, pending guest message or Blocked reply
+    of its own. An answer from the panel counts when it reaches the thread. A snooze alone doesn't count as an answer.
+  - Archiving a thread takes it out of the loaded list, so the report keeps its mark until its next reply.
+  - An unloaded thread, an unread reply that could still ask something, a circular list or a missing, stale or
+    incomplete question list keeps the mark. A new question can bring it back. This changes only the mark.
+    The card and panel in chat work as before.
 - The row menu's **Not blocked on me** clears a wrong guess for that reply (dec_ivd3v4sgkddl).
   **Blocked on me** brings it back. Home's Inbox has both as buttons.
 - **A question closed for a message and not asked again** also counts, whatever the reply says. Switchboard can close
@@ -124,7 +136,11 @@ finds no reply is tried three times, 30 seconds apart, and again after a reconne
 `replyAsks.logic.ts` holds the wording rules. It is plain pattern matching on the device: no model reads the
 reply.
 
-The mark is `replyAsks` on the client's thread shell, set by `markReplyAsk` where the sidebar, its row, the
+For a report made entirely of links, the v3 record also keeps the candidate thread keys for each need.
+Older records keep their verdict until the next reply. `answeredLists` looks up the shells by key and compares
+`latestUserAuthoredMessageAt` with the report's run completion time. Wakes and other agents' messages don't count.
+
+The mark is `replyAsks` on the client's thread shell, set through `markThread` where the sidebar, its row, the
 recent-thread switcher and Home read their threads. `isThreadAwaitingUser` and `resolveThreadRequest` in client-runtime honor it.
 With the switch off the sidebar also sets `replyAsksInPlace`, which `isThreadAwaitingUser` (sections and counts) and
 `automationThreadNeedsUser` (filters) leave out while the row's status stays; Home and voice get no mark at all.
@@ -133,6 +149,10 @@ Whether to show it is `localStorage["tkstang:reply-asks:shown"]` (`"false"`, abs
 
 ## Known gaps
 
+- Clicking to approve records no message, so the report can keep its mark until its next reply.
+- A report can clear too early if two machines' clocks differ by a few seconds, a queued message is promoted
+  after the report or a disconnected machine's cached thread looks answered. The asking thread still lists
+  in **Needs you** when it has an open request.
 - After the user's own ✕, nothing the reply asks shows until they write, a new question included. The agent was told to
   end its turn.
 - A run read before an update keeps its old verdict. **Not blocked on me** clears it.

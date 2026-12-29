@@ -248,14 +248,29 @@ it("shows listed questions live once and sends only the completed thread's answe
     `**Needs you:** Do · under a minute\n[Print](t3-thread://v2/${ENVIRONMENT_ID}/${encodeURIComponent(print)}) check the proof`,
     "The next update is on Friday.",
   ].join("\n\n");
-  using _environment = installFakeEnvironment(
-    [
-      replying(threadWithHistory("report", 1), report),
-      { ...threadWithHistory(maps, 1), title: "Trail maps" },
-      { ...threadWithHistory(print, 1), title: "Field guide" },
-      threadWithHistory("unlisted", 1),
-    ],
-    { acceptCommands: true },
+  const threads = [
+    replying(threadWithHistory("report", 1), report),
+    { ...threadWithHistory(maps, 1), title: "Trail maps" },
+    { ...threadWithHistory(print, 1), title: "Field guide" },
+    threadWithHistory("unlisted", 1),
+  ];
+  using _environment = installFakeEnvironment(threads, { acceptCommands: true });
+  using _reads = answerRpc(
+    ORCHESTRATION_V2_WS_METHODS.getThreadProjection,
+    ({ threadId }: { threadId: string }) => {
+      const thread = threads.find((item) => item.id === threadId)!;
+      return Effect.succeed({
+        runs: thread.runs,
+        turnItems: [],
+        plans: [],
+        runtimeRequests: [],
+        messages: thread.items.flatMap((item) =>
+          item.type === "assistant_message"
+            ? [{ ...item, role: "assistant", id: item.messageId }]
+            : [],
+        ),
+      });
+    },
   );
   const lead = `${ENVIRONMENT_ID}:report`;
   useThreadNestingStore.setState({
@@ -317,6 +332,32 @@ it("shows listed questions live once and sends only the completed thread's answe
     [print, "> Is the print proof ready?\n\nReady"],
     [maps, "> Which route should we publish?\n\nForest\n\n> Include the elevation chart?\n\nYes"],
   ]);
+
+  const reportBlocked = () =>
+    document
+      .querySelector(`[data-sidebar-row="${lead}"]`)
+      ?.getAttribute("aria-label")
+      ?.includes("Approve");
+  await expect.poll(reportBlocked).toBe(true);
+  const again = server.questions;
+  server.questions = again.filter(({ id }) => id !== "again");
+  await readQuestionsNow();
+  // The fake socket accepts sends but leaves their shell updates to us.
+  expect(reportBlocked()).toBe(true);
+  replaceFakeThreads(
+    threads.map((thread) =>
+      thread.id === maps || thread.id === print
+        ? {
+            ...thread,
+            shell: { latestUserAuthoredMessageAt: DateTime.makeUnsafe("2026-03-17T19:13:00Z") },
+          }
+        : thread,
+    ),
+  );
+  await expect.poll(reportBlocked).toBe(false);
+  server.questions = again;
+  await readQuestionsNow();
+  await expect.poll(reportBlocked).toBe(true);
 
   await page.viewport(420, 900);
   server.questions = [...server.questions, question("own", "report", { kind: "approve" })];

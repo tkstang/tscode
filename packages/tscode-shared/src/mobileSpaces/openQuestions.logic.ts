@@ -105,10 +105,8 @@ export function parseQuestions(body: unknown): QuestionList | null {
     const id = text((entry as { id?: unknown } | null)?.id);
     if (id !== null) counts.set(id, (counts.get(id) ?? 0) + 1);
   }
-  return {
-    questions: read.filter(({ id }) => counts.get(id) === 1),
-    truncated: truncated === true || [...counts.values()].some((count) => count > 1),
-  };
+  const unique = read.filter(({ id }) => counts.get(id) === 1);
+  return { questions: unique, truncated: truncated === true || unique.length !== questions.length };
 }
 
 /** The reader can keep a past time on a question. At that instant it is open again. */
