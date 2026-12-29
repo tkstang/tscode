@@ -185,6 +185,7 @@ export interface VoiceReplies {
   readonly asking: ReadonlySet<string>;
   /** The machines with a reply not read for that yet, a hidden thread's too: it may turn out to need him. */
   readonly unreadOn: ReadonlySet<string>;
+  readonly questionsStale?: boolean;
 }
 
 export type VoiceReadFailure = "thread-unavailable";

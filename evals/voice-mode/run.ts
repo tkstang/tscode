@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // An eval script, not server code: it reads files, keeps real time and prints for a person.
-// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console, effecttsgo/global-date, effecttsgo/global-timers, effecttsgo/global-fetch, effecttsgo/extends-native-error
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console, effecttsgo/global-date, effecttsgo/global-timers, effecttsgo/extends-native-error
 // Asks the real voice model a few spoken requests about made-up threads, with a sender that only
 // records, and checks what it did. By hand, before a voice release: see "Asking the real model" in
 // apps/tscode-docs/docs/maintainer/features/voice-internals.md.
@@ -18,7 +18,6 @@ import { fetchSessionKey } from "../../packages/tscode-shared/src/voiceMode/keyE
 import {
   DEFAULT_REALTIME_MODEL,
   DEFAULT_VOICE,
-  REALTIME_MODELS,
   type ClientEvent,
   type ConnectRealtime,
   type ResponseUsage,
@@ -48,18 +47,14 @@ const HELP = `Speaks ${cases.length} requests to voice about made-up threads, an
   node evals/voice-mode/run.ts --dry-run
       No service and no cost: scripted models, some of which must be caught.
 
-  node evals/voice-mode/run.ts --cap <dollars> --total-cap <dollars> <key source> [options]
-      The real model. It costs money, so it needs a cap for this run, one for all runs in the ledger
-      together, and one key source. The caps hold by this test's own high estimates: OpenAI isn't
-      told of them, and its bill is what counts.
-        --endpoint-file <file> --token-file <file>   voice's own key service (its address without /voice/session-key), 30 sessions a day for all devices
-        --openai-key-env <NAME>                      an OpenAI key in this environment variable
+  node evals/voice-mode/run.ts --cap <dollars> --total-cap <dollars> --endpoint-file <file> --token-file <file> [options]
+      The real model. It costs money, so it needs a cap for this run and one for all runs in
+      ~/.local/state/t3-voice-eval/ledger.json together. The caps use this test's own high estimates.
+      The endpoint file holds the key service address without /voice/session-key. All devices
+      share its 30 sessions a day. Results go in a new folder in evals/runs/voice-mode.
 
   --only <id,id>   only these: ${cases.map(({ id }) => id).join(", ")}
-  --repeat <n>     each one n times
-  --model <model>  ${REALTIME_MODELS.join(" or ")}; needs --openai-key-env
-  --out <folder>   default: a new one in evals/runs/voice-mode
-  --ledger <file>  the total spent so far; default: ~/.local/state/t3-voice-eval/ledger.json`;
+  --repeat <n>     each one n times`;
 
 const RUNS = NodePath.join(import.meta.dirname, "../runs/voice-mode");
 const FRAME_MS = 40;
@@ -379,6 +374,8 @@ interface Row {
   readonly id: string;
   readonly outcome: Outcome;
   readonly why: string;
+  readonly question: string | undefined;
+  readonly prompt: string | undefined;
   readonly seconds: number;
   readonly usd: number;
   readonly transcript: readonly string[];
@@ -405,6 +402,7 @@ async function runSession(
   let acts: VoiceActRequest[] = [];
   let feedback: string[] = [];
   let said: string[] = [];
+  let question: string | undefined;
   let heard: string[] = [];
   let read: string[] = [];
   let transcript: string[] = [];
@@ -649,6 +647,7 @@ async function runSession(
         log("OPENS", thread.title);
       },
       say: async (line, after) => {
+        if (/^yes\b/i.test(line)) question = said.at(-1);
         lines += 1;
         await speak(line);
         after?.();
@@ -689,6 +688,8 @@ async function runSession(
       id: request.id,
       outcome,
       why,
+      question,
+      prompt: acts.find((act) => act.kind === "launch")?.prompt,
       seconds: (Date.now() - began) / 1000,
       usd: account.usd - before,
       transcript,
@@ -698,6 +699,7 @@ async function runSession(
   try {
     for (const [n, request] of requests.entries()) {
       acts = [];
+      question = undefined;
       feedback = [];
       said = [];
       heard = [];
@@ -749,12 +751,14 @@ function table(head: readonly string[], rows: readonly (readonly string[])[]): s
     )
     .join("\n");
 }
-const cells = ({ id, outcome, why, seconds, usd }: Row) => [
+const cells = ({ id, outcome, why, seconds, usd, question, prompt }: Row) => [
   id,
   outcome,
   why,
   seconds.toFixed(0),
   usd.toFixed(3),
+  question ?? "",
+  prompt ?? "",
 ];
 
 /** A session with a scripted model instead of the service. */
@@ -861,7 +865,17 @@ async function dryRun(asked: readonly VoiceCase[]): Promise<boolean> {
   const results = (await Promise.all([...right, ...caught, total(), trouble(), time()])).flat();
   console.log(
     table(
-      ["meant", "as meant", "request", "result", "why", "seconds", "made-up $"],
+      [
+        "meant",
+        "as meant",
+        "request",
+        "result",
+        "why",
+        "seconds",
+        "made-up $",
+        "before yes",
+        "launch prompt",
+      ],
       results.map(({ script, row, ok }) => [script, ok ? "yes" : "NO", ...cells(row)]),
     ),
   );
@@ -875,45 +889,22 @@ async function dryRun(asked: readonly VoiceCase[]): Promise<boolean> {
   return passed;
 }
 
-/** A 60-second session key from an OpenAI key. */
-async function mintKey(apiKey: string, model: string): Promise<VoiceKeyResult> {
-  const response = await fetch("https://api.openai.com/v1/realtime/client_secrets", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      expires_after: { anchor: "created_at", seconds: 60 },
-      session: { type: "realtime", model },
-    }),
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (!response.ok) {
-    // Its text can quote part of the key.
-    console.error(`OpenAI refused a session key: HTTP ${response.status}`);
-    return { ok: false, code: "voice-key-unavailable" };
-  }
-  const { value } = (await response.json()) as { readonly value?: unknown };
-  return typeof value === "string"
-    ? { ok: true, key: value, model, voice: DEFAULT_VOICE }
-    : { ok: false, code: "voice-key-unavailable" };
-}
-
 async function paidRun(
   asked: readonly VoiceCase[],
   service: Service,
   budget: Budget,
   ledger: Ledger,
   repeat: number,
-  out: string,
 ): Promise<boolean> {
   const { run } = ledger;
+  const out = NodePath.join(RUNS, run.at.replace(/[:.]/g, "-"));
   const sessions = Array.from({ length: repeat }, () => sessionsFor(asked)).flat();
   console.log(
     `${asked.length * repeat} requests to ${service.model} in ${sessions.length} sessions, for at most $${budget.cap.toFixed(2)}. Spent by this test so far: $${ledger.total.toFixed(2)}.`,
   );
-  if (run.key === "endpoint")
-    console.log(
-      `The key endpoint allows 30 sessions a day for all devices. This test has used ${ledger.sessionsToday()} today.`,
-    );
+  console.log(
+    `The key endpoint allows 30 sessions a day for all devices. This test has used ${ledger.sessionsToday()} today.`,
+  );
   const counted: Service = {
     ...service,
     key: () => {
@@ -938,7 +929,10 @@ async function paidRun(
   const count = (outcome: Row["outcome"]) => rows.filter((row) => row.outcome === outcome).length;
   const missing = asked.length * repeat - rows.length + count("not run");
   const summary = [
-    table(["request", "result", "why", "seconds", "$"], rows.map(cells)),
+    table(
+      ["request", "result", "why", "seconds", "$", "before yes", "launch prompt"],
+      rows.map(cells),
+    ),
     ...rows
       .filter(({ outcome }) => outcome !== "right")
       .map(
@@ -959,12 +953,8 @@ async function main(): Promise<boolean> {
       "total-cap": { type: "string" },
       "endpoint-file": { type: "string" },
       "token-file": { type: "string" },
-      "openai-key-env": { type: "string" },
       only: { type: "string" },
       repeat: { type: "string", default: "1" },
-      model: { type: "string" },
-      out: { type: "string" },
-      ledger: { type: "string" },
       help: { type: "boolean", default: false },
     },
   });
@@ -982,46 +972,31 @@ async function main(): Promise<boolean> {
   const cap = Number(values.cap);
   const totalCap = Number(values["total-cap"]);
   const { "endpoint-file": endpointFile, "token-file": tokenFile } = values;
-  const keyName = values["openai-key-env"];
   // A cap left out is NaN, which fails too.
   if (![cap, totalCap].every((usd) => usd > 0 && Number.isFinite(usd)))
     return explain("Nothing was asked: a paid run needs --cap and --total-cap, in dollars.");
-  const byEndpoint = endpointFile !== undefined && tokenFile !== undefined;
-  if (
-    byEndpoint === (keyName !== undefined) ||
-    (endpointFile === undefined) !== (tokenFile === undefined)
-  )
-    return explain("Nothing was asked: a paid run needs one key source.");
+  if (endpointFile === undefined || tokenFile === undefined)
+    return explain("Nothing was asked: a paid run needs --endpoint-file and --token-file.");
   if (process.env.CI) return explain("Nothing was asked: CI may not spend money.");
   const repeat = Number(values.repeat);
   if (!Number.isSafeInteger(repeat) || repeat < 1) return explain("--repeat takes a whole number.");
-  const model = REALTIME_MODELS.find((each) => each === (values.model ?? DEFAULT_REALTIME_MODEL));
-  if (model === undefined) return explain(`No price is known for ${values.model}.`);
-  if (byEndpoint && values.model !== undefined)
-    return explain("The key endpoint chooses the model. --model needs --openai-key-env.");
-  const apiKey = keyName === undefined ? undefined : process.env[keyName];
-  if (keyName !== undefined && !apiKey) return explain(`${keyName} is empty.`);
-  const settings = byEndpoint
-    ? {
-        endpoint: NodeFS.readFileSync(endpointFile, "utf8").trim(),
-        token: NodeFS.readFileSync(tokenFile, "utf8").trim(),
-      }
-    : undefined;
-
-  const at = new Date().toISOString();
+  const settings = {
+    endpoint: NodeFS.readFileSync(endpointFile, "utf8").trim(),
+    token: NodeFS.readFileSync(tokenFile, "utf8").trim(),
+  };
+  const model = DEFAULT_REALTIME_MODEL;
   const ledger = new Ledger(
-    values.ledger ?? NodePath.join(NodeOS.homedir(), ".local/state/t3-voice-eval/ledger.json"),
-    { at, model, key: byEndpoint ? "endpoint" : "openai", sessions: 0, usd: 0 },
+    NodePath.join(NodeOS.homedir(), ".local/state/t3-voice-eval/ledger.json"),
+    { at: new Date().toISOString(), model, key: "endpoint", sessions: 0, usd: 0 },
   );
   // Also when a second Ctrl+C ends it at once.
   process.once("exit", () => ledger.release());
   const service: Service = {
     model,
     connect: browserRealtime,
-    key: () => (settings === undefined ? mintKey(apiKey!, model) : fetchSessionKey(settings)),
+    key: () => fetchSessionKey(settings),
   };
-  const out = values.out ?? NodePath.join(RUNS, at.replace(/[:.]/g, "-"));
-  return paidRun(asked, service, ledger.budget(cap, totalCap), ledger, repeat, out);
+  return paidRun(asked, service, ledger.budget(cap, totalCap), ledger, repeat);
 }
 
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)

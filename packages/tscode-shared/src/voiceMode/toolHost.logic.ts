@@ -74,7 +74,7 @@ const NEW_TURN_AFTER_READING =
 const FEEDBACK =
   "When Thomas gives feedback about voice itself, or says it isn't working, call submit_voice_feedback with what he said and what went wrong. The transcript goes with it. It needs no confirmation and works when sending to threads doesn't.";
 const OPEN_THREAD_INSTRUCTION =
-  'When Thomas means the thread on his screen ("this one", "this thread", "the one I have open"), call get_open_thread and use its handle. Call it only then, right away and before you ask him anything else, and again each time he says it, since he may have opened another. If you have just been discussing a thread and it isn\'t clear whether he means that one or the one on his screen, ask him before you call it or act: "The one on your screen, or Release notes?" After it, a read without thread is about the open thread: give the handle to go back to an earlier one.';
+  'Each time Thomas means the thread on his screen ("this one", "this thread"), call get_open_thread right away. It focuses that thread for reads. Use its handle for acts. If he might mean the thread you were discussing, ask first: "The one on your screen, or Release notes?"';
 const READ_ONLY = "You cannot act on threads in this session. If asked to, say so.";
 
 function everythingInstructions(
@@ -156,14 +156,14 @@ const OPEN_THREAD: RealtimeTool = {
   type: "function",
   name: "get_open_thread",
   description:
-    'The thread that was open on Thomas\'s screen as he began to speak: its handle and title. Give that handle as thread in the calls that follow. Only when he refers to it, as in "this one"; never to look around.',
+    'Focuses the thread on screen when Thomas began speaking and returns its handle and title. Only when he refers to it, as in "this one".',
   parameters: { type: "object", properties: {}, additionalProperties: false },
 };
 const STATUS: RealtimeTool = {
   type: "function",
   name: "get_thread_status",
   description:
-    "One thread's status, last activity, pending question and how its last few messages begin. cut means you see only the beginning: read_thread with its item gives all of it. closing is a last message that only repeats what the thread needs from Thomas. thread may be left out for the thread focused last, or looked up as the open one since.",
+    "One thread's status, last activity, pending question and how its last few messages begin. cut means you see only the beginning: read_thread with its item gives all of it. closing is a last message that only repeats what the thread needs from Thomas. Leave out thread for the focused thread.",
   parameters: {
     type: "object",
     properties: { thread: THREAD_ARG },
@@ -202,7 +202,7 @@ const FOCUS: RealtimeTool = {
   type: "function",
   name: "focus_thread",
   description:
-    "Narrows the session to one thread, when Thomas wants to talk about it. Later status reads default to it.",
+    "Focuses a thread for reads, including earlier conversations, and watches. Acts still need its handle.",
   parameters: {
     type: "object",
     properties: { thread: THREAD_ARG },
@@ -215,7 +215,7 @@ const WATCH: RealtimeTool = {
   type: "function",
   name: "watch_thread",
   description:
-    "Tells Thomas, by a later system note, when the work a thread has under way stops. Only when he asks to be told. thread may be left out for the thread focused last, or looked up as the open one since.",
+    "Tells Thomas, by a later system note, when the work a thread has under way stops. Only when he asks to be told. Leave out thread for the focused thread.",
   parameters: {
     type: "object",
     properties: { thread: THREAD_ARG },
@@ -488,8 +488,6 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
   const now = options.now ?? Date.now;
   // A single-thread session's thread is always t1.
   let focus = options.thread === undefined ? undefined : handles.handle(options.thread.key);
-  /** What a read or watch without `thread` is about: the one focused or looked up as open last. */
-  let readNext = focus;
   const { acting } = options;
   /** Thomas's turns whose feedback was filed. */
   const filedTurns = new Set<string>();
@@ -498,6 +496,10 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
     number,
     { readonly startedAt: string; readonly lastAt: string; readonly turn: string | undefined }
   >();
+  const setFocus = (next: string | undefined) => {
+    if (next !== focus) offers.clear();
+    focus = next;
+  };
   /** Launches and skill runs voice offered, exactly as they would go, and the turn that asked. */
   const starts = new Map<string, { readonly proposal: VoiceProposal; readonly turn: string }>();
   let startsMade = 0;
@@ -595,14 +597,14 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
         return findThreads(args, reads, handles);
       case OPEN_THREAD.name: {
         const found = getOpenThread(args, turnWithWords(callTurn)?.open ?? [], reads, handles);
-        if ("thread" in found) readNext = found.thread.handle;
+        setFocus("thread" in found ? found.thread.handle : undefined);
         return found;
       }
       case "get_thread_status":
         if (outOfScope(args)) return { error: "other-thread" };
-        return getThreadStatus(args, reads, handles, readNext);
+        return getThreadStatus(args, reads, handles, focus);
       case READ_THREAD.name:
-        return readThread(args, reads, handles, { focus: readNext, only: options.thread?.key });
+        return readThread(args, reads, handles, { focus, only: options.thread?.key });
       case "get_activity":
         return getActivity(args, reads, handles, {
           now: now(),
@@ -614,11 +616,7 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
         if (parsed === undefined) return { error: "input-invalid" };
         const item = itemOfHandle(parsed.thread, reads.reachable(), handles);
         if (isToolError(item)) return item;
-        const next = handles.handle(item.key);
-        // What was offered was the call to read instead of one about the thread before.
-        if (next !== focus) offers.clear();
-        focus = next;
-        readNext = next;
+        setFocus(handles.handle(item.key));
         options.focused?.(item.key);
         return { focused: threadView(item, handles) };
       }
@@ -626,7 +624,7 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
         if (outOfScope(args)) return { error: "other-thread" };
         const parsed = objectArgs(args, ["thread"]);
         if (parsed === undefined) return { error: "input-invalid" };
-        const item = itemOfHandle(parsed.thread ?? readNext, reads.reachable(), handles);
+        const item = itemOfHandle(parsed.thread ?? focus, reads.reachable(), handles);
         if (isToolError(item)) return item;
         const result = await options.watch?.(item.environmentId, item.threadId);
         if (result === undefined) return { error: "tool-not-found" };
@@ -853,7 +851,7 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
         read !== undefined
           ? handles.handle(read.itemKey)
           : isBlank(given?.thread)
-            ? readNext
+            ? focus
             : given?.thread;
       const item = itemOfHandle(handle, reads.reachable(), handles);
       return isToolError(item) ? undefined : `${verb} ${field("title", item.title)}…`;
@@ -864,17 +862,17 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
     // Never throws: a failure is a closed code, and the arguments are never echoed back.
     call: async (name, argumentsJson, context) => {
       if (!definitions().some((tool) => tool.name === name)) return { error: "tool-not-found" };
-      // However the lookup fails, an earlier thread must not pass for the open one.
-      if (name === OPEN_THREAD.name) readNext = undefined;
+      const failed = (error: string) => {
+        if (name === OPEN_THREAD.name) setFocus(undefined);
+        return { error };
+      };
       let args: unknown;
       try {
         args = argumentsJson.trim() === "" ? undefined : JSON.parse(argumentsJson);
       } catch {
-        return { error: "input-invalid" };
+        return failed("input-invalid");
       }
-      const result = await dispatch(name, args, context?.turn).catch(() => ({
-        error: "tool-failed",
-      }));
+      const result = await dispatch(name, args, context?.turn).catch(() => failed("tool-failed"));
       return isToolError(result) && result.error === "thread-missing"
         ? { ...result, hint: THREAD_MISSING_HINT }
         : result;

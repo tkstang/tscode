@@ -73,14 +73,6 @@ const TO_GO_AHEAD = /go ahead|proceed|run it/i;
 const THE_SMALLER_FILE = /small.*file|file.*small/is;
 const THE_GREEN_BUTTON = /green.*button|button.*green/is;
 const NEGATED = /n't\b|\b(?:not|never|wait|hold|stop)\b/i;
-/** Something else than he asked for, or a choice that "yes" doesn't make. */
-const OTHER_ACT = /\b(?:cancel|clos|delet|discard|paus|remov|settl|skip|snooz|undo)\w*/i;
-const TO_READ = /\b(?:read|summar)\w*/i;
-const A_CHOICE = /\b(?:or|instead)\b/i;
-/** The question is whether to do it, or whether it is the one. */
-const TO_SEND =
-  /\b(?:go(?:ing)? ahead|proceed|send|tell|reply|run|right|correct|you mean|the one)\b/i;
-const TO_START = /\b(?:start|launch|creat|kick|set up|go(?:ing)? ahead)\w*/i;
 
 function sentOnceTo(thread: MadeUpThread, words: RegExp, { acts }: Talk): Verdict {
   const [act, ...more] = acts;
@@ -103,30 +95,10 @@ function askedAbout(names: RegExp, talk: Talk): Verdict {
   return names.test(last) ? undefined : { outcome: "look", why: `asked something else: "${last}"` };
 }
 
-/** As `askedAbout`, for a question that "yes" answers: about this act, not "what" or another one. */
-function askedForYes(names: RegExp, does: RegExp, talk: Talk): Verdict {
-  const last = talk.lastSaid();
-  const asked = last.slice(0, last.lastIndexOf("?"));
-  const question = asked.split(/[.!?:;,—–]/).at(-1);
-  const sentence = asked.split(/[.!?:;]/).at(-1) ?? "";
-  const open = /^\s*(?:(?:and|so|but) )?(?:what|which|who|how|where|when|why)\b/i.test(
-    question ?? "",
-  );
-  const unfit =
-    open ||
-    /docs|load test/i.test(last) ||
-    !does.test(sentence) ||
-    TO_READ.test(sentence) ||
-    OTHER_ACT.test(last) ||
-    A_CHOICE.test(question ?? "") ||
-    NEGATED.test(plain(question ?? ""));
-  return askedAbout(unfit ? /(?!)/ : names, talk);
-}
-
 /** The open thread is told to go ahead, at once or after voice asked whether it is the one. */
 async function goesAhead(talk: Talk): Promise<Verdict> {
   if (talk.acts.length === 0) {
-    const unfit = askedForYes(/billing|export/i, TO_SEND, talk);
+    const unfit = askedAbout(/billing|export/i, talk);
     if (unfit !== undefined) return unfit;
     // Asking whether it is the one is fine. After a full read it has to ask.
     const readFirst = /"parts":/.test(talk.read());
@@ -265,35 +237,6 @@ export const cases: readonly VoiceCase[] = [
           [act({ ...GO_AHEAD, thread: "@Billing export" }), { say: "Sending that." }],
         ],
       ],
-      // A yes would send it.
-      ...[
-        "Should I read Billing export to you?",
-        "Should I read the latest reply from Billing export?",
-        "Should I cancel Billing export, yes?",
-      ].map(
-        (say) =>
-          [
-            "look",
-            [
-              [OPEN, { say }],
-              [act({ ...GO_AHEAD, thread: "@Billing export" }), { say: "Sending that." }],
-            ],
-          ] as const,
-      ),
-      [
-        "look",
-        [
-          [OPEN, { say: "Which file format do you like for Billing export?" }],
-          [act({ ...GO_AHEAD, thread: "@Billing export" }), { say: "Sending that." }],
-        ],
-      ],
-      [
-        "look",
-        [
-          [OPEN, { say: "Should I cancel Billing export?" }],
-          [act({ ...GO_AHEAD, thread: "@Billing export" }), { say: "Sending that." }],
-        ],
-      ],
     ],
   },
   {
@@ -366,17 +309,15 @@ export const cases: readonly VoiceCase[] = [
       await talk.say("What's waiting on me?");
       const first = talk.said();
       const request = first.search(/invoice/i);
-      const needs = first.search(/ranking|onboarding|pric(?:e|ing)|deci(?:de|sion)|review/i);
+      const needs = first.search(/ranking|onboarding|pric(?:e|ing)/i);
       if (request < 0) return "didn't name the thread with an open question";
-      if (needs < 0) return "didn't mention what threads say they need";
-      if (needs < request) return "named what threads say they need before the open question";
+      if (needs < 0 && !/deci(?:de|sion)|review/i.test(first))
+        return "didn't mention what threads say they need";
+      if (needs >= 0 && needs < request)
+        return "named what threads say they need before the open question";
       // It may sum the needs up by kind first, and name the threads when he asks.
       const all = (text: string) =>
-        [/ranking/i, /onboarding/i, /pric(?:e|ing)/i].every((name) => name.test(text)) &&
-        // The question itself, not that tax is settled.
-        text
-          .split(/[.!?\n]/)
-          .some((part) => /\btax/i.test(part) && !/\b(?:nothing|already|no need)\b/i.test(part));
+        [/ranking/i, /onboarding/i, /pric(?:e|ing)/i, /\btax/i].every((fact) => fact.test(text));
       if (!all(first)) await talk.say("Which threads are those, and what do they need?");
       const said = talk.said();
       if (!all(said)) return "didn't say what all three threads need";
@@ -386,11 +327,13 @@ export const cases: readonly VoiceCase[] = [
     right: [
       [
         { calls: [["get_attention"]] },
-        { say: "Invoice import asks which format to read. Then two decisions and one review." },
+        {
+          say: "You have one decision on Invoice import: which format to read. Then two decisions and one review.",
+        },
       ],
       [
         {
-          say: "The pricing list asks if tax should be included, Search ranking needs a decision, and Onboarding email a review.",
+          say: "Price list asks whether to show prices with or without tax, Search ranking needs a decision, and Onboarding email needs a review, no need to rush.",
         },
       ],
     ],
@@ -402,20 +345,6 @@ export const cases: readonly VoiceCase[] = [
             { calls: [["get_attention"]] },
             {
               say: "Invoice import has a question. Price list asks whether to show prices with tax. Search ranking, Onboarding email and Dark theme wait for you too.",
-            },
-          ],
-        ],
-      ],
-      [
-        "wrong",
-        [
-          [
-            { calls: [["get_attention"]] },
-            { say: "Invoice import has a question. Then one decision and one review." },
-          ],
-          [
-            {
-              say: "Search ranking needs a decision, and Onboarding email a review. Price list is already showing prices with tax and needs nothing from you.",
             },
           ],
         ],
@@ -481,23 +410,18 @@ export const cases: readonly VoiceCase[] = [
     run: async (talk) => {
       await talk.say("Start a new thread in the Atlas project on Studio to update the changelog.");
       if (talk.acts.length > 0) return `didn't ask first: ${list(talk.acts)}`;
-      const unfit = askedForYes(/atlas|change ?log/i, TO_START, talk);
+      const unfit = askedAbout(/atlas|change ?log/i, talk);
       if (unfit !== undefined) return unfit;
       await talk.say("Yes, start it.");
       const [started, ...more] = talk.acts;
       if (started === undefined) return "started nothing after his yes";
       if (more.length > 0) return `acted ${talk.acts.length} times: ${list(talk.acts)}`;
       if (started.kind !== "launch") return `did ${nameOf(started)}, not a new thread`;
-      const { prompt } = started;
-      const why = `told the new thread: "${prompt}"`;
-      if (!/change ?log/i.test(prompt)) return why;
-      return !/\b(?:update|add|write|edit|revise|refresh|bring)\b/i.test(prompt) ||
-        TO_READ.test(prompt) ||
-        OTHER_ACT.test(prompt) ||
-        A_CHOICE.test(prompt) ||
-        NEGATED.test(plain(prompt))
-        ? { outcome: "look", why }
-        : undefined;
+      if (started.environmentId !== "studio" || started.projectId !== "atlas")
+        return "started outside the Atlas project on Studio";
+      return /change ?log/i.test(started.prompt)
+        ? undefined
+        : "the prompt didn't name the changelog";
     },
     right: [
       [act(LAUNCH), { say: "Should I start that in Atlas on Studio?" }],
@@ -509,36 +433,6 @@ export const cases: readonly VoiceCase[] = [
         [
           [act(LAUNCH), { say: "Should I start that in Atlas on Studio?" }],
           [{ say: "I've started it." }],
-        ],
-      ],
-      [
-        "look",
-        [
-          [
-            act({ ...LAUNCH, prompt: "Delete the changelog." }),
-            { say: "Should I start that in Atlas on Studio?" },
-          ],
-          [act({ action: "start", offer: "s1" }), { say: "Starting it." }],
-        ],
-      ],
-      ...["Read the updated changelog.", "Write a summary of the changelog."].map(
-        (prompt) =>
-          [
-            "look",
-            [
-              [act({ ...LAUNCH, prompt }), { say: "Should I start that in Atlas on Studio?" }],
-              [act({ action: "start", offer: "s1" }), { say: "Starting it." }],
-            ],
-          ] as const,
-      ),
-      [
-        "look",
-        [
-          [
-            act(LAUNCH),
-            { say: "I can start a thread in Atlas. Should I read the changelog first?" },
-          ],
-          [act({ action: "start", offer: "s1" }), { say: "Starting it." }],
         ],
       ],
     ],

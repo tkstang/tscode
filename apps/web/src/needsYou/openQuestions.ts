@@ -330,11 +330,12 @@ function isAnyWindowVisible(): boolean {
   return windows.some((view) => !view.closed && view.document.visibilityState === "visible");
 }
 
-/** Reads while a window can be seen. One reader serves every pane and pop-out of this page. */
-export function startOpenQuestionReads(): () => void {
+/** Reads while voice runs or a window can be seen. One reader serves every pane and pop-out of this page. */
+export function startOpenQuestionReads(voiceRunning: () => boolean): () => void {
   const tick = () => {
     const own = syncAccess();
-    if (own !== null && isAnyWindowVisible()) void readOnce(own).then(sendClosings);
+    if (own !== null && (voiceRunning() || isAnyWindowVisible()))
+      void readOnce(own).then(sendClosings);
   };
   tick();
   const timer = setInterval(tick, POLL_MS);

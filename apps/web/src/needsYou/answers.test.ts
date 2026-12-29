@@ -65,7 +65,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function openWindow() {
+async function openWindow(voiceRunning = () => false) {
   vi.resetModules();
   const [home, store, answers, replies] = await Promise.all([
     import("../components/home/homeReader"),
@@ -75,7 +75,7 @@ async function openWindow() {
   ]);
   const goTo = (endpoint: string) => home.writeHomeReaderSettings({ endpoint, token: "made-up" });
   goTo(HOST);
-  const stop = store.startOpenQuestionReads();
+  const stop = store.startOpenQuestionReads(voiceRunning);
   await store.readQuestionsNow();
   const open = () => store.readThreadQuestions("env:asks");
   const find = (id: string) => open().find((candidate) => candidate.id === id)!;
@@ -102,6 +102,24 @@ it("gives voice the threads with open questions, also with blocked threads not s
   expect(asked()).toEqual([true]);
   page.replies.useReplyAsksStore.setState({ shown: false });
   expect(asked()).toEqual([true]);
+});
+
+it("keeps open questions current in a hidden window while voice runs and flags a failed read", async () => {
+  let running = false;
+  using page = await openWindow(() => running);
+  Object.assign(document, { visibilityState: "hidden" });
+  lists[HOST] = { questions: [question("new")] };
+  await nextRound();
+  expect(page.open()).toEqual(["a@1", "b@1"]);
+  running = true;
+  await nextRound();
+  expect(page.open()).toEqual(["new@1"]);
+  lists[HOST] = null;
+  await nextRound();
+  expect(page.replies.readReplyAsks([]).questionsStale).toBe(true);
+  lists[HOST] = { questions: [] };
+  await nextRound();
+  expect(page.replies.readReplyAsks([]).questionsStale).toBe(false);
 });
 
 it("lets one window answer a question at a time, and sends a repeat under the same ID", async () => {

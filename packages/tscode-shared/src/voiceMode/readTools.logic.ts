@@ -205,10 +205,18 @@ export function getAttention(
   const unread = [...(replies?.unreadOn ?? [])].some((id) =>
     machineConnected(reads.machines(), id),
   );
+  const questionsStale = replies?.questionsStale;
   const coverage =
-    (limited || unread) && machines.coverage === "full" ? "partial" : machines.coverage;
+    (limited || unread || questionsStale) && machines.coverage === "full"
+      ? "partial"
+      : machines.coverage;
   const sentence =
-    [machines.sentence, limited && LIMITED_SENTENCE, unread && UNREAD_SENTENCE]
+    [
+      machines.sentence,
+      limited && LIMITED_SENTENCE,
+      unread && UNREAD_SENTENCE,
+      questionsStale && "Open questions may be missing.",
+    ]
       .filter(Boolean)
       .join(" ") || undefined;
   const needsYouShown = shown.map(view);

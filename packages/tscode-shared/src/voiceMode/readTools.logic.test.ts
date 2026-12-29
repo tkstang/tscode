@@ -168,7 +168,9 @@ describe("get_attention", () => {
           item("child", { title: "child", kind: "working", inside: true }),
           item("quiet-child", { title: "quiet-child", kind: "finished", inside: true }),
         ]),
+        machines: () => machines.filter((machine) => machine.connected),
         replies: () => ({
+          questionsStale: true,
           needs: new Map(
             [...Object.keys(kinds), "child", "quiet-child"].map((id) => [`studio:${id}`, [need]]),
           ),
@@ -180,6 +182,8 @@ describe("get_attention", () => {
       new HandleTable(),
     );
     expect(result).toMatchObject({
+      coverage: "partial",
+      coverageSentence: expect.stringMatching(/open questions may be missing/iu),
       needsYou: [{ title: "d" }],
       statedNeeds: [
         { title: "c", status: "failed", needs: [{ what: "Which day?" }] },
@@ -574,7 +578,9 @@ describe("threads Thomas hides", () => {
     // lookup found nothing.
     const before = item("b", { title: "Release notes", kind: "finished" });
     let onScreen: VoiceOpenThread = listed;
+    const focused: string[] = [];
     const talk = createToolHost({
+      focused: (key) => focused.push(key),
       reads: fakeReads([listed, before]),
       handles: new HandleTable(),
       timeZone: () => LA,
@@ -586,14 +592,17 @@ describe("threads Thomas hides", () => {
     await talk.call("focus_thread", '{"thread":"t1"}');
     await talk.call("get_open_thread", "", { turn: "u1" });
     expect(await status()).toMatchObject({ thread: { title: "Webhook docs" } });
+    expect(focused).toEqual([before.key]);
     await talk.call("focus_thread", '{"thread":"t1"}');
     expect(await status()).toMatchObject({ thread: { title: "Release notes" } });
     onScreen = "nothing";
     await talk.call("get_open_thread", "", { turn: "u1" });
     expect(await status()).toMatchObject({ error: "thread-missing" });
+    expect(talk.focus()).toBeUndefined();
     await talk.call("focus_thread", '{"thread":"t1"}');
     await talk.call("get_open_thread", "{", { turn: "u1" });
     expect(await status()).toMatchObject({ error: "thread-missing" });
+    expect(talk.focus()).toBeUndefined();
     // A client that can't say what is open doesn't offer it.
     expect(host().instructions()).not.toContain("get_open_thread");
     expect(await host().call("get_open_thread", "")).toEqual({ error: "tool-not-found" });

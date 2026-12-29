@@ -277,23 +277,28 @@ What waits, and for what:
 `toolHost.logic.ts` defines the tools and the model's instructions. The model gets a JSON result or an error code,
 never an exception.
 
-| Tool                    | Everything | One thread | Does                                                                                                                                                          |
-| ----------------------- | ---------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `get_attention`         | yes        | no         | What's waiting, and what threads say they need: 10 threads unless asked, 20 at most, with counts                                                              |
-| `find_threads`          | yes        | no         | Up to 5 matches for a spoken description                                                                                                                      |
-| `get_open_thread`       | yes        | no         | The thread open as he began to speak: its handle, title, project, machine and status. Only where the client passes `openThread`                               |
-| `get_thread_status`     | yes        | yes        | Status, open question, how the last 3 messages begin, up to the last reply                                                                                    |
-| `read_thread`           | yes        | yes        | A recent message in full, or a text file one names, a part at a time                                                                                          |
-| `get_activity`          | yes        | yes        | A recap of a time window, up to 48 hours                                                                                                                      |
-| `focus_thread`          | yes        | no         | Makes one thread the default for `get_past_conversation`, and for `get_thread_status`, `read_thread` and `watch_thread` until `get_open_thread` names another |
-| `watch_thread`          | yes        | yes        | Says later when the work a thread has under way stops                                                                                                         |
-| `get_past_conversation` | yes        | yes        | An earlier conversation on this device, this thread's own first; another is only named until Thomas says yes                                                  |
-| `stay_silent`           | yes        | yes        | Ends the response with nothing said and no follow-up, for words not meant for voice                                                                           |
-| `submit_voice_feedback` | yes        | yes        | Files feedback about voice itself, with the transcript, outside the act gate                                                                                  |
-| `take_action`           | yes        | yes        | The acts that session allows; [voice.md](voice.md#what-you-can-say) lists them                                                                                |
+| Tool                    | Everything | One thread | Does                                                                                                                            |
+| ----------------------- | ---------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `get_attention`         | yes        | no         | What's waiting, and what threads say they need: 10 threads unless asked, 20 at most, with counts                                |
+| `find_threads`          | yes        | no         | Up to 5 matches for a spoken description                                                                                        |
+| `get_open_thread`       | yes        | no         | The thread open as he began to speak: its handle, title, project, machine and status. Only where the client passes `openThread` |
+| `get_thread_status`     | yes        | yes        | Status, open question, how the last 3 messages begin, up to the last reply                                                      |
+| `read_thread`           | yes        | yes        | A recent message in full, or a text file one names, a part at a time                                                            |
+| `get_activity`          | yes        | yes        | A recap of a time window, up to 48 hours                                                                                        |
+| `focus_thread`          | yes        | no         | Sets the default thread for reads and watches and puts its title on the panel                                                   |
+| `watch_thread`          | yes        | yes        | Says later when the work a thread has under way stops                                                                           |
+| `get_past_conversation` | yes        | yes        | An earlier conversation on this device, this thread's own first; another is only named until Thomas says yes                    |
+| `stay_silent`           | yes        | yes        | Ends the response with nothing said and no follow-up, for words not meant for voice                                             |
+| `submit_voice_feedback` | yes        | yes        | Files feedback about voice itself, with the transcript, outside the act gate                                                    |
+| `take_action`           | yes        | yes        | The acts that session allows; [voice.md](voice.md#what-you-can-say) lists them                                                  |
 
 A single-thread session's tools leave out the `thread` argument for acts, and an act on any other thread is refused
-even if one is named. `focus_thread` only changes a default: a focused session can still act on other threads.
+even if one is named. Its focus stays fixed.
+
+In an everything session, `focus_thread` and `get_open_thread` set the same default for `get_thread_status`,
+`read_thread`, `watch_thread` and `get_past_conversation`. A failed open-thread lookup clears the default.
+Only `focus_thread` changes the panel label. Changing focus cancels any offer to read a conversation about
+another thread. Acts on threads always name their target.
 
 ### Where reads come from
 
@@ -303,6 +308,8 @@ even if one is named. `focus_thread` only changes a default: a focused session c
   `replyNeeds`, unless he has written since the run ended. A question left open (`markOpenQuestions`,
   [needs-you-panel.md](needs-you-panel.md)) counts until it is closed, whatever its thread does. Only `get_attention` asks for them, and gives them to the model as
   `statedNeeds`, the most urgent first, for threads in `items()`. Unread replies on a connected machine, a hidden thread's too, make the coverage partial.
+  The web client keeps checking for open questions while voice runs, even with every window hidden. If the last
+  list goes stale, `get_attention` warns that open questions may be missing.
 - **Hidden threads** are left out by the same hook Home uses, `useHomeThreadFilter`. `VoiceModeThreadFilter` runs it
   while voice does and hands over the threads Home lists. A thread the rules haven't judged yet is left out, unless it waits on Thomas. Searches and recaps check the list again after their reads, so hiding a thread takes effect at once.
 - **`items()` and `reachable()`** are the two lists in `VoiceReads`. Anything that brings threads up uses `items()`.
@@ -668,9 +675,10 @@ planted in the threads, never by its wording. Run it by hand on a Mac before a v
 ```sh
 node evals/voice-mode/run.ts --dry-run    # scripted models, no service: proves the test itself, in half a minute
 node evals/voice-mode/run.ts --cap 2 --total-cap 10 --endpoint-file <file> --token-file <file>
-node evals/voice-mode/run.ts --cap 2 --total-cap 10 --openai-key-env OPENAI_API_KEY --model gpt-realtime-2.1-mini
 ```
 
+- Results go in a new folder under `evals/runs/voice-mode`. Check the question before each scripted yes and the launch
+  prompt in the result row, even when the answer scored as right.
 - **Both caps are required:** one for the run, one for all runs in `~/.local/state/t3-voice-eval/ledger.json` together. They hold
   by the test's own high estimates, not by OpenAI. A response is asked for only if it would fit at its dearest, about $0.40 late
   in a session, with $0.10 to spare, so a run can stop that far below a cap. One whose cost OpenAI doesn't report counts in full.

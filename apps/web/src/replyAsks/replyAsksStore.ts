@@ -160,8 +160,9 @@ export function readReplyAsks(threads: ReadonlyArray<EnvironmentThreadShell>) {
   const { records: all, shown } = useReplyAsksStore.getState();
   const records = shown ? all : NO_RECORDS;
   // custom: a question left open counts whatever the switch says (tkstang/needs-you-panel)
-  const questions = useOpenQuestions.getState().byThread;
+  const { byThread: questions, staleSince } = useOpenQuestions.getState();
   return {
+    questionsStale: staleSince !== null,
     marked: threads.map((thread) => {
       const key = replyAskKey(thread);
       return markOpenQuestions(markReplyAsk(thread, records[key]), questions.get(key));
