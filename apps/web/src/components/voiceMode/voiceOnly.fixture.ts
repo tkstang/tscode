@@ -15,6 +15,8 @@ export function fakeCall(status = 200, code = "") {
     createOffer: async () => ({ type: "offer" }),
     setLocalDescription: async () => {},
     localDescription: { sdp: "v=0 offer" },
+    connectionState: "connected",
+    onconnectionstatechange: undefined as (() => void) | undefined,
     iceGatheringState: "complete",
     setRemoteDescription: vi.fn(),
     close: vi.fn(),

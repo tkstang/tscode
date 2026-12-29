@@ -1640,8 +1640,112 @@ it("copies only this conversation, with what was answered", async () => {
 });
 
 describe("switching voice on the Mac", () => {
+  const fakeOnly = () =>
+    vi.fn<NonNullable<VoiceModePlatform["voiceOnly"]>>(() => ({ stop: vi.fn(), mute: vi.fn() }));
+
+  it.each([true, false])(
+    "keeps an unlisted open thread private unless started there explicitly (limited=%s)",
+    async (limited) => {
+      const voiceOnly = fakeOnly();
+      const read = vi.fn(async () => SAID);
+      const h = setup(
+        { voiceOnly, openThread: () => RELEASE },
+        {
+          limited: () => limited,
+          items: () => (limited ? [item(RELEASE)] : [item(DOCS)]),
+          read,
+        },
+      );
+      h.mode.tap();
+      h.mode.tap();
+      expect(await voiceOnly.mock.calls[0]![0].note).toContain("No thread is open");
+      expect(h.mode.view().about).toBeUndefined();
+      expect(read).not.toHaveBeenCalled();
+      h.mode.stop();
+      h.mode.tap(RELEASE);
+      h.mode.tap(RELEASE);
+      expect(await voiceOnly.mock.calls[1]![0].note).toContain("Ready. Ship it?");
+    },
+  );
+
+  it("keeps the focused thread when switching, and leaves forgotten words out even from another window", async () => {
+    const voiceOnly = fakeOnly();
+    const talks = talkStore();
+    const h = setup({ voiceOnly, talks, openThread: () => DOCS });
+    await h.start();
+    h.say("u1", "Private request");
+    await h.call("r-u1", "find_threads", { description: "release notes" });
+    await h.call("r-u1", "focus_thread", { thread: "t1" });
+    expect(await setup({ talks }).mode.forgetTalks()).toBe(true);
+    h.mode.switchMode();
+    await vi.advanceTimersByTimeAsync(0);
+    const note = await voiceOnly.mock.calls[0]![0].note;
+    expect(note).not.toContain("Private request");
+    expect(note).toContain(RELEASE.title);
+  });
+
+  it.each(["end", "restart"])("drops a switch still checking storage on %s", async (action) => {
+    const voiceOnly = fakeOnly();
+    const blocked = Promise.withResolvers<unknown>();
+    const h = setup({ voiceOnly, talks: { load: () => blocked.promise, save: async () => {} } });
+    await h.start(RELEASE);
+    h.mode.switchMode();
+    if (action === "end") h.mode.stop();
+    else h.mode.start(DOCS);
+    blocked.resolve(null);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(voiceOnly).not.toHaveBeenCalled();
+    expect(h.mode.running()).toBe(action === "restart");
+    if (action === "restart") expect(h.mode.view().about?.title).toBe(DOCS.title);
+  });
+
+  it("does not turn a second tap into a paid call after the first call drops", async () => {
+    const voiceOnly = fakeOnly();
+    const h = setup({ voiceOnly });
+    h.mode.tap();
+    h.mode.tap();
+    h.mode.tap();
+    voiceOnly.mock.calls[0]![0].state({
+      state: "unavailable",
+      code: "voice-socket-failed",
+      muted: false,
+    });
+    h.mode.tap();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(h.wire).toEqual([]);
+    expect(h.mode.running()).toBe(false);
+    expect(voiceOnly).toHaveBeenCalledOnce();
+  });
+
+  it("does not combine different controls or end a call with another thread's button", async () => {
+    const voiceOnly = fakeOnly();
+    const h = setup({ voiceOnly });
+    h.mode.tap();
+    h.mode.tap(RELEASE);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(voiceOnly).not.toHaveBeenCalled();
+    expect(h.mode.running()).toBe(true);
+    h.mode.tap(DOCS);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(h.mode.running()).toBe(true);
+    h.mode.tap(DOCS);
+    h.mode.tap(DOCS);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(voiceOnly).toHaveBeenCalledOnce();
+    expect(h.mode.view().about?.title).toBe(RELEASE.title);
+  });
+
+  it("keeps the immediate single tap on clients without voice only", () => {
+    const h = setup();
+    h.mode.tap(RELEASE);
+    h.mode.tap(DOCS);
+    expect(h.mode.running()).toBe(true);
+    h.mode.tap(RELEASE);
+    expect(h.mode.running()).toBe(false);
+  });
+
   it("waits for a second tap, never starting full voice on a double or reopening after End", async () => {
-    const voiceOnly = vi.fn(() => ({ stop: vi.fn(), mute: vi.fn() }));
+    const voiceOnly = fakeOnly();
     const h = setup({ voiceOnly });
     h.mode.tap();
     await vi.advanceTimersByTimeAsync(299);

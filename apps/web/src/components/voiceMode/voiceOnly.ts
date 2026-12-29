@@ -1,4 +1,5 @@
 // Custom (tkstang/voice): Switchboard exchanges the offer. The page alone carries the call.
+import { redact } from "@tscode/shared/voice-mode/redact.logic";
 import { voiceUrl } from "@tscode/shared/voice-mode/keyEndpoint.logic";
 import {
   CONNECT_TIMEOUT_MS,
@@ -118,12 +119,15 @@ export function startVoiceOnly(
   let startedAt: string | undefined;
   let idle: ReturnType<typeof setTimeout> | undefined;
   let limit: ReturnType<typeof setTimeout> | undefined;
+  let disconnected: ReturnType<typeof setTimeout> | undefined;
+  const completed = new Set<string>();
   const partial = new Map<VoiceCaption["role"], VoiceCaption>();
   let sequence = 0;
 
   function stop() {
     if (signal.aborted) return;
     controller.abort();
+    clearTimeout(disconnected);
     clearTimeout(idle);
     clearTimeout(limit);
     if (channel?.readyState === "open") {
@@ -139,7 +143,8 @@ export function startVoiceOnly(
     audio?.pause();
     if (audio) audio.srcObject = null;
     if (greeting) speechSynthesis.cancel();
-    for (const line of partial.values()) options.caption({ ...line, final: true });
+    for (const line of partial.values())
+      options.caption({ ...line, text: redact(line.text, 4_000), final: true });
   }
 
   function finish(state: VoiceStateView) {
@@ -211,12 +216,12 @@ export function startVoiceOnly(
     const caption = {
       role,
       id: previous?.id ?? String(++sequence),
-      text: final ? text : (previous?.text ?? "") + text,
+      text: (final ? text : (previous?.text ?? "") + text).slice(0, 8_000),
       final,
     };
     if (final) partial.delete(role);
     else partial.set(role, caption);
-    options.caption(caption);
+    options.caption({ ...caption, text: redact(caption.text, 4_000) });
     if (!previous || final) publish();
   }
 
@@ -225,7 +230,7 @@ export function startVoiceOnly(
     const event = JSON.parse(data) as {
       type: string;
       item?: { id?: unknown; text?: unknown };
-      turn?: { role?: unknown; transcript?: unknown };
+      turn?: { id?: unknown; role?: unknown; transcript?: unknown };
     };
     const { item, turn } = event;
     switch (event.type) {
@@ -247,8 +252,13 @@ export function startVoiceOnly(
         if (
           (turn?.role === "user" || turn?.role === "assistant") &&
           typeof turn.transcript === "string"
-        )
+        ) {
+          if (typeof turn.id === "string") {
+            if (completed.has(turn.id)) return;
+            completed.add(turn.id);
+          }
           line(turn.role, turn.transcript, true);
+        }
         break;
       case "input_transcript.added":
       case "output_transcript.added":
@@ -294,7 +304,10 @@ export function startVoiceOnly(
       }
     };
     pc.onconnectionstatechange = () => {
-      if (["disconnected", "closed", "failed"].includes(pc.connectionState)) fail();
+      if (signal.aborted) return;
+      clearTimeout(disconnected);
+      if (pc.connectionState === "disconnected") disconnected = setTimeout(() => fail(), 8_000);
+      if (pc.connectionState === "closed" || pc.connectionState === "failed") fail();
     };
     const player = new Audio();
     audio = player;

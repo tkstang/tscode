@@ -4,11 +4,12 @@ import "~/index.css";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
-import { render } from "../../../test/render";
+import { fakeTimers, render } from "../../../test/render";
 import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
 import { voiceMode } from "./voiceModeController";
 import { fakeCall } from "./voiceOnly.fixture";
 import { writeVoiceModeSettings } from "./voiceModeSettings";
+import { VoiceModeShortcut } from "./VoiceModeShortcut";
 import { VoiceModePanel } from "./VoiceModePanel";
 
 // The controller selects the platform when it loads.
@@ -83,4 +84,20 @@ it("keeps End and the mode switch reachable when voice only is collapsed", async
     writeVoiceModeSettings({ endpoint: "", token: "" });
     vi.unstubAllGlobals();
   }
+});
+
+it.each(["Escape", "pagehide"])("cancels a pending voice tap on %s", async (event) => {
+  await using _screen = await render(<VoiceModeShortcut />);
+  using _timers = fakeTimers();
+  using mic = vi
+    .spyOn(navigator.mediaDevices, "getUserMedia")
+    .mockRejectedValue(new DOMException("", "NotAllowedError"));
+  voiceMode.tap();
+  if (event === "Escape")
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true }));
+  else window.dispatchEvent(new Event("pagehide"));
+  await vi.advanceTimersByTimeAsync(301);
+  expect(voiceMode.running()).toBe(false);
+  expect(voiceMode.view().open).toBe(false);
+  expect(mic).not.toHaveBeenCalled();
 });

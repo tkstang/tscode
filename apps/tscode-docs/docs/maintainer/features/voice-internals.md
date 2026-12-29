@@ -28,16 +28,20 @@ feedback outbox or thread controls.
   with `code: busy` gets one retry, after two seconds with the same offer, unless the call ended.
 - On `session.started`, the page sends up to 3,000 characters in 500-character `session.context.append`
   pieces. Only the masked title, latest user and assistant prose and any switch note go in. The thread
-  comes from the composer or the open thread at start. Missing messages and no open thread are distinct.
+  comes from the composer or, once Home has loaded its rules, from the open thread in `items()`.
+  Looking up the open thread through `reachable()` would leak hidden threads.
   Appending context doesn't make the model speak. A local English system voice reads the greeting while
   microphone input is disabled. The caption stands alone if no local voice is available or speech is busy.
 - Every `delegation.created` gets the same `delegation.context.append` with the item's ID. It asks the
   model to answer directly, acknowledge missing facts or explain how to switch for an action.
 - Each speaker can start before the other's `turn.done`. Keep one unfinished line per speaker from
   `input_transcript.added` and `output_transcript.added`, replace it with the final transcript, and
-  keep unfinished lines on exit. Each update resets the quiet timer. Ending sends `session.close` if
+  keep unfinished lines on exit. Ignore repeated turn IDs. Captions are masked and clipped before display
+  and Copy. Each update resets the quiet timer. A disconnected peer gets eight seconds to recover.
+  A failed or closed peer ends the call immediately. Ending sends `session.close` if
   possible and releases the microphone, peer and playback even on failure.
-- Switching closes the old call first. `switchNote` masks the last 1,000 characters of the conversation
+- Switching closes the old call first. `unforgotten()` checks whether another window forgot it.
+  Ending or starting a call during that check cancels the switch. `switchNote` masks the last 1,000 characters
   before handing them over. Full voice appends a system note before its tool-free greeting, with no
   user turn to authorize an act. Only a new spoken turn can do that.
 

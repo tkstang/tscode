@@ -148,3 +148,56 @@ it("stops a microphone that arrives after Cancel without making an offer", async
   expect(h.route).not.toHaveBeenCalled();
   expect(h.state).not.toHaveBeenCalled();
 });
+
+it("masks and bounds draft, completed and interrupted captions before display or copy", async () => {
+  const h = call();
+  await vi.advanceTimersByTimeAsync(0);
+  const text = "password=hidden " + "x".repeat(5000);
+  h.emit({ type: "input_transcript.added", item: { text: "password=hid" } });
+  h.emit({ type: "input_transcript.added", item: { text: text.slice(12) } });
+  h.emit({ type: "turn.done", turn: { role: "user", transcript: text, id: "1" } });
+  h.emit({ type: "output_transcript.added", item: { text } });
+  h.handle.stop();
+  const lines = h.caption.mock.calls.map(([caption]) => caption.text);
+  expect(lines).toHaveLength(5);
+  for (const line of lines) {
+    expect(line).toContain("password=•••");
+    expect(line).not.toContain("hidden");
+    expect(line.length).toBeLessThanOrEqual(4000);
+  }
+});
+
+it("ignores repeat turn IDs without overwriting the next partial line", async () => {
+  const h = call();
+  await vi.advanceTimersByTimeAsync(0);
+  const done = { type: "turn.done", turn: { role: "user", transcript: "First", id: "a" } };
+  h.emit(done);
+  h.emit({ type: "input_transcript.added", item: { text: "Next" } });
+  h.emit(done);
+  h.handle.stop();
+  expect(h.caption.mock.calls.map(([line]) => line.text)).toEqual(["First", "Next", "Next"]);
+});
+
+it("allows eight seconds for a disconnect to recover and fails immediately on peer failure", async () => {
+  const h = call();
+  await vi.advanceTimersByTimeAsync(0);
+  h.emit({ type: "session.started" });
+  await vi.advanceTimersByTimeAsync(0);
+  const change = (state: string) => {
+    h.peer.connectionState = state;
+    h.peer.onconnectionstatechange?.();
+  };
+  change("disconnected");
+  await vi.advanceTimersByTimeAsync(7999);
+  change("connected");
+  await vi.advanceTimersByTimeAsync(1);
+  expect(h.peer.close).not.toHaveBeenCalled();
+  change("disconnected");
+  await vi.advanceTimersByTimeAsync(8000);
+  expect(h.peer.close).toHaveBeenCalledOnce();
+  const failed = call();
+  await vi.advanceTimersByTimeAsync(0);
+  failed.peer.connectionState = "failed";
+  failed.peer.onconnectionstatechange?.();
+  expect(failed.peer.close).toHaveBeenCalledOnce();
+});

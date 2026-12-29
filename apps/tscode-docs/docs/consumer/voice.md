@@ -34,9 +34,11 @@ Wait for **Listening**, then speak. Only one session runs at a time.
 
 Double-click either waveform or press **⌘⇧Space** twice quickly to start **Voice only**. It uses your ChatGPT
 plan and the same voice token. A single click or shortcut waits 300 ms for the second tap, then
-starts **Full voice** or ends the call.
+starts **Full voice** or ends the call. Press Esc to cancel a pending tap. A single click on another
+thread's waveform leaves the call alone. Double-click there to switch modes on the original thread.
 
 Voice only gets the open thread's title and the end of its messages once, up to 3,000 characters in all.
+To talk about a hidden thread, use its own waveform. The sidebar and shortcut skip hidden threads.
 Wait for the greeting. If you open another thread, the call stays with the first one. With no thread open
 you can still talk, but voice has no thread notes. It can't look up more, send a message or change anything.
 

@@ -421,10 +421,11 @@ export function createVoiceMode(platform: VoiceModePlatform) {
   let refusals: string[] = [];
 
   let onlyCall: VoiceOnlyCall | undefined;
-  let tapTimer: ReturnType<typeof setTimeout> | undefined;
+  let switching: Promise<string[]> | undefined;
+  let tap: { control: string; running: boolean; timer: ReturnType<typeof setTimeout> } | undefined;
   function cancelTap() {
-    clearTimeout(tapTimer);
-    tapTimer = undefined;
+    clearTimeout(tap?.timer);
+    tap = undefined;
   }
 
   const sessionOptions: VoiceSessionOptions = {
@@ -463,9 +464,8 @@ export function createVoiceMode(platform: VoiceModePlatform) {
     },
     sink: {
       state: (state) => {
-        const terminal = !voiceActive(state) && state.state !== "connecting";
+        const terminal = !voiceActive(state);
         if (terminal) {
-          cancelTap();
           onlyCall = undefined;
           releaseAudio();
           sessionOwner = undefined;
@@ -496,8 +496,14 @@ export function createVoiceMode(platform: VoiceModePlatform) {
   };
   const session = new VoiceSession(sessionOptions);
 
-  const voiceModeRunning = (): boolean =>
-    voiceActive(view.state) || view.state.state === "connecting";
+  const voiceModeRunning = (): boolean => voiceActive(view.state);
+
+  function listedOpenThread(): VoiceModeThread | undefined {
+    const open = platform.openThread?.();
+    if (!open || typeof open === "string" || voiceModeReads.limited?.()) return;
+    const key = threadItemKey(open.environmentId, open.threadId);
+    return voiceModeReads.items().find((item) => item.key === key);
+  }
 
   function begin(
     thread: VoiceModeThread | undefined,
@@ -505,16 +511,10 @@ export function createVoiceMode(platform: VoiceModePlatform) {
     previous?: string,
     muted = false,
   ) {
-    if (voiceModeRunning()) return;
+    if (voiceModeRunning() && !switching) return;
+    switching = undefined;
     cancelTap();
     audioFailed = false;
-    if (only && !thread) {
-      const open = platform.openThread?.();
-      if (open && typeof open !== "string") {
-        const key = threadItemKey(open.environmentId, open.threadId);
-        thread = { ...open, title: titleOf(key) ?? "Untitled thread" };
-      }
-    }
     startThread = thread;
     shownSelection = 0;
     const about = thread && {
@@ -567,27 +567,44 @@ export function createVoiceMode(platform: VoiceModePlatform) {
     restart(): void {
       begin(startThread, view.voiceOnly === true);
     },
-    tap(thread?: VoiceModeThread): void {
+    pendingTap: () => tap !== undefined,
+    cancelTap,
+    tap(thread?: VoiceModeThread, control = "sidebar"): void {
+      const running = voiceModeRunning();
+      const key = thread && threadItemKey(thread.environmentId, thread.threadId);
+      const here = key === undefined || key === view.about?.key;
       const single = () => {
-        if (voiceModeRunning()) mode.stop();
-        else mode.start(thread);
+        cancelTap();
+        if (!running) mode.start(thread);
+        else if (here && voiceModeRunning()) mode.stop();
       };
       if (!platform.voiceOnly) return single();
-      if (tapTimer !== undefined) {
-        cancelTap();
-        if (voiceModeRunning()) mode.switchMode();
-        else begin(thread, true);
+      const first = tap;
+      cancelTap();
+      const source = key ? control + ":" + key : control;
+      if (first?.control === source) {
+        // A dropped call between taps mustn't turn the second tap into a new session.
+        if (first.running) mode.switchMode();
+        else begin(thread ?? listedOpenThread(), true);
         return;
       }
-      tapTimer = setTimeout(single, 300);
+      tap = { control: source, running, timer: setTimeout(single, 300) };
     },
     switchMode(): void {
-      if (!platform.voiceOnly || !voiceModeRunning()) return;
+      if (!platform.voiceOnly || !voiceModeRunning() || switching) return;
       const only = !view.voiceOnly;
       const muted = view.state.muted;
-      const thread = startThread;
+      const thread =
+        (view.about && voiceModeReads.reachable().find((item) => item.key === view.about?.key)) ??
+        startThread ??
+        listedOpenThread();
       mode.stop();
-      begin(thread, only, switchNote(talks.transcript()), muted);
+      const handover = talks.unforgotten();
+      switching = handover;
+      set({ state: { state: "connecting", muted }, voiceOnly: only });
+      void handover.then((lines) => {
+        if (switching === handover) begin(thread, only, switchNote(lines), muted);
+      });
     },
     /** Where a thread voice names opens; the main window's router registers it. */
     setNavigator(next: typeof navigate): () => void {
@@ -598,9 +615,10 @@ export function createVoiceMode(platform: VoiceModePlatform) {
     },
     stop(reason: VoiceEndReason = "button"): void {
       cancelTap();
-      if (!onlyCall) session.stop(reason);
+      if (!onlyCall && !switching) session.stop(reason);
       else {
-        onlyCall.stop();
+        switching = undefined;
+        onlyCall?.stop();
         sessionOptions.sink.state({ state: "idle", muted: false, ended: reason });
       }
     },

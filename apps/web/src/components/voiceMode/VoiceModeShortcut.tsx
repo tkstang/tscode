@@ -3,7 +3,7 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { useNavigate, useRouter } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useEffect, useId } from "react";
 
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { resolveShortcutCommand } from "../../keybindings";
@@ -47,6 +47,7 @@ function boundElsewhere(event: KeyboardEvent): boolean {
 
 export function VoiceModeShortcut() {
   const view = useOwnerWindow();
+  const control = useId();
   const navigate = useNavigate();
   const router = useRouter();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- gives the voice session the main window's router, so a thread it names opens there
@@ -76,7 +77,7 @@ export function VoiceModeShortcut() {
         onKeyDown: (event) => {
           if (!isVoiceModeShortcut(event, isMac) || boundElsewhere(event)) return false;
           event.preventDefault();
-          voiceMode.tap();
+          voiceMode.tap(undefined, control);
         },
       },
     );
@@ -89,7 +90,7 @@ export function VoiceModeShortcut() {
         capture: true,
         when: (event) =>
           event.key === "Escape" &&
-          voiceModeRunning() &&
+          (voiceModeRunning() || voiceMode.pendingTap()) &&
           !event.isComposing &&
           !isInsideKeybindingCapture(event.target) &&
           !overlayOwnsKeys(event, view) &&
@@ -102,10 +103,12 @@ export function VoiceModeShortcut() {
         },
       },
     );
+    view.addEventListener("pagehide", voiceMode.cancelTap);
     return () => {
+      view.removeEventListener("pagehide", voiceMode.cancelTap);
       toggle();
       escape();
     };
-  }, [view]);
+  }, [view, control]);
   return null;
 }
