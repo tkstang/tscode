@@ -31,7 +31,7 @@ To change it, open **Settings › TS Code › Metas** and look under **Thread li
 
 If you typed the kind into the name yourself, as in "Bakery (Area)", the list doesn't show it twice. The thread keeps its full name. With **None**, names show just as you typed them.
 
-The card that opens when you point at a thread always shows the icon, before the full name.
+The card that opens when you point at a thread always shows the icon, before the name as you typed it.
 
 ## Work through them like your thread list
 

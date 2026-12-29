@@ -43,13 +43,13 @@ threads that belong to Metas (dec_l5grmzqer3hc), tried a clickable sketch and ap
   whole Meta would go above the areas. Superpins do.
 - **"N started"** hides or shows the started threads in both. Under a Meta they have a dashed line. A Meta with
   nothing but started threads below it starts folded.
-- **What kind of Meta a thread leads shows beside its name** in every list of the sidebar, search results too (`tkstang/meta-kind-icons`).
+- **What kind of Meta a thread leads shows beside its name** in every list of the sidebar, search results too (`tkstang/meta-kind-icons`). A captain's own line in Captains has none.
   **Settings → TS Code → Metas → Thread list** has Icon, Word or None, before or after the name (dec_2wkrt63shyux), per
   device. The icons have three sizes, and a muted color for less attention (dec_lzoygery74dd): layers for a
   portfolio, infinity for an area, target for a project and rocket for a mission, as in the Metas plugin for Obsidian (dec_vaqxrcdc7l6r). A word is in brackets or behind a separator.
 - **It takes the place of the words Thomas typed into such names.** A row leaves out a title's own "(Area)", in any of
   the forms the setting offers, when it says the same kind. The title itself doesn't change, and the hover card shows
-  all of it, always with the icon to its left, whatever the setting (dec_wwqttotoc5yz). An icon stays when a long name is cut short. A thread that only contributes has neither. With None the
+  it as typed, always with the icon to its left, whatever the setting (dec_wwqttotoc5yz). T3's card cuts a very long title short. An icon stays when a long name is cut short. A thread that only contributes has neither. With None the
   Metas arrangement still writes the kind of a Meta below another one.
 - **Spaces, the machine filter and Filters apply.** The view shares the list's Space, as Inbox does. A parent
   stays for a child in the Space. Metas without a thread show only in All.
