@@ -41,26 +41,24 @@ function kindsOf(index: Index) {
   return kinds;
 }
 
-/** The kind of the open Meta this thread leads, while the list is to say it. */
+/** The kind of the open Meta this thread leads. */
 function useLeadMetaKind(threadKey: string): MetaKind | undefined {
-  const isOn = useMetasViewStore((state) => state.kindLabel !== "none");
   const index = useReader((state) => state.index);
-  return useStore(index.store, ({ data }) =>
-    isOn && data ? kindsOf(data).get(threadKey) : undefined,
-  );
+  return useStore(index.store, ({ data }) => (data ? kindsOf(data).get(threadKey) : undefined));
 }
 
 /** A row's title with the kind of Meta its thread leads. The thread's own title stays as it is. */
 export function useKindTitle(threadKey: string, title: string) {
-  const kind = useLeadMetaKind(threadKey);
-  const isIcon = useMetasViewStore((state) => state.kindLabel === "icon");
+  const leads = useLeadMetaKind(threadKey);
+  const label = useMetasViewStore((state) => state.kindLabel);
+  const kind = label === "none" ? undefined : leads;
   const text = kind ? titleWithoutKind(title, kind) : title;
   return {
     kind,
     text,
     /** For a screen reader, which hears the row's label in place of what is in it. */
     spoken: kind ? `${text}, ${KIND_NAMES[kind]}` : title,
-    hasIcon: kind !== undefined && isIcon,
+    hasIcon: kind !== undefined && label === "icon",
   };
 }
 type KindTitle = ReturnType<typeof useKindTitle>;
@@ -120,6 +118,7 @@ export function KindIcon({ kind, at }: MarkProps) {
   const size = useMetasViewStore((state) =>
     state.kindLabel === "icon" && state.kindPlace === at ? state.kindIconSize : null,
   );
+  const isMuted = useMetasViewStore((state) => state.kindIconColor === "muted");
   if (size === null) return null;
   const Icon = ICONS[kind];
   return (
@@ -130,11 +129,28 @@ export function KindIcon({ kind, at }: MarkProps) {
           role="img"
           aria-label={KIND_NAMES[kind]}
           data-custom="meta-kind"
-          className="flex shrink-0 items-center text-icon-muted"
+          className={cn(
+            "flex shrink-0 items-center",
+            isMuted ? "text-icon-muted/50" : "text-icon-muted",
+          )}
         />
       }
     >
       <Icon aria-hidden className={cn("shrink-0", SIZES[size])} />
     </SharedTooltipTrigger>
+  );
+}
+
+/** For a thread's hover card, whose icons all look alike: it shows there whatever the list does. */
+export function CardKindIcon({ threadKey }: { readonly threadKey: string }) {
+  const kind = useLeadMetaKind(threadKey);
+  if (kind === undefined) return null;
+  const Icon = ICONS[kind];
+  return (
+    <Icon
+      role="img"
+      aria-label={KIND_NAMES[kind]}
+      className="ml-0.5 size-3 shrink-0 stroke-muted-foreground"
+    />
   );
 }

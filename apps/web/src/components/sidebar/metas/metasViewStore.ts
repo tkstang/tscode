@@ -21,6 +21,7 @@ export const isArrangement = (value: unknown): value is MetasArrangement =>
 export const KIND_LABELS = ["icon", "word", "none"] as const;
 export const KIND_ICON_SIZES = ["small", "medium", "large"] as const;
 export type KindIconSize = (typeof KIND_ICON_SIZES)[number];
+export const KIND_ICON_COLORS = ["normal", "muted"] as const;
 /** The one of these that a stored or picked value is, else the first. */
 export const oneOf = <T extends string>(options: readonly [T, ...T[]], value: unknown): T =>
   options.find((option) => option === value) ?? options[0];
@@ -39,6 +40,7 @@ interface MetasViewState {
   readonly kindPlace: KindPlace;
   readonly kindStyle: KindStyle;
   readonly kindIconSize: KindIconSize;
+  readonly kindIconColor: (typeof KIND_ICON_COLORS)[number];
 }
 
 function read(): MetasViewState {
@@ -59,6 +61,7 @@ function read(): MetasViewState {
     kindPlace: oneOf(KIND_PLACES, saved.kindPlace),
     kindStyle: oneOf([...KIND_WRAPPERS, ...KIND_SEPARATORS], saved.kindStyle),
     kindIconSize: KIND_ICON_SIZES.find((size) => size === saved.kindIconSize) ?? "medium",
+    kindIconColor: oneOf(KIND_ICON_COLORS, saved.kindIconColor),
   };
 }
 

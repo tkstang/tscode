@@ -27,9 +27,11 @@ To change it, open **Settings › TS Code › Metas** and look under **Thread li
 
 - **Kind of Meta:** an icon, the word, or nothing.
 - **Position:** after or before the name.
-- **Icon size,** or for the word its **Style,** such as "Bakery (Area)" or "Bakery - Area".
+- **Icon size** and **Icon color,** where **Muted** is a lighter gray. For the word, its **Style,** such as "Bakery (Area)" or "Bakery - Area".
 
 If you typed the kind into the name yourself, as in "Bakery (Area)", the list doesn't show it twice. The thread keeps its full name. With **None**, names show just as you typed them.
+
+The card that opens when you point at a thread always shows the icon, before the full name.
 
 ## Work through them like your thread list
 

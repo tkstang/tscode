@@ -5,7 +5,7 @@ import type * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 // The thread route loads ChatView lazily; its first transform would eat the test's timeout.
 import "~/components/ChatView";
@@ -301,4 +301,10 @@ it("shows a leading thread's kind behind its name in the thread list, as an icon
   setMetasView({ kindLabel: "none" });
   await expect.poll(() => row("bakery").textContent).toContain("Bakery (Area)");
   expect(document.querySelector('[data-custom="meta-kind"]')).toBeNull();
+
+  // The hover card has the icon even so.
+  await userEvent.hover(row("bakery"));
+  await expect
+    .poll(() => document.querySelector('[data-slot="tooltip-popup"] [aria-label="Area"]'))
+    .not.toBeNull();
 });

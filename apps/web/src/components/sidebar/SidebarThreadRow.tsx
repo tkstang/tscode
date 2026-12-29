@@ -187,7 +187,7 @@ import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { visibleClock } from "~/lib/visibleClock";
 import { useThreadHasUnsentDraft } from "../../composerDraftStore";
-import { BesideKindIcon, KindTitleText, useKindTitle } from "./metas/MetaKindMark";
+import { BesideKindIcon, CardKindIcon, KindTitleText, useKindTitle } from "./metas/MetaKindMark";
 import { ThreadNestArrow } from "./nesting/ThreadNestArrow";
 import { awayRowId } from "./superpin/superpinRows.logic";
 import { useIsPinRefused } from "./nesting/nestRefusal";
@@ -385,6 +385,12 @@ function SidebarThreadTooltip({
     <>
       <ThreadHoverCard
         title={thread.title}
+        // custom: always there, unlike in the list (tkstang/meta-kind-icons)
+        titleIcon={
+          <CardKindIcon
+            threadKey={scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))}
+          />
+        }
         footer={
           supportsMultiplePullRequests &&
           thread.pullRequests.some((link) => link.source !== "stack-dismissed") ? (

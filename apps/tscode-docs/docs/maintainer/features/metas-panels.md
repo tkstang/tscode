@@ -53,7 +53,7 @@ filtering on downgrade and can leave an unknown tab active.
 The migration keeps the known terminals when it comes from the same upstream version, whose shape is
 equal. Without them, a terminal closed elsewhere would keep its tab.
 
-Unless they are off, the sidebar reads the index once when it starts, for the [kinds beside the names](metas-view.md). A thread opening can fetch it once a minute, and so can opening the right panel. Only visible
+The sidebar reads the index once when it starts, for the [kinds beside the names](metas-view.md). A thread opening can fetch it once a minute, and so can opening the right panel. Only visible
 Metas UI in a visible window keeps polling, during an outage too. With the section and panels closed,
 coming back to the window or opening a thread tries again. Details follow revision changes. Two concurrent reads leave room for other devices on the
 four-slot service. A busy service gets one quick retry. Outages dim the last answer and show its age.

@@ -45,11 +45,11 @@ threads that belong to Metas (dec_l5grmzqer3hc), tried a clickable sketch and ap
   nothing but started threads below it starts folded.
 - **What kind of Meta a thread leads shows beside its name** in every list of the sidebar, search results too (`tkstang/meta-kind-icons`).
   **Settings → TS Code → Metas → Thread list** has Icon, Word or None, before or after the name (dec_2wkrt63shyux), per
-  device. The icons have three sizes: layers for a portfolio, infinity for an area, target for a project and rocket
-  for a mission, as in the Metas plugin for Obsidian (dec_vaqxrcdc7l6r). A word is in brackets or behind a separator.
+  device. The icons have three sizes, and a muted color for less attention (dec_lzoygery74dd): layers for a
+  portfolio, infinity for an area, target for a project and rocket for a mission, as in the Metas plugin for Obsidian (dec_vaqxrcdc7l6r). A word is in brackets or behind a separator.
 - **It takes the place of the words Thomas typed into such names.** A row leaves out a title's own "(Area)", in any of
   the forms the setting offers, when it says the same kind. The title itself doesn't change, and the hover card shows
-  all of it. An icon stays when a long name is cut short. A thread that only contributes has neither. With None the
+  all of it, always with the icon to its left, whatever the setting (dec_wwqttotoc5yz). An icon stays when a long name is cut short. A thread that only contributes has neither. With None the
   Metas arrangement still writes the kind of a Meta below another one.
 - **Spaces, the machine filter and Filters apply.** The view shares the list's Space, as Inbox does. A parent
   stays for a child in the Space. Metas without a thread show only in All.
@@ -72,7 +72,7 @@ started threads stay out. Search in this view finds every thread. The arrangemen
   runs through a thread this device hasn't loaded stays unknown. A thread placed under another by hand
   counts as started by it while that one is there.
 - The index is read again each minute while the view shows. Before that, the button's count and the kinds
-  come from one read when the sidebar starts, unless the kinds are off, and one when a thread opens. An outage keeps the last answer and says how old it is.
+  come from one read when the sidebar starts, and one when a thread opens. An outage keeps the last answer and says how old it is.
 - By Meta and By group narrow `spaceReveal.includes`, the rule a held Space uses. That is why drags and counts need
   nothing extra. Hiding the started threads or changing the arrangement clears the selection.
 - `CompactThreadRow.tsx` and `attentionIcon.tsx` are shared with [Captains](captains-list.md).

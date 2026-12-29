@@ -41,9 +41,9 @@ export function useMetasView(input: {
   const links = useLaunchLinksStore((state) => state.links);
   const retries = useLaunchLinksStore((state) => state.retries);
   const placed = useThreadNestingStore((state) => state.placed);
-  const { arrangement, showStarted, kindLabel } = useMetasViewStore();
-  // For the kinds in the closed view. Opening a thread reads it again.
-  useMetasOnce(kindLabel !== "none");
+  const { arrangement, showStarted } = useMetasViewStore();
+  // For the kinds in the closed view and on the hover cards. Opening a thread reads it again.
+  useMetasOnce(true);
   const metas = index.data;
   const attached = metas ? attachedThreads(metas.values()) : NO_PLACES;
   const threadByKey = new Map(input.threads.map((thread) => [keyOf(thread), thread]));

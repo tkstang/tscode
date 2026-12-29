@@ -11,6 +11,7 @@ import {
 
 import { KindIcon, KindWords } from "../sidebar/metas/MetaKindMark";
 import {
+  KIND_ICON_COLORS,
   KIND_ICON_SIZES,
   KIND_LABELS,
   oneOf,
@@ -32,6 +33,7 @@ import { SettingsSection } from "./settingsLayout";
 const LABELS = { icon: "Icon", word: "Word", none: "None" } as const;
 const PLACES = { after: "After the name", before: "Before the name" } as const;
 const SIZES = { small: "Small", medium: "Medium", large: "Large" } as const;
+const COLORS = { normal: "Normal", muted: "Muted" } as const;
 const NOTES = {
   icon: "A name that already says “(Area)” or the like shows without it. The thread’s own name stays as it is.",
   word: "A name that already says the word shows it once, in this style. The thread’s own name stays as it is.",
@@ -46,7 +48,7 @@ const ROW =
   "flex flex-wrap items-center justify-between gap-3 border-t p-3 text-sm first:border-t-0";
 
 export function MetaKindSection() {
-  const { kindLabel, kindPlace, kindStyle, kindIconSize } = useMetasViewStore();
+  const { kindLabel, kindPlace, kindStyle, kindIconSize, kindIconColor } = useMetasViewStore();
   const written = (style: KindStyle) => {
     const words = kindWords("area", style, kindPlace);
     return kindPlace === "before" ? `${words}Bakery` : `Bakery${words}`;
@@ -92,22 +94,40 @@ export function MetaKindSection() {
         </div>
       )}
       {kindLabel === "icon" ? (
-        <div className={ROW}>
-          Icon size
-          <ToggleGroup
-            aria-label="Icon size"
-            value={[kindIconSize]}
-            onValueChange={([next]) => {
-              if (next) setMetasView({ kindIconSize: oneOf(KIND_ICON_SIZES, next) });
-            }}
-          >
-            {KIND_ICON_SIZES.map((option) => (
-              <Toggle key={option} value={option}>
-                {SIZES[option]}
-              </Toggle>
-            ))}
-          </ToggleGroup>
-        </div>
+        <>
+          <div className={ROW}>
+            Icon size
+            <ToggleGroup
+              aria-label="Icon size"
+              value={[kindIconSize]}
+              onValueChange={([next]) => {
+                if (next) setMetasView({ kindIconSize: oneOf(KIND_ICON_SIZES, next) });
+              }}
+            >
+              {KIND_ICON_SIZES.map((option) => (
+                <Toggle key={option} value={option}>
+                  {SIZES[option]}
+                </Toggle>
+              ))}
+            </ToggleGroup>
+          </div>
+          <div className={ROW}>
+            Icon color
+            <ToggleGroup
+              aria-label="Icon color"
+              value={[kindIconColor]}
+              onValueChange={([next]) => {
+                if (next) setMetasView({ kindIconColor: oneOf(KIND_ICON_COLORS, next) });
+              }}
+            >
+              {KIND_ICON_COLORS.map((option) => (
+                <Toggle key={option} value={option}>
+                  {COLORS[option]}
+                </Toggle>
+              ))}
+            </ToggleGroup>
+          </div>
+        </>
       ) : kindLabel === "word" ? (
         <div className={ROW}>
           Style
