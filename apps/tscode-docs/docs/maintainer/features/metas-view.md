@@ -72,7 +72,7 @@ started threads stay out. Search in this view finds every thread. The arrangemen
   runs through a thread this device hasn't loaded stays unknown. A thread placed under another by hand
   counts as started by it while that one is there.
 - The index is read again each minute while the view shows. Before that, the button's count and the kinds
-  come from one read when the sidebar starts and one when a thread opens. An outage keeps the last answer and says how old it is.
+  come from one read when the sidebar starts, unless the kinds are off, and one when a thread opens. An outage keeps the last answer and says how old it is.
 - By Meta and By group narrow `spaceReveal.includes`, the rule a held Space uses. That is why drags and counts need
   nothing extra. Hiding the started threads or changing the arrangement clears the selection.
 - `CompactThreadRow.tsx` and `attentionIcon.tsx` are shared with [Captains](captains-list.md).
