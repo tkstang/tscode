@@ -112,7 +112,7 @@ export function refuseFollowedEdit(own = false): boolean {
     type: "info",
     title: "This Mac only follows",
     description:
-      "Its Spaces, hidden items, groups inside groups and superpins come from your other Macs. To change them here, choose Edit in Settings › Spaces › Share Spaces between your Macs. In a browser, choose Off.",
+      "Its Spaces, hidden items, groups inside groups and superpins come from your other devices. To change them here, choose Edit in Settings › Spaces › Share Spaces between your Macs. In a browser, choose Off.",
   });
   return true;
 }

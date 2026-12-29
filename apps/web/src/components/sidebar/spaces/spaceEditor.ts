@@ -73,7 +73,7 @@ const MAX_STEPS = 20;
 export const spaceEditingMessages = {
   off: "Off. This Mac doesn’t change the shared Spaces.",
   checking: "Checking the shared Spaces…",
-  shared: "Shared. Changes go to your other Macs by themselves.",
+  shared: "Shared. Changes go to your other devices by themselves.",
   choose: "Waiting for you to choose. Until then nothing is sent from this Mac.",
   grouping: "Shared, except for project grouping. That waits for you to choose.",
   empty: "Make a Space first. There is none on this Mac or on the service.",
@@ -82,7 +82,7 @@ export const spaceEditingMessages = {
     "The service refused. Check its address and the write token. Until then nothing is sent.",
   readOnly: "That is the read token. Editing needs the write token.",
   unversioned:
-    "The service doesn’t require versions, so another Mac could overwrite a change. Update it and switch that on first. Until then nothing is sent.",
+    "The service doesn’t require versions, so another device could overwrite a change. Update it and switch that on first. Until then nothing is sent.",
   damaged:
     "The shared copy is missing, or this version can’t read it. Nothing is sent or replaced until it’s back.",
   unsaved:
@@ -135,7 +135,7 @@ export const useSpaceEditing = create<{
   readonly on: boolean;
   readonly status: SpaceEditingStatus;
   readonly question: Question | null;
-  /** Whether a copy in it was known to be the last shared one, so the other Mac did change it. */
+  /** Whether a copy in it was known to be the last shared one, so another device did change it. */
   readonly changedThere: boolean;
   readonly aside: PutAside | null;
   /** Why editing can't be turned off yet. */
@@ -204,10 +204,10 @@ export function describeQuestion(question: Question) {
   return question.about === "copies"
     ? {
         title: useSpaceEditing.getState().changedThere
-          ? "Your Spaces also changed on another Mac"
+          ? "Your Spaces also changed on another device"
           : "This Mac’s Spaces differ from the shared ones",
         text: `${describeDifference(question.mine, question.theirs)} Your choice counts for the whole copy.`,
-        theirs: "Keep the other Mac’s",
+        theirs: "Keep the shared one",
         mine: "Use mine",
       }
     : {
@@ -630,7 +630,7 @@ export function leftToDo(): string | null {
   if (!readEditingRecord()) return null;
   const record = savedRecord();
   const { takeover, sent, shared } = record;
-  if (takeover) return "A copy from another Mac isn’t saved completely yet.";
+  if (takeover) return "A copy from another device isn’t saved completely yet.";
   if (sent) return "The last change was sent, but the service hasn’t answered yet.";
   const own = readOwn(shared, sharedGrouping(shared));
   if (!own) return spaceEditingMessages.unsaved;

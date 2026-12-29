@@ -413,12 +413,12 @@ const MODES = [
   {
     mode: "follow",
     name: "Follow",
-    does: "Changes from your other Macs appear here. You can’t change Spaces on this Mac.",
+    does: "Changes from your other devices appear here. You can’t change Spaces on this Mac.",
   },
   {
     mode: "edit",
     name: "Edit",
-    does: "Changes go both ways, also after working offline. If two Macs changed something apart, you choose which copy to keep.",
+    does: "Changes go both ways, also after working offline. If two devices changed something apart, you choose which copy to keep.",
   },
 ] as const;
 type Mode = (typeof MODES)[number]["mode"];

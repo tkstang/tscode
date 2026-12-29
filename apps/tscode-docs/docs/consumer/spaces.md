@@ -64,7 +64,7 @@ Several Macs can use the same Spaces, through the private service that also pass
 On each Mac, open **Settings › TS Code › Spaces** and choose under **Share Spaces between your Macs**:
 
 - **Off:** this Mac keeps its own Spaces.
-- **Follow:** changes from your other Macs appear here, and you can't change Spaces on this Mac. The read token is enough.
+- **Follow:** changes from your other devices appear here, and you can't change Spaces on this Mac. The read token is enough.
 - **Edit:** changes go both ways, also after working offline. This needs the write token, the desktop app, and a service that
   is set to require versions.
 
@@ -79,9 +79,9 @@ or as soon as you go back to the window. Your phone gets them too.
 Choose **Keep this Mac's** if you still need them. A Mac that never had Spaces takes over the shared ones without a question,
 with **Edit** too.
 
-With **Edit**, if two Macs changed something apart, the second one says **Your Spaces also changed on another Mac**
-and names what differs. When you turn it on and this Mac's Spaces aren't the shared ones, it asks the same way. **Keep the other
-Mac's** or **Use mine** counts for everything named, not only for your last change. The two copies aren't combined, so redo by hand
+With **Edit**, if this Mac and another device changed something apart, this Mac says **Your Spaces also changed on another device**
+and names what differs. When you turn it on and this Mac's Spaces aren't the shared ones, it asks the same way. **Keep the shared
+one** or **Use mine** counts for everything named, not only for your last change. The two copies aren't combined, so redo by hand
 what you want from the other one. Until you choose, both copies stay and that Mac sends nothing. If you kept the other one, **Use
 it after all** in Settings puts yours back whole, until the next time you have to choose. It does nothing if your Spaces changed
 since you last saw them.

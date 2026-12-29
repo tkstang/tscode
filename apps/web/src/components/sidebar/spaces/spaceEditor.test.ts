@@ -720,7 +720,7 @@ it("forgets the token only when nothing is left to send or choose", async () => 
   rename(two, "Garden", "Meadow");
   expect(await two.sync()).toBe("choose");
   const { question } = two.use().useSpaceEditing.getState();
-  expect(two.use().describeQuestion(question!).title).toContain("also changed on another Mac");
+  expect(two.use().describeQuestion(question!).title).toContain("also changed on another device");
   await two.use().forgetSpaceToken();
   expect(mode(two)).toBe("edit");
   expect(await savedToken(two)).toBe(token);
