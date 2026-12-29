@@ -7,6 +7,7 @@ import {
 } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import { flushSync } from "react-dom";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -381,7 +382,7 @@ it("shows several one at a time when the user wants that, and always in a narrow
   const option = () =>
     panel()!.querySelector<HTMLElement>('[role="listitem"]:not([inert]) button[aria-pressed]')!;
   // Taken back at once, it goes nowhere: the pencil still opens on this one.
-  option().click();
+  flushSync(() => option().click());
   option().click();
   await inPanel("In your own words").click();
   await userEvent.keyboard("Later");
