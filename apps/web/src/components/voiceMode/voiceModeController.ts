@@ -7,7 +7,8 @@ import { browserRealtime } from "@tscode/shared/voice-mode/realtimeSocket";
 import { createVoiceMode, type VoiceModeView } from "@tscode/shared/voice-mode/voiceMode";
 import { randomUUID } from "../../lib/utils";
 import { voiceClock } from "./voiceClock";
-import { startVoiceAudio } from "./voiceModeAudio";
+import { startVoiceOnly } from "./voiceOnly";
+import { startVoiceAudio, voiceMicrophone } from "./voiceModeAudio";
 import { voiceModeLaunch } from "./voiceModeLaunch";
 import { recordVoiceMeasures } from "./voiceModeMeasures";
 import { voiceOpenThread } from "./voiceModeOpenThread";
@@ -18,7 +19,15 @@ import { readVoiceModeSettings } from "./voiceModeSettings";
 
 export { voiceActive } from "@tscode/shared/voice-mode/voiceMode";
 
+const mac =
+  typeof navigator !== "undefined" &&
+  /^Mac/.test(navigator.platform) &&
+  navigator.maxTouchPoints < 2;
+
 export const voiceMode = createVoiceMode({
+  ...(mac && {
+    voiceOnly: (options) => startVoiceOnly(options, readVoiceModeSettings(), voiceMicrophone),
+  }),
   now: voiceClock,
   connect: browserRealtime,
   key: () => fetchSessionKey(readVoiceModeSettings()),

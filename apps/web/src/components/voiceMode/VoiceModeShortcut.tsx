@@ -76,7 +76,7 @@ export function VoiceModeShortcut() {
         onKeyDown: (event) => {
           if (!isVoiceModeShortcut(event, isMac) || boundElsewhere(event)) return false;
           event.preventDefault();
-          voiceMode.toggle();
+          voiceMode.tap();
         },
       },
     );

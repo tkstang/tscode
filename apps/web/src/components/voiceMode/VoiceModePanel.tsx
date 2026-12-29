@@ -2,7 +2,15 @@
 // Custom (tkstang/voice): the floating voice panel, on every page and Space window. See
 // fork/features/voice.md.
 import { Link } from "@tanstack/react-router";
-import { CheckIcon, CopyIcon, MicIcon, MicOffIcon, XIcon } from "lucide-react";
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
+  CopyIcon,
+  MicIcon,
+  MicOffIcon,
+  XIcon,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { useOwnerWindow } from "~/lib/ownerWindow";
@@ -110,11 +118,13 @@ function cost(usd: number | undefined): string | undefined {
 }
 
 export function VoiceModePanel() {
-  const { state, captions, audioFailed, open, endedAfterSeconds, about, acts } = useVoiceMode();
+  const { state, captions, audioFailed, open, endedAfterSeconds, about, acts, voiceOnly } =
+    useVoiceMode();
   const active = voiceActive(state);
   const now = useNow(active);
   const dock = useVoiceModeDock(useOwnerWindow(), open);
   const [copied, setCopied] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   if (!open) return null;
 
   const elapsed =
@@ -185,6 +195,7 @@ export function VoiceModePanel() {
         <span className="ml-auto flex shrink-0 items-center gap-0.5">
           {state.state === "unavailable" ? (
             <>
+              {copyButton}
               <Button size="compact" variant="outline" onClick={voiceMode.restart}>
                 Try again
               </Button>
@@ -240,32 +251,56 @@ export function VoiceModePanel() {
         </span>
       </div>
 
-      {about === undefined ? null : (
-        <p className="shrink-0 truncate text-muted-foreground text-xs">
-          About <span className="text-foreground">{about.title}</span>
-        </p>
-      )}
-
-      {state.state === "connecting" ? (
-        <p className="text-muted-foreground text-xs">
-          Starting a voice session. The microphone opens first, then OpenAI.
-        </p>
-      ) : null}
-
-      {state.state === "unavailable" ? (
-        <div className="rounded-lg bg-muted/50 p-2">
-          <p className="font-medium">{notice.title}</p>
-          <p className="text-muted-foreground text-xs">
-            {notice.body}{" "}
-            {"settings" in notice && notice.settings ? (
-              <Link to="/settings/voice-mode" className="underline">
-                Open settings
-              </Link>
-            ) : null}
-          </p>
+      {voiceMode.canSwitch ? (
+        <div className="flex shrink-0 items-center gap-2">
+          <span className="mr-auto font-medium text-xs">
+            {voiceOnly ? "Voice only" : "Full voice"}
+          </span>
+          {active ? (
+            <>
+              <Button size="compact" variant="ghost" onClick={voiceMode.switchMode}>
+                {voiceOnly ? "Switch to full voice" : "Switch to voice only"}
+              </Button>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={collapsed ? "Expand voice panel" : "Collapse voice panel"}
+                aria-expanded={!collapsed}
+                onClick={() => setCollapsed(!collapsed)}
+              >
+                {collapsed ? <ChevronDownIcon /> : <ChevronUpIcon />}
+              </Button>
+            </>
+          ) : null}
         </div>
-      ) : (
+      ) : null}
+      {active && collapsed ? null : (
         <>
+          {about === undefined ? null : (
+            <p className="shrink-0 truncate text-muted-foreground text-xs">
+              About <span className="text-foreground">{about.title}</span>
+            </p>
+          )}
+
+          {state.state === "connecting" ? (
+            <p className="text-muted-foreground text-xs">
+              Starting a voice session. The microphone opens first, then OpenAI.
+            </p>
+          ) : null}
+
+          {state.state === "unavailable" ? (
+            <div className="rounded-lg bg-muted/50 p-2">
+              <p className="font-medium">{notice.title}</p>
+              <p className="text-muted-foreground text-xs">
+                {notice.body}{" "}
+                {"settings" in notice && notice.settings ? (
+                  <Link to="/settings/voice-mode" className="underline">
+                    Open settings
+                  </Link>
+                ) : null}
+              </p>
+            </div>
+          ) : null}
           {captions.length > 0 || state.coverage !== undefined ? (
             // A reversed scroller keeps the newest caption in view as captions grow; the inner list
             // keeps reading order. It shrinks first, so the card below always fits.
@@ -301,26 +336,26 @@ export function VoiceModePanel() {
           {ended && captions.length === 0 ? (
             <p className="text-muted-foreground text-xs">Nothing was said in this session.</p>
           ) : null}
+          {/* Outside the notice: what was sent matters after a dropped connection too. */}
+          {acts.map((act, index) => (
+            <div
+              key={act.id}
+              className="flex shrink-0 flex-col gap-1 rounded-lg bg-muted/50 px-2 py-1 text-xs"
+            >
+              {/* Never clipped: titles alike up to their ends must stay told apart. */}
+              <span className="break-words">
+                {act.label} · {ACT_STATES[act.state]}
+              </span>
+              {/* The latest act shows what it sends, as written. */}
+              {act.body === undefined || index !== acts.length - 1 ? null : (
+                <p className="line-clamp-4 whitespace-pre-wrap break-words border-border border-l-2 pl-2 text-muted-foreground">
+                  {act.body}
+                </p>
+              )}
+            </div>
+          ))}
         </>
       )}
-      {/* Outside the notice: what was sent matters after a dropped connection too. */}
-      {acts.map((act, index) => (
-        <div
-          key={act.id}
-          className="flex shrink-0 flex-col gap-1 rounded-lg bg-muted/50 px-2 py-1 text-xs"
-        >
-          {/* Never clipped: titles alike up to their ends must stay told apart. */}
-          <span className="break-words">
-            {act.label} · {ACT_STATES[act.state]}
-          </span>
-          {/* The latest act shows what it sends, as written. */}
-          {act.body === undefined || index !== acts.length - 1 ? null : (
-            <p className="line-clamp-4 whitespace-pre-wrap break-words border-border border-l-2 pl-2 text-muted-foreground">
-              {act.body}
-            </p>
-          )}
-        </div>
-      ))}
     </section>
   );
 }

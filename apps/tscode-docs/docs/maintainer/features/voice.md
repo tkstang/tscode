@@ -38,7 +38,22 @@ too, from their live tests. The rest carries over from Switchboard or is an agen
   tools, and if he speaks before it starts he is answered instead.
 - A session ends by itself after 2 minutes idle or 30 minutes in all. Only one runs at a time.
 
-## What you can say
+## Voice only on the Mac
+
+A double tap on either waveform or ⌘⇧Space starts **Voice only** on the ChatGPT plan. Both gestures wait
+300 ms for a second tap before taking a single one. The panel names the mode. Its chevron hides the details
+while keeping Copy, Mute, End and the switch in reach.
+
+The call takes one masked note about the thread it started on, otherwise the one open in the main window
+or Home Inbox. It has no tools and can't look anything else up or change a thread. Both modes keep their
+conversation in the same local history. They share the endpoint, token and daily limit. Only full voice
+uses a session key and records dollar estimates.
+
+Double-tap again or use the panel switch to end one call and start the other. It keeps mute and the thread.
+The last lines become background. Full voice needs a fresh spoken request before it can act.
+[Voice only inside](voice-internals.md#voice-only) explains the connection and the handover.
+
+## What you can say in full voice
 
 | Ask for                               | Everything | One thread          | When it is sent                             |
 | ------------------------------------- | ---------- | ------------------- | ------------------------------------------- |
@@ -113,7 +128,7 @@ too, from their live tests. The rest carries over from Switchboard or is an agen
   wasn't sent, to copy or forget.
 - **A subagent's request shows on the thread it works for,** as in the Inbox. Voice names the subagent and
   the kind of approval (a command, a file change), never the command itself; approving stays in the app.
-- **A dropped call can be picked up.** Voice starts each conversation fresh. When Thomas refers to an earlier
+- **A dropped call can be picked up.** Except when switching modes, voice starts each conversation fresh. When Thomas refers to an earlier
   one or says he was cut off, it looks it up with `get_past_conversation`; it never does so unasked
   (2026-12-25). Each device keeps its last few conversations, redacted, as they happen:
   this browser's storage, or a file on the phone that isn't backed up. After a week they are deleted the next time
@@ -133,7 +148,7 @@ too, from their live tests. The rest carries over from Switchboard or is an agen
   whole message, a file or an earlier conversation, or after reading a thread's status on the phone, it needs his next words first, as
   acts do. It goes to the Switchboard owner's `/voice/feedback` with the voice token, never through the act gate, so
   it works when sending doesn't. Unsent feedback stays on the
-  device for up to 30 days and goes when voice next starts, only to the endpoint it was meant for. Forget removes
+  device for up to 30 days and goes when full voice next starts, only to the endpoint it was meant for. Forget removes
   the conversations from it. Two windows sending at once, or an
   answer lost on the way back, can file a report twice; the owner gives each its own ID and ignores ours. Copy on the voice card, on the phone and the Mac, gives the same to paste.
 - **An option can be said short,** by how its label begins when only one does. Words beyond the label are refused, since
@@ -323,7 +338,7 @@ spoken read-back, and still refuse an act:
 
 Settings › TS Code › Voice mode, stored in this browser only:
 
-- **Endpoint URL and voice token.** The endpoint is a route on the Switchboard server. For each session it
+- **Endpoint URL and voice token.** The endpoint is a route on the Switchboard server. For each full voice session it
   takes the token and returns an OpenAI key that must be used within 60 seconds (V1), so the page never
   holds the real key. A leaked token can still spend on Thomas's bill, up to a daily limit, until revoked.
 - **The token is never shown again** once saved, never logged and never written elsewhere.
@@ -345,7 +360,7 @@ results and audio stay in memory.
 
 The short version. [voice-internals.md](voice-internals.md) has the detail.
 
-- **Connection.** The page opens a WebSocket to `wss://api.openai.com/v1/realtime`, with the key in a
+- **Full voice connection.** The page opens a WebSocket to `wss://api.openai.com/v1/realtime`, with the key in a
   subprotocol, and sends and plays raw 24 kHz PCM16 itself (V2). That way the page's own clocks say when
   the assistant was audible. Echo cancellation, noise suppression and auto gain are requested.
 - **Timing errs strict.** Speech is dated by the audio clock less the microphone's latency, and playback
@@ -409,6 +424,9 @@ Upstream and shared files it edits:
   `routes/_chat.settings.voice-mode.tsx`.
 
 Checks after a T3 update:
+
+- On a Mac, double-tap a waveform, listen for the thread title and ask for an action. Check that nothing
+  changes. Switch to full voice and check that it waits for a new spoken request.
 
 - The waveform sits right of Home, after the Captains hat when there is one. Clicking it, or ⌘⇧Space, also
   in Settings and a Space window, shows "Connecting…"; again ends it.

@@ -14,7 +14,34 @@ Checked against `tkstang/custom-6683` at 43818c19d0 (2026-12-24), then updated f
 wrong updates this page in the same commit. The shared files are in `packages/tscode-shared/src/voiceMode/`, and the web
 client's own (`voiceMode*.ts`, the worklets, the panel) in `apps/web/src/components/voiceMode/`.
 
-## The shape of it
+## Voice only
+
+On the Mac, `voiceModeController.ts` supplies a second call adapter, `voiceOnly.ts`. All other clients
+keep the ordinary single tap. Both calls use the same microphone choice, panel, session limits and
+`VoiceTalks` store. The adapter gets a note and caption and state callbacks. It has no tool host, sender,
+feedback outbox or thread controls.
+
+- The page opens a WebRTC peer with the microphone and an ordered `oai-events` data channel. It posts
+  only `{v: 1, sdp: offer}` to `<endpoint>/voice/live-call` with the saved bearer token. Switchboard
+  sets up a ChatGPT-plan call and returns `{v: 1, sdp: answer}`. The page plays the remote audio track.
+  The route is experimental. A 404 means it isn't installed and a 502 means setup failed. Only a 503
+  with `code: busy` gets one retry, after two seconds with the same offer, unless the call ended.
+- On `session.started`, the page sends up to 3,000 characters in 500-character `session.context.append`
+  pieces. Only the masked title, latest user and assistant prose and any switch note go in. The thread
+  comes from the composer or the open thread at start. Missing messages and no open thread are distinct.
+  Appending context doesn't make the model speak. A local English system voice reads the greeting while
+  microphone input is disabled. The caption stands alone if no local voice is available or speech is busy.
+- Every `delegation.created` gets the same `delegation.context.append` with the item's ID. It asks the
+  model to answer directly, acknowledge missing facts or explain how to switch for an action.
+- Each speaker can start before the other's `turn.done`. Keep one unfinished line per speaker from
+  `input_transcript.added` and `output_transcript.added`, replace it with the final transcript, and
+  keep unfinished lines on exit. Each update resets the quiet timer. Ending sends `session.close` if
+  possible and releases the microphone, peer and playback even on failure.
+- Switching closes the old call first. `switchNote` masks the last 1,000 characters of the conversation
+  before handing them over. Full voice appends a system note before its tool-free greeting, with no
+  user turn to authorize an act. Only a new spoken turn can do that.
+
+## The shape of full voice
 
 Voice is a client feature. The page holds the conversation with OpenAI itself, runs the tools itself, and acts on
 threads with the same commands T3's own buttons use. No T3 server knows voice exists.
@@ -462,7 +489,7 @@ The endpoint is a route on Thomas's Switchboard server, outside this repository.
 - **The client chooses nothing.** Model, voice and expiry are set on the server. Trying another model means
   changing
   the server.
-- **Limits:** keys per day across every voice client, 30 unless configured. Each request is counted before OpenAI
+- **Limits:** 100 sessions a day shared by both modes across devices. Each request is counted before OpenAI
   is asked, and given back only if OpenAI was never asked or refused outright. A lost answer, or a key that
   starts no session, still uses one up.
 - **Checks:** the `Host` must be one it knows. `Origin` is ignored, and any origin may read the answer, so the
@@ -650,8 +677,8 @@ On the speaker, with the volume up, in a real room:
 ## Testing
 
 ```sh
-(cd packages/client-runtime && vp test run src/voiceMode)   # the logic and the wiring
-(cd apps/web && vp test run src/components/voiceMode)       # web audio and one browser test
+(cd packages/tscode-shared && vp test run src/voiceMode)   # the logic and the wiring
+(cd apps/web && vp test run src/components/voiceMode)       # web audio, fake WebRTC and the panel
 vp run check apps/web/src/components/voiceMode   # from the repository root: format, lint and types
 ```
 
@@ -663,7 +690,9 @@ vp run check apps/web/src/components/voiceMode   # from the repository root: for
 - **`readTools.logic.test.ts`** covers what `read_thread` gives and refuses, on fake files. The requests in `reads.ts` have
   no test.
 - **`gate`, `acts` and `proposals`** cover when an act is allowed, sent and refused.
-- **The browser test** covers the panel staying reachable above a dialog.
+- **The browser tests** exercise the floating panel over a dialog and a collapsed voice-only call.
+- **Voice only** uses a fake peer and route. Check the real handshake, greeting, microphone, echo and
+  switching in the Mac app before release.
 - **No automated test** covers real audio, OpenAI, how the model follows its instructions, or the worklets inside a
   browser. The next section checks the instructions by hand. The rest needs a live session: [voice.md](voice.md#updating-t3)
   lists what to check.
@@ -687,7 +716,7 @@ node evals/voice-mode/run.ts --cap 2 --total-cap 10 --endpoint-file <file> --tok
   by the test's own high estimates, not by OpenAI. A response is asked for only if it would fit at its dearest, about $0.40 late
   in a session, with $0.10 to spare, so a run can stop that far below a cap. One whose cost OpenAI doesn't report counts in full.
 - **One paid run at a time.** After a crash, delete `ledger.json.lock` if none is running.
-- **A full run takes 9 sessions** of the key endpoint's 30 a day, which Thomas's own devices share. `--only` asks fewer,
+- **A full run takes 9 sessions** of the shared 100 a day. `--only` asks fewer,
   `--repeat` asks each again. The model varies, so repeat a failure before changing an instruction for it.
 - **A known gap** is reported apart: "this one", when voice asks something back and he opens another thread before he answers
   ([voice.md](voice.md#accepted-limits)).
@@ -705,7 +734,7 @@ Voice writes no log. [Measurements](#measurements) show times and error codes, n
 transcript and act list are the only record of that, and closing the panel or starting
 again drops the captions (voice can still look the conversation up). Copy first: it gives up to 200 captions, more than the
 card shows, then this conversation's acts still on the card and how each ended, and the codes of what was refused. After a
-dropped connection the Mac shows the acts but neither captions nor Copy; the phone still shows all three.
+dropped connection the Mac keeps the captions and Copy alongside the acts.
 
 | Symptom                                      | Likely cause                                                                                                                                                                                                                                         | Look at                                                 |
 | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
