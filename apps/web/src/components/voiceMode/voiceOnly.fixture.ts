@@ -30,7 +30,6 @@ export function fakeCall(status = 200, code = "") {
   vi.stubGlobal("Audio", function () {
     return audio;
   });
-  vi.stubGlobal("speechSynthesis", undefined);
   const route = vi.fn(async (_url: string, _init: RequestInit) =>
     Response.json(status === 200 ? { v: 1, sdp: "v=0 answer" } : { code }, { status }),
   );

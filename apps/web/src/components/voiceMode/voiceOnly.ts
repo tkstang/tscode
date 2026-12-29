@@ -9,10 +9,14 @@ import {
   type VoiceStateView,
   type VoiceUnavailableCode,
 } from "@tscode/shared/voice-mode/session.logic";
-import type { VoiceOnlyCall, VoiceOnlyOptions } from "@tscode/shared/voice-mode/voiceOnly.logic";
+import {
+  voiceOnlyPieces,
+  type VoiceOnlyCall,
+  type VoiceOnlyOptions,
+} from "@tscode/shared/voice-mode/voiceOnly.logic";
 
 const DECLINE =
-  "Answer the caller yourself now in your own words. If a fact is missing, say the notes don't say. If asked to send or do something, say this mode only talks and a double tap switches to full voice, where the caller can ask again. Never delegate again.";
+  "Answer the caller yourself now, in your own words. For a what-if, an opinion or advice, always give your own suggestion and a reason. If he asked for a fact that the notes don't have, say that the notes don't say. If he asked to send or do something, say that this mode only talks and that a double tap switches to full voice, where he can ask again. Never delegate again.";
 
 type Settings = { readonly endpoint: string; readonly token: string };
 
@@ -114,13 +118,12 @@ export function startVoiceOnly(
   let peer: RTCPeerConnection | undefined;
   let channel: RTCDataChannel | undefined;
   let audio: HTMLAudioElement | undefined;
-  let greeting: SpeechSynthesisUtterance | undefined;
+  let greeting: ReturnType<typeof setTimeout> | undefined;
   let muted = options.muted;
   let startedAt: string | undefined;
   let idle: ReturnType<typeof setTimeout> | undefined;
   let limit: ReturnType<typeof setTimeout> | undefined;
   let disconnected: ReturnType<typeof setTimeout> | undefined;
-  const completed = new Set<string>();
   const partial = new Map<VoiceCaption["role"], VoiceCaption>();
   let sequence = 0;
 
@@ -142,7 +145,7 @@ export function startVoiceOnly(
     for (const track of stream?.getTracks() ?? []) track.stop();
     audio?.pause();
     if (audio) audio.srcObject = null;
-    if (greeting) speechSynthesis.cancel();
+    clearTimeout(greeting);
     for (const line of partial.values())
       options.caption({ ...line, text: redact(line.text, 4_000), final: true });
   }
@@ -161,43 +164,42 @@ export function startVoiceOnly(
   }
   function publish() {
     if (!startedAt || signal.aborted) return;
-    for (const track of stream?.getAudioTracks() ?? []) track.enabled = !muted && !greeting;
+    for (const track of stream?.getAudioTracks() ?? []) track.enabled = !muted;
     options.state({
-      state: greeting || partial.has("assistant") ? "speaking" : "listening",
+      state: partial.has("assistant") ? "speaking" : "listening",
       startedAt,
       muted,
     });
   }
 
-  function greet(title?: string) {
-    const text = title ? `Let's talk about ${title}.` : "Hi, I'm here. No thread is open.";
-    options.caption({ role: "assistant", id: "greeting", text, final: true });
-    // Context appends don't trigger speech. Keep the title on-device and out of the microphone.
-    const synth = globalThis.speechSynthesis;
-    const voice = synth?.getVoices().find((v) => v.localService && v.lang.startsWith("en"));
-    if (voice && !synth.speaking && !synth.pending && !synth.paused) {
-      greeting = new SpeechSynthesisUtterance(text);
-      greeting.voice = voice;
-      greeting.onend = greeting.onerror = () => {
-        greeting = undefined;
-        publish();
-      };
-      synth.speak(greeting);
-    }
-    publish();
+  function append(channelName: "commentary" | "speakable", text: string) {
+    channel!.send(
+      JSON.stringify({
+        type: "session.context.append",
+        channel: channelName,
+        content: [{ type: "input_text", text }],
+      }),
+    );
   }
 
   async function ready() {
     const { text: note, title } = await options.note;
     if (signal.aborted) return;
-    for (let i = 0; i < note.length; i += 500) {
-      channel!.send(
-        JSON.stringify({
-          type: "session.context.append",
-          content: [{ type: "input_text", text: note.slice(i, i + 500) }],
-        }),
-      );
-    }
+    // An omitted channel is speakable. Only the greeting should be read aloud.
+    for (const piece of voiceOnlyPieces(note)) append("commentary", piece);
+    greeting = setTimeout(() => {
+      try {
+        const example = title
+          ? `Hi, I've got the ${title} thread.`
+          : "Hi, I'm here and I have no thread notes.";
+        append(
+          "speakable",
+          `Greet the caller now in one short sentence${title ? " that names the thread" : ""}, such as ${JSON.stringify(example)} Say nothing else yet.`,
+        );
+      } catch {
+        fail();
+      }
+    }, 300);
     clearTimeout(limit);
     startedAt = new Date().toISOString();
     limit = setTimeout(
@@ -205,7 +207,7 @@ export function startVoiceOnly(
       SESSION_LIMIT_MS,
     );
     activity();
-    greet(title);
+    publish();
   }
 
   function line(role: VoiceCaption["role"], text: string, final: boolean) {
@@ -228,7 +230,7 @@ export function startVoiceOnly(
     const event = JSON.parse(data) as {
       type: string;
       item?: { id?: unknown; text?: unknown };
-      turn?: { id?: unknown; role?: unknown; transcript?: unknown };
+      turn?: { role?: unknown; transcript?: unknown };
     };
     const { item, turn } = event;
     switch (event.type) {
@@ -251,10 +253,6 @@ export function startVoiceOnly(
           (turn?.role === "user" || turn?.role === "assistant") &&
           typeof turn.transcript === "string"
         ) {
-          if (typeof turn.id === "string") {
-            if (completed.has(turn.id)) return;
-            completed.add(turn.id);
-          }
           line(turn.role, turn.transcript, true);
         }
         break;
@@ -284,8 +282,6 @@ export function startVoiceOnly(
       for (const track of stream.getTracks()) track.stop();
       return;
     }
-    // Chromium loads the list asynchronously on the first request.
-    globalThis.speechSynthesis?.getVoices();
     const pc = new RTCPeerConnection();
     peer = pc;
     const track = stream.getAudioTracks()[0]!;

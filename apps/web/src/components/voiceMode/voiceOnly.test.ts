@@ -11,7 +11,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function call(status = 200, code = "") {
+function call(
+  status = 200,
+  code = "",
+  note: { text: string; title?: string } = { text: "n".repeat(501), title: "Release notes" },
+) {
   const fake = fakeCall(status, code);
   const state = vi.fn();
   const caption = vi.fn();
@@ -20,7 +24,7 @@ function call(status = 200, code = "") {
       state,
       caption,
       muted: false,
-      note: Promise.resolve({ text: "n".repeat(501), title: "Release notes" }),
+      note: Promise.resolve(note),
     },
     { endpoint: "https://example.invalid/base/", token: "test" },
     fake.microphone,
@@ -46,25 +50,42 @@ it("posts just the offer, declines delegations locally and closes even mid-sente
   expect(h.audio.play).toHaveBeenCalledOnce();
   h.emit({ type: "session.started" });
   await vi.advanceTimersByTimeAsync(0);
+  await vi.advanceTimersByTimeAsync(299);
+  expect(h.sent).toHaveLength(2);
+  await vi.advanceTimersByTimeAsync(1);
   h.emit({ type: "delegation.created", item: { id: "d1", content: [{ text: "Send it" }] } });
   h.emit({ type: "delegation.created", item: { id: "d2", content: [{ text: "Start a thread" }] } });
   h.emit({ type: "response.function_call_arguments.done", name: "take_action" });
   expect(h.route).toHaveBeenCalledOnce();
   expect(h.sent.map((event) => JSON.parse(event))).toEqual([
-    { type: "session.context.append", content: [{ type: "input_text", text: "n".repeat(500) }] },
-    { type: "session.context.append", content: [{ type: "input_text", text: "n" }] },
+    {
+      type: "session.context.append",
+      channel: "commentary",
+      content: [{ type: "input_text", text: "n".repeat(500) }],
+    },
+    {
+      type: "session.context.append",
+      channel: "commentary",
+      content: [{ type: "input_text", text: "n" }],
+    },
+    {
+      type: "session.context.append",
+      channel: "speakable",
+      content: [{ type: "input_text", text: expect.stringContaining("Release notes") }],
+    },
     ...["d1", "d2"].map((id) => ({
       type: "delegation.context.append",
       channel: "speakable",
       delegation_item_id: id,
-      content: [{ type: "input_text", text: expect.stringMatching(/double.tap.*full voice/i) }],
+      content: [
+        {
+          type: "input_text",
+          text: expect.stringMatching(/suggestion and a reason.*double.tap.*full voice/i),
+        },
+      ],
     })),
   ]);
   expect(h.track.enabled).toBe(true);
-  expect(h.caption).toHaveBeenCalledWith(
-    expect.objectContaining({ text: "Let's talk about Release notes." }),
-  );
-  h.caption.mockClear();
   h.handle.mute(true);
   expect(h.track.enabled).toBe(false);
   h.emit({ type: "input_transcript.added", item: { text: " A" } });
@@ -170,15 +191,25 @@ it("masks and bounds draft, completed and interrupted captions before display or
   }
 });
 
-it("ignores repeat turn IDs without overwriting the next partial line", async () => {
+it("keeps emoji whole at a note boundary and greets without claiming no thread is open", async () => {
+  const text = "n".repeat(499) + "🌱x";
+  const h = call(200, "", { text });
+  await vi.advanceTimersByTimeAsync(0);
+  h.emit({ type: "session.started" });
+  await vi.advanceTimersByTimeAsync(300);
+  const parts = h.sent.map((event) => JSON.parse(event).content[0].text);
+  expect(parts.slice(0, 2)).toEqual(["n".repeat(499), "🌱x"]);
+  expect(parts[2]).toContain("no thread notes");
+});
+
+it("cancels a pending greeting on End", async () => {
   const h = call();
   await vi.advanceTimersByTimeAsync(0);
-  const done = { type: "turn.done", turn: { role: "user", transcript: "First", id: "a" } };
-  h.emit(done);
-  h.emit({ type: "input_transcript.added", item: { text: "Next" } });
-  h.emit(done);
+  h.emit({ type: "session.started" });
+  await vi.advanceTimersByTimeAsync(100);
   h.handle.stop();
-  expect(h.caption.mock.calls.map(([line]) => line.text)).toEqual(["First", "Next", "Next"]);
+  await vi.advanceTimersByTimeAsync(300);
+  expect(h.sent.at(-1)).toBe('{"type":"session.close"}');
 });
 
 it("allows eight seconds for a disconnect to recover and fails immediately on peer failure", async () => {

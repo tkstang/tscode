@@ -1,7 +1,6 @@
 /* oxlint-disable t3code/no-untranslated-copy -- personal English-only customization */
 // Custom (tkstang/voice): talk about this thread, beside the composer's dictation mic (decision V7).
 // See fork/features/voice.md.
-import { useId } from "react";
 import { AudioWaveformIcon } from "lucide-react";
 
 import { Button } from "../ui/button";
@@ -15,7 +14,6 @@ export function VoiceModeThreadButton(props: {
   readonly title: string;
 }) {
   const { state, about } = useVoiceMode();
-  const control = useId();
   const running = voiceActive(state);
   const here = running && about?.key === threadItemKey(props.environmentId, props.threadId);
   const label = here
@@ -34,7 +32,7 @@ export function VoiceModeThreadButton(props: {
           aria-pressed={here}
           className="shrink-0"
           onPointerDown={(event) => event.preventDefault()}
-          onClick={() => voiceMode.tap(props, control)}
+          onClick={() => voiceMode.tap(props)}
         >
           <AudioWaveformIcon />
         </Button>

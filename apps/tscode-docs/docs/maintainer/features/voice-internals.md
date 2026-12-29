@@ -31,21 +31,23 @@ feedback outbox or thread controls.
   comes from the composer or the thread open at the double tap. Home only runs its filters during a call.
   Start connecting, then wait up to five seconds for the first filtered list before looking up that key in
   `items()`. On timeout, leave the thread out. Using `reachable()` here would leak hidden threads.
-  Appending context doesn't make the model speak. A local English system voice reads the greeting while
-  microphone input is disabled. The caption stands alone if no local voice is available or speech is busy.
+  Set the channel to `commentary` on every piece. Omitting it can make voice read thread text aloud.
+  After 300 ms, send one `speakable` request for a short greeting naming the thread or saying there
+  are no thread notes. Its audio and caption arrive like any other reply.
 - Every `delegation.created` gets the same `delegation.context.append` with the item's ID. It asks the
-  model to answer directly, acknowledge missing facts or explain how to switch for an action.
+  model to give advice with a reason, acknowledge missing facts or explain how to switch for an action.
 - Each speaker can start before the other's `turn.done`. Keep one unfinished line per speaker from
   `input_transcript.added` and `output_transcript.added`, replace it with the final transcript, and
-  keep unfinished lines on exit. Ignore repeated turn IDs. Captions are masked and clipped before display
+  keep unfinished lines on exit. Captions are masked and clipped before display
   and Copy. Each update resets the quiet timer. A disconnected peer gets eight seconds to recover.
   A failed or closed peer ends the call immediately. Ending sends `session.close` if
   possible and releases the microphone, peer and playback even on failure.
 - Switching closes the old call first. `unforgotten()` checks whether another window forgot it.
-  Ending or starting a call during that check cancels the switch. `switchNote` masks the last 1,000 characters
-  before handing them over. Full voice keeps its original scope. A thread named in the background
-  doesn't limit the tools it offers. Full voice appends a system note before its tool-free greeting, with no
-  user turn to authorize an act. Only a new spoken turn can do that.
+  Ending or starting a call during that check cancels the switch. Keep the latest 1,000 masked characters
+  across switches, including silent calls. Forgetting clears those lines. Retrying a failed switch reuses
+  the handover. A fresh start clears the lines and topic. Full voice keeps its original scope.
+  A thread named in the background doesn't limit the tools it offers. Full voice appends a system note
+  before its tool-free greeting, with no user turn to authorize an act. Only a new spoken turn can do that.
 
 ## The shape of full voice
 
@@ -696,7 +698,7 @@ vp run check apps/web/src/components/voiceMode   # from the repository root: for
 - **`readTools.logic.test.ts`** covers what `read_thread` gives and refuses, on fake files. The requests in `reads.ts` have
   no test.
 - **`gate`, `acts` and `proposals`** cover when an act is allowed, sent and refused.
-- **The browser tests** exercise the floating panel over a dialog and a collapsed voice-only call.
+- **The browser tests** exercise the floating panel over a dialog and switching from voice only to full voice.
 - **Voice only** uses a fake peer and route. Check the real handshake, greeting, microphone, echo and
   switching in the Mac app before release.
 - **No automated test** covers real audio, OpenAI, how the model follows its instructions, or the worklets inside a

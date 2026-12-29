@@ -41,8 +41,8 @@ too, from their live tests. The rest carries over from Switchboard or is an agen
 ## Voice only on the Mac
 
 A double tap on either waveform or ⌘⇧Space starts **Voice only** on the ChatGPT plan. Both gestures wait
-300 ms for a second tap on the same control. Esc cancels the wait. The panel names the mode.
-Its chevron hides the details while keeping Copy, Mute, End and the switch in reach.
+300 ms for a second tap. The sidebar and shortcut count together. Taps on different threads count separately.
+Esc cancels the wait. The panel names the mode.
 
 The call takes one masked note about the thread it started on, otherwise the one open in the main window
 or Home Inbox. The open thread must be on the list after Home applies its filters. The thread's own
@@ -51,9 +51,10 @@ else up or change a thread. Both modes share the local history, endpoint, token 
 Only full voice uses a session key and records dollar estimates.
 
 Double-tap again or use the panel switch to end one call and start the other. Mute carries over.
-Voice only uses the thread voice focused, then falls back to the starting thread or the listed open one.
+Voice only returns to the last thread discussed, falling back to the listed open one.
 Full voice covers everything unless the first call started on a thread's own waveform.
-The last lines become background. Full voice needs a fresh spoken request before it can act.
+The last lines carry across switches and retries as background until forgotten or a fresh start.
+Full voice needs a fresh spoken request before it can act.
 [Voice only inside](voice-internals.md#voice-only) explains the connection and the handover.
 
 ## What you can say in full voice

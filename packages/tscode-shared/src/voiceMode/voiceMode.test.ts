@@ -1699,6 +1699,83 @@ describe("switching voice on the Mac", () => {
     expect(h.notes()[0]).toContain(RELEASE.title);
   });
 
+  it("keeps the topic and earlier words across a silent hop and retry, until a fresh start", async () => {
+    const voiceOnly = fakeOnly();
+    let open = RELEASE;
+    const h = setup({ voiceOnly, openThread: () => open });
+    h.mode.tap();
+    h.mode.tap();
+    const first = voiceOnly.mock.calls[0]![0];
+    await first.note;
+    first.caption({
+      role: "user",
+      text: "Too old " + "x".repeat(1_000) + " Earlier words",
+      id: "u",
+      final: true,
+    });
+    open = DOCS;
+    h.mode.switchMode();
+    await vi.advanceTimersByTimeAsync(0);
+    h.mode.switchMode();
+    await vi.advanceTimersByTimeAsync(0);
+    const second = voiceOnly.mock.calls[1]![0];
+    const note = await second.note;
+    expect(note.text).toContain("Earlier words");
+    expect(note.text).not.toContain("Too old");
+    expect(note.title).toBe(RELEASE.title);
+    second.state({ state: "unavailable", muted: false, code: "voice-only-busy" });
+    h.mode.restart();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await voiceOnly.mock.calls[2]![0].note).toEqual(note);
+    h.mode.stop();
+    h.mode.restart();
+    const fresh = await voiceOnly.mock.calls[3]![0].note;
+    expect(fresh.text).not.toContain("Earlier words");
+    expect(fresh.title).toBe(DOCS.title);
+  });
+
+  it.each(["here", "elsewhere"])(
+    "drops carried words forgotten %s before retrying a switch",
+    async (where) => {
+      const voiceOnly = fakeOnly();
+      const talks = talkStore();
+      const h = setup({ voiceOnly, talks });
+      await h.start(RELEASE);
+      h.say("u", "Old words");
+      h.mode.switchMode();
+      await vi.advanceTimersByTimeAsync(0);
+      const call = voiceOnly.mock.calls[0]![0];
+      expect((await call.note).text).toContain("Old words");
+      call.state({ state: "unavailable", muted: false, code: "voice-only-busy" });
+      await (where === "here" ? h : setup({ talks })).mode.forgetTalks();
+      h.mode.restart();
+      await vi.advanceTimersByTimeAsync(0);
+      expect((await voiceOnly.mock.calls[1]![0].note).text).not.toContain("Old words");
+    },
+  );
+
+  it("keeps whole emoji at the start of the message excerpt", async () => {
+    const voiceOnly = fakeOnly();
+    const h = setup(
+      { voiceOnly },
+      {
+        read: async () => ({
+          ...SAID,
+          messages: [{ ...SAID.messages[0]!, text: "🌱".repeat(2000) }],
+        }),
+      },
+    );
+    for (const thread of [RELEASE, DOCS]) {
+      h.mode.tap(thread);
+      h.mode.tap(thread);
+      const { text } = await voiceOnly.mock.calls.at(-1)![0].note;
+      expect(text.length).toBeLessThanOrEqual(3000);
+      expect(text).toContain("assistant: 🌱");
+      expect(text.isWellFormed()).toBe(true);
+      h.mode.stop();
+    }
+  });
+
   it.each(["hidden", "timeout", "end"])(
     "ignores a later list that includes the thread after %s",
     async (reason) => {
@@ -1711,7 +1788,7 @@ describe("switching voice on the Mac", () => {
       if (reason === "timeout") await vi.advanceTimersByTimeAsync(5_000);
       if (reason === "end") h.mode.stop();
       h.mode.setListed(new Set([item(RELEASE).key]));
-      expect((await voiceOnly.mock.calls[0]![0].note).text).toContain("No thread is open");
+      expect((await voiceOnly.mock.calls[0]![0].note).text).toContain("No thread notes");
       expect(h.mode.view().about).toBeUndefined();
       expect(read).not.toHaveBeenCalled();
       h.mode.stop();
@@ -1771,7 +1848,7 @@ describe("switching voice on the Mac", () => {
     expect(voiceOnly).toHaveBeenCalledOnce();
   });
 
-  it("does not combine different controls or end a call with another thread's button", async () => {
+  it("keeps taps on different threads separate and leaves the running call alone", async () => {
     const voiceOnly = fakeOnly();
     const h = setup({ voiceOnly });
     h.mode.tap();
@@ -1872,6 +1949,8 @@ describe("switching voice on the Mac", () => {
     h.mode.tap();
     h.mode.tap();
     await vi.advanceTimersByTimeAsync(0);
+    expect(notes[1]).toContain("Send it.");
     expect(notes[1]).toContain("Send that now.");
+    expect(notes[1]).not.toContain("private");
   });
 });

@@ -39,14 +39,15 @@ thread's waveform leaves the call alone. Double-click there to switch modes on t
 
 Voice only gets the open thread's title and the end of its messages once, up to 3,000 characters in all.
 To talk about a hidden thread, use its own waveform. The sidebar and shortcut skip hidden threads.
-Wait for the greeting. If you open another thread, the call stays with the first one. With no thread open
-you can still talk, but voice has no thread notes. It can't look up more, send a message or change anything.
+Wait for the greeting. Voice names the thread or says it has no thread notes. Either way you can
+talk and ask for advice. Voice only can't look up more, send a message or change anything.
 
 To act, click **Switch to full voice** or double-tap again, then say what you want done. The new call gets
 the last few lines for context. You have to ask again before full voice can act. If you started from the
 sidebar or shortcut, full voice can check all your threads. If you started on a thread's waveform,
-full voice stays on that thread. Switch back the same way. Each switch starts another session and keeps
-your microphone muted if you muted it.
+full voice stays on that thread. Switch back the same way. Voice only picks up the last thread you
+discussed, even if you've opened another one. Each switch starts another session and keeps your
+microphone muted if you muted it.
 
 ## Ask for something in full voice
 

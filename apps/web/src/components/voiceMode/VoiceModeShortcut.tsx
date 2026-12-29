@@ -3,7 +3,7 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { useNavigate, useRouter } from "@tanstack/react-router";
-import { useEffect, useId } from "react";
+import { useEffect } from "react";
 
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { resolveShortcutCommand } from "../../keybindings";
@@ -47,7 +47,6 @@ function boundElsewhere(event: KeyboardEvent): boolean {
 
 export function VoiceModeShortcut() {
   const view = useOwnerWindow();
-  const control = useId();
   const navigate = useNavigate();
   const router = useRouter();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- gives the voice session the main window's router, so a thread it names opens there
@@ -77,7 +76,7 @@ export function VoiceModeShortcut() {
         onKeyDown: (event) => {
           if (!isVoiceModeShortcut(event, isMac) || boundElsewhere(event)) return false;
           event.preventDefault();
-          voiceMode.tap(undefined, control);
+          voiceMode.tap();
         },
       },
     );
@@ -109,6 +108,6 @@ export function VoiceModeShortcut() {
       toggle();
       escape();
     };
-  }, [view, control]);
+  }, [view]);
   return null;
 }

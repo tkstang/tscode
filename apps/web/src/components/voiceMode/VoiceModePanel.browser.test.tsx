@@ -38,7 +38,7 @@ it("takes a click while a dialog is open, leaving the dialog open", async () => 
   using _denied = vi
     .spyOn(navigator.mediaDevices, "getUserMedia")
     .mockRejectedValue(new DOMException("", "NotAllowedError"));
-  voiceMode.toggle();
+  voiceMode.start();
   const close = page.getByRole("button", { name: "Close voice panel", includeHidden: true });
   await expect.element(page.getByText("notes.md")).toBeVisible();
   await close.click({ timeout: 2000 });
@@ -46,7 +46,7 @@ it("takes a click while a dialog is open, leaving the dialog open", async () => 
   expect(onOpenChange).not.toHaveBeenCalled();
 });
 
-it("keeps End and the mode switch reachable when voice only is collapsed", async () => {
+it("shows the voice-only transcript and switches to full voice after a restart", async () => {
   await using _screen = await render(<VoiceModePanel />);
   const fake = fakeCall();
   using _mic = vi.spyOn(navigator.mediaDevices, "getUserMedia").mockImplementation(fake.microphone);
@@ -65,7 +65,6 @@ it("keeps End and the mode switch reachable when voice only is collapsed", async
     await expect.element(page.getByText("Can this call send anything?")).toBeVisible();
     await button("Mute").click();
     expect(fake.track.enabled).toBe(false);
-    await button("Collapse voice panel").click();
     await expect.element(button("Switch to full voice")).toBeVisible();
     await expect.element(button("Copy transcript")).toBeVisible();
     await button("End").click();

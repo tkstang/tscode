@@ -2,7 +2,7 @@
 // Custom (tkstang/voice): the waveform icon beside Home in the sidebar footer. See
 // fork/features/voice.md.
 import { AudioWaveformIcon } from "lucide-react";
-import { useId, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 
 import type { SidebarIconProps } from "../sidebar/icons/SidebarIcons";
 import { voiceActive, voiceMode } from "./voiceModeController";
@@ -17,7 +17,6 @@ const readStatus = () => {
 const DOTS = { connecting: "bg-info", muted: "bg-muted-foreground", live: "bg-success" };
 
 export function useVoiceModeIcon(): SidebarIconProps {
-  const control = useId();
   const status = useSyncExternalStore(voiceMode.subscribe, readStatus);
   const on = status !== "off";
   return {
@@ -29,6 +28,6 @@ export function useVoiceModeIcon(): SidebarIconProps {
     mark: on ? { dot: DOTS[status] } : null,
     pressed: on,
     active: on && status !== "connecting",
-    onClick: () => voiceMode.tap(undefined, control),
+    onClick: () => voiceMode.tap(),
   };
 }
