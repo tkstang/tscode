@@ -142,7 +142,7 @@ The iPhone, under `apps/mobile/src/features/needs-you/`, with the same shared ru
   phone.
 - **It never dismisses the questions of archived or deleted threads.** A Mac does.
 - **It folds while an approval waits**, and leaves room for the keyboard. Both would not fit on a phone.
-- **Voice** leaves out an open question whose thread is still at work: the shared rules take stated needs only from finished threads.
+- **Voice** names an open question also while its thread works on, from the first phone build with the shared rule for that. Build 21 leaves it out.
 - With **Blocked** off in the Inbox's filters, open questions still list: they are asked, not guessed.
 
 ## Key files
