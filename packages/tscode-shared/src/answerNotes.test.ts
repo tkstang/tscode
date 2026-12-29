@@ -2,6 +2,7 @@ import { closedUnanswered } from "@t3tools/client-runtime/state/closed-question"
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  answersOnPick,
   buildPendingUserInputAnswers,
   closingAnswers,
   isReplyInText,
@@ -24,6 +25,20 @@ const resume = {
 };
 const answer = (question: typeof single, draft: Parameters<typeof pick>[1]) =>
   buildPendingUserInputAnswers([question], { q: draft ?? {} })?.q;
+
+it("leaves the whole request for Submit if any pick can carry more than a single choice", () => {
+  const draft = pick(single, undefined, "Skip");
+  const last = { ...single, id: "last" };
+  expect(answersOnPick([single], { q: draft })).toEqual({ q: "Skip" });
+  for (const other of [multiple, { ...single, minSelections: 1 }])
+    expect(answersOnPick([other, last], { q: draft, last: draft })).toBeNull();
+  for (const extra of [
+    { customAnswer: "why" },
+    { attachmentCount: 1 },
+    { attachmentsBlocked: true },
+  ])
+    expect(answersOnPick([single, last], { q: { ...draft, ...extra }, last: draft })).toBeNull();
+});
 
 describe("a note beside a pick", () => {
   it.each([
@@ -67,6 +82,7 @@ describe("a note beside a pick", () => {
   ])("keeps the exact option where a program matches it: $name", ({ question, option }) => {
     const draft = pick(question, type(question, undefined, "please"), option);
     expect(answer(question, draft)).toBe(option);
+    expect(answersOnPick([question], { q: draft })).toBeNull();
   });
 });
 

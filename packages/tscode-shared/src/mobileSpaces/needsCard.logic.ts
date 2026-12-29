@@ -2,6 +2,7 @@
 // with the replies to pick from, and the names the message gives them.
 import type { ThreadStructure } from "@t3tools/client-runtime/state/models";
 import type { MessageId } from "@t3tools/contracts/baseSchemas";
+import { startsWithThreadLink } from "./listedNeeds.ts";
 import {
   type NeedKind,
   type NeedLine,
@@ -216,13 +217,17 @@ function withLabel(need: NeedLine): NeedLine {
 /** `earlier` are lines of messages before this one. */
 function cardNeed(
   need: NeedLine,
-  isLabelShared: boolean,
+  needs: readonly NeedLine[],
   before: readonly string[],
   earlier: readonly string[],
 ): CardNeed {
   const { kinds, time, noRush, label, words, onPage, replyPart } = need;
   const facts = { kinds, time, noRush, label, words, onPage, note: null };
   if (onPage) return { ...facts, choices: [], takesWords: false, explained: false };
+  if (needs.length > 1 && label === null && !words)
+    return { ...facts, choices: [], takesWords: true, note: replyPart, explained: false };
+  const isLabelShared =
+    label !== null && needs.some((other) => other !== need && other.label === label);
   const explained = label !== null && !isLabelShared && before.some((line) => starts(line, label));
   if (replyPart !== null) {
     const said = readReplyPart(replyPart, label);
@@ -252,18 +257,12 @@ export function readNeedsCard(
 ): NeedsCard | null {
   if (!/needs you/i.test(message)) return null;
   let earlier: readonly string[] = [];
-  const closing = readClosingNeeds(
-    message,
-    () => (earlier = readEarlier()),
-    (line) => listedDetails?.has(line) === true,
-  );
+  const closing = readClosingNeeds(message, () => (earlier = readEarlier()), startsWithThreadLink);
   if (closing === null) return null;
   // Code can hold examples of options.
   const linesOf = (text: string) => text.replace(/```[\s\S]*?(?:```|$)/g, "").split(/\r\n?|\n/);
   const [before, linesBefore] = [linesOf(closing.before), earlier.flatMap(linesOf)];
   const needs = closing.needs.map(withLabel);
-  const isShared = (label: string | null) =>
-    label !== null && needs.filter((need) => need.label === label).length > 1;
   const speed = ({ time }: CardNeed) =>
     time === null ? NEED_TIMES.length : NEED_TIMES.indexOf(time);
   return {
@@ -272,11 +271,22 @@ export function readNeedsCard(
     source: closing.source,
     needs: needs
       .map((need) => {
-        const row = cardNeed(need, isShared(need.label), before, linesBefore);
+        const row = cardNeed(need, needs, before, linesBefore);
         return listedDetails?.has(need.detail) ? { ...row, listed: true } : row;
       })
       .sort((a, b) => Number(a.noRush) - Number(b.noRush) || speed(a) - speed(b)),
   };
+}
+
+/** Hiding a listed approval must never renumber the picks or shorten the context for replyFor. */
+export function cardRows(needs: readonly CardNeed[], hideListed = false) {
+  const shown = needs.flatMap((need, index) =>
+    hideListed && need.listed ? [] : [{ need, index }],
+  );
+  const answerable = needs.some(
+    (need) => !need.listed && (need.choices.length > 0 || need.takesWords),
+  );
+  return { shown, answerable };
 }
 
 /** An answer: the reply of a choice, or words of the user's own. */
@@ -299,7 +309,8 @@ export function replyFor(
     // Alone, or with a label of its own, it says which need it is for.
     if (needs.length === 1 && label === null) return [text];
     const which = [label, words].filter(Boolean).join(", ");
-    return [which === "" ? text : `${which}: ${text}`];
+    if (!which) return isWords(answer) ? [text] : [];
+    return [`${which}: ${text}`];
   });
   const hasWords = Object.values(answers).some((answer) => isWords(answer) && answer.words.trim());
   return given.join(hasWords ? "\n" : ", ");

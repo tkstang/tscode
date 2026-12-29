@@ -266,7 +266,11 @@ it("requires the current run's finished reply and gives its proposed plan preced
   expect(read()).toEqual({ runId, asks: true });
   expect(read({ plans: [{ ...olderPlan, runId }] })).toEqual({ runId, asks: false });
   expect(read({ messages: [{ ...message, streaming: true }] })).toBeUndefined();
-  expect(read({ runs: [run, { ...run, id: RunId.make("newer"), ordinal: 3 }] })).toBeUndefined();
+  // A held message or a compaction leaves this run the shell's latest, though it isn't the last.
+  expect(read({ runs: [run, { ...run, id: RunId.make("held"), ordinal: 3 }] })).toEqual({
+    runId,
+    asks: true,
+  });
   const lost = {
     kind: "user_input",
     status: "resolved",

@@ -1,6 +1,8 @@
 // Custom (tkstang/listed-questions): a report names the threads whose live questions take its place.
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
+import * as Atom from "effect/reactivity/Atom";
 import {
   hasThreadLinks,
   replaceThreadLinks,
@@ -8,7 +10,8 @@ import {
   threadLinkLabelText,
   type ThreadLink,
 } from "@t3tools/shared/threadLinks";
-import { readClosingNeeds } from "./replyNeeds.logic.ts";
+import { type OpenQuestion, type QuestionGroups, threadsUnder } from "./openQuestions.logic.ts";
+import { aroundClosingNeeds, newestWithNeeds, readClosingNeeds } from "./replyNeeds.logic.ts";
 
 /** A link in the middle of a request names another thread without handing it the answer. */
 function leadingThread(detail: string) {
@@ -25,14 +28,12 @@ function leadingThread(detail: string) {
     : undefined;
 }
 
+export const startsWithThreadLink = (line: string) => leadingThread(line) !== undefined;
+
 /** Read in report order before the card sorts by urgency. */
 export function readListedNeeds(message: string, owner: ScopedThreadRef) {
   if (!hasThreadLinks(message)) return null;
-  const closing = readClosingNeeds(
-    message,
-    () => [],
-    (line) => leadingThread(line) !== undefined,
-  );
+  const closing = readClosingNeeds(message, () => [], startsWithThreadLink);
   if (!closing) return null;
   const links: { keys: string[]; label: string }[] = [];
   const details = new Set<string>();
@@ -64,4 +65,88 @@ export function readListedNeeds(message: string, owner: ScopedThreadRef) {
   };
   const { others, after, hasListedContinuation } = closing;
   return { openThreads, details, all, others, links, after, hasListedContinuation };
+}
+
+/** One that was cut off can end in half a line. */
+export const isFinishedReply = (streaming: boolean, status: string | undefined) =>
+  !streaming && (status === undefined || status === "completed");
+
+// The panel follows the owner’s isolated timeline even when the row is off screen.
+export function createListedNeedsAtom(
+  rowsFor: (ref: ScopedThreadRef) => Atom.Atom<OrchestrationV2ThreadProjection["visibleTurnItems"]>,
+) {
+  return Atom.family((key: string | null) => {
+    const ref = key && parseScopedThreadKey(key);
+    if (!ref) return Atom.make(null);
+    const rows = rowsFor(ref);
+    const newest = Atom.make(
+      (get) =>
+        newestWithNeeds(get(rows), ({ item }) =>
+          item.type === "assistant_message" && isFinishedReply(item.streaming, item.status)
+            ? item
+            : null,
+        )?.item,
+    );
+    return Atom.make((get) => {
+      const item = get(newest);
+      if (item?.type !== "assistant_message") return null;
+      return { messageId: item.messageId, listed: readListedNeeds(item.text, ref) };
+    });
+  });
+}
+
+/** Listed threads join the main panel once, even if they also belong under the lead. */
+export function leadQuestions(
+  leadKey: string | null,
+  byThread: QuestionGroups["byThread"],
+  report: ReturnType<typeof readListedNeeds>,
+  shells: ReadonlyMap<string, { readonly title: string }>,
+  parentOf: (key: string) => string | null,
+) {
+  const listed = report?.openThreads((key) => byThread.has(key));
+  const others = [...byThread.keys()].filter((key) => key !== leadKey && !listed?.has(key));
+  const group = (key: string) => {
+    const ref = parseScopedThreadKey(key);
+    if (!ref) return [];
+    return [
+      {
+        key,
+        ref,
+        title: shells.get(key)?.title.trim() || listed?.get(key),
+        questions: byThread.get(key)!,
+      },
+    ];
+  };
+  return {
+    listed: listed ? [...listed.keys()].flatMap(group) : [],
+    under: leadKey === null ? [] : threadsUnder(leadKey, others, parentOf).flatMap(group),
+  };
+}
+
+export function mainQuestions(
+  own: readonly OpenQuestion[],
+  listed: ReturnType<typeof leadQuestions>["listed"],
+) {
+  return [
+    ...own.map((question) => ({ question, from: null })),
+    ...listed.flatMap((from) => from.questions.map((question) => ({ question, from }))),
+  ];
+}
+
+/** Leave the report's own rows in place. Unrecognized lines never had a row to hide. */
+export function needsReplacement(
+  text: string,
+  listed: ReturnType<typeof readListedNeeds>,
+  ready: boolean,
+  alreadyReplaced: boolean,
+) {
+  const replaced = alreadyReplaced || (ready && listed?.all === true);
+  const mixed = ready && listed !== null && !replaced;
+  const surrounding = replaced ? aroundClosingNeeds(text) : null;
+  let around = surrounding === "unclear" ? null : surrounding;
+  if (around && listed?.all && listed.others.length) {
+    const before = [around.before.trimEnd(), ...listed.others].filter(Boolean).join("\n\n");
+    around = { before, after: around.after };
+  }
+  return { replaced, around, mixed, canToggle: around !== null || mixed };
 }

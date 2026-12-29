@@ -33,6 +33,12 @@ precedence while its parent is present. Detach breaks the link. Delegated thread
 shows them. Turning off nesting changes only the layout. Settled children stay out, but a superpin keeps
 its usual rows. Only the open view requests missing links, and never for a settled thread.
 
+On iPhone, **More › Superpins** uses the Chats list. As with [Metas](metas-view.md), More remembers the
+page and its icon, without a waiting dot. The two pages share the launch reader and filter both the
+current Space and **Working from all Spaces**. Only recorded launches and delegations count because
+hand-made nests and **Detach** stay on the Mac. Search looks beyond the family in the current Space.
+A draft opened from a group or folder returns to Chats.
+
 ## Why the second row is separate
 
 The custom client saves the ordered thread keys on this device. Superpin alone never writes a regular

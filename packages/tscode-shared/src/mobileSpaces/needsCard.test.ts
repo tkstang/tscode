@@ -1,9 +1,11 @@
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { needsReplacement, readListedNeeds } from "./listedNeeds.ts";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { canDeliverNeedsReply, createNeedsDraft, pendingReplySettings } from "./needsCardDraft.ts";
 import { expect, it } from "vite-plus/test";
 
-import { allOptionsPicked } from "./allOptionsPicked.ts";
-import { type CardNeed, readNeedsCard, replyFor } from "./needsCard.logic.ts";
+import { acceptAnswerTap, allOptionsPicked } from "./allOptionsPicked.ts";
+import { cardRows, type CardNeed, readNeedsCard, replyFor } from "./needsCard.logic.ts";
 
 const buttons = (need: CardNeed | undefined) =>
   need?.choices.map(({ short, name }) => (name === null ? short : `${short} · ${name}`));
@@ -215,10 +217,38 @@ it("makes one reply that says which need each answer is for", () => {
   );
 });
 
+it("ignores the second tap even after a question advances or a Send button takes its place", () => {
+  const first = { pageX: 70, pageY: 280 };
+  const nearby = { pageX: 80, pageY: 290 };
+  const other = { pageX: 72, pageY: 350 };
+  expect(acceptAnswerTap(first, 0)).toBe(true);
+  expect(acceptAnswerTap(nearby, 220)).toBe(false);
+  expect(acceptAnswerTap(first, 300)).toBe(true);
+  expect(acceptAnswerTap(other, 420)).toBe(true);
+  expect(acceptAnswerTap(undefined, 520)).toBe(false);
+  expect(acceptAnswerTap(undefined, 730)).toBe(true);
+  expect(acceptAnswerTap(first, 820)).toBe(false);
+});
+
+it("offers a reply only on a fresh final pick and leaves a failed send for the user", async () => {
+  const draft = createNeedsDraft();
+  const needs = [
+    only(decide('D1, pick (reply "D1 A" or "D1 B")')),
+    only("Needs you: Do · a few minutes\nD2, sign in"),
+  ];
+  draft.answer(needs, 0, { words: "tomorrow" });
+  expect(draft.answer(needs, 1, { reply: "done" })).toBeUndefined();
+  expect(draft.answer(needs, 0, null)).toBeUndefined();
+  expect(draft.answer(needs, 0, { reply: "A" })).toBe("D1 A, D2 done");
+  await draft.send("D1 A, D2 done", async () => "failed");
+  expect(draft.answer(needs, 0, { reply: "B" })).toBeUndefined();
+  expect(draft.read().text).toBe("D1 B, D2 done");
+});
+
 it("hands the preview to the editor once and never also sends it from the card", async () => {
   const draft = createNeedsDraft();
   const need = only("Needs you: Do · a few minutes\nD1, sign in");
-  draft.answer([need], 0, { reply: "done" });
+  expect(draft.answer([need], 0, { reply: "done" })).toBe("D1 done");
   let text = "Already typed";
   const append = () => {
     text += "\n" + draft.read().text;
@@ -234,6 +264,8 @@ it("hands the preview to the editor once and never also sends it from the card",
   await draft.send("D1 done", send);
   expect(text).toBe("Already typed\nD1 done");
   expect(sent).toEqual([]);
+  draft.answer([need], 0, null);
+  expect(draft.answer([need], 0, { reply: "done" })).toBeUndefined();
   draft.answer([need], 0, { words: "tomorrow" });
   await Promise.all([draft.send("D1: tomorrow", send), draft.send("D1: tomorrow", send)]);
   await draft.send("D1: tomorrow", send);
@@ -276,6 +308,8 @@ it("releases Edit first without sending or editing the box, then holds an uncert
   draft.edit(text, () => true);
   draft.sendHereInstead(text);
   expect(draft.read()).toMatchObject({ edited: null, text, state: "idle" });
+  draft.answer(needs, 0, null);
+  expect(draft.answer(needs, 0, { reply: "done" })).toBeUndefined();
   await draft.send(text, async () => "unknown");
   draft.answer(needs, 0, { words: "later" });
   expect(draft.read().text).toBe(text);
@@ -283,4 +317,57 @@ it("releases Edit first without sending or editing the box, then holds an uncert
   expect(draft.read().state).toBe("unknown");
   await draft.send(text, async () => "sent");
   expect(draft.read().state).toBe("sent");
+});
+
+it("only takes the report’s own pick and names it even with the other approval hidden", () => {
+  const report = [
+    "Needs you: Approve · under a minute\n[Maps](t3-thread://v2/env/maps) publish the route",
+    "Needs you: Approve · a few minutes\nMay I email the printer?",
+  ].join("\n\n");
+  const listed = readListedNeeds(report, {
+    environmentId: EnvironmentId.make("env"),
+    threadId: ThreadId.make("lead"),
+  });
+  const { needs } = readNeedsCard(report, undefined, listed?.details)!;
+  const before = needsReplacement(report, listed, false, false);
+  expect(cardRows(needs, before.mixed).shown.map(({ need }) => !!need.listed)).toEqual([
+    true,
+    false,
+  ]);
+  const after = needsReplacement(report, listed, true, false);
+  const { shown } = cardRows(needs, after.mixed);
+  expect(shown.map(({ need }) => need.words)).toEqual(["May I email the printer?"]);
+  const draft = createNeedsDraft();
+  draft.answer(needs, 0, { reply: "yes" });
+  expect(draft.read().text).toBe("");
+  expect(draft.answer(needs, shown[0]!.index, { reply: "yes" })).toBe(
+    "May I email the printer?: yes",
+  );
+});
+
+it("requires words when nothing identifies an approval beside a listed one", () => {
+  const text =
+    "Needs you: Approve · under a minute\n[Map](t3-thread://v2/env/map) publish\n\nNeeds you: Approve · a few minutes";
+  const listed = readListedNeeds(text, {
+    environmentId: EnvironmentId.make("env"),
+    threadId: ThreadId.make("lead"),
+  });
+  const { needs } = readNeedsCard(text, undefined, listed?.details)!;
+  expect(needs[1]).toMatchObject({ choices: [], takesWords: true });
+  expect(replyFor(needs, { 1: { reply: "yes" } })).toBe("");
+  expect(replyFor(needs, { 1: { words: "Send the proof" } })).toBe("Send the proof");
+});
+
+it("keeps the lead’s own bulleted thread link answerable beside a listed one", () => {
+  const text = [
+    "Needs you: Do · under a minute\n- [Map](t3-thread://v2/env/map) publish",
+    "Needs you: Do · a few minutes\n- [Here](t3-thread://v2/env/lead) sign in",
+  ].join("\n\n");
+  const listed = readListedNeeds(text, {
+    environmentId: EnvironmentId.make("env"),
+    threadId: ThreadId.make("lead"),
+  });
+  const card = readNeedsCard(text, undefined, listed?.details);
+  expect(card?.needs[0]?.listed).toBe(true);
+  expect(cardRows(card!.needs, true).shown.map(({ need }) => buttons(need))).toEqual([["Done"]]);
 });

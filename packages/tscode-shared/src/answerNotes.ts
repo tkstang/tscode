@@ -100,6 +100,29 @@ export function resolvePendingUserInputAnswer(
   return `${picked}\n\nNote: ${note}`;
 }
 
+/** Only a plain single choice is final on a tap. Forms and notes need Submit. */
+export function answersOnPick(
+  questions: readonly NoteQuestion[],
+  drafts: Record<string, PendingUserInputDraftAnswer>,
+) {
+  if (!questions.length || new Set(questions.map((q) => q.id)).size !== questions.length)
+    return null;
+  for (const question of questions) {
+    const draft = drafts[question.id];
+    if (
+      !takesNote(question) ||
+      question.multiSelect ||
+      question.minSelections !== undefined ||
+      draft?.customAnswer ||
+      draft?.attachmentCount ||
+      draft?.attachmentsBlocked ||
+      draft?.selectedOptionValues?.length !== 1
+    )
+      return null;
+  }
+  return buildPendingUserInputAnswers(questions, drafts);
+}
+
 /** Upstream's, over the answers above. */
 export function buildPendingUserInputAnswers(
   questions: ReadonlyArray<NoteQuestion>,

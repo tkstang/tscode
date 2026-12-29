@@ -2,6 +2,7 @@
 // list, their order, and the message that answers them. The contract is Switchboard's needs-you page.
 import type { EnvironmentThreadShell, ThreadNeed } from "@t3tools/client-runtime/state/models";
 
+import type { SendOutcome } from "./bulkSendTargets.ts";
 import { type NeedKind, NEED_KINDS, type NeedTime, NEED_TIMES } from "./replyNeeds.logic.ts";
 
 export interface QuestionOption {
@@ -32,6 +33,51 @@ export interface OpenQuestion {
 export interface QuestionList {
   readonly questions: readonly OpenQuestion[];
   readonly truncated: boolean;
+}
+
+/** Automatic answers and clearing reports need a complete read since the app came to the front. */
+export function createQuestionReads<Access>(
+  access: () => Access | null,
+  read: (access: Access, current: () => boolean) => Promise<boolean>,
+  onFreshChange?: (fresh: boolean) => void,
+) {
+  let pending: Promise<void> | null = null;
+  let fresh = false;
+  function setFresh(next: boolean) {
+    if (next === fresh) return;
+    fresh = next;
+    onFreshChange?.(fresh);
+  }
+  function once(): Promise<void> {
+    const source = access();
+    if (source === null) return Promise.resolve();
+    if (pending) return pending;
+    const current = (): boolean => pending === own;
+    const own: Promise<void> = read(source, current)
+      .then((success) => {
+        // If the app returned during this send, join its replacement poll.
+        if (!current()) return pending ?? undefined;
+        setFresh(success);
+      })
+      .finally(() => {
+        if (current()) pending = null;
+      });
+    pending = own;
+    return own;
+  }
+  return {
+    once,
+    fresh: () => fresh,
+    beforeReply: (automatic: boolean) => !automatic || fresh || once().then(() => fresh),
+    async now() {
+      await pending;
+      await once();
+    },
+    reset() {
+      pending = null;
+      setFresh(false);
+    },
+  };
 }
 
 /** `<endpoint>/reader/needs-you`, or undefined when the address is not http(s). */
@@ -384,6 +430,94 @@ export interface Picked {
   readonly pick: { readonly option: string } | { readonly words: string };
 }
 export type PickGroup = ReadonlyMap<string, Picked>;
+
+type AnswerHold = "snoozing" | "unchecked" | "changed" | "added";
+
+/** All the picked revisions must still be open before a longer list counts as only additions. */
+export function checkAnswerGroup(
+  isCurrent: boolean,
+  shown: readonly OpenQuestion[] | undefined,
+  current: readonly OpenQuestion[],
+  fresh: boolean,
+  snoozing: boolean,
+): AnswerHold | null {
+  if (shown && snoozing) return "snoozing";
+  if (shown && !fresh) return "unchecked";
+  if (!isCurrent) return "changed";
+  if (shown && shown !== current) return current.length > shown.length ? "added" : "changed";
+  return null;
+}
+
+/** The panel and the Inbox share picks, including who can retry them. */
+export function createAnswerDelivery() {
+  const uncertain = new WeakMap<Picked, PickGroup>();
+  const pickOutcome = new WeakMap<Picked, "sent" | "failed">();
+  async function send(
+    own: ReturnType<typeof answerSelection>,
+    check: () => AnswerHold | null,
+    deliver: (mode: () => "queue" | null) => Promise<SendOutcome>,
+  ): Promise<SendOutcome | AnswerHold> {
+    let stopped: AnswerHold | null = null;
+    const outcome = await deliver(() => {
+      stopped = check();
+      return stopped ? null : "queue";
+    }).catch(() => "unknown" as const);
+    const group = new Map(own.map(({ question, picked }) => [question.id, picked]));
+    for (const { picked } of own) {
+      if (outcome === "unknown") uncertain.set(picked, group);
+      if (outcome === "sent") uncertain.delete(picked);
+      // Only the Inbox reads this. Even when the panel is waiting for an added question,
+      // the Inbox must never send one of the earlier picks alone.
+      if (outcome !== "unknown") pickOutcome.set(picked, outcome);
+    }
+    return stopped ?? outcome;
+  }
+  return { uncertain, pickOutcome, send };
+}
+
+// Dismiss and snooze are reversible. Keep the warning with the revision even while hidden.
+export function createAnswerWarnings() {
+  const warnings = new Map<string, { threadKey: string; revision: number; message: string }>();
+  function messageFor(question: OpenQuestion) {
+    const warning = warnings.get(question.id);
+    return warning?.revision === question.revision &&
+      warning.threadKey === questionThreadKey(question)
+      ? warning.message
+      : undefined;
+  }
+  return {
+    set(id: string, { threadKey, revision }: Picked, message: string) {
+      warnings.set(id, { threadKey, revision, message });
+    },
+    clear(threadKey?: string) {
+      if (!threadKey) return warnings.clear();
+      for (const [id, warning] of warnings)
+        if (warning.threadKey === threadKey) warnings.delete(id);
+    },
+    get size() {
+      return warnings.size;
+    },
+    visible({
+      byThread,
+      list,
+    }: Pick<QuestionGroups, "byThread"> & { readonly list: QuestionList | null }) {
+      const problems: Record<string, string> = {};
+      if (list && !list.truncated && warnings.size) {
+        const known = new Set(list.questions.filter(messageFor).map((q) => q.id));
+        for (const id of warnings.keys()) if (!known.has(id)) warnings.delete(id);
+      }
+      if (warnings.size) {
+        for (const [thread, questions] of byThread) {
+          for (const question of questions) {
+            const message = messageFor(question);
+            if (message) problems[thread] = message;
+          }
+        }
+      }
+      return problems;
+    },
+  };
+}
 
 /** A broken group has no safe retry. Discard its picks together so Send cannot take a subset. */
 export function brokenRetryPicks(

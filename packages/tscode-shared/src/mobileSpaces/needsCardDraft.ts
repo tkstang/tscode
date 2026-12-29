@@ -1,6 +1,7 @@
 // Custom (tkstang/needs-card): a draft lives with the message, beyond a recycled chat row.
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { SendOutcome } from "./bulkSendTargets.ts";
+import { allCardOptionsPicked } from "./allOptionsPicked.ts";
 import { replyFor, type CardNeed, type NeedAnswer } from "./needsCard.logic.ts";
 
 /** Either feed can learn of a question or approval before the other. */
@@ -33,15 +34,18 @@ export function pendingReplySettings(thread: Settings, draft: Partial<Settings>)
   );
 }
 
+type ReplyOutcome = SendOutcome | "changed" | "unchecked";
+
 interface Draft {
   readonly answers: Readonly<Record<number, NeedAnswer>>;
-  readonly state: "idle" | "sending" | SendOutcome;
+  readonly state: "idle" | "sending" | ReplyOutcome;
   readonly edited: string | null;
   readonly text: string;
 }
 
 export function createNeedsDraft() {
   let draft: Draft = { answers: {}, state: "idle", edited: null, text: "" };
+  let handedOff = false;
   const listeners = new Set<() => void>();
   function change(patch: Partial<Draft>) {
     draft = { ...draft, ...patch };
@@ -60,29 +64,38 @@ export function createNeedsDraft() {
       };
     },
     answer(needs: readonly CardNeed[], index: number, value: NeedAnswer | null) {
-      if (locked() || draft.state === "unknown") return;
+      if (locked() || draft.state === "unknown" || needs[index]?.listed) return;
       const answers = { ...draft.answers };
       if (value === null) delete answers[index];
       else answers[index] = value;
-      change({
-        answers,
-        text: replyFor(needs, answers),
-        state: draft.state === "failed" ? "idle" : draft.state,
-      });
+      const text = replyFor(needs, answers);
+      change({ answers, text });
+      if (
+        value &&
+        "reply" in value &&
+        draft.state === "idle" &&
+        !handedOff &&
+        allCardOptionsPicked(needs, answers)
+      )
+        return text;
     },
     edit(text: string, append: () => boolean) {
-      if (ready(text) && append()) change({ edited: text });
+      if (ready(text) && append()) {
+        // Even after “Send from here instead”, the composer can still contain the edited reply.
+        handedOff = true;
+        change({ edited: text });
+      }
     },
     sendHereInstead(text: string) {
       if (!locked() && text === draft.edited) change({ edited: null });
     },
-    async send(text: string, deliver: () => Promise<SendOutcome>) {
+    async send(text: string, deliver: () => Promise<ReplyOutcome>) {
       if (!ready(text)) return;
       const uncertain = draft.state === "unknown";
       change({ state: "sending" });
       try {
         const outcome = await deliver();
-        change({ state: uncertain && outcome === "failed" ? "unknown" : outcome });
+        change({ state: uncertain && outcome !== "sent" ? "unknown" : outcome });
       } catch {
         change({ state: "unknown" });
       }

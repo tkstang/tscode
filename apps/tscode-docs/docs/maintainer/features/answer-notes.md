@@ -17,7 +17,7 @@ own words worked only for some questions. Both were asked for on 2026-12-24.
   sidebar's. Attachments stay with the pick too. The agent reads `I have notes`, a blank line, then
   `Note: it flickers`. With several choices, the note is one more item in the list.
 - Beside a note, picking a chosen single option again unpicks it, so the text goes alone.
-- In the thread's card, picking an option of a single-choice last question still sends at once, as upstream does.
+- On the Mac, picking an option of a single-choice last question in the thread's card still sends at once, as upstream does.
   Type the note first.
 - **Close and reply in text** is the ✕ on a question the agent waits on, such as Claude's. T3's server refuses to
   dismiss those, so closing answers every question on the card with a fixed text: end the turn and wait for the
@@ -63,6 +63,10 @@ dismissal of live questions, use that for the ✕. `chat/answerNotes.browser.tes
 ## Ports
 
 On iPhone, `PendingUserInputCard.tsx` and `use-selected-thread-requests.ts` use the same rules, exceptions and
-closing answer. The phone keeps **Submit answer**, so a note can come before or after the pick. For a live question,
+closing answer. A fresh tap that leaves every question answered by a single option submits the request immediately,
+in any order. It uses the same request ID and connection rules as **Submit**.
+Type a note before the last pick. A note, typed answer, attachment, multi-select, minimum selection
+count or any exception above keeps the whole request on **Submit**. A failed or unconfirmed response also needs
+**Submit**, even after reopening the thread. For a live question,
 **Close and reply in text** returns typed text and attachments to the draft when the question closes. An async
 question keeps **Dismiss without answering**.

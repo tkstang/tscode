@@ -256,7 +256,7 @@ const LISTED = /^\s*(?:[-*+]\s|\d+[.)]\s|#{1,6}\s|\|)/;
 export function readClosingNeeds(
   message: string,
   readEarlier: () => readonly string[],
-  isListedDetail?: (words: string) => boolean,
+  startsWithThreadLink: (words: string) => boolean,
 ) {
   const block = lastBlock(message);
   const needs = readNeeds(block);
@@ -286,7 +286,8 @@ export function readClosingNeeds(
       if (need.below) {
         const words = block[++index]?.text ?? "";
         // Of something else, as the next item of a status is.
-        if (LISTED.test(words) && !(LIST_MARK.test(words) && isListedDetail?.(words))) return null;
+        if (LISTED.test(words) && !(LIST_MARK.test(words) && startsWithThreadLink(words)))
+          return null;
         own.push(words);
       }
     } else if (text.trim() === "") {
@@ -298,7 +299,7 @@ export function readClosingNeeds(
       others.push(text);
     } else if (LISTED.test(text)) return null;
     else {
-      hasListedContinuation ||= isListedDetail?.(text) === true;
+      hasListedContinuation ||= startsWithThreadLink(text);
       current.runOn.push(text.trim());
       own.push(text);
     }

@@ -19,12 +19,15 @@ export function createCompanionSync<T extends object>(
 ) {
   const listeners = new Set<() => void>();
   let document = none;
+  let confirmed = false;
   let endpoint: string | null = null;
   let active: AbortController | null = null;
 
-  function show(next: T) {
-    if (JSON.stringify(next) === JSON.stringify(document)) return;
-    document = next;
+  function show(next: T, read = true) {
+    const changed = next !== document && JSON.stringify(next) !== JSON.stringify(document);
+    if (!changed && confirmed === read) return;
+    if (changed) document = next;
+    confirmed = read;
     for (const listener of listeners) listener();
   }
 
@@ -55,11 +58,11 @@ export function createCompanionSync<T extends object>(
     if (source === null) {
       if (endpoint !== null) store(null);
       endpoint = null;
-      return show(none);
+      return show(none, false);
     }
     if (source.endpoint !== endpoint) {
       endpoint = source.endpoint;
-      show(cached(endpoint));
+      show(cached(endpoint), false);
     }
     const controller = new AbortController();
     active = controller;
@@ -75,11 +78,12 @@ export function createCompanionSync<T extends object>(
       if (active !== controller) return;
       const next =
         found === "missing" ? none : typeof found === "string" ? null : parse(found.json);
-      if (!next) return;
+      if (!next) return show(document, false);
       store(JSON.stringify({ endpoint: source.endpoint, [name]: next }));
       show(next);
     } catch {
       // Keeps the last good list. Native errors can contain connection details.
+      if (active === controller) show(document, false);
     } finally {
       clearTimeout(timeout);
       if (active === controller) active = null;
@@ -92,6 +96,7 @@ export function createCompanionSync<T extends object>(
       return () => listeners.delete(listener);
     },
     getSnapshot: () => document,
+    isConfirmed: () => confirmed,
     adopt(next: T) {
       active?.abort();
       active = null;

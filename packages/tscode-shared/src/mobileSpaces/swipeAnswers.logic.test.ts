@@ -2,7 +2,8 @@ import { previewThreads } from "@t3tools/client-runtime/thread-row-preview-threa
 import { EnvironmentId, ThreadId, MessageId } from "@t3tools/contracts/baseSchemas";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { expect, it, vi } from "vite-plus/test";
-import { readNeedsCard } from "./needsCard.logic.ts";
+import * as DateTime from "effect/DateTime";
+import { markPhoneThreads } from "./replyAsks.logic.ts";
 import { parseQuestions } from "./openQuestions.logic.ts";
 import {
   batchKey,
@@ -13,6 +14,7 @@ import {
   waitForSends,
   sendGroups,
   swipeItems,
+  swipeReply,
   updatePass,
   type SendState,
 } from "./swipeAnswers.logic.ts";
@@ -144,21 +146,101 @@ it("doesn't turn private requests or a snoozed question's reply into a free text
   expect(sendGroups(items, () => "draft", { kind: "close" })).toEqual([]);
 });
 
+it("drops a phone report only with a fresh complete list and every linked thread handled", () => {
+  const report = { ...sample[2]!.thread, id: first.id };
+  const target = { ...report, id: second.id, latestUserAuthoredMessageAt: "2026-12-29T12:01:00Z" };
+  const runId = report.latestRun!.runId;
+  const records = new Map([
+    ["host:one", { runId, asks: true, listed: [["host:two"], ["host:three"]] }],
+    ["host:two", { runId, asks: true }],
+  ]);
+  const questions = {
+    reader: null,
+    byThread: new Map(),
+    allByThread: new Map(),
+    list: { truncated: false, questions: [] },
+    staleSince: null,
+    fresh: true,
+  };
+  const dismissals = new Map<string, string>();
+  const targets = [
+    target,
+    {
+      ...report,
+      id: ThreadId.make("three"),
+      settledOverride: "settled" as const,
+      delegatedFrom: {
+        environmentId: report.environmentId,
+        threadId: report.id,
+        title: report.title,
+      },
+    },
+  ];
+  const unread: string[] = [];
+  const marked = (patch: Partial<typeof questions> = {}, loaded = targets) =>
+    markPhoneThreads(
+      [report, target],
+      { records, dismissals },
+      { ...questions, ...patch },
+      (key) => key === "host:one",
+      loaded,
+      (key) => unread.push(key),
+    );
+  // The second row belongs to another Space. The settled delegate has no row at all.
+  expect(marked().map((row) => row.replyAsks)).toEqual([true, undefined]);
+  records.delete("host:two");
+  expect(marked({ fresh: false })[0]?.replyAsks).toBe(true);
+  const open = new Map([["host:two", [question("new", "two")]]]);
+  expect(marked({ byThread: open, allByThread: open })[0]?.replyAsks).toBe(true);
+  const earlier = { ...target, latestUserAuthoredMessageAt: "2026-12-28T12:01:00Z" };
+  expect(marked({}, [earlier, targets[1]!])[0]?.replyAsks).toBe(true);
+  expect(unread).toEqual([]);
+  expect(marked()[0]?.replyAsks).toBe(true);
+  expect(unread).toEqual(["host:two"]);
+  records.set("host:two", { runId, asks: false });
+  expect(marked()[0]?.replyAsks).toBeUndefined();
+  // The phone persists only dismissals. A restart loses the target's record.
+  records.delete("host:two");
+  dismissals.set("host:two", runId);
+  expect(marked({ fresh: false })[0]?.replyAsks).toBe(true);
+  expect(marked({ list: { truncated: true, questions: [] } })[0]?.replyAsks).toBe(true);
+  expect(marked()[0]?.replyAsks).toBeUndefined();
+  expect(swipeItems(marked(), questions, records)).toEqual([]);
+  expect(marked({ byThread: open, allByThread: open })[0]?.replyAsks).toBe(true);
+  expect(unread).toEqual(["host:two"]);
+});
+
 it("groups the needs in a reply, keeps a prose fallback and leaves a linked page alone", () => {
   const reply = (text: string) => {
     const runId = first.latestRun!.runId;
+    const owner = { environmentId: first.environmentId, threadId: first.id };
+    const time = DateTime.makeUnsafe(0);
+    const record = swipeReply(
+      {
+        messages: [
+          {
+            id: MessageId.make("reply"),
+            threadId: first.id,
+            runId,
+            nodeId: null,
+            role: "assistant",
+            createdBy: "agent",
+            creationSource: "provider",
+            createdAt: time,
+            updatedAt: time,
+            streaming: false,
+            text,
+            attachments: [],
+          },
+        ],
+      },
+      runId,
+      owner,
+    )!;
     return swipeItems(
       [first],
       { reader: null, byThread: new Map(), allByThread: new Map() },
-      new Map([
-        [
-          "host:one",
-          {
-            runId,
-            reply: { messageId: MessageId.make("reply"), needs: readNeedsCard(text)?.needs ?? [] },
-          },
-        ],
-      ]),
+      new Map([["host:one", { runId, reply: record }]]),
     );
   };
   const items = reply(
@@ -172,6 +254,10 @@ it("groups the needs in a reply, keeps a prose fallback and leaves a linked page
     sendGroups(partial, (p) => (p === partial[0] ? "sent" : "draft"), { kind: "close" }),
   ).toEqual([[items[1]]]);
   expect(sendGroups(items, () => "ready", { kind: "answer", item: items[1]! })).toEqual([items]);
+  const listed = "Needs you: Approve · under a minute\n[Print](t3-thread://v2/host/two) publish";
+  expect(reply(listed)).toEqual([]);
+  const mixed = reply(listed + "\n\nNeeds you: Do · a few minutes\nSign in");
+  expect(mixed.map(({ source }) => source.kind === "reply" && source.index)).toEqual([1]);
   const prose = reply("Which day works?");
   expect(prose).toHaveLength(1);
   expect(sendGroups(prose, () => "draft", { kind: "close" })).toEqual([prose]);

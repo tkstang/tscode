@@ -1,3 +1,4 @@
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
   isThreadAwaitingUser,
@@ -5,14 +6,26 @@ import {
 } from "@t3tools/client-runtime/state/thread-list";
 import { expect, it } from "vite-plus/test";
 
+import {
+  createQuestionPickGuard,
+  sendAnswerGroups,
+  panelAnswersOnPick,
+  type PanelAnswers,
+} from "./allOptionsPicked.ts";
+import { leadQuestions, mainQuestions, readListedNeeds } from "./listedNeeds.ts";
 import { deriveWaitingForYou } from "../waitingForYou.ts";
 import {
   answerMessage,
   answerSelection,
   brokenRetryPicks,
+  checkAnswerGroup,
+  createAnswerDelivery,
+  createAnswerWarnings,
+  createQuestionReads,
   type Picked,
   type PickGroup,
   closeOutcome,
+  groupQuestions,
   isQuestionSnoozed,
   markOpenQuestions,
   type OpenQuestion,
@@ -221,6 +234,151 @@ it("a thread with open questions waits on the user once, also when settled or as
   expect(home(shell)).toEqual([]);
 });
 
+it("a failed poll sends the next pick back for a fresh read, but explicit Send works offline", async () => {
+  let online = true;
+  const changes: boolean[] = [];
+  const reads = createQuestionReads(
+    () => "reader",
+    async () => online,
+    (fresh) => changes.push(fresh),
+  );
+  await reads.once();
+  expect(reads.beforeReply(true)).toBe(true);
+  online = false;
+  await reads.once();
+  expect(reads.beforeReply(false)).toBe(true);
+  expect(await reads.beforeReply(true)).toBe(false);
+  online = true;
+  expect(await reads.beforeReply(true)).toBe(true);
+  // The same questions can come back after a failure or a foreground transition.
+  reads.reset();
+  expect(changes).toEqual([true, false, true, false]);
+});
+
+it("a send in progress joins the new foreground poll and ignores the late one", async () => {
+  const started = Promise.withResolvers<void>();
+  const old = Promise.withResolvers<boolean>();
+  const fresh = Promise.withResolvers<boolean>();
+  let next = old;
+  const reads = createQuestionReads(
+    () => next,
+    async (poll, current) => {
+      started.resolve();
+      const success = await poll.promise;
+      return current() && success;
+    },
+  );
+  const send = reads.now();
+  await started.promise;
+  reads.reset();
+  next = fresh;
+  const reply = reads.beforeReply(true);
+  old.resolve(false);
+  fresh.resolve(true);
+  await send;
+  expect(reads.fresh()).toBe(true);
+  expect(await reply).toBe(true);
+});
+
+it("keeps every pick out of the Inbox's ready set when a send stops before dispatch or retry", async () => {
+  const questions = read(raw("a"), raw("b"));
+  const a = { revision: 1, threadKey: "env:thread", pick: { option: "Monday" } };
+  const b = { ...a, pick: { option: "Friday" } };
+  for (const attempts of [0, 1]) {
+    const delivery = createAnswerDelivery();
+    const own = answerSelection(questions, { a, b }, delivery.uncertain);
+    let sent = 0;
+    const result = await delivery.send(
+      own,
+      () => checkAnswerGroup(sent < attempts, questions, questions, true, false),
+      async (mode) => {
+        // The first ID may already have a rejection on file.
+        if (mode() === null) return "failed";
+        sent++;
+        if (mode() === null) return "failed";
+        return "sent";
+      },
+    );
+    expect(result).toBe("changed");
+    expect(sent).toBe(attempts);
+    expect(delivery.pickOutcome.get(a)).toBe("failed");
+    expect(delivery.pickOutcome.get(b)).toBe("failed");
+  }
+});
+
+it("a final pick sends only the displayed thread, once, with every question still offered", () => {
+  const own = read(raw("a", { kind: "do" }), raw("b", { kind: "do" }));
+  const other = read(raw("c", { kind: "do", threadId: "other" }));
+  const picked = { revision: 1, threadKey: "env:thread", pick: { option: "Done" } };
+  const picks = { a: picked, b: { ...picked }, c: { ...picked, threadKey: "env:other" } };
+  const uncertain = new WeakMap<Picked, PickGroup>();
+  const state = { picks, problems: {}, sending: new Set<string>(), snoozing: [] };
+  const select = (current: readonly OpenQuestion[], changes: Partial<PanelAnswers> = {}) =>
+    panelAnswersOnPick(own, current, { ...state, ...changes }, uncertain).map(
+      ({ question }) => question.id,
+    );
+  expect(select(own)).toEqual(["a", "b"]);
+  expect(select(other)).toEqual([]);
+  expect(select(own.slice(1))).toEqual([]);
+  expect(select(own, { picks: { ...picks, a: { ...picked, pick: { words: "later" } } } })).toEqual(
+    [],
+  );
+  expect(select(own, { sending: new Set(["a"]) })).toEqual([]);
+  expect(select(own, { snoozing: ["c"] })).toEqual(["a", "b"]);
+  expect(checkAnswerGroup(true, own, own, true, true)).toBe("snoozing");
+  expect(checkAnswerGroup(true, own, own, false, false)).toBe("unchecked");
+  uncertain.set(picked, new Map([["a", picked]]));
+  expect(select(own)).toEqual([]);
+});
+
+it("waits for an added question, keeping the earlier answers together for the next pick", async () => {
+  const first = read(raw("a", { kind: "do" }));
+  const more = [...first, ...read(raw("b", { kind: "do" }))];
+  const a = { revision: 1, threadKey: "env:thread", pick: { option: "Done" } };
+  const delivery = createAnswerDelivery();
+  const state = { picks: { a }, problems: {}, sending: new Set<string>(), snoozing: [] };
+  const result = await delivery.send(
+    panelAnswersOnPick(first, first, state, delivery.uncertain),
+    () => checkAnswerGroup(true, first, more, true, false),
+    async (mode) => (mode() === null ? "failed" : "sent"),
+  );
+  expect(result).toBe("added");
+  expect(delivery.pickOutcome.has(a)).toBe(true);
+  const next = { ...state, picks: { a, b: { ...a } } };
+  expect(
+    panelAnswersOnPick(more, more, next, delivery.uncertain).map((q) => q.question.id),
+  ).toEqual(["a", "b"]);
+  expect(checkAnswerGroup(false, first, more, true, false)).toBe("changed");
+});
+
+it("requires Send again after dismiss or snooze and Undo, until the question changes", () => {
+  const questions = read(raw("a", { kind: "do" }));
+  const threadKey = "env:thread";
+  const picked = { revision: 1, threadKey, pick: { option: "Done" } };
+  const warnings = createAnswerWarnings();
+  warnings.set("a", picked, "failed");
+  const list = { questions, truncated: false };
+  expect(warnings.visible({ list, byThread: new Map() })).toEqual({});
+  const problems = warnings.visible({ list, byThread: new Map([[threadKey, questions]]) });
+  const answers = {
+    picks: { a: { ...picked } },
+    problems,
+    sending: new Set<string>(),
+    snoozing: [],
+  };
+  expect(panelAnswersOnPick(questions, questions, answers, new WeakMap())).toEqual([]);
+  warnings.clear(threadKey);
+  expect(warnings.visible({ list, byThread: new Map([[threadKey, questions]]) })).toEqual({});
+  warnings.set("a", picked, "failed");
+  const revised = read(raw("a", { kind: "do", revision: 2 }));
+  expect(
+    warnings.visible({
+      list: { ...list, questions: revised },
+      byThread: new Map([[threadKey, revised]]),
+    }),
+  ).toEqual({});
+});
+
 it("excludes unconfirmed answers from the panel and retries only the original message in order", () => {
   const questions = read(raw("a"), raw("b"));
   const a = { revision: 1, threadKey: "env:thread", pick: { option: "Monday" } };
@@ -274,4 +432,129 @@ it("releases a broken retry group without turning any of it into a new answer", 
       answerSelection(items, { ...remaining, b: make("Saturday") }, uncertain)[0]?.answer,
     ).toBe("Saturday");
   }
+});
+
+it("routes each listed question once to the asking thread as its open questions change", () => {
+  const owner = { environmentId: EnvironmentId.make("env"), threadId: ThreadId.make("lead") };
+  const report = readListedNeeds(
+    [
+      "Needs you: Do · 10+ minutes\n[Print](t3-thread://v2/laptop/job%3Aprint)",
+      "Needs you: Do · under a minute\n[Maps](t3-thread://v2/env/maps)",
+      "Needs you: Do · under a minute\n[Again](t3-thread://v2/env/maps)",
+    ].join("\n\n"),
+    owner,
+  );
+  const print = { environmentId: "laptop", threadId: "job:print", kind: "do" };
+  const panel = (...changes: object[]) => {
+    const questions = read(
+      raw("own", { threadId: "lead" }),
+      raw("map", { threadId: "maps" }),
+      raw("child"),
+      ...changes,
+    );
+    const { byThread } = groupQuestions(
+      {
+        byThread: new Map(),
+        allByThread: new Map(),
+        list: { questions, truncated: false },
+      },
+      () => false,
+      0,
+    );
+    const { listed, under } = leadQuestions(
+      "env:lead",
+      byThread,
+      report,
+      new Map([["env:maps", { title: "Trail maps" }]]),
+      (key) => (key.startsWith("env:") ? "env:lead" : null),
+    );
+    const main = mainQuestions(byThread.get("env:lead")!, listed);
+    return { main, under, byThread };
+  };
+  const { main, under, byThread } = panel(raw("proof", print));
+  expect(main.map(({ question, from }) => [question.id, from?.title])).toEqual([
+    ["own", undefined],
+    ["proof", "Print"],
+    ["map", "Trail maps"],
+  ]);
+  expect(under.map(({ key }) => key)).toEqual(["env:thread"]);
+  const source = main[1]!.from!;
+  expect(source.ref).toEqual({ environmentId: "laptop", threadId: "job:print" });
+  const picked = { revision: 1, threadKey: "laptop:job:print", pick: { option: "Done" } };
+  const answers = panelAnswersOnPick(
+    source.questions,
+    byThread.get("laptop:job:print")!,
+    {
+      picks: { proof: picked, map: { ...picked, threadKey: "env:maps" } },
+      sending: new Set(),
+      snoozing: [],
+      problems: {},
+    },
+    new WeakMap(),
+  );
+  expect(answers.map(({ question }) => question.id)).toEqual(["proof"]);
+  const updated = panel(
+    raw("later", { ...print, snoozedUntil: "2099-01-01T00:00:00Z" }),
+    raw("again", print),
+  );
+  expect(updated.main.map(({ question }) => question.id)).toEqual(["own", "again", "map"]);
+});
+
+it("sends other threads while a machine is stalled and never repeats a pending pick", async () => {
+  const slow = { environmentId: EnvironmentId.make("env"), threadId: ThreadId.make("slow") };
+  const fast = { environmentId: EnvironmentId.make("mac"), threadId: ThreadId.make("fast") };
+  const byThread = new Map([
+    ["env:slow", read(raw("a", slow))],
+    ["mac:fast", read(raw("b", fast), raw("c", fast))],
+  ]);
+  const pick = (threadKey: string) => ({ revision: 1, threadKey, pick: { words: "Friday" } });
+  const picks = { a: pick("env:slow"), b: pick("mac:fast"), c: pick("mac:fast") };
+  const sending = new Set(["c"]);
+  const waiting = Promise.withResolvers<void>();
+  const sent: string[][] = [];
+  const dispatch = (only?: PickGroup) =>
+    sendAnswerGroups(
+      [slow, fast],
+      (key) => byThread.get(key)!,
+      { picks, sending, snoozing: [], problems: {} },
+      new WeakMap(),
+      only,
+      async (ref, own) => {
+        const ids = own.map(({ question }) => question.id);
+        for (const id of ids) sending.add(id);
+        if (ref === slow) await waiting.promise;
+        sent.push([ref.threadId, ...ids]);
+      },
+    );
+  const first = dispatch();
+  expect(sent).toEqual([["fast", "b"]]);
+  sending.delete("b");
+  await dispatch(
+    new Map([
+      ["b", picks.b],
+      ["c", picks.c],
+    ]),
+  );
+  expect(sent).toEqual([["fast", "b"]]);
+  waiting.resolve();
+  await first;
+  expect(sent).toEqual([
+    ["fast", "b"],
+    ["slow", "a"],
+  ]);
+});
+
+it("ignores picks on a surprise replacement, including an edited question, but allows deliberate steps", () => {
+  const guard = createQuestionPickGuard();
+  guard.show("a@1", false, 0);
+  expect(guard.canPick("a@1", 0)).toBe(true);
+  guard.show("b@1", false, 100);
+  expect(guard.canPick("a@1", 110)).toBe(false);
+  expect(guard.canPick("b@1", 400)).toBe(false);
+  expect(guard.canPick("b@1", 600)).toBe(true);
+  guard.show("b@2", false, 650);
+  expect(guard.canPick("b@2", 700)).toBe(false);
+  guard.show("c@1", true, 750);
+  guard.show("c@1", false, 751);
+  expect(guard.canPick("c@1", 760)).toBe(true);
 });

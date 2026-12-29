@@ -9,8 +9,11 @@ import {
   earlierMessages,
   isAnswered,
 } from "@tscode/shared/mobile-spaces/needsCard.logic";
-import { readListedNeeds } from "@tscode/shared/mobile-spaces/listedNeeds";
-import { aroundClosingNeeds } from "@tscode/shared/mobile-spaces/replyNeeds.logic";
+import {
+  isFinishedReply,
+  needsReplacement,
+  readListedNeeds,
+} from "@tscode/shared/mobile-spaces/listedNeeds";
 import type { LegendListRef } from "@legendapp/list/react";
 import { HandIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -28,7 +31,7 @@ import { SharedTooltipTrigger } from "../../ui/shared-tooltip";
 import { resolveTimelineIsAtEnd } from "../MessagesTimeline.logic";
 import type { TimelineRowSharedState } from "../timelineRowContext";
 import { NeedsCard } from "./NeedsCard";
-import { isFinished, useListedNeeds } from "./newestNeeds";
+import { useListedNeeds } from "./newestNeeds";
 
 type Chat = Pick<
   TimelineRowSharedState,
@@ -70,14 +73,9 @@ function useReplacedNeeds(chat: Chat, message: Message, status: string | undefin
         : null;
   const ready = useOpenQuestions((state) => listed !== null && state.list !== null);
   const replaced =
-    isFinished(message.streaming, status) &&
-    (hasQuestions ||
-      (chat.newestNeedsId != null && chat.newestNeedsId !== message.id) ||
-      (ready && listed?.all === true));
-  const surrounding = replaced ? aroundClosingNeeds(message.text) : null;
-  const around = surrounding === "unclear" ? null : surrounding;
-  const mixed = ready && !replaced;
-  return { replaced, around, listed, mixed, canToggle: around !== null || mixed };
+    isFinishedReply(message.streaming, status) &&
+    (hasQuestions || (chat.newestNeedsId != null && !isNewest));
+  return { ...needsReplacement(message.text, listed, ready, replaced), listed };
 }
 
 /** Through the list, which would take a scroll of the element's own back. */
@@ -145,11 +143,7 @@ export function useMessageNeeds(
   const isVisible = view === "shown" || (held !== null && view !== "hidden");
   const hiddenRows = around !== null && view !== "shown" ? held?.hidden : hidden;
   if (around !== null && !isVisible) {
-    // An unrecognized need has no card row. Keep its original text when all the rows move out.
-    const before =
-      listed?.all && listed.others.length
-        ? [around.before.trimEnd(), ...listed.others].filter(Boolean).join("\n\n")
-        : around.before;
+    const { before } = around;
     const isEmpty = before.trim() === "" && around.after.trim() === "";
     return {
       text: before,
@@ -176,7 +170,7 @@ export function useMessageNeeds(
       ),
     };
   }
-  const card = isFinished(message.streaming, status)
+  const card = isFinishedReply(message.streaming, status)
     ? readNeedsCard(
         text,
         () =>

@@ -128,7 +128,7 @@ export function inboxSectionsByTime<Row extends { readonly key: string }>(
     ...section("inbox-requests", "Questions and approvals", false, requests),
     ...byTime.flatMap((entries, at) =>
       section(
-        `inbox-time-${at}`,
+        `inbox-time-${NEED_TIMES[at] ?? "none"}`,
         TIME_TITLES[at]!,
         true,
         entries.sort((a, b) => Number(a.noRush) - Number(b.noRush)).map(({ row }) => row),

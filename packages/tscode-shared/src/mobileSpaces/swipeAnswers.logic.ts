@@ -8,18 +8,25 @@ import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/
 import type { ThreadPendingUserInput } from "@t3tools/client-runtime/state/thread-requests";
 import { questionThreadKey, type OpenQuestion } from "./openQuestions.logic.ts";
 import type { NeedKind } from "./replyNeeds.logic.ts";
+import { readListedNeeds } from "./listedNeeds.ts";
 import { readNeedsCard, type CardNeed } from "./needsCard.logic.ts";
 
 export function swipeReply(
   projection: Pick<OrchestrationV2ThreadProjection, "messages">,
   runId: string,
+  owner: ScopedThreadRef,
 ) {
   const messages = projection.messages.filter(
     (m) => m.runId === runId && m.role === "assistant" && !m.streaming,
   );
   const last = messages.at(-1);
   if (!last) return undefined;
-  const card = readNeedsCard(last.text, () => messages.slice(0, -1).map((m) => m.text));
+  const listed = readListedNeeds(last.text, owner);
+  const card = readNeedsCard(
+    last.text,
+    () => messages.slice(0, -1).map((m) => m.text),
+    listed?.details,
+  );
   return { messageId: last.id, needs: card?.needs ?? [] };
 }
 
@@ -105,8 +112,11 @@ export function swipeItems(
       add(runId, { kind: "thread", reason: "A question closed before you could answer." });
       continue;
     }
-    for (let index = 0; index < Math.max(1, reply.needs.length); index++)
+    for (let index = 0; index < Math.max(1, reply.needs.length); index++) {
+      // Only the asking thread gets a page. Keep the full reply for the other answers' wording.
+      if (reply.needs[index]?.listed) continue;
       add([runId, reply.messageId, index], { kind: "reply", runId, ...reply, index });
+    }
   }
   return [...pages.values()];
 }

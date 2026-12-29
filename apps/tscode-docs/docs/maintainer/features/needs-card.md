@@ -25,7 +25,7 @@ know what A and B is."
   letter give none, and neither do a whole sentence, code, or a label that two needs share. Then only the letter shows.
 - **The words link to that explanation,** and **Back to D1** beside it returns. The label is the link when the words have links of
   their own.
-- **On the Mac, the last pick sends immediately** (Thomas, dec_gxgapag7t3xc). A click or keyboard pick must leave every need
+- **On the Mac and iPhone, the last pick sends immediately** (Thomas, dec_gxgapag7t3xc). A click, tap or keyboard pick must leave every need
   answered by an option, even on a card of one. A page, a need without options or an open write-in field leaves sending to **Send**.
   Closing an empty field and picking an option counts. Restoring a draft, a failed or unconfirmed send, a stale Switchboard list
   or a snooze being saved never triggers a send.
@@ -44,6 +44,7 @@ know what A and B is."
   two that would send the same, the row shows it as written and takes words.
 - **Each answer identifies its need.** The whole reply counts, including hidden rows. When a label is missing or shared,
   the answer includes the question’s words so a “yes” cannot be mistaken for approval of another item.
+  On a card with several needs, a row without a label or words takes only a written answer.
 - **Only an agent's own finished message gets a card,** never the user's, a pull request or a file. One that streams or was cut off stays
   text.
 - **Nothing is lost.** A line of another form stays text above the card. When a list or code stands among the needs, all of them stay
@@ -56,7 +57,7 @@ know what A and B is."
 - **The newest stays after the user has written,** queued messages included, but goes quiet: readable, without buttons.
 - **The hand among a message's actions** shows its hidden needs again, and hides them. They come back without buttons. The copy button
   always gives the message as written.
-- **On the Mac, a leading v2 thread link names the thread that needs the answer** (Thomas, dec_f6laq2mqfjoa and dec_pietkxxvnlr2).
+- **On the Mac and iPhone, a leading v2 thread link names the thread that needs the answer** (Thomas, dec_f6laq2mqfjoa and dec_pietkxxvnlr2).
   Only whitespace, emphasis, a list marker or a label such as `D1:` or `D1.` can precede the link on the detail line.
   A mention later in the sentence, a link to this thread, any other link or a page with Send keeps the item here.
   A v1 link can open on another machine, so the panel cannot tell which questions belong to it.
@@ -79,7 +80,8 @@ words put each answer on a line of its own; picks are kept until the app restart
 
 ## How it works
 
-- `replyNeeds.logic.ts` finds the needs for the sidebar and the card alike, so both always agree on which there are.
+- `replyNeeds.logic.ts` finds the needs for both the sidebar and the card. The Mac's sidebar counts listed
+  needs too, until the [whole report is handled](reply-asks.md).
   `readClosingNeeds` also gives what is around them. `needsCard.logic.ts` adds the answers, the names and the message they make.
 - `newestWithNeeds` in `replyNeeds.logic.ts` says which reply counts, and `aroundClosingNeeds` where its lines start and end. The phone uses
   the same two. The timeline asks once for all its messages, so a row knows from its first render.
@@ -99,13 +101,26 @@ After an update, run `needsCard.browser.test.tsx`, then answer a card while the 
 
 ## Ports
 
-On iPhone, `NeedsCard.tsx` and `messageNeeds.ts` under `apps/mobile/src/features/needs-you/` use the same reply format. On the phone, tap **Send** after picking.
+On iPhone, `NeedsCard.tsx` and `messageNeeds.ts` under `apps/mobile/src/features/needs-you/` use the same reply format. The last tap
+uses the same `allOptionsPicked` check as the panel. Both require a current, complete Switchboard list for automatic sends.
+After a failed poll or a return to the foreground, the last pick checks the list first.
+An explicit **Send** still works when Switchboard is down.
+For 300 ms the phone ignores a second tap within 44 points, even if **Send**, **Submit** or an approval has taken
+the answer’s place. It accepts a tap farther away. Without touch coordinates only the time limit applies.
 The panel takes the card’s place. A replaced card in view stays still until it scrolls away or the reader returns
 to the end. The hand brings it back without buttons. Unsent picks belong to the thread and message, so reusing a
 row can’t give another reply those picks. **Send from here instead** clears the card’s handoff after **Edit first**.
 It leaves the message box intact.
 
-Every attempt requires a live thread and a confirmed connection and checks both feeds for questions and approvals.
+The card reads the report’s leading links from its own row, even while the panel’s timeline loads.
+Listed rows are read-only from the first render.
+Once Switchboard answers, the hand can show them again alongside the report’s own buttons.
+A recycled row keeps the visible subset by thread and message until it leaves view. Picks keep their original
+positions, and `replyFor` gets every row, including hidden approvals. The Blocked reply scan also skips
+listed rows when making swipe pages, so only the asking thread can offer that answer.
+
+The tap captures the live thread’s choice to queue or steer. Before each attempt the card checks both feeds
+for questions, approvals and an existing answer, even if the user has left the thread.
 A lost connection leaves the result uncertain. **Send again** repeats those checks with the same message ID.
 A permission, interaction mode or model change waiting in the composer requires **Edit first** so the composer
 can apply it before sending. This also applies to **Send again**, which keeps the original warning.

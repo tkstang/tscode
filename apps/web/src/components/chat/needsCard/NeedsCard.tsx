@@ -2,8 +2,9 @@
 // Custom (tkstang/needs-card): the needs an agent's message closes with, as a card that gathers the
 // answers and sends them as one message. See the maintainer page needs-card.md.
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { allOptionsPicked } from "@tscode/shared/mobile-spaces/allOptionsPicked";
+import { allCardOptionsPicked } from "@tscode/shared/mobile-spaces/allOptionsPicked";
 import {
+  cardRows,
   type CardNeed,
   type NeedAnswer,
   type NeedsCard as Card,
@@ -89,10 +90,8 @@ export function NeedsCard(props: {
   readonly scrollTo: (element: HTMLElement) => void;
 }) {
   const { id, card, reply, frozen } = props;
-  // A hidden approval can share a label with a visible one. Replies need the whole card for context.
-  const needs = card.needs;
-  const own = needs.filter((need) => !need.listed);
-  const shown = props.hideListed ? own : needs;
+  const { needs } = card;
+  const { shown, answerable } = cardRows(needs, props.hideListed);
   const { answers, state, sent, edited } = useCards((cards) => cards[id]) ?? UNTOUCHED;
   const cardRef = useRef<HTMLElement>(null);
   const sendRef = useRef<HTMLButtonElement>(null);
@@ -100,8 +99,7 @@ export function NeedsCard(props: {
   const [visit, setVisit] = useState<{ readonly label: string; readonly top: number } | null>(null);
   const active = reply !== null && sent === null ? reply : null;
   const text = replyFor(needs, answers);
-  const waiting = shown.filter((need) => !need.noRush).length;
-  const answerable = own.some((need) => need.choices.length > 0 || need.takesWords);
+  const waiting = shown.filter(({ need }) => !need.noRush).length;
 
   const explain = (label: string) => {
     const element = cardRef.current;
@@ -128,8 +126,7 @@ export function NeedsCard(props: {
     setVisit(null);
   };
 
-  const row = (need: CardNeed, position: number) => {
-    const index = shown === needs ? position : needs.indexOf(need);
+  const rows = shown.map(({ need, index }) => {
     const answer = answers[index];
     const { label } = need;
     return (
@@ -160,8 +157,7 @@ export function NeedsCard(props: {
           const removed = answer && "reply" in answer && answer.reply === picked;
           const next = setAnswer(id, index, removed ? null : { reply: picked });
           if (!next || removed || !active || frozen || state !== "idle" || !canSendOnPick()) return;
-          if (edited !== null || !allOptionsPicked(own, (item) => next[needs.indexOf(item)]))
-            return;
+          if (edited !== null || !allCardOptionsPicked(needs, next)) return;
           void sendCard(id, replyFor(needs, next), active);
         }}
         typing={
@@ -177,8 +173,7 @@ export function NeedsCard(props: {
         disabled={frozen || state === "sending"}
       />
     );
-  };
-  const rows = shown.map(row);
+  });
 
   return (
     <>

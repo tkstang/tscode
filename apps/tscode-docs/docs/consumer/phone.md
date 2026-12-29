@@ -26,6 +26,10 @@ press and hold the thread and choose **Not blocked on me**. To bring the mark ba
 
 When the reply says what it needs, the mark says so instead: **Approve**, **Decide**, **Do** or **Review**.
 
+If a report only lists what other threads need, its **Blocked** mark clears once you’ve answered or settled
+every listed thread. The phone needs a current, complete list of open questions to confirm that. A new
+question can bring the mark back.
+
 ## Work through your Inbox
 
 On an iPhone with the **Inbox** tab, questions and approvals come first. Below them are the threads that asked in a reply,
@@ -115,6 +119,13 @@ its ID, share with a guest or change auto-settle behavior.
   or **Hidden projects** in **Filters**, press and hold the item and choose **Unhide**.
   Hiding, archiving or deleting the open thread takes you back to the list.
 
+## See just your superpins and their children
+
+Open **More › Superpins**. You’ll see your superpinned threads and the open threads their agents started
+or delegated, including those threads’ children. Nesting or detaching a thread by hand on your Mac
+leaves this list unchanged. The Space and filters are the ones you chose in Chats. Search still finds
+other threads in that Space. Tap **Chats** to return to the full list.
+
 ## Choose what the list shows
 
 Tap **Filters** to change:
@@ -132,8 +143,23 @@ An agent can leave a question and go on working. **Needs you** opens above the m
 choose **Folded** in **More › Settings › Needs you**. Tap the line to open it or the down arrow
 to fold it. The phone remembers your choice for that thread.
 
-A new panel waits while you type or an approval needs your attention. Questions from other threads start folded. With several questions you see one at a time: a pick goes on to the next one, and the arrows go back and forth. Tap
-**In your own words** to write an answer. **Send** sends your picks in one message per thread. It leaves out answers T3 hasn’t confirmed.
+A new panel waits while you type or an approval needs your attention.
+
+When a reply lists other threads under **Needs you**, their open questions follow this thread’s own
+questions in the order listed. Tap a thread’s name to open it. Your answer goes straight to that thread.
+If the phone hasn’t loaded it yet, tap **Open this thread to answer**.
+Questions appear and disappear as those threads ask for help or get answers. The list stays through ordinary
+replies until another reply ends with **Needs you**. **Needs you: nothing** clears it.
+Other threads under a lead start folded.
+
+Pick an option to move to the next question, or use the arrows to go back and forth.
+**The last pick sends immediately**, even for a single question. Each thread gets its own answers as soon as
+you’ve picked an option for every open question in that thread. If another question arrives while **Sending…**
+shows, answer it to send all the picks together.
+
+Tap **In your own words** to write an answer. Use **Send** for written or partial answers. It sends one message
+per thread, including picks in folded threads. You can keep answering while another thread is sending.
+If a send fails, the warning appears with that thread’s questions. **Send** leaves out answers T3 hasn’t confirmed.
 Check the thread before using **Send again** for those answers. The **✕** dismisses a question without telling the agent.
 
 To set it up, open **More › Settings › Needs you**, tap **Switchboard address and token**, and enter the address and a reader token
@@ -144,13 +170,20 @@ Switchboard, check Tailscale. **Save anyway** keeps the address and token for wh
 
 ## Answer in chat
 
-When a reply ends with **Needs you**, pick answers or tap **Write in**. Check the message below your picks.
-**Send** sends it as your message. **Edit first** adds it after what you’ve typed in the message box.
+When a reply ends with **Needs you**, picking an option for every question sends your answers immediately.
+Use **Write in** for your own words and **Send** for written or partial answers.
+If the phone can’t check Switchboard, you can still press **Send**.
+**Edit first** adds the preview after what you’ve typed in the message box. Further picks wait for you to send.
 **Send from here instead** lets you return to the card without clearing the box. If you changed the model
 or permissions, send from the message box to apply them.
 Open questions take the card’s place. Tap the hand under an older reply to see what it needed.
 
-On T3’s own question card, you can add a note to a pick before tapping **Submit answer**. If you see
+An item that starts with a thread link naming both the machine and the thread is read-only on the card.
+Once Switchboard responds, it leaves the card. Tap the hand below the reply to read it again.
+A link later in a sentence is just a mention. You can still answer that item on the card.
+
+On T3’s own question card, the last single-choice pick also sends immediately. **Type a note before your last pick.**
+Use **Submit** for notes, typed answers, attachments or a question that lets you select several options. If you see
 **Close and reply in text**, it asks the agent to wait and moves your words and attachments to the message box.
 Questions that need an exact choice keep their usual controls.
 

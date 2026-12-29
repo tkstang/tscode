@@ -2,7 +2,7 @@
 // Custom (tkstang/needs-you-panel): the questions agents left open, above the message box. They stay
 // there until the user answers. See the maintainer page needs-you-panel.md.
 import { isIndefiniteSnooze } from "@t3tools/client-runtime/state/thread-settled";
-import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
+import { mainQuestions } from "@tscode/shared/mobile-spaces/listedNeeds";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { allOptionsPicked } from "@tscode/shared/mobile-spaces/allOptionsPicked";
@@ -115,10 +115,7 @@ function Panel(
   const { picks, sending, snoozing, problems } = useAnswers();
   const underKey = `${threadKey}|under`;
   const isUnderFolded = folds[underKey] ?? true;
-  const main = [
-    ...own.map((question) => ({ question, from: null })),
-    ...listed.flatMap((from) => from.questions.map((question) => ({ question, from }))),
-  ];
+  const main = mainQuestions(own, listed);
   // A narrow panel opened by a report stays open as its listed questions leave.
   const [hadListed, setHadListed] = useState(listed.length > 0);
   if (listed.length > 0 && !hadListed) setHadListed(true);
@@ -149,19 +146,12 @@ function Panel(
   const inItsThreads = `${underCount} ${main.length > 0 ? "more " : ""}in its threads`;
   const threads = [
     { ref: threadRef, key: threadKey, questions: own, send: props.reply.send },
-    ...[...listed, ...under].flatMap(({ key, questions }) => {
-      const ref = parseScopedThreadKey(key);
-      return ref === null
-        ? []
-        : [
-            {
-              ref,
-              key,
-              questions,
-              send: (text: string, id: string) => sendToThread(ref, text, id),
-            },
-          ];
-    }),
+    ...[...listed, ...under].map(({ ref, key, questions }) => ({
+      ref,
+      key,
+      questions,
+      send: (text: string, id: string) => sendToThread(ref, text, id),
+    })),
   ];
   const isAnswered = (question: OpenQuestion) => pickedAnswer(question, picks) !== null;
   const answered = threads.flatMap(({ questions }) => questions.filter(isAnswered));
@@ -400,12 +390,7 @@ function Panel(
   );
   const openFrom = (from: (typeof under)[number]) => (
     <div className="ps-6.5 text-xs">
-      <InlineButton
-        onClick={() => {
-          const ref = parseScopedThreadKey(from.key);
-          if (ref) props.onOpenThread(ref.threadId, ref.environmentId);
-        }}
-      >
+      <InlineButton onClick={() => props.onOpenThread(from.ref.threadId, from.ref.environmentId)}>
         {from.title || "A thread that isn’t loaded"}
       </InlineButton>
     </div>

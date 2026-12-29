@@ -26,9 +26,10 @@ conversations. T3 stays the only place where the answer is said.
   without an answer, and the arrows go back and forth. The choice is per device. A narrow window always shows one at a time, as the phone does.
 - **Open on a computer** and normally folded to one line on a narrow window (D7). Folding is remembered per thread on the
   device, also when only the threads under it need something. A new question never overrides that choice.
-- **On the Mac, a report shows the live questions of the threads it lists** (Thomas, dec_f6laq2mqfjoa and dec_pietkxxvnlr2,
-  `tkstang/listed-questions`). They follow the thread’s own questions in report order and start open even in a narrow window.
-  The panel stays open when the last listed question leaves. Each has the asking thread’s name. A thread listed twice or also nested appears once. Other nested threads keep their fold.
+- **On the Mac and iPhone, a report shows the live questions of the threads it lists** (Thomas, dec_f6laq2mqfjoa and dec_pietkxxvnlr2,
+  `tkstang/listed-questions`). They follow the thread’s own questions in report order and start open even in a narrow Mac window.
+  When the last listed question leaves, the panel stays open for the thread’s own questions. If only folded nested questions remain,
+  it folds. Each has the asking thread’s name. A thread listed twice or also nested appears once. Other nested threads keep their fold.
 - **On the Mac, the last pick sends immediately for that thread alone** (Thomas, dec_gxgapag7t3xc, updated for listed questions).
   A click or keyboard pick must leave all that thread’s questions answered by options, even in the one-at-a-time view.
   An open field, empty or filled, leaves that thread for **Send**. Closing an empty field and picking counts again.
@@ -103,10 +104,10 @@ time, all of them take the room of the tallest, so the arrows stay under the poi
   scrolls within a smaller height, so that the buttons of both stay in the window.
 - The one that shows is held by its ID from the first moment. Were it always the first without an answer, one letter of an answer would replace it. A pick's
   timer checks again that the same question still shows with a pick.
-- `newestNeeds.ts` shares one read of the newest closing needs between the panel and the [reply card](needs-card.md).
+- `createListedNeedsAtom` shares one read of the newest closing needs between the panel and the [reply card](needs-card.md).
   `readListedNeeds` in `packages/tscode-shared` reads leading v2 thread links before the card sorts the items.
   A link later in the request is only a mention. The answer stays with the thread that wrote it.
-  `leadQuestions.ts` looks up those keys in `byThread` at each change. It tries the ID as written first, then the
+  The shared `leadQuestions` looks up those keys in `byThread` at each change. It tries the ID as written first, then the
   decoded ID if the first has no open questions. A percent escape can be part of the actual ID.
   Listed and nested questions use the same sender. The [Blocked mark](reply-asks.md) can leave a report
   once all its listed threads are handled, without another reply in the report itself.
@@ -118,6 +119,7 @@ time, all of them take the room of the tallest, so the arrows stay under the poi
 
 ## Known gaps
 
+- If the report is older than the loaded history, the panel finds it only when you scroll back far enough to load it.
 - An answer by voice goes out as a message and doesn't close the question. Its agent does that when it reads the answer.
 - A question doesn't wake a snoozed thread, and an older settled thread that isn't loaded can't list. The lead's line does show the
   question, under "A thread that isn't loaded".
@@ -137,9 +139,28 @@ do. Both answer from a stand-in for Switchboard. Never test sending against the 
 On iPhone, the panel takes the [needs card](needs-card.md)’s place even when folded. They share the answer rows
 in `apps/mobile/src/features/needs-you/QuestionBody.tsx`. The [Inbox pass](swipe-answers.md) shares those picks and uses the same sender.
 
+On both devices, `newestWithNeeds` selects the newest finished reply with closing needs for the panel and card.
+An ordinary reply leaves the report in place. **Needs you: nothing** clears it. On iPhone, the panel reads the isolated
+timeline and the reply card reads the links once from its own row. Neither opens the listed chats. The link above a
+question keeps the asking thread’s name in view and names it for VoiceOver. If the phone lacks the thread’s shell,
+**Open this thread to answer** replaces the choices.
+
 ### Where the phone differs from the Mac
 
-- **Send** still takes a tap after picking.
+- **The last pick sends immediately for the thread that asked** (Thomas, 2026-12-29). Only that thread’s
+  open questions count. Picks in other threads stay put, even when their questions are visible in the same panel.
+  **Send** still includes partial and written answers across threads, including folded picks.
+  The phone checks the list once and sends in parallel. Only the answers on their way are locked. A warning
+  names its thread unless a question from that thread is in view.
+  The pick comes through the panel’s tap handler. The Inbox can show that pick but can’t send it on the panel’s behalf.
+- **The last pick checks the list even after a failed poll.** If another question arrives in that thread,
+  the panel keeps the earlier picks together and waits for the new answer. The Inbox leaves them alone.
+  If the read fails, a question changes, closes or is snoozed, or that thread is saving a snooze, the panel
+  explains why it needs **Send**. The warning follows the affected revisions through Dismiss, Snooze and Undo
+  until an explicit send starts.
+- **Leaving the app lets a send finish.** On return, a waiting send can use the new foreground read.
+  Both the last pick and **Send** recover from a dropped socket with the same message ID. The Inbox and
+  **Send again** leave that retry to the user. Each attempt checks that the questions are still open.
 
 - **An unconfirmed message stays separate.** Send leaves its picks out of the count and the next message.
   After checking the thread, **Send again** repeats the original group in order with the same ID.
@@ -147,11 +168,13 @@ in `apps/mobile/src/features/needs-you/QuestionBody.tsx`. The [Inbox pass](swipe
   the user to check the thread before answering the others afresh. Pending permission, interaction mode
   or model changes must go through the thread’s message box.
 - **Open at first** (Thomas, 2026-12-28, replacing D7 on the phone). **Settings › Needs you** can start it folded.
-  The phone remembers a choice made in a thread over that default. Questions from threads under a lead start folded,
+  The phone remembers a choice made in a thread over that default. Unlisted threads under a lead start folded,
   even when they’re all it has. A new panel waits for the message box to lose focus unless opened by hand.
 
 - **Always one question at a time** (dec_5mmbw6tttxbl), joined to the top of the message box (dec_xwfosgnisjns). The arrows and Send are in
-  the last line, which stays where it is while questions of different heights come and go.
+  the last line, which stays where it is while questions of different heights come and go. When the main list arrives,
+  its first unanswered question takes the place of a nested one. An unexpected change of question or revision
+  blocks picks for half a second. The arrows and the step after a pick skip that wait.
 - **Snooze** uses the clock beside the question and the asking thread’s native menu, including **Custom…**.
   Only the asking thread shows the quiet line. **Wake** brings one question straight back. When several are snoozed,
   the line shows the earliest return and **Wake…** lets you choose by question and time.

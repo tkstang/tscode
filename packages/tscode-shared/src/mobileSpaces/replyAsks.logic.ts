@@ -17,6 +17,7 @@ import {
   markOpenQuestions,
   type OpenQuestion,
   type QuestionGroups,
+  type QuestionList,
 } from "./openQuestions.logic.ts";
 import { needsOfRun } from "./replyNeeds.logic.ts";
 import type { EnvironmentThreadShell, ThreadNeed } from "@t3tools/client-runtime/state/models";
@@ -232,13 +233,8 @@ export function replyAskFromProjection(
   owner?: ScopedThreadRef,
 ): ReplyAskRecord | undefined {
   const run = projection.runs.find((candidate) => candidate.id === runId);
-  if (
-    run?.status !== "completed" ||
-    !run.completedAt ||
-    projection.runs.some((candidate) => candidate.ordinal > run.ordinal)
-  ) {
-    return undefined;
-  }
+  // A held, steered or compacting run can come after it. The caller compares with the shell's run.
+  if (run?.status !== "completed" || !run.completedAt) return undefined;
   if (closedQuestion(projection, runId) === "lost") return { runId, asks: true };
   const proposesPlan = projection.plans.some(
     (plan) => plan.runId === runId && plan.kind === "proposed_plan" && plan.status === "active",
@@ -338,6 +334,7 @@ export function markReplyAsk(
   return marked;
 }
 
+type UnreadTarget = (key: string, thread: EnvironmentThreadShell) => void;
 type Answered = (thread: EnvironmentThreadShell, record: ReplyAskRecord) => boolean;
 const indexes = new WeakMap<
   readonly EnvironmentThreadShell[],
@@ -347,8 +344,11 @@ const indexes = new WeakMap<
 /** The rows and lists share an index, built only when a report actually needs it. */
 export function answeredLists(
   threads: readonly EnvironmentThreadShell[],
-  records: ReplyAskRecords,
+  records:
+    | ReplyAskRecords
+    | ((key: string, thread: EnvironmentThreadShell) => ReplyAskRecord | undefined),
   { byThread, allByThread }: QuestionGroups,
+  onUnread?: UnreadTarget,
 ): Answered {
   const known = new Map<EnvironmentThreadShell, boolean>();
   const answered: Answered = (thread, record) => {
@@ -364,7 +364,7 @@ export function answeredLists(
       indexes.set(threads, index);
     }
     const end = Date.parse(at);
-    const handled = record.listed.every((keys) => {
+    const handledTarget = (keys: readonly string[]) => {
       // The panel looks for open questions as written, then under the decoded ID.
       const key =
         keys.find((candidate) => byThread.has(candidate)) ??
@@ -384,15 +384,22 @@ export function answeredLists(
       )
         return false;
       if (allByThread.has(key)) return true;
-      const next = records[key];
-      if (needsReplyRead(target, next)) return false;
+      const next = typeof records === "function" ? records(key, target) : records[key];
+      if (needsReplyRead(target, next)) {
+        onUnread?.(key, target);
+        return false;
+      }
       return (
         !isCurrentRecord(target, next) ||
         !next.asks ||
         next.dismissed === true ||
         answered(target, next)
       );
-    });
+    };
+    // Collect all missing replies in one pass so one slow machine can't hold up the others.
+    const handled = onUnread
+      ? record.listed.map(handledTarget).every(Boolean)
+      : record.listed.every(handledTarget);
     known.set(thread, handled);
     return handled;
   };
@@ -412,4 +419,44 @@ export function markThread(
   if (record?.listed && isCurrentRecord(thread, record) && answered?.(thread, record))
     return thread;
   return markReplyAsk(thread, record, inPlace);
+}
+
+/** Phone reads live in memory, but a dismissal can outlive the record it came from. */
+export function markPhoneThreads(
+  threads: readonly EnvironmentThreadShell[],
+  {
+    records,
+    dismissals,
+  }: {
+    readonly records: ReadonlyMap<string, ReplyAskRecord>;
+    readonly dismissals: ReadonlyMap<string, string>;
+  },
+  questions: QuestionGroups & {
+    readonly list: QuestionList | null;
+    readonly staleSince: number | null;
+    readonly fresh: boolean;
+  },
+  include: (key: string, record: ReplyAskRecord) => boolean,
+  targets = threads,
+  onUnread?: UnreadTarget,
+) {
+  const { byThread, allByThread } = questions;
+  const targetRecord = (key: string, thread: EnvironmentThreadShell) => {
+    const runId = dismissals.get(key);
+    if (runId !== undefined && runId === thread.latestRun?.runId)
+      return { runId, asks: true, dismissed: true };
+    const record = records.get(key);
+    return record?.unread ? undefined : record;
+  };
+  const answered =
+    questions.fresh && questions.list?.truncated === false && questions.staleSince === null
+      ? answeredLists(targets, targetRecord, questions, onUnread)
+      : undefined;
+  return threads.map((thread) => {
+    const key = `${thread.environmentId}:${thread.id}`;
+    const saved = records.get(key);
+    const record =
+      saved && dismissals.get(key) !== saved.runId && include(key, saved) ? saved : undefined;
+    return markThread(thread, record, allByThread.has(key), byThread.get(key), false, answered);
+  });
 }

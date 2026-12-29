@@ -40,3 +40,23 @@ it("follows starters across groups and machines, honoring placement and detachme
   );
   expect(unknown).toEqual(new Set(["pending"]));
 });
+
+it("walks through delegates without listing them and asks only for missing links on those paths", () => {
+  const open = { archivedAt: null, settledOverride: null };
+  const delegate = { ...open, delegatedFrom: { environmentId: "host", threadId: "pin" } };
+  const links: Record<string, string> = { child: "delegate", waiting: "ancestor" };
+  const { members, unknown } = superpinThreads({
+    superpins: ["host:pin"],
+    candidates: ["child", "waiting"],
+    threadByKey: new Map([
+      ["delegate", delegate],
+      ["child", open],
+      ["waiting", open],
+      ["ancestor", open],
+      ["unrelated", open],
+    ]),
+    launchLink: (key) => links[key],
+  });
+  expect(members).toEqual(new Set(["host:pin", "child"]));
+  expect(unknown).toEqual(new Set(["ancestor"]));
+});

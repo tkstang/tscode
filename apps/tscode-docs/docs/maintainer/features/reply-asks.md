@@ -40,7 +40,7 @@ them to, so for those this is a safety net.
 - Like any waiting thread it lists even when the Filters would hide it (dec_qaklr4zcd3ht), so an automation
   that ends on a question shows with Show automations off.
 - A new run or settling clears it. Snoozing moves the thread out until it wakes.
-- **On the Mac, a report stops counting once every listed thread is handled.** This was an agent call after
+- **On the Mac and phone, a report stops counting once every listed thread is handled.** This was an agent call after
   the user asked “You mean even if I answered everything?” All `Needs you:` lines must form one block, each
   with a detail that starts with a link to another thread, as in the [panel](needs-you-panel.md). A separate
   need of the report's own, a page item, a second linked line under one heading or a request detected after
@@ -169,8 +169,14 @@ Whether to show it is `localStorage["tkstang:reply-asks:shown"]` (`"false"`, abs
 
 ## Ports
 
-The phone has its own [reader](phone-list.md). The [card in chat](needs-card.md) uses the same closing lines
-as the Mac, even when the Inbox’s Blocked filter is off. A guess from wording alone never makes a card.
+The phone’s [reader](phone-list.md) keeps reply records and their linked threads in memory. Only dismissals
+survive a restart. Clearing a report requires a complete question list read since the app came to the front.
+A failed read brings the mark back, even when the questions themselves haven’t changed. A report can
+prompt the phone to check a later reply in another Space without adding that thread to the Inbox.
+Clearing the report removes it from the swipe view too.
+
+The [card in chat](needs-card.md) uses the same closing lines as the Mac, even when the Inbox’s Blocked
+filter is off. A guess from wording alone never makes a card.
 
 ## Key files
 

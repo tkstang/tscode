@@ -24,6 +24,16 @@ it("keeps the last good list through failures, clears it when told, and never sh
     });
   const sync = open();
 
+  request.mockResolvedValueOnce(json({}, 503));
+  await sync.refresh();
+  expect(sync.isConfirmed()).toBe(false);
+  const confirmed: boolean[] = [];
+  const stop = sync.subscribe(() => confirmed.push(sync.isConfirmed()));
+  request.mockResolvedValueOnce(json(list()));
+  await sync.refresh();
+  stop();
+  expect(confirmed).toEqual([true]);
+
   request.mockResolvedValueOnce(json(list("host:b", "host:a")));
   await sync.refresh();
   expect(request.mock.lastCall?.[0]).toBe("https://spaces.example.test/superpins");
@@ -36,6 +46,8 @@ it("keeps the last good list through failures, clears it when told, and never sh
   request.mockResolvedValueOnce(json({}, 503));
   await sync.refresh();
   expect(sync.getKeys()).toEqual(["host:b", "host:a"]);
+
+  expect(sync.isConfirmed()).toBe(false);
 
   // A new start shows the saved list before the service answers, but not at another address.
   request.mockRejectedValue(new Error("offline"));
@@ -56,6 +68,7 @@ it("keeps the last good list through failures, clears it when told, and never sh
   source = null;
   await sync.refresh();
   expect(sync.getKeys()).toEqual([]);
+  expect(sync.isConfirmed()).toBe(false);
   expect(cache).toBeNull();
 });
 
