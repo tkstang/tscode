@@ -21,6 +21,7 @@ import { NEEDS_INPUT_INDIGO } from "../../Sidebar.logic";
 import { SharedTooltipTrigger } from "../../ui/shared-tooltip";
 import { Toggle, ToggleGroup } from "../../ui/toggle-group";
 import { type CompactRowContext, CompactThreadRow } from "../CompactThreadRow";
+import { KindIcon, KindWords } from "./MetaKindMark";
 import { isArrangement, setMetasView, useMetasViewStore } from "./metasViewStore";
 import type { MetasList, MetasView } from "./useMetasView";
 
@@ -248,7 +249,8 @@ function MetaRow({
         ) : null}
       </>
     ) : null;
-  const note = nested ? meta.kind : undefined;
+  const kindLabel = useMetasViewStore((state) => state.kindLabel);
+  const note = nested && kindLabel === "none" ? meta.kind : undefined;
   if (lead === null) {
     const beside = context.routeThreadKey ? parseScopedThreadKey(context.routeThreadKey) : null;
     return (
@@ -256,6 +258,7 @@ function MetaRow({
         <div className="flex h-9 items-center gap-1.5 rounded-md px-2.5 text-sm text-sidebar-muted-foreground hover:bg-sidebar-row-hover">
           {arrow}
           <MetasIcon className="size-4 shrink-0 opacity-50 grayscale" />
+          <KindIcon kind={meta.kind} at="before" />
           <SharedTooltipTrigger
             label={beside ? "Open Meta Details" : "Open a thread to read this Meta beside it"}
             render={
@@ -265,14 +268,17 @@ function MetaRow({
                 onClick={() => {
                   if (beside) openMeta(beside, { id: meta.id, back: [] });
                 }}
-                className="min-w-0 flex-1 cursor-pointer truncate rounded-sm text-start outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                className="min-w-0 cursor-pointer truncate rounded-sm text-start outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
               />
             }
           >
+            <KindWords kind={meta.kind} at="before" />
             <span dir="auto">{meta.name}</span>
+            <KindWords kind={meta.kind} at="after" />
             {note ? <span className="text-xs"> · {note}</span> : null}
           </SharedTooltipTrigger>
-          <span className="shrink-0 text-xs">{LEAD_NOTES[node.leadMissing ?? "none"]}</span>
+          <KindIcon kind={meta.kind} at="after" />
+          <span className="ms-auto shrink-0 text-xs">{LEAD_NOTES[node.leadMissing ?? "none"]}</span>
         </div>
         {rows}
       </li>

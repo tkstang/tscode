@@ -1,12 +1,15 @@
 import "~/index.css";
 import type * as Context from "effect/Context";
-import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { EventId, MessageId, RunId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import {
   ORCHESTRATION_V2_WS_METHODS,
   OrchestrationV2GetThreadProjectionError,
 } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import { HandleTable } from "@tscode/shared/voice-mode/handles.logic";
+import { getAttention } from "@tscode/shared/voice-mode/readTools.logic";
+import { flushSync } from "react-dom";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -20,6 +23,8 @@ import {
   type FakeThread,
   installFakeEnvironment,
   pushThreadDeleted,
+  pushThreadEvent,
+  replaceFakeThreads,
   rejectPendingCommand,
   threadWithHistory,
 } from "../../test/fakeEnvironment";
@@ -27,6 +32,10 @@ import { openApp } from "../../test/openApp";
 import { useThreadNestingStore } from "../components/sidebar/nesting/threadNestingStore";
 import { setSidebarSort } from "../components/sidebar/sort/sidebarSortStore";
 import { writeHomeReaderSettings } from "../components/home/homeReader";
+import { scopedVoiceReads } from "../components/voiceMode/voiceModeReads";
+import { recordReplyRead } from "../replyAsks/replyAsksStore";
+import { readQuestionsNow } from "./openQuestions";
+import { setOneAtATime } from "./panelView";
 
 // The socket is the only fake layer.
 // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- the same fake as upstream's ChatView browser tests, which its config exempts by name
@@ -62,10 +71,13 @@ function standIn(initial: ReadonlyArray<ReturnType<typeof question>>) {
     /** What it answers instead, such as 500 or 0 for no answer. */
     failReads: false,
     closeStatus: 200,
+    holdPost: undefined as Promise<void> | undefined,
     closes: [] as Array<{ id: string; revision: number; status: string; answer?: string }>,
-    [Symbol.dispose]: () => {
+    [Symbol.asyncDispose]: async () => {
       globalThis.fetch = inner;
       writeHomeReaderSettings({ endpoint: "", token: "" });
+      // The app already unmounted. Let the reader drop this owner's picks and capabilities.
+      await readQuestionsNow();
     },
   };
   globalThis.fetch = async (input, init) => {
@@ -80,9 +92,18 @@ function standIn(initial: ReadonlyArray<ReturnType<typeof question>>) {
     }
     const body = JSON.parse(String(init.body));
     server.closes.push(body);
+    await server.holdPost;
+    if (server.closeStatus === 200 && (body.status === "snoozed" || body.status === "open")) {
+      server.questions = server.questions.map((item) =>
+        item.id === body.id ? { ...item, snoozedUntil: body.until } : item,
+      );
+      return Response.json({ id: body.id, status: body.status, snoozedUntil: body.until });
+    }
     if (server.closeStatus === 200)
       server.questions = server.questions.filter(({ id }) => id !== body.id);
-    return Response.json({}, { status: server.closeStatus });
+    return Response.json(server.closeStatus === 409 ? { code: "answer-uncertain" } : {}, {
+      status: server.closeStatus,
+    });
   };
   writeHomeReaderSettings({ endpoint: HOST, token: "made-up" });
   return server;
@@ -107,7 +128,7 @@ it("answers go out as one quoted message, and only then close their questions, o
     [replying(threadWithHistory("asks", 1), `Two things are open.\n\n${lines}`)],
     { acceptCommands: true },
   );
-  using server = standIn([
+  await using server = standIn([
     question("one", "asks", {
       label: "D1",
       options: [{ name: "Friday", detail: "Two days sooner." }, { name: "Monday" }],
@@ -125,9 +146,9 @@ it("answers go out as one quoted message, and only then close their questions, o
     .element(page.getByRole("button", { name: /^Show what it needed/ }))
     .toBeInTheDocument();
 
-  await inPanel("Monday (recommended)").click();
+  await inPanel(/^Monday Recommended When the shop is open\./).click();
   await inPanel("Done").click();
-  await expect.element(page.getByText("2 answers, as your own message")).toBeVisible();
+  await expect.element(page.getByText("2 of 2 answered")).toBeVisible();
 
   // One changed since the last look: nothing goes out, and its pick is gone.
   server.questions = [{ ...server.questions[0]!, revision: 2 }, server.questions[1]!];
@@ -174,9 +195,10 @@ it("a lead's thread shows what is under it, folded, and answers the thread that 
     ],
     { acceptCommands: true },
   );
-  using server = standIn([
+  await using server = standIn([
     question("c", "child", { options: [{ name: "Near" }], time: "a few minutes" }),
     question("e", "else"),
+    question("later", "child", { snoozedUntil: "2099-02-01T00:00:00Z" }),
   ]);
   await page.viewport(1200, 1000);
   await using _app = await openApp(`/${ENVIRONMENT_ID}/lead`);
@@ -210,15 +232,18 @@ it("a lead's thread shows what is under it, folded, and answers the thread that 
   expect(panel()!.querySelectorAll("button")).toHaveLength(1);
   await inPanel("Needs you 1 in its threads").click();
   // Folded again, it stays so when the lead gets a question of its own.
-  await inPanel("Needs you 1 in its threads").click();
+  await inPanel("Fold the questions").click();
   server.questions = [...server.questions, question("own", "lead")];
   lookAgain();
-  await expect.poll(() => panel()!.innerText).toContain("Needs you · 1");
+  await expect.poll(() => panel()!.innerText).toContain("Question own?");
   expect(panel()!.querySelectorAll("button")).toHaveLength(1);
   await inPanel(/^Needs you/).click();
   await inPanel("1 more in its threads").click();
   expect(panel()!.innerText).not.toContain("Question e?");
   await inPanel("Near").click();
+  // Folded, its answer still goes along, so the panel says so.
+  await inPanel("1 more in its threads").click();
+  await expect.element(page.getByText("1 answered in its threads")).toBeVisible();
   await inPanel("Send").click();
   await expect.poll(sent).toEqual([["child", "> Question c?\n\nNear"]]);
   await expect.poll(() => server.closes.map(({ id }) => id)).toEqual(["c"]);
@@ -230,7 +255,7 @@ it("keeps the last list while Switchboard doesn't answer, folds per thread, and 
     holdCommand: (command) =>
       command.type === "message.dispatch" && String(command.commandId).endsWith(":0"),
   });
-  using server = standIn([question("k", "kept")]);
+  await using server = standIn([question("k", "kept")]);
   await page.viewport(1200, 900);
   await using _app = await openApp(`/${ENVIRONMENT_ID}/kept`);
   await expect.poll(panel).not.toBeNull();
@@ -238,10 +263,7 @@ it("keeps the last list while Switchboard doesn't answer, folds per thread, and 
   lookAgain();
   await expect.element(page.getByText(/^From \d/)).toBeVisible();
 
-  await page
-    .elementLocator(panel()!)
-    .getByRole("button", { name: /^Needs you · 1/ })
-    .click();
+  await inPanel("Fold the questions").click();
   await expect.poll(() => panel()!.querySelector("[role=list]")).toBeNull();
   // A new question changes the count and unfolds nothing.
   server.failReads = false;
@@ -255,14 +277,14 @@ it("keeps the last list while Switchboard doesn't answer, folds per thread, and 
     .getByRole("button", { name: /^Needs you · 2/ })
     .click();
   await inPanel("Dismiss this question").first().click();
-  await expect.poll(() => panel()!.innerText).toContain("Needs you · 1");
+  await expect.poll(() => panel()!.innerText).not.toContain("Needs you · 2");
   await page.getByRole("button", { name: "Undo" }).click();
   await expect.poll(() => panel()!.innerText).toContain("Needs you · 2");
   expect(server.closes).toEqual([]);
 
   // In the user's own words, over what was picked.
   expect(panel()!.querySelector("input")).toBeNull();
-  await inPanel("Write in").first().click();
+  await inPanel("In your own words").first().click();
   await userEvent.keyboard("Neither, wait");
   await inPanel("Send").click();
   const message = ["kept", "> Question k?\n\nNeither, wait"];
@@ -304,8 +326,10 @@ it("dismisses the questions of a thread only when its own record says it is gone
       });
     },
   );
-  using server = standIn([
-    ...["here", "archived", "deleted", "hidden", "unknown"].map((id) => question(id, id)),
+  await using server = standIn([
+    ...["here", "archived", "deleted", "hidden", "unknown"].map((id) =>
+      question(id, id, id === "deleted" ? { snoozedUntil: "2099-02-01T00:00:00Z" } : {}),
+    ),
     { ...question("offline", "offline"), environmentId: "another-machine" as never },
   ]);
   server.closeStatus = 400;
@@ -335,9 +359,87 @@ it("dismisses the questions of a thread only when its own record says it is gone
   ]);
 });
 
+it("shows several one at a time when the user wants that, and always in a narrow window", async () => {
+  setOneAtATime(false);
+  using _view = { [Symbol.dispose]: () => setOneAtATime(false) };
+  using _environment = installFakeEnvironment([threadWithHistory("many", 1)], {
+    acceptCommands: true,
+  });
+  const options = [{ name: "Left" }, { name: "Right" }];
+  await using server = standIn([
+    question("a", "many", { options }),
+    question("b", "many", { options, background: "Long. ".repeat(80) }),
+    question("c", "many", { options }),
+  ]);
+  await page.viewport(1200, 1000);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/many`);
+  const shown = () => (panel()?.innerText.match(/Question \w\?/g) ?? []).join(" ");
+  await expect.poll(shown).toBe("Question a? Question b? Question c?");
+
+  await inPanel("Show one at a time").click();
+  await expect.poll(shown).toBe("Question a?");
+  expect(panel()!.innerText).toContain("1 of 3");
+  // Own words on the first one stay on it while they are typed.
+  await inPanel("In your own words").click();
+  await userEvent.keyboard("No, wait");
+  expect(shown()).toBe("Question a?");
+  expect(panel()!.querySelector("input")!.value).toBe("No, wait");
+  await userEvent.keyboard("{Escape}");
+  // The arrows stay where they are, whatever a question holds.
+  const next = () => panel()!.querySelector<HTMLElement>('[aria-label="Next question"]')!;
+  const top = next().getBoundingClientRect().top;
+  next().focus();
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(shown).toBe("Question b?");
+  expect(document.activeElement).toBe(next());
+  // At the end that arrow is off, so the other one has the focus.
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(shown).toBe("Question c?");
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("Previous question");
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(shown).toBe("Question b?");
+  expect(next().getBoundingClientRect().top).toBe(top);
+
+  // A pick goes on to the next one without an answer, round to the first.
+  const option = () =>
+    panel()!.querySelector<HTMLElement>('[role="listitem"]:not([inert]) button[aria-pressed]')!;
+  // Taken back at once, it goes nowhere: the pencil still opens on this one.
+  flushSync(() => option().click());
+  option().click();
+  await inPanel("In your own words").click();
+  await userEvent.keyboard("Later");
+  expect(shown()).toBe("Question b?");
+  await userEvent.keyboard("{Escape}");
+  option().focus();
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(shown).toBe("Question c?");
+  expect(document.activeElement).toBe(option());
+  await inPanel("In your own words").click();
+  await userEvent.keyboard("Neither{Enter}");
+  await expect.poll(shown).toBe("Question a?");
+  // One that closes elsewhere leaves the others where they are.
+  server.questions = server.questions.filter(({ id }) => id !== "b");
+  lookAgain();
+  await expect.poll(() => panel()!.innerText).toContain("1 of 2");
+  await inPanel("Right").click();
+  // With all of them answered it stays, and Enter sends.
+  await expect.poll(() => document.activeElement?.textContent).toBe("Send");
+  expect(shown()).toBe("Question a?");
+
+  await inPanel("Show the full list").click();
+  await expect.poll(shown).toBe("Question a? Question c?");
+  await page.viewport(420, 900);
+  // Folded to one line there, until the user opens it.
+  await inPanel(/^Needs you · 2/).click();
+  await expect.poll(shown).toMatch(/^Question [ac]\?$/);
+  expect(panel()!.querySelector('[aria-label="Show the full list"]')).toBeNull();
+  await inPanel("Send").click();
+  await expect.poll(sent).toEqual([["many", "> Question a?\n\nRight\n\n> Question c?\n\nNeither"]]);
+});
+
 it("asks nobody without an address and a token", async () => {
   using _environment = installFakeEnvironment([threadWithHistory("plain", 1)]);
-  using server = standIn([question("p", "plain")]);
+  await using server = standIn([question("p", "plain")]);
   writeHomeReaderSettings({ token: "" });
   await page.viewport(1200, 900);
   await using _app = await openApp(`/${ENVIRONMENT_ID}/plain`);
@@ -345,4 +447,191 @@ it("asks nobody without an address and a token", async () => {
   lookAgain();
   expect(server.reads).toBe(0);
   expect(panel()).toBeNull();
+});
+
+it("snoozes just the question, including its reply lines, until Undo or Wake", async () => {
+  const lines = "Needs you: Decide · under a minute\nD1, which day";
+  const thread = replying(threadWithHistory("days", 1), `Please choose.\n\n${lines}`);
+  using _environment = installFakeEnvironment([thread], { acceptCommands: true });
+  await using server = standIn([
+    question("day", "days", { label: "D1", options: [{ name: "Monday" }] }),
+  ]);
+  await page.viewport(1200, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/days`);
+  const listed = () =>
+    document
+      .querySelector('li[data-sidebar-section="needsInput"]')
+      ?.getAttribute("data-thread-item");
+  const inbox = (name: string | RegExp) => page.getByRole("button", { name, exact: true });
+  await expect.poll(listed).toBe(`${ENVIRONMENT_ID}:days`);
+  await inPanel("Monday").click();
+  const snooze = async () => {
+    await inPanel("Snooze D1").click();
+    await page.getByRole("menuitem", { name: /^Tomorrow/ }).click();
+    await expect.element(inPanel(/^1 snoozed until tomorrow at \d/)).toBeVisible();
+  };
+  await snooze();
+  await expect.poll(() => server.closes.at(-1)?.status).toBe("snoozed");
+  await inbox("Undo").click();
+  await expect.element(inPanel("Send")).toBeDisabled();
+  await expect.poll(() => server.closes.at(-1)?.status).toBe("open");
+  await snooze();
+  await expect.poll(listed).toBeUndefined();
+  expect(panel()!.querySelectorAll("button")).toHaveLength(1);
+  await expect.element(inbox("Sidebar Inbox")).toBeVisible();
+  const run = thread.runs[0]!;
+  const item = thread.items.at(-1)!;
+  const push = (type: string, payload: object) =>
+    pushThreadEvent({
+      id: EventId.make(`event-${type}`),
+      type,
+      threadId: thread.id,
+      occurredAt: item.updatedAt,
+      payload,
+    } as never);
+  const next = { ...run, id: RunId.make("next"), ordinal: run.ordinal + 1 };
+  push("run.created", next);
+  push("turn-item.updated", {
+    ...item,
+    id: TurnItemId.make("next"),
+    messageId: MessageId.make("next"),
+    runId: RunId.make("next"),
+    ordinal: item.ordinal + 1,
+    text: `Another reminder.\n\n${lines}`,
+  });
+  replaceFakeThreads([{ ...thread, runs: [...thread.runs, next] }]);
+  recordReplyRead(`${ENVIRONMENT_ID}:days`, {
+    runId: next.id,
+    asks: true,
+    needs: [{ kinds: ["decide"], time: "under a minute", noRush: false, what: "Which day?" }],
+  });
+  await expect.element(page.getByText("Another reminder.")).toBeVisible();
+  expect(document.querySelector("[data-needs-card]")).toBeNull();
+  expect(listed()).toBeUndefined();
+  const voice = scopedVoiceReads({
+    listed: () => new Set([`${ENVIRONMENT_ID}:days`]),
+    launched: () => new Set(),
+  });
+  const attention = () => getAttention({}, voice, new HandleTable());
+  expect(attention()).toMatchObject({ counts: { statedNeeds: 0 } });
+  await inbox("Sidebar Inbox").click();
+  await expect.element(page.getByText("Nothing needs you")).toBeVisible();
+  server.questions = [...server.questions, question("other", "days", { kind: "do" })];
+  lookAgain();
+  await expect.element(inbox("Do 1")).toBeVisible();
+  await expect.element(inbox(/^Sidebar Inbox, 1 request/)).toBeVisible();
+  expect(panel()!.innerText).toContain("Question other?");
+  expect(attention()).toMatchObject({ counts: { statedNeeds: 1 } });
+  expect(panel()!.innerText).not.toContain("Question day?");
+  await inbox(/^Sidebar Inbox, 1 request/).click();
+  await expect.poll(listed).toBe(`${ENVIRONMENT_ID}:days`);
+  await inPanel(/^1 snoozed/).click();
+  await inPanel("Wake").click();
+  await expect.poll(() => panel()?.innerText).toContain("Needs you · 2");
+  await expect
+    .poll(() => server.closes.map(({ status }) => status))
+    .toEqual(["snoozed", "open", "snoozed", "open"]);
+  expect(sent()).toEqual([]);
+  // With no Switchboard question left, the same reply can list it again.
+  server.questions = [];
+  lookAgain();
+  await expect.poll(panel).toBeNull();
+  expect(attention()).toMatchObject({ counts: { statedNeeds: 1 } });
+  await expect.element(inbox("Sidebar Inbox")).toBeVisible();
+  await expect.poll(listed).toBe(`${ENVIRONMENT_ID}:days`);
+});
+
+it("keeps the question and explains when Switchboard needs an update", async () => {
+  using _environment = installFakeEnvironment([threadWithHistory("older", 1)]);
+  await using server = standIn([question("q", "older")]);
+  server.closeStatus = 400;
+  await page.viewport(1200, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/older`);
+  await expect.poll(panel).not.toBeNull();
+  await inPanel("Snooze this question").click();
+  await page.getByRole("menuitem", { name: /^Tomorrow/ }).click();
+  await expect.element(page.getByText(/Update Switchboard to snooze/)).toBeVisible();
+  expect(panel()?.innerText).toContain("Question q?");
+});
+
+it("keeps the question and its pick until Switchboard confirms a snooze", async () => {
+  using _environment = installFakeEnvironment([threadWithHistory("busy", 1)]);
+  await using server = standIn([question("q", "busy", { kind: "do" })]);
+  const held = Promise.withResolvers<void>();
+  server.holdPost = held.promise;
+  server.closeStatus = 409;
+  await page.viewport(1200, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/busy`);
+  await expect.poll(panel).not.toBeNull();
+  await inPanel("Done").click();
+  await inPanel("Snooze this question").click();
+  await page.getByRole("menuitem", { name: /^Tomorrow/ }).click();
+  await expect.element(inPanel("Snooze this question")).toBeDisabled();
+  const before = server.reads;
+  held.resolve();
+  await expect.element(page.getByText(/Couldn’t snooze the question/)).toBeVisible();
+  await expect.poll(() => server.reads).toBeGreaterThan(before);
+  await expect.element(inPanel("Snooze this question")).toBeEnabled();
+  await expect.element(inPanel("Send")).toBeEnabled();
+  expect(server.closes).toHaveLength(1);
+});
+
+it("says that a send wasn’t confirmed also when its question is gone by then", async () => {
+  using _environment = installFakeEnvironment([threadWithHistory("left", 1)], {
+    acceptCommands: true,
+    holdCommand: (command) => command.type === "message.dispatch",
+  });
+  await using server = standIn([question("q", "left", { kind: "do" })]);
+  await page.viewport(1200, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/left`);
+  await expect.poll(panel).not.toBeNull();
+  await inPanel("Done").click();
+  await inPanel("Send").click();
+  await expect.poll(sent).toHaveLength(1);
+  server.questions = [];
+  await readQuestionsNow();
+  await expect.poll(panel).toBeNull();
+  await rejectPendingCommand("The provider is off.");
+  await expect.element(page.getByText(/T3 didn’t confirm it/)).toBeVisible();
+});
+
+it.each(["own", "child"])(
+  "explains a stopped send when the last %s question was snoozed elsewhere",
+  async (which) => {
+    using _environment = installFakeEnvironment(
+      [threadWithHistory("own", 1), threadWithHistory("child", 1)],
+      { acceptCommands: true },
+    );
+    useThreadNestingStore.setState({
+      placed: { [`${ENVIRONMENT_ID}:child`]: `${ENVIRONMENT_ID}:own` },
+    });
+    using _nesting = { [Symbol.dispose]: () => useThreadNestingStore.setState({ placed: {} }) };
+    await using server = standIn([question("q", which, { kind: "do" })]);
+    await page.viewport(1200, 900);
+    await using _app = await openApp(`/${ENVIRONMENT_ID}/own`);
+    await expect.poll(panel).not.toBeNull();
+    if (which === "child") await inPanel(/^Needs you/).click();
+    await inPanel("Done").click();
+    server.questions = [question("q", which, { kind: "do", snoozedUntil: "2099-02-01T09:00:00Z" })];
+    await inPanel("Send").click();
+    if (which === "child") await expect.poll(panel).toBeNull();
+    else await expect.element(inPanel(/^1 snoozed/)).toBeVisible();
+    await expect.element(page.getByText(/A question was snoozed/)).toBeVisible();
+    expect(sent()).toEqual([]);
+    expect(server.closes).toEqual([]);
+  },
+);
+
+it("names each Wake while there are several", async () => {
+  using _environment = installFakeEnvironment([threadWithHistory("rest", 1)]);
+  await using _server = standIn(
+    ["a", "b"].map((id) => question(id, "rest", { snoozedUntil: "2099-02-01T09:00:00Z" })),
+  );
+  await page.viewport(1200, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/rest`);
+  await expect.poll(panel).not.toBeNull();
+  await inPanel("2 snoozed").click();
+  await expect.element(inPanel("Wake Question b?")).toBeVisible();
+  await inPanel("Wake Question a?").click();
+  await expect.element(inPanel("Wake")).toBeVisible();
 });

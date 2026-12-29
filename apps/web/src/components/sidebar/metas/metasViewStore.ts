@@ -1,4 +1,11 @@
-// Custom (tkstang/metas-view): how this device shows the Metas view.
+// Custom (tkstang/metas-view): how this device shows Metas in the sidebar.
+import {
+  KIND_PLACES,
+  KIND_SEPARATORS,
+  KIND_WRAPPERS,
+  type KindPlace,
+  type KindStyle,
+} from "@tscode/shared/metas-view";
 import { create } from "zustand";
 
 import { clearSidebarSelection } from "~/groupSelectionStore";
@@ -11,6 +18,14 @@ export type MetasArrangement = (typeof ARRANGEMENTS)[number];
 export const isArrangement = (value: unknown): value is MetasArrangement =>
   ARRANGEMENTS.some((arrangement) => arrangement === value);
 
+export const KIND_LABELS = ["icon", "word", "none"] as const;
+export const KIND_ICON_SIZES = ["small", "medium", "large"] as const;
+export type KindIconSize = (typeof KIND_ICON_SIZES)[number];
+export const KIND_ICON_COLORS = ["normal", "muted"] as const;
+/** The one of these that a stored or picked value is, else the first. */
+export const oneOf = <T extends string>(options: readonly [T, ...T[]], value: unknown): T =>
+  options.find((option) => option === value) ?? options[0];
+
 interface MetasViewState {
   /**
    * "metas" is the tree of Metas. The other two are the thread list with only their threads: with the
@@ -20,6 +35,12 @@ interface MetasViewState {
   readonly showStarted: boolean;
   /** Metas folded or unfolded by hand, by ID. */
   readonly unfolded: Readonly<Record<string, boolean>>;
+  /** What stands beside the name of a thread that leads a Meta, in every view. */
+  readonly kindLabel: (typeof KIND_LABELS)[number];
+  readonly kindPlace: KindPlace;
+  readonly kindStyle: KindStyle;
+  readonly kindIconSize: KindIconSize;
+  readonly kindIconColor: (typeof KIND_ICON_COLORS)[number];
 }
 
 function read(): MetasViewState {
@@ -36,6 +57,11 @@ function read(): MetasViewState {
     unfolded: Object.fromEntries(
       Object.entries(saved.unfolded ?? {}).filter(([, value]) => typeof value === "boolean"),
     ),
+    kindLabel: oneOf(KIND_LABELS, saved.kindLabel),
+    kindPlace: oneOf(KIND_PLACES, saved.kindPlace),
+    kindStyle: oneOf([...KIND_WRAPPERS, ...KIND_SEPARATORS], saved.kindStyle),
+    kindIconSize: KIND_ICON_SIZES.find((size) => size === saved.kindIconSize) ?? "medium",
+    kindIconColor: oneOf(KIND_ICON_COLORS, saved.kindIconColor),
   };
 }
 

@@ -20,6 +20,7 @@ const question = (id: string, revision = 1) => ({
 let stored: Map<string, string>;
 let lists: Record<string, { questions: object[]; truncated?: boolean } | null>;
 let posts: Array<{ url: string; id: string; revision: number; status: string }>;
+let holdRead: Promise<void> | undefined;
 let answerPost: () => Response | Promise<Response>;
 let isFull: (value: string) => boolean;
 
@@ -28,6 +29,7 @@ beforeEach(() => {
   stored = new Map();
   lists = { [HOST]: { questions: [question("a"), question("b")] } };
   posts = [];
+  holdRead = undefined;
   isFull = () => false;
   answerPost = () => new Response("{}");
   const target = new EventTarget();
@@ -57,6 +59,7 @@ beforeEach(() => {
       return answerPost();
     }
     const list = lists[host];
+    await holdRead;
     return list ? Response.json({ v: 1, ...list }) : new Response("", { status: 503 });
   });
 });
@@ -85,6 +88,11 @@ async function openWindow(voiceRunning = () => false) {
     stored: () => [...stored.values()].join(),
     look: store.readQuestionsNow,
     replies,
+    changeSnooze: (id: string) => {
+      const state = store.useOpenQuestions.getState();
+      const item = state.allByThread.get("env:asks")!.find((candidate) => candidate.id === id)!;
+      return (until: string | null) => store.setQuestionSnooze(item, until, state.reader);
+    },
     dismiss: (id: string, delay?: number) => store.dismissQuestion(find(id), delay),
     pick: (id: string, words: string) => answers.setPick(find(id), { words }),
     send: (send: (text: string, id: string) => Promise<SendOutcome>) =>
@@ -364,5 +372,77 @@ it("sends nothing when the list came back without a question that was answered",
     return "sent";
   });
   expect(texts).toEqual([]);
+  expect(posts).toEqual([]);
+});
+
+it("wakes on time even if Switchboard goes offline between polls", async () => {
+  vi.setSystemTime(new Date("2026-01-01T10:00:00.000Z"));
+  lists[HOST] = { questions: [{ ...question("a"), snoozedUntil: "2026-01-01T10:00:04.500Z" }] };
+  using page = await openWindow();
+  lists[HOST] = null;
+  await nextRound();
+  expect(page.open()).toEqual([]);
+  await nextRound();
+  expect(page.open()).toEqual(["a@1"]);
+  expect(posts).toEqual([]);
+});
+
+it("keeps a snooze past an older read but accepts a Wake elsewhere on the next one", async () => {
+  using page = await openWindow();
+  const until = "2099-02-01T09:00:00.000Z";
+  const before = page.stored();
+  answerPost = () => Response.json({ id: "a", status: "snoozed", snoozedUntil: until });
+  const held = Promise.withResolvers<void>();
+  holdRead = held.promise;
+  document.dispatchEvent(new Event("visibilitychange"));
+  await page.changeSnooze("a")(until);
+  expect(page.open()).toEqual(["b@1"]);
+  // The held read still answers with the list from before.
+  const [a, b] = lists[HOST]!.questions;
+  lists[HOST] = { questions: [{ ...a, snoozedUntil: until }, b!] };
+  held.resolve();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(page.open()).toEqual(["b@1"]);
+  lists[HOST] = { questions: [a!, b!] };
+  await page.look();
+  expect(page.open()).toEqual(["a@1", "b@1"]);
+  expect(page.stored()).toBe(before);
+
+  // Closed elsewhere meanwhile, in whatever way, it isn't open here either.
+  answerPost = () => Response.json({ id: "a", status: "withdrawn" });
+  expect(await page.changeSnooze("a")(until)).toBe("withdrawn");
+  expect(page.open()).toEqual(["b@1"]);
+  // The time passed on its way, which is no reason to update Switchboard.
+  answerPost = () => Response.json({ code: "invalid-request" }, { status: 400 });
+  expect(await page.changeSnooze("b")("2020-01-01T00:00:00.000Z")).toBe("failed");
+  expect(await page.changeSnooze("b")(until)).toBe("outdated");
+  expect(page.open()).toEqual(["b@1"]);
+});
+
+it("keeps a new revision open when the previous revision’s snooze arrives late", async () => {
+  using page = await openWindow();
+  const until = "2099-02-01T09:00:00.000Z";
+  const held = Promise.withResolvers<Response>();
+  answerPost = () => held.promise;
+  const saving = page.changeSnooze("a")(until);
+  lists[HOST] = { questions: [question("a", 2)] };
+  await page.look();
+  held.resolve(Response.json({ id: "a", status: "snoozed", snoozedUntil: until }));
+  await saving;
+  expect(page.open()).toEqual(["a@2"]);
+});
+
+it("doesn’t let an old Wake undo a later snooze or touch another reader", async () => {
+  const other = "https://other.invalid";
+  const earlier = { ...question("a"), snoozedUntil: "2099-02-01T09:00:00.000Z" };
+  lists[HOST] = lists[other] = { questions: [earlier] };
+  using page = await openWindow();
+  const wake = page.changeSnooze("a");
+  lists[HOST] = { questions: [{ ...earlier, snoozedUntil: "2099-02-02T09:00:00.000Z" }] };
+  await page.look();
+  await wake(null);
+  page.goTo(other);
+  await page.look();
+  await wake(null);
   expect(posts).toEqual([]);
 });

@@ -13,14 +13,14 @@ Two shortcuts can be changed. The rest are fixed.
 
 | Keys                                 | What it does                                                                            | Where it works                                                                                          | Can you change it?                              |
 | ------------------------------------ | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| ⌘⇧0                                  | Opens [Home](home.md)                                                                   | Main window                                                                                             | Yes, in **Settings > Custom T3 > Home**         |
-| ⌃⌘N                                  | Opens a new thread beside this one                                                      | A thread in the main window                                                                             | Yes, in **Settings > Custom T3 > Home**         |
+| ⌘⇧0                                  | Opens [Home](home.md)                                                                   | Main window                                                                                             | Yes, in **Settings > TS Code > Home**         |
+| ⌃⌘N                                  | Opens a new thread beside this one                                                      | A thread in the main window                                                                             | Yes, in **Settings > TS Code > Home**         |
 | ⌘⇧Space                              | Starts or ends [voice mode](voice.md)                                                   | Any window with the sidebar                                                                             | No                                              |
 | Esc                                  | Ends voice mode                                                                         | While voice mode runs                                                                                   | No                                              |
 | ⌃⌥← and ⌃⌥→                          | Moves to the previous or next [Space](spaces.md)                                        | Main window                                                                                             | No                                              |
 | ⌃⌥0                                  | Opens **All**                                                                           | Main window                                                                                             | No                                              |
 | ⌃⌥1 to ⌃⌥9                           | Opens a Space by the order of its dot, after **All**                                    | Main window                                                                                             | No                                              |
-| Two-finger swipe sideways            | Moves between Spaces                                                                    | Over the sidebar                                                                                        | On or off, in **Settings > Custom T3 > Spaces** |
+| Two-finger swipe sideways            | Moves between Spaces                                                                    | Over the sidebar                                                                                        | On or off, in **Settings > TS Code > Spaces** |
 | ⌘⌫                                   | Takes the highlighted project or group out of the Space                                 | A Space's project and group menu, with the search empty                                                 | No                                              |
 | ⌥-click a thread                     | Opens it beside the focused pane                                                        | Sidebar                                                                                                 | No                                              |
 | Arrow keys                           | Resizes [panes](split-panes.md)                                                         | A focused line between panes                                                                            | No                                              |
@@ -54,7 +54,7 @@ Two shortcuts can be changed. The rest are fixed.
 
 ## Change a shortcut
 
-1. Open **Settings > Custom T3 > Home** and find **Keyboard shortcuts**.
+1. Open **Settings > TS Code > Home** and find **Keyboard shortcuts**.
 2. Click the field for **Go to Home** or **New thread beside this one**.
 3. Press the new keys. Use ⌘ or ⌃ with another key, or a function key.
 
@@ -62,7 +62,7 @@ Keys you choose win over a T3 keybinding on the same keys, and the page names th
 
 ## Find a setting
 
-These pages are under **Settings > Custom T3**. Everything on them is saved on this device only, unless you turn on **Share Spaces between your Macs**.
+These pages are under **Settings > TS Code**. Everything on them is saved on this device only, unless you turn on **Share Spaces between your Macs**.
 
 | Page           | Section                        | What you can set                                                                                                      | Default                                               |
 | -------------- | ------------------------------ | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |

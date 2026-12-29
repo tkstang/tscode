@@ -5,7 +5,7 @@ description: "See only the threads that belong to your Metas, by area and projec
 
 # Metas
 
-If you keep longer work in Metas, the Metas button at the bottom of the sidebar shows just the threads that belong to them. It appears once you have saved a reader address and token in **Settings › Custom T3 › Metas**.
+If you keep longer work in Metas, the Metas button at the bottom of the sidebar shows just the threads that belong to them. It appears once you have saved a reader address and token in **Settings › TS Code › Metas**.
 
 A thread belongs to a Meta when it leads it, contributes to it, or was started by one of its threads.
 
@@ -18,6 +18,20 @@ Click the Metas button. **Metas** lists your areas, projects, missions and portf
 - A gray Meta has no leading thread, or that thread isn't loaded or is left out by the Space or a filter. Click it to read its details beside the open thread.
 
 A dot on the button means a thread of a Meta is waiting on you. Point at the button for the count.
+
+## See what kind of Meta a thread leads
+
+A small gray icon beside a thread's name says that it leads a Meta: stacked layers for a portfolio, an infinity sign for an area, a target for a project and a rocket for a mission. Point at it to see the word.
+
+To change it, open **Settings › TS Code › Metas** and look under **Thread list**:
+
+- **Kind of Meta:** an icon, the word, or nothing.
+- **Position:** after or before the name.
+- **Icon size** and **Icon color,** where **Muted** is a lighter gray. For the word, its **Style,** such as "Bakery (Area)" or "Bakery - Area".
+
+If you typed the kind into the name yourself, as in "Bakery (Area)", the list doesn't show it twice. The thread keeps its full name. With **None**, names show just as you typed them.
+
+The card that opens when you point at a thread always shows the icon, before the name as you typed it.
 
 ## Work through them like your thread list
 

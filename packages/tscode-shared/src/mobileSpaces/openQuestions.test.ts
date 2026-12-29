@@ -9,12 +9,14 @@ import { deriveWaitingForYou } from "../waitingForYou.ts";
 import {
   answerMessage,
   closeOutcome,
+  isQuestionSnoozed,
   markOpenQuestions,
   type OpenQuestion,
   orderQuestions,
   parseQuestions,
   questionChoices,
   questionsUrl,
+  recommendationReason,
   recommendedOption,
   threadsUnder,
 } from "./openQuestions.logic.ts";
@@ -75,6 +77,17 @@ it("reads Switchboard's list field by field, and drops only what it can't use", 
   expect(parseQuestions("<html>")).toBeNull();
 });
 
+it("only snoozes through a valid future time, even if the list stays unchanged", () => {
+  const [later, broken] = read(
+    raw("later", { snoozedUntil: "2026-01-01T12:00:00+01:00" }),
+    raw("broken", { snoozedUntil: "2099" }),
+  );
+  const wake = Date.parse("2026-01-01T11:00:00Z");
+  expect(isQuestionSnoozed(later!, wake - 1)).toBe(true);
+  expect(isQuestionSnoozed(later!, wake)).toBe(false);
+  expect(broken!.snoozedUntil).toBeNull();
+});
+
 it("asks at the saved address only", () => {
   expect(questionsUrl(" https://host.invalid/base/?x=1#y ")).toBe(
     "https://host.invalid/base/reader/needs-you",
@@ -108,6 +121,14 @@ it("marks a recommended option only where the recommendation starts with its nam
   expect(recommended("Monday evening.")).toBe("Monday evening");
   expect(recommended("Not Friday")).toBeNull();
   expect(recommended("Fridays are full")).toBeNull();
+  const reason = (recommendation: string) =>
+    recommendationReason(read(raw("q", { options, recommendation }))[0]!);
+  expect(reason("monday, since the shop is open")).toBe("Since the shop is open");
+  expect(reason("Monday evening.")).toBeNull();
+  expect(reason("Monday - then we know")).toBe("then we know");
+  expect(reason("Monday: -30% visitors")).toBe("-30% visitors");
+  expect(reason("Monday, iOS ships then")).toBe("iOS ships then");
+  expect(reason("Not Friday")).toBeNull();
   expect(questionChoices(read(raw("q", { kind: "do" }))[0]!)).toEqual([
     { name: "Done", detail: null },
   ]);
@@ -124,7 +145,8 @@ it("quotes each question over its answer", () => {
 });
 
 it("repeats a close only where that can help", () => {
-  expect([200, 404, 409, 400, 401, 408, 500, 503].map(closeOutcome)).toEqual([
+  expect(closeOutcome(409, { code: "answer-uncertain" })).toBe("retry");
+  expect([200, 404, 409, 400, 401, 408, 500, 503].map((status) => closeOutcome(status))).toEqual([
     "closed",
     "closed",
     "open",

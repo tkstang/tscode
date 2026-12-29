@@ -23,7 +23,7 @@ import { SidebarIconsSection } from "./SidebarIconsSection";
 const inputStyle =
   "h-8 min-w-0 rounded-md border border-input bg-background px-2.5 text-sm outline-none focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-ring";
 
-/** Custom (tkstang/sidebar-attention): sidebar tweaks under Settings → Custom T3 → Sidebar. */
+/** Custom (tkstang/sidebar-attention): sidebar tweaks under Settings → TS Code → Sidebar. */
 export function SidebarSettingsPanel() {
   const projectGroups = useSidebarProjectGroups();
   const threads = useQuietThreadShells();

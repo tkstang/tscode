@@ -19,20 +19,32 @@ conversations. T3 stays the only place where the answer is said.
 
 ## Behavior
 
-- **Above the message box, open on a computer** and folded to one line on a narrow window (D7). Folding is remembered per thread on the
+- **Joined to the top of the message box, as T3's own question is** (dec_xwfosgnisjns). Thomas found the first version, a card of its own, too busy. He
+  wanted all of its information kept and a clearer order: one line with **Needs you**, the kind and the time, then the question in bold, its background, and
+  the options as a list. The reason for a recommendation stands with its option. The indigo line shows that it isn't T3's question.
+- **Several show as a full list or one at a time, as the user chooses** (dec_5mmbw6tttxbl). One at a time works like T3's question: a pick goes on to the next one
+  without an answer, and the arrows go back and forth. The choice is per device. A narrow window always shows one at a time, as the phone will.
+- **Open on a computer** and folded to one line on a narrow window (D7). Folding is remembered per thread on the
   device, also when only the threads under it need something. A new question changes the count and never unfolds the panel.
 - **Picks gather, and one Send sends them** (D8), as the user's own message, with each question quoted above its answer. The message box
   and what is typed there stay as they are.
 - **A pencil opens the field for own words,** as on the card (dec_bqrbdi5t7453). At first each question had an open field, which Thomas found too much.
+- **Send takes every pick of the panel,** also those in the folded part for a lead's threads. The count beside it names those, so nothing goes out unseen.
 - **First the message, then the close.** A question closed without its message would be lost, so a failed or unconfirmed message closes
   nothing. A failed close is tried again, also after a restart, and never sends the message again.
 - **The same answers to the same questions are one message to T3,** whatever window or repeat they come from: its ID is made from them, and
   T3 takes an ID once. T3 also keeps a refusal under its ID, so after one the next try gets the next ID. While one window sends, the
   questions are taken in the others, for five minutes at most.
-- **Right before a send the list is read once more.** When a question changed or closed meanwhile, nothing goes to its thread and the
-  panel says so. A pick counts for one revision of its question only, so a changed question drops it. When Switchboard doesn't
+- **Right before a send the list is read once more.** When a question changed, closed or was snoozed meanwhile, nothing goes to its thread and the
+  panel says so. If the last question disappears, a toast says why the send stopped, failed or wasn't confirmed, even in a lead's thread.
+  A pick counts for one revision of its question only, so a changed question drops it. When Switchboard doesn't
   answer that read, the answer still goes out.
 - **Dismiss closes a question without telling its thread.** It waits eight seconds, so that Undo can take it back.
+- **Snooze puts off one question across devices** (dec_pz6flczwf2jw, user decision). The thread itself stays awake so that
+  **Needs you** lists what the user can act on now, including a new question in the same thread.
+  Snooze uses the thread's menu and presets, drops the pick and sends nothing to the thread.
+  Only the thread that asked has the folded snoozed line, with **Wake** inside. **Undo** wakes it too. Until it wakes, it stays out of
+  all counts, including a lead's folded line and the settle warning. Archive and deletion still dismiss it.
 - **While Switchboard doesn't answer,** the last list stays, dimmed, with its time. Without an address or token nothing shows and nothing
   complains.
 - **A lead's thread also shows what the threads under it need** (D9), as one folded line, "3 more in its threads". Under it are the threads
@@ -42,7 +54,8 @@ conversations. T3 stays the only place where the answer is said.
   section in the regular sidebar does too when the user picks that ([sidebar-sort.md](sidebar-sort.md)). A settled thread lists too, unlike with other
   requests: the question is still open. The questions take the place of the needs its last reply wrote as text, so nothing
   counts twice. **Not blocked on me** is gone while one is open, as it would hide a question that nobody closed.
-- **The text lines step aside** while the panel shows questions for the thread, and the hand among the message's actions shows them
+- **The text lines step aside** while the thread has any questions, including snoozed ones. Otherwise a later reminder would put the same need back in the list and
+  show the card again. A new open question still lists the thread. The hand among the message's actions shows the lines
   ([needs-card.md](needs-card.md)). Without questions here they stay.
 - **Settling by hand asks first** while a thread has open questions. They stay open.
 - **An archived thread has its questions dismissed** after a minute, since Archive has an Undo, and a deleted one at once. Its own record says
@@ -50,20 +63,35 @@ conversations. T3 stays the only place where the answer is said.
   that isn't loaded, or whose machine is offline, is never taken for gone.
 
 Agent calls, not decided by Thomas: the eight seconds and the minute above; the order within the panel (what work waits on, then the
-quickest, then the oldest); a question without options offers Yes, Done or Looks good, as the card does.
+quickest, then the oldest); a question without options offers Yes, Done or Looks good, as the card does; the full list is where several start; while one shows at a
+time, all of them take the room of the tallest, so the arrows stay under the pointer; after the last answer the focus goes to Send.
 
 ## How it works
 
 - `openQuestions.ts` is the only reader. It asks `GET <endpoint>/reader/needs-you` every 3 seconds while any window, pop-out or Space
-  window is visible or voice is running, even with every window hidden. It uses the endpoint and token that [Home](home-reader.md)
-  saved. Nothing in the store changes unless the answer did.
-- Each question the user is done with has a `localStorage` entry of its own, `tkstang:needs-you:closing:v1:<id>`, read afresh for each change.
+  window is visible or voice is running, even with every window hidden, with the endpoint and token that [Home](home-reader.md) saved. Each round also ends
+  the snoozes that are over, whether or not Switchboard answers. Unchanged lists keep their identity.
+- Switchboard keeps a snoozed question in the list with `snoozedUntil`. Only a future time counts. `allByThread` keeps these questions
+  for the thread itself and suppresses reply text. `byThread` has only what needs an answer now.
+- **Snooze and Wake wait for confirmation** (dec_mwxrwb4begnf, agent decision, `tkstang/needs-you-snooze`). They post
+  `snoozed` with `until`, or `open`, for the revision shown. A retry could undo a later choice on another device, so neither
+  goes into storage. The shared [Last preset](snooze-last.md) still remembers the custom time alone.
+  Until the answer the question stays in place. Then the change goes into the list this window holds, and a list asked for
+  before that is read again. Any closed status in the answer closes the question here. Other windows see it on their next read.
+  On failure a toast explains and the reader looks again. A 400 for a time still ahead means an older Switchboard, and the toast says so.
+- Only closes retry, including after `409 answer-uncertain`. Each pending close has a `localStorage` entry per question, `tkstang:needs-you:closing:v1:<reader> <id>`, read afresh for each change.
   One shared list would let a window write back what another had just taken out, such as an Undo. An entry's key names the address it was read
   at, so no other Switchboard hears of it. The entry itself names the act that made it, so a late answer can't touch a newer one.
 - A window keeps a question that is over out of sight until it has read the list again itself. Another window can have a newer list and
   clear the entry first.
-- `markOpenQuestions` puts the questions on the client's thread shell, as `markReplyAsk` does for the text lines
+- `markThread` makes the same choice for Voice's `get_attention` and every list. `markOpenQuestions` puts the questions on the client's thread shell, as `markReplyAsk` does for the text lines
   ([reply-asks.md](reply-asks.md)), so the sidebar, the Inbox, the switcher and Home need no rules of their own.
+- `ChatComposer` takes the panel as `topPanel` and puts it in its banner dock, above T3's own question. `ComposerBanner` gives it its surface in every theme. While T3's question is open below it, the panel
+  scrolls within a smaller height, so that the buttons of both stay in the window.
+- The one that shows is held by its ID from the first moment. Were it always the first without an answer, one letter of an answer would replace it. A pick's
+  timer checks again that the same question still shows with a pick.
+- `QuestionItem.tsx` has the parts of one question, which `NeedsYouPanel.tsx` puts together for both views. `WriteInField` and T3's `OptionRadio` are shared with
+  the card and with T3's question.
 - `answers.ts` holds the picks outside React, so closing a pane mid-send loses nothing.
 - `deletedThreads.ts` in client-runtime keeps which threads a server said were deleted since the page loaded.
 - Parsing, order, the message and the marks are in `packages/tscode-shared/src/mobileSpaces/openQuestions.logic.ts`, for the phone too.
@@ -81,7 +109,7 @@ quickest, then the oldest); a question without options offers Yes, Done or Looks
 ## Updating T3
 
 Upstream files it edits: `ChatView.tsx` (the panel), `AppRoot.tsx` (starts the reader), `Sidebar.tsx`, `useThreadActions.ts`
-(settling), and `models.ts`, `threadList.ts` and `environmentShells.ts` (deletions) in client-runtime. After an update, run `needsYouPanel.browser.test.tsx` and `answers.test.ts`, which has what several windows and late answers can
+(settling), `SidebarThreadRow.tsx` (the shared snooze menu), and `models.ts`, `threadList.ts` and `environmentShells.ts` (deletions) in client-runtime. After an update, run `needsYouPanel.browser.test.tsx` and `answers.test.ts`, which has what several windows and late answers can
 do. Both answer from a stand-in for Switchboard. Never test sending against the real one: it holds real questions.
 
 ## Ports

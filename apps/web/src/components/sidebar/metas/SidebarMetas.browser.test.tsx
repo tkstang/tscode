@@ -5,7 +5,7 @@ import type * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 // The thread route loads ChatView lazily; its first transform would eat the test's timeout.
 import "~/components/ChatView";
@@ -82,7 +82,14 @@ function readsMetas(metas: ReadonlyArray<ReturnType<typeof meta>>) {
       fetch.mockRestore();
       returnToThreads();
       saveSettings("");
-      setMetasView({ arrangement: "metas", showStarted: true, unfolded: {} });
+      setMetasView({
+        arrangement: "metas",
+        showStarted: true,
+        unfolded: {},
+        kindLabel: "icon",
+        kindPlace: "after",
+        kindStyle: "()",
+      });
     },
   };
 }
@@ -240,4 +247,64 @@ it("takes Metas for groups in the thread list, and keeps the threads' own groups
   await expect
     .element(page.getByRole("menuitem", { name: "Edit group" }))
     .toHaveAttribute("aria-disabled", "true");
+});
+
+it("shows a leading thread's kind behind its name in the thread list, as an icon, a word or not at all", async () => {
+  localStorage.clear();
+  const titled = (id: string, title: string) => ({ ...threadWithHistory(id, 1), title });
+  const long = "Oven: a new door, new shelves and a much longer list of parts (Project)";
+  using _environment = installFakeEnvironment([
+    titled("bakery", "Bakery (Area)"),
+    titled("oven", long),
+    titled("stall", "Stall (Mission)"),
+    titled("plain", "Plain (Area)"),
+  ]);
+  using _reader = readsMetas([
+    meta("Bakery", "area", "bakery"),
+    // Its thread says another kind, and one only helps.
+    meta("Stall", "portfolio", "stall"),
+    meta("Oven", "project", "oven", [], "plain"),
+  ]);
+  await page.viewport(1400, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/plain`);
+  const row = (id: string) =>
+    document.querySelector<HTMLElement>(
+      `[data-app-sidebar] [data-sidebar-row="${ENVIRONMENT_ID}:${id}"]`,
+    )!;
+  const kindOf = (id: string) => row(id).querySelector('[data-custom="meta-kind"]');
+  await expect.poll(() => kindOf("bakery")?.getAttribute("aria-label")).toBe("Area");
+  expect(row("bakery").textContent).not.toContain("(Area)");
+  expect(row("stall").textContent).toContain("Stall (Mission)");
+  expect(kindOf("stall")?.getAttribute("aria-label")).toBe("Portfolio");
+  expect(row("plain").textContent).toContain("Plain (Area)");
+  expect(kindOf("plain")).toBeNull();
+  // A long name is cut short, its icon isn't.
+  const edge = row("oven").getBoundingClientRect().right;
+  expect(kindOf("oven")!.getBoundingClientRect().right).toBeLessThan(edge);
+  expect(row("oven").textContent).not.toContain("(Project)");
+
+  // Search results say it too, and a screen reader hears it.
+  const search = page.getByRole("combobox", { name: /search/i }).first();
+  await search.fill("bakery");
+  const result = page.getByRole("option", { name: /^Bakery, Area/ });
+  await expect.element(result).toBeVisible();
+  expect(result.element().querySelector('[data-custom="meta-kind"]')).not.toBeNull();
+  await search.fill("");
+  await expect.poll(() => row("bakery")).not.toBeNull();
+
+  setMetasView({ kindLabel: "word", kindStyle: "[]" });
+  await expect.poll(() => row("bakery").textContent).toContain("Bakery [Area]");
+  expect(row("stall").textContent).toContain("Stall (Mission) [Portfolio]");
+  expect(row("plain").textContent).toContain("Plain (Area)");
+  setMetasView({ kindPlace: "before", kindStyle: ":" });
+  await expect.poll(() => row("bakery").textContent).toContain("Area: Bakery");
+  setMetasView({ kindLabel: "none" });
+  await expect.poll(() => row("bakery").textContent).toContain("Bakery (Area)");
+  expect(document.querySelector('[data-custom="meta-kind"]')).toBeNull();
+
+  // The hover card has the icon even so.
+  await userEvent.hover(row("bakery"));
+  await expect
+    .poll(() => document.querySelector('[data-slot="tooltip-popup"] [aria-label="Area"]'))
+    .not.toBeNull();
 });

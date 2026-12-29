@@ -15,7 +15,7 @@ A Mac can follow [the shared copy](mobile-spaces.md) of the Spaces, so its sideb
 | Permanent Spaces, with their members, order, colors and icons         | Temporary Spaces                                 |
 | Hidden projects, threads and rules                                    | The open Space, narrowing and swipe              |
 | The Automations Space switch                                          | Filters, dot settings and machine names          |
-| Project grouping                                                      | Nested threads and the other **Custom T3** pages |
+| Project grouping                                                      | Nested threads and the other **TS Code** pages |
 | [Groups inside groups](group-nesting.md) and [superpins](superpin.md) |                                                  |
 
 It reads on load, when the window gets focus, after sleep or reconnecting, and every minute while the window is visible.

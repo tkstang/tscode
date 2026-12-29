@@ -61,7 +61,7 @@ call); the sidebar Inbox's choice of Newest first doesn't apply here. A manual s
 
 ## Setting
 
-**Recaps** is in Home's options button, once a Switchboard endpoint is saved, and in Settings › Custom T3 › Home: **Rows
+**Recaps** is in Home's options button, once a Switchboard endpoint is saved, and in Settings › TS Code › Home: **Rows
 and preview** (default), **Preview only** or **Off**. The last two also hide a blocked thread's own words on rows. With
 recaps off and other apps' sessions hidden, Switchboard isn't read at all.
 

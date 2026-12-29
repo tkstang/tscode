@@ -70,19 +70,22 @@ Only the newest **Needs you** in a thread shows. To see an older one again, poin
 
 ## Answer the questions above the message box
 
-An agent can leave a question open and go on working. It shows above the thread's message box until you deal with it, however far the chat has moved on.
+An agent can leave a question open and go on working. It joins the top of the thread's message box until you deal with it, however far the chat has moved on.
 
-1. Pick an answer for each question you want to deal with, or click the pencil (**Write in**) to write your own. Click a pick again to take it back.
+1. Pick an answer for each question you want to deal with, or click **In your own words** to write one. Click a pick again to take it back.
 2. Click **Send**. Your answers go to the thread as one message from you, with each question quoted, and those questions close.
 
-- Click the panel's heading to fold it to one line. It stays folded in that thread, also when a new question arrives.
+- **Several questions:** the button at the top right switches between the full list and one at a time. One at a time, a pick moves on to the next question, and the arrows go back and forth. This device remembers your choice. A narrow window always shows one at a time.
+- Click the arrow (**⌄**) at the top right to fold it to one line. It stays folded in that thread, also when a new question arrives.
+- To put off one question, click the clock beside **Dismiss**. Pick a time just as you would for a thread, or choose **Custom…**. Once Switchboard confirms, your pick for that question clears. Nothing goes to the thread. If the clock can’t reach Switchboard, try again when you’re back online.
+- The question leaves **Needs you** and the Inbox on your devices until that time. A reminder in a reply won't bring it back. Other questions in the same thread still show. To bring it back early, click **Undo** or open the snoozed line above the message box in the thread that asked and click **Wake**.
 - To close a question without an answer, click its ✕. The agent isn't told. **Undo** shows for a few seconds.
 - If a question changes after you picked, the panel says so and your pick is gone.
 - A thread that leads others also has a line such as **3 more in its threads**. Open it to answer them there. Each answer goes to the thread that asked.
 - A thread with an open question stays in **Needs you**, even when you settle it.
 - When Switchboard can't be reached, the list is dimmed and shows when it was last read.
 
-This needs Switchboard's address and token in **Settings → Custom T3 → Home**.
+This needs Switchboard's address and token in **Settings → TS Code → Home**.
 
 ## Answer without opening the thread
 
@@ -105,7 +108,7 @@ For the other labels, and for a few requests that can't be answered in the box, 
 
 **Blocked** is mostly a guess from the wording of the reply. When it is wrong, right-click the thread and choose **Not blocked on me**. **Blocked on me** brings it back.
 
-To stop listing blocked threads, right-click or ⌘-click the **Needs you** heading and turn off **Show blocked in Needs you**. Each goes back to its usual place, where its icon still says what it needs. If its group is closed or it is folded under another thread, the group's heading shows a **Needs you** mark, or the arrow turns indigo. The switch is on by default. The same one is in the sidebar's **Filters** menu and in **Settings → Custom T3 → Sidebar**.
+To stop listing blocked threads, right-click or ⌘-click the **Needs you** heading and turn off **Show blocked in Needs you**. Each goes back to its usual place, where its icon still says what it needs. If its group is closed or it is folded under another thread, the group's heading shows a **Needs you** mark, or the arrow turns indigo. The switch is on by default. The same one is in the sidebar's **Filters** menu and in **Settings → TS Code → Sidebar**.
 
 ## Follow what is working
 
@@ -121,7 +124,7 @@ With a Space open, both sections list only that Space's threads. Three switches 
 - **Blocked from all Spaces**: blocked threads.
 - **Working from all Spaces**: working threads.
 
-Find them under **Every Space** in the **Filters** menu, or in **Settings → Custom T3 → Sidebar**. The first two are also in the Space drop-down. The added threads list below your own, under **Other Spaces**. Opening one keeps you in your Space.
+Find them under **Every Space** in the **Filters** menu, or in **Settings → TS Code → Sidebar**. The first two are also in the Space drop-down. The added threads list below your own, under **Other Spaces**. Opening one keeps you in your Space.
 
 ## Good to know
 

@@ -1,5 +1,5 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
-// Custom (tkstang/voice): Settings → Custom T3 → Voice mode. See fork/features/voice.md.
+// Custom (tkstang/voice): Settings → TS Code → Voice mode. See fork/features/voice.md.
 import { PlusIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 

@@ -1,8 +1,9 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
-// Custom (tkstang/metas-panels): Settings › Custom T3 › Metas.
+// Custom (tkstang/metas-panels): Settings › TS Code › Metas.
 import { useState } from "react";
 import { SettingsPageContainer, SettingsSection } from "../settings/settingsLayout";
 import { Button } from "../ui/button";
+import { MetaKindSection } from "../settings/MetaKindSection";
 import { Input } from "../ui/input";
 import { readerAddress, saveSettings, useReader, validToken } from "./reader";
 
@@ -17,6 +18,7 @@ export function MetasSettingsPanel() {
       >
         <ReaderForm key={settings.generation} {...settings} />
       </SettingsSection>
+      <MetaKindSection />
     </SettingsPageContainer>
   );
 }

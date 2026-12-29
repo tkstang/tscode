@@ -1,4 +1,4 @@
-// Custom (tkstang/home-reader): Settings → Custom T3 → Home.
+// Custom (tkstang/home-reader): Settings → TS Code → Home.
 import { createFileRoute } from "@tanstack/react-router";
 import { HomeSettingsPanel } from "../components/settings/HomeSettingsPanel";
 

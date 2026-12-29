@@ -158,7 +158,7 @@ type SettingsNavGroup = {
   readonly paths: ReadonlyArray<SettingsPath>;
 };
 
-const CUSTOM_T3_LABEL = "Custom T3";
+const TS_CODE_LABEL = "TS Code";
 
 /** Sidebar order. A group with a hidden heading is set apart on screen by space alone. */
 const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
@@ -176,7 +176,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
     ],
   },
   {
-    heading: CUSTOM_T3_LABEL,
+    heading: TS_CODE_LABEL,
     paths: [
       "/settings/spaces",
       "/settings/sidebar",
@@ -392,7 +392,7 @@ const SETTINGS_SEARCH_ITEMS = [
     id: "spaces",
     title: msg("Spaces"),
     to: "/settings/spaces",
-    searchTerms: [msg("sidebar order projects thread groups"), CUSTOM_T3_LABEL, "Unspaced"],
+    searchTerms: [msg("sidebar order projects thread groups"), TS_CODE_LABEL, "Unspaced"],
   },
   {
     id: "hidden-threads",
@@ -400,7 +400,7 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/sidebar",
     searchTerms: [
       msg("hide hidden rules regex pattern projects threads unhide filters automation"),
-      CUSTOM_T3_LABEL,
+      TS_CODE_LABEL,
     ],
   },
   {
@@ -409,20 +409,20 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/sidebar",
     searchTerms: [
       msg("show hide blocked threads needs input question reply sidebar filters"),
-      CUSTOM_T3_LABEL,
+      TS_CODE_LABEL,
     ],
   },
   {
     id: "sidebar-calm",
     title: msg("Calm mode"),
     to: "/settings/sidebar",
-    searchTerms: [msg("zen normal one line rows compact sidebar moon"), CUSTOM_T3_LABEL],
+    searchTerms: [msg("zen normal one line rows compact sidebar moon"), TS_CODE_LABEL],
   },
   {
     id: "sidebar-logo",
     title: msg("Logo"),
     to: "/settings/sidebar",
-    searchTerms: [msg("ts mark header brand color green text"), CUSTOM_T3_LABEL],
+    searchTerms: [msg("ts mark header brand color green text"), TS_CODE_LABEL],
   },
   {
     id: "sidebar-icons",
@@ -430,7 +430,7 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/sidebar",
     searchTerms: [
       msg("reorder arrange footer icons more menu home inbox captains metas voice usage wrapped"),
-      CUSTOM_T3_LABEL,
+      TS_CODE_LABEL,
     ],
   },
   {
@@ -439,7 +439,7 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/sidebar",
     searchTerms: [
       msg("needs you input working other spaces all spaces sidebar filters"),
-      CUSTOM_T3_LABEL,
+      TS_CODE_LABEL,
     ],
   },
   {
@@ -448,20 +448,20 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/spaces",
     searchTerms: [
       msg("space dots sidebar plain icon color temporary always needs input"),
-      CUSTOM_T3_LABEL,
+      TS_CODE_LABEL,
     ],
   },
   {
     id: "automations-space",
     title: msg("Automations Space"),
     to: "/settings/spaces",
-    searchTerms: [msg("automation scheduled tasks dot sidebar spaces"), CUSTOM_T3_LABEL],
+    searchTerms: [msg("automation scheduled tasks dot sidebar spaces"), TS_CODE_LABEL],
   },
   {
     id: "space-switching",
     title: msg("Switching Spaces"),
     to: "/settings/spaces",
-    searchTerms: [msg("swipe trackpad gesture switch spaces keyboard"), CUSTOM_T3_LABEL],
+    searchTerms: [msg("swipe trackpad gesture switch spaces keyboard"), TS_CODE_LABEL],
   },
   {
     id: "share-spaces",
@@ -469,34 +469,46 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/spaces",
     searchTerms: [
       msg("phone sync publish follow edit off endpoint read write token"),
-      CUSTOM_T3_LABEL,
+      TS_CODE_LABEL,
     ],
   },
   {
     id: "home-reader-endpoint",
     title: msg("Home: Switchboard endpoint"),
     to: "/settings/home",
-    searchTerms: [msg("home inbox orca super.engineering reader token endpoint"), CUSTOM_T3_LABEL],
+    searchTerms: [msg("home inbox orca super.engineering reader token endpoint"), TS_CODE_LABEL],
   },
   // Custom (tkstang/metas-panels)
   {
     id: "metas-reader",
     title: msg("Metas connection"),
     to: "/settings/metas",
-    searchTerms: [msg("reader address token meta details files"), CUSTOM_T3_LABEL],
+    searchTerms: [msg("reader address token meta details files"), TS_CODE_LABEL],
+  },
+  // Custom (tkstang/meta-kind-icons)
+  {
+    id: "metas-kind",
+    title: msg("Metas: kind beside the name"),
+    to: "/settings/metas",
+    searchTerms: [
+      msg(
+        "thread list sidebar area project mission portfolio icon word size position before after none",
+      ),
+      TS_CODE_LABEL,
+    ],
   },
   {
     id: "home-reader-placement",
     title: msg("Home: Orca and super.engineering"),
     to: "/settings/home",
-    searchTerms: [msg("home inbox orca super.engineering mixed own group hidden"), CUSTOM_T3_LABEL],
+    searchTerms: [msg("home inbox orca super.engineering mixed own group hidden"), TS_CODE_LABEL],
   },
   // Custom (tkstang/home-recaps)
   {
     id: "home-recaps",
     title: msg("Home: recaps"),
     to: "/settings/home",
-    searchTerms: [msg("home inbox switchboard summary rows preview off"), CUSTOM_T3_LABEL],
+    searchTerms: [msg("home inbox switchboard summary rows preview off"), TS_CODE_LABEL],
   },
   {
     id: "home-shortcut",
@@ -504,32 +516,32 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/home",
     searchTerms: [
       msg("go to home new thread beside split pane keyboard shortcut keybinding hotkey"),
-      CUSTOM_T3_LABEL,
+      TS_CODE_LABEL,
     ],
   },
   {
     id: "home-open-on-start",
     title: msg("Open Home on start"),
     to: "/settings/home",
-    searchTerms: [msg("home startup launch open"), CUSTOM_T3_LABEL],
+    searchTerms: [msg("home startup launch open"), TS_CODE_LABEL],
   },
   {
     id: "voice-mode-key-endpoint",
     title: msg("Voice mode key endpoint"),
     to: "/settings/voice-mode",
-    searchTerms: [msg("voice realtime conversation token endpoint openai"), CUSTOM_T3_LABEL],
+    searchTerms: [msg("voice realtime conversation token endpoint openai"), TS_CODE_LABEL],
   },
   {
     id: "voice-mode-skills",
     title: msg("Skills voice can launch"),
     to: "/settings/voice-mode",
-    searchTerms: [msg("voice skills allowlist debrief next steps"), CUSTOM_T3_LABEL],
+    searchTerms: [msg("voice skills allowlist debrief next steps"), TS_CODE_LABEL],
   },
   {
     id: "sidebar-environment-names",
     title: msg("Sidebar environment names"),
     to: "/settings/sidebar",
-    searchTerms: [msg("nickname rename machine host environment label sidebar"), CUSTOM_T3_LABEL],
+    searchTerms: [msg("nickname rename machine host environment label sidebar"), TS_CODE_LABEL],
   },
   {
     id: "color-scheme",

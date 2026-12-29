@@ -8,7 +8,7 @@ description: "The outside services this app can read, what each one adds, what h
 Three features in this version of T3 use a service you run yourself: Home's list of sessions from other apps, a thread's Meta, and
 voice mode. All are optional, and everything else works without them.
 
-They are set under **Settings › Custom T3**. The addresses and tokens stay on the device where you enter them, so set
+They are set under **Settings › TS Code**. The addresses and tokens stay on the device where you enter them, so set
 them up again on each one. A saved token is never shown again, but you can choose **Replace** or **Remove**.
 
 ## See sessions from other apps on Home
@@ -20,7 +20,7 @@ far as Switchboard knows them.
 You can't open or answer these sessions from Home. Select one to see where to find it, or choose
 **Hide until it changes**.
 
-**To set it up,** open **Settings › Custom T3 › Home**. Under **Switchboard**, save the **Endpoint URL** and the
+**To set it up,** open **Settings › TS Code › Home**. Under **Switchboard**, save the **Endpoint URL** and the
 **Reader token**. The URL is Switchboard's own address, with nothing after it. Home checks every 15 seconds while you
 can see it.
 
@@ -42,7 +42,7 @@ reader token.
 its details: the last checkpoint, open tasks and linked Metas. Click the name for **Meta Details**, or the folder for
 **Meta Files**. You can read everything there, but change nothing.
 
-**To set it up,** open **Settings › Custom T3 › Metas**. Save the **Reader address** first, then the **Reader token**. The
+**To set it up,** open **Settings › TS Code › Metas**. Save the **Reader address** first, then the **Reader token**. The
 token starts with `metas_reader_`. It can read every Meta and its files, so use a separate one on each device.
 
 **Without it,** threads look as they always did.
@@ -55,7 +55,7 @@ The **voice endpoint** lets [voice mode](voice.md) start. Each time you start a 
 short-lived OpenAI key, so your main OpenAI key never has to be in the app. The conversation itself then goes
 directly between the app and OpenAI, and is billed to the OpenAI account behind the endpoint.
 
-**To set it up,** open **Settings › Custom T3 › Voice mode**. Under **Key endpoint**, save the **Endpoint URL** and
+**To set it up,** open **Settings › TS Code › Voice mode**. Under **Key endpoint**, save the **Endpoint URL** and
 the **Voice token**. The URL is the service's own address, with nothing after it. This token is separate from Home's reader token.
 
 **Without it,** starting voice shows **Voice mode isn't set up**, with a link to its settings. If the endpoint is
@@ -69,11 +69,11 @@ daily limit.
 | What you see | What to do |
 | --- | --- |
 | **Switchboard isn't answering.** | Check that Switchboard is running and that this device can reach it. |
-| **Switchboard refused the reader token.** | Replace the token in **Settings › Custom T3 › Home**. |
-| **Metas isn't answering** | Check the address in **Settings › Custom T3 › Metas**, and that the service allows this app to read. |
-| **Metas refused the reader token.** | Replace the token in **Settings › Custom T3 › Metas**. |
-| **Couldn't reach the key endpoint** | Check the address in **Settings › Custom T3 › Voice mode**, and that the service is running. |
-| **The voice token was refused** | Replace the token in **Settings › Custom T3 › Voice mode**. |
+| **Switchboard refused the reader token.** | Replace the token in **Settings › TS Code › Home**. |
+| **Metas isn't answering** | Check the address in **Settings › TS Code › Metas**, and that the service allows this app to read. |
+| **Metas refused the reader token.** | Replace the token in **Settings › TS Code › Metas**. |
+| **Couldn't reach the key endpoint** | Check the address in **Settings › TS Code › Voice mode**, and that the service is running. |
+| **The voice token was refused** | Replace the token in **Settings › TS Code › Voice mode**. |
 | **No OpenAI key for voice** | Add an OpenAI key to the service. The app can't fix this one. |
 
 [The phone app](phone.md) uses a different service to receive your Spaces. It is described on that page.

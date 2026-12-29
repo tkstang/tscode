@@ -1,4 +1,4 @@
-// Custom (tkstang/voice): Settings → Custom T3 → Voice mode.
+// Custom (tkstang/voice): Settings → TS Code → Voice mode.
 import { createFileRoute } from "@tanstack/react-router";
 import { VoiceModeSettingsPanel } from "../components/settings/VoiceModeSettingsPanel";
 

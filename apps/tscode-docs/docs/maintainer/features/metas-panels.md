@@ -15,7 +15,7 @@ both the Meta and its leading thread. On December 26 he chose to install it and 
 
 ## Reading a thread
 
-Save the private reader address and a reader token under **Settings › Custom T3 › Metas**.
+Save the private reader address and a reader token under **Settings › TS Code › Metas**.
 Until both are saved, the client makes no requests and offers neither panel in the launcher.
 
 - A match needs the exact environment and thread IDs from the recorded thread link. A lead wins
@@ -53,7 +53,7 @@ filtering on downgrade and can leave an unknown tab active.
 The migration keeps the known terminals when it comes from the same upstream version, whose shape is
 equal. Without them, a terminal closed elsewhere would keep its tab.
 
-A thread opening can fetch the index once a minute, and so can opening the right panel. Only visible
+The sidebar reads the index once when it starts, for the [kinds beside the names](metas-view.md). A thread opening can fetch it once a minute, and so can opening the right panel. Only visible
 Metas UI in a visible window keeps polling, during an outage too. With the section and panels closed,
 coming back to the window or opening a thread tries again. Details follow revision changes. Two concurrent reads leave room for other devices on the
 four-slot service. A busy service gets one quick retry. Outages dim the last answer and show its age.

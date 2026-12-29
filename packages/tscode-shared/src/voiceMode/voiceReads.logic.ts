@@ -382,6 +382,7 @@ export function voiceStatedNeeds(
   marked: readonly EnvironmentThreadShell[],
   now: string,
 ): Pick<VoiceReplies, "needs" | "asking"> {
+  // custom: writing in the thread doesn't close a Switchboard question (tkstang/needs-you-snooze)
   const stated = marked.filter(
     (shell) => shell.replyNeeds?.length && (shell.openQuestions || !answeredSince(shell)),
   );

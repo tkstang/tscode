@@ -13,7 +13,7 @@ import { HandIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { create } from "zustand";
 
-import { threadKeyOf, useThreadQuestions } from "~/needsYou/openQuestions";
+import { threadKeyOf, useAllThreadQuestions } from "~/needsYou/openQuestions";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useThreadStructureValue } from "~/state/entities";
@@ -65,8 +65,8 @@ function withoutNeeds(
 }
 
 const useHasQuestions = (chat: Chat) =>
-  // As the panel does, which shows none where the user can't write.
-  useThreadQuestions(
+  // custom: snoozed questions still replace the reply's lines (tkstang/needs-you-snooze)
+  useAllThreadQuestions(
     chat.threadRef && chat.needsReply && chat.canOperateThread ? threadKeyOf(chat.threadRef) : null,
   ).length > 0;
 

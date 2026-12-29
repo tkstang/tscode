@@ -18,7 +18,7 @@ import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { readThreadShell } from "../state/entities";
 import { liveShellEnvironmentIdsAtom } from "../state/shell";
-import { dismissQuestion, readThreadQuestions, useOpenQuestions } from "./openQuestions";
+import { dismissQuestion, useOpenQuestions } from "./openQuestions";
 
 const CHECK_MS = 60_000;
 /** Archiving has an Undo, which would bring back a thread without its questions. */
@@ -63,14 +63,16 @@ export function startGoneThreadChecks(registry: AtomRegistry.AtomRegistry): () =
   const isLeft = (question: OpenQuestion) => !dismissed.has(keyOf(question));
   const check = () => {
     if (document.visibilityState !== "visible") return;
-    for (const [key, questions] of useOpenQuestions.getState().byThread) {
+    for (const [key, questions] of useOpenQuestions.getState().allByThread) {
       const ref = parseScopedThreadKey(key);
       if (ref === null || checking.has(key) || !questions.some(isLeft)) continue;
       checking.add(key);
       void isGone(registry, ref)
         .then((gone) => {
           if (!gone) return;
-          for (const question of readThreadQuestions(key).filter(isLeft)) {
+          for (const question of (useOpenQuestions.getState().allByThread.get(key) ?? []).filter(
+            isLeft,
+          )) {
             dismissed.add(keyOf(question));
             dismissQuestion(question);
           }
@@ -80,7 +82,7 @@ export function startGoneThreadChecks(registry: AtomRegistry.AtomRegistry): () =
   };
   const timer = setInterval(check, CHECK_MS);
   const stopWatching = useOpenQuestions.subscribe((state, previous) => {
-    if (state.byThread !== previous.byThread) check();
+    if (state.allByThread !== previous.allByThread) check();
   });
   const stopDeletions = subscribeThreadDeletions(check);
   // A machine that connects can say at last what became of its threads.

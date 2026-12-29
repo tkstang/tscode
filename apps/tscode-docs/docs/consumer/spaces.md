@@ -21,7 +21,7 @@ Click **+** at the right of the dots, at the bottom of the sidebar, and choose *
 - **Group:** pick it in the same menu, or use **Add to Space** in the group's own menu.
 - **Thread:** right-click it and choose **Add to Space**. **New Space…** at the end of that list asks for a name and makes the Space with the thread in it. It opens, unless you chose this in a Space's own window.
 
-These only add, so something can be in several Spaces. **Settings → Custom T3 → Spaces** has everything in one place.
+These only add, so something can be in several Spaces. **Settings → TS Code → Spaces** has everything in one place.
 
 ## Switch Spaces
 
@@ -42,7 +42,7 @@ Right-click a dot for its options: name, icon, color, **Move left** and **Move r
 
 ## Find your automations
 
-The **Automations** dot, with a clock icon, lists scheduled runs, workflow runs and other automations. Other Spaces leave them out unless one is pinned or needs you, or you turn on **Show automations** in **Filters**. To remove the dot, turn off **Show the Automations Space** in **Settings → Custom T3 → Spaces**.
+The **Automations** dot, with a clock icon, lists scheduled runs, workflow runs and other automations. Other Spaces leave them out unless one is pinned or needs you, or you turn on **Show automations** in **Filters**. To remove the dot, turn off **Show the Automations Space** in **Settings → TS Code → Spaces**.
 
 ## Open a Space in its own window
 
@@ -61,7 +61,7 @@ Undo goes away once you change a Space yourself or restart the app. The box work
 ## Share Spaces between your Macs
 
 Several Macs can use the same Spaces, through the private service that also passes them to [your phone](phone.md#get-your-spaces-onto-the-phone).
-On each Mac, open **Settings › Custom T3 › Spaces** and choose under **Share Spaces between your Macs**:
+On each Mac, open **Settings › TS Code › Spaces** and choose under **Share Spaces between your Macs**:
 
 - **Off:** this Mac keeps its own Spaces.
 - **Follow:** changes from your other Macs appear here, and you can't change Spaces on this Mac. The read token is enough.

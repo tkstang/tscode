@@ -17,7 +17,7 @@ import {
 import { useEffect } from "react";
 
 import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
-import { useMetasIndex } from "../../metas/useMetas";
+import { useMetasIndex, useMetasOnce } from "../../metas/useMetas";
 import { mayHaveLaunchLink, requestLaunchLinks, useLaunchLinksStore } from "../nesting/launchLinks";
 import { useThreadNestingStore } from "../nesting/threadNestingStore";
 import { ALL_SPACE_ID } from "../spaces/sidebarSpaces.logic";
@@ -42,6 +42,8 @@ export function useMetasView(input: {
   const retries = useLaunchLinksStore((state) => state.retries);
   const placed = useThreadNestingStore((state) => state.placed);
   const { arrangement, showStarted } = useMetasViewStore();
+  // For the kinds in the closed view and on the hover cards. Opening a thread reads it again.
+  useMetasOnce(true);
   const metas = index.data;
   const attached = metas ? attachedThreads(metas.values()) : NO_PLACES;
   const threadByKey = new Map(input.threads.map((thread) => [keyOf(thread), thread]));

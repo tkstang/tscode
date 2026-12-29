@@ -7,6 +7,7 @@ import { create } from "zustand";
 
 import type { SendOutcome } from "../components/home/overviewSend";
 import {
+  currentQuestion,
   questionThreadKey,
   readQuestionsNow,
   readThreadQuestions,
@@ -39,6 +40,14 @@ const without = <T>(record: Readonly<Record<string, T>>, keys: readonly string[]
 // Another Switchboard's questions are others, whatever their IDs.
 useOpenQuestions.subscribe((state, previous) => {
   if (state.reader !== previous.reader) useAnswers.setState({ picks: {}, problems: {} });
+  if (state.allByThread === previous.allByThread) return;
+  const { picks } = useAnswers.getState();
+  const dropped = Object.keys(picks).filter((id) =>
+    state.allByThread
+      .get(picks[id]!.threadKey)
+      ?.some((question) => question.id === id && question.snoozedUntil !== null),
+  );
+  if (dropped.length) useAnswers.setState({ picks: without(picks, dropped) });
 });
 
 export function setPick(question: OpenQuestion, pick: Pick | null): void {
@@ -67,6 +76,7 @@ const PROBLEMS: Readonly<Record<Exclude<SendOutcome, "sent">, string>> = {
   failed: "Couldn’t send it. Try again.",
   unknown: "T3 didn’t confirm it. Check the thread before sending again.",
 };
+const SNOOZED = "A question was snoozed. No answers went to its thread.";
 const CHANGED = "A question changed or closed since. Look again, then send.";
 
 /** The same answers to the same questions are one message, so a repeat can't put it there twice. */
@@ -84,6 +94,8 @@ export async function sendAnswers(
     readonly ref: ScopedThreadRef;
     readonly send: (text: string, id: string) => Promise<SendOutcome>;
   }>,
+  /** Says it where the panel can't: it has no question of that thread left. */
+  onMissing?: (message: string) => void,
 ): Promise<void> {
   const { sending, picks } = useAnswers.getState();
   if (sending) return;
@@ -99,14 +111,17 @@ export async function sendAnswers(
   if (seen.length === 0) return;
   const keys = seen.map(({ key }) => key);
   useAnswers.setState(({ problems }) => ({ sending: true, problems: without(problems, keys) }));
-  const setProblem = (key: string, problem: string) =>
-    useAnswers.setState(({ problems }) => ({ problems: { ...problems, [key]: problem } }));
+  const setProblem = (key: string, problem: string) => {
+    if (readThreadQuestions(key).length === 0) onMissing?.(problem);
+    else useAnswers.setState(({ problems }) => ({ problems: { ...problems, [key]: problem } }));
+  };
   try {
     await readQuestionsNow();
     for (const { key, send, answers, taken } of seen) {
       if (!taken?.isCurrent()) {
         taken?.failed();
-        setProblem(key, CHANGED);
+        const isSnoozed = answers.some(({ question }) => currentQuestion(question)?.snoozedUntil);
+        setProblem(key, isSnoozed ? SNOOZED : CHANGED);
         continue;
       }
       const questions = answers.map(({ question }) => question);

@@ -321,7 +321,7 @@ spoken read-back, and still refuse an act:
 
 ## Setup and settings
 
-Settings › Custom T3 › Voice mode, stored in this browser only:
+Settings › TS Code › Voice mode, stored in this browser only:
 
 - **Endpoint URL and voice token.** The endpoint is a route on the Switchboard server. For each session it
   takes the token and returns an OpenAI key that must be used within 60 seconds (V1), so the page never

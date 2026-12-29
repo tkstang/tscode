@@ -1,4 +1,4 @@
-// Custom (tkstang/metas-panels): Settings → Custom T3 → Metas.
+// Custom (tkstang/metas-panels): Settings → TS Code → Metas.
 import { createFileRoute } from "@tanstack/react-router";
 import { MetasSettingsPanel } from "../components/metas/MetasSettingsPanel";
 
