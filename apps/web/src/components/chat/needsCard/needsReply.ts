@@ -10,7 +10,7 @@ import { useState } from "react";
 import type { ComposerHandleRef } from "~/composerHandleContext";
 import { getClientSettings } from "~/hooks/useSettings";
 import { useStableCallback } from "~/hooks/useStableCallback";
-import { messageTurn, sendTurn, type SendOutcome } from "../../home/overviewSend";
+import { messageTurn, sendToThread, sendTurn, type SendOutcome } from "../../home/overviewSend";
 
 export interface NeedsReply {
   /** Sends the text as the user's message, as the message box would. What is typed there stays. */
@@ -34,7 +34,8 @@ export function useNeedsReply(chat: {
   const isShown = (ref: ScopedThreadRef) =>
     scopedThreadKey(ref) === scopedThreadKey(chat.threadRef);
   const send = useStableCallback(async (ref: ScopedThreadRef, text: string, id?: string) => {
-    if (!isShown(ref)) return "failed" as const;
+    // The panel can finish checking its questions after the user has moved on.
+    if (!isShown(ref)) return id === undefined ? ("failed" as const) : sendToThread(ref, text, id);
     const turn = messageTurn(ref, text);
     const activeTurnDefault: ActiveTurnComposerAction = getClientSettings().followUpBehavior;
     const { running, canSteer } = chat;

@@ -5,6 +5,7 @@ import { isIndefiniteSnooze } from "@t3tools/client-runtime/state/thread-settled
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { allOptionsPicked } from "@tscode/shared/mobile-spaces/allOptionsPicked";
 import {
   type OpenQuestion,
   type SnoozedQuestion,
@@ -35,7 +36,14 @@ import { useMediaQuery } from "../hooks/useMediaQuery";
 import { useStableCallback } from "../hooks/useStableCallback";
 import { cn } from "../lib/utils";
 import { formatShortTimestamp, formatUpcomingTimestamp } from "../timestampFormat";
-import { pickedAnswer, sendAnswers, useAnswers } from "./answers";
+import {
+  canSendOnPick,
+  currentPick,
+  pickedAnswer,
+  problemFor,
+  sendAnswers,
+  useAnswers,
+} from "./answers";
 import { useLeadQuestions } from "./leadQuestions";
 import {
   threadKeyOf,
@@ -140,10 +148,8 @@ function Panel(props: {
   const answered = threads.flatMap(({ questions }) => questions.filter(isAnswered));
   const count = answered.length;
   // Send takes them along, so the user has to see that they are there.
-  const foldedCount = isUnderFolded
-    ? under.flatMap(({ questions }) => questions.filter(isAnswered)).length
-    : 0;
-  const shownProblems = [...new Set(threads.flatMap(({ key }) => problems[key] ?? []))];
+  const folded = isUnderFolded ? under.flatMap(({ questions }) => questions) : [];
+  const foldedCount = folded.filter(isAnswered).length;
   const sendRef = useRef<HTMLButtonElement>(null);
 
   // Those open now, each with the thread that asked when that is another one.
@@ -152,6 +158,13 @@ function Panel(props: {
     ...(isUnderFolded
       ? []
       : under.flatMap((from) => from.questions.map((question) => ({ question, from })))),
+  ];
+  const shownProblems = [
+    ...new Set(
+      items.flatMap(
+        ({ question, from }) => problemFor(question, problems[from?.key ?? threadKey]) ?? [],
+      ),
+    ),
   ];
   const isSeveral = items.length > 1;
   const isOneAtATime = isSeveral && (isNarrow || prefersOne);
@@ -220,9 +233,29 @@ function Panel(props: {
     if (!isOneAtATime || question?.id !== id) return;
     if (pickedAnswer(question, useAnswers.getState().picks) !== null) advance();
   });
-  const advanceAfterPick = (question: OpenQuestion, isPicked: boolean) => {
+  const send = (mode: "manual" | "automatic") => {
     stopAdvance();
-    if (isPicked)
+    void sendAnswers(threads, (title) => toastManager.add({ type: "warning", title }), mode);
+  };
+  const afterPick = (question: OpenQuestion, isPicked: boolean) => {
+    stopAdvance();
+    if (!isPicked) return;
+    const { picks: now, sending: busy } = useAnswers.getState();
+    // Send includes folded picks. Require an explicit Send before answering a hidden question.
+    if (
+      !busy &&
+      canSendOnPick() &&
+      !items.some(({ from }) => problems[from?.key ?? threadKey]) &&
+      !folded.some((q) => currentPick(q, now)) &&
+      allOptionsPicked(
+        items.map((item) => item.question),
+        (q) => currentPick(q, now),
+      )
+    ) {
+      send("automatic");
+      return;
+    }
+    if (isOneAtATime)
       advanceTimer.current = window.setTimeout(() => advanceFrom(question.id), ADVANCE_MS);
   };
   const toSend = () => sendRef.current?.focus();
@@ -389,11 +422,7 @@ function Panel(props: {
                       question={question}
                       saysWant={isNarrow}
                       disabled={sending}
-                      onPick={
-                        isOneAtATime
-                          ? (isPicked) => advanceAfterPick(question, isPicked)
-                          : undefined
-                      }
+                      onPick={(isPicked) => afterPick(question, isPicked)}
                     />
                   </ComposerBanner.Scroll>
                 </div>
@@ -418,7 +447,11 @@ function Panel(props: {
                     {index === 0 ? controls : null}
                   </QuestionMeta>
                   {from !== null && from !== items[index - 1]?.from ? openFrom(from) : null}
-                  <QuestionBody question={question} disabled={sending} />
+                  <QuestionBody
+                    question={question}
+                    disabled={sending}
+                    onPick={(isPicked) => afterPick(question, isPicked)}
+                  />
                   <QuestionWords question={question} disabled={sending} onDone={toSend} />
                 </div>
               ))}
@@ -454,12 +487,12 @@ function Panel(props: {
           ) : null}
           <Button
             ref={sendRef}
+            onKeyDown={(event) => {
+              if (event.repeat && event.key === "Enter") event.preventDefault();
+            }}
             size="xs"
             disabled={count === 0 || sending || answered.some(({ id }) => snoozing.includes(id))}
-            onClick={() => {
-              stopAdvance();
-              void sendAnswers(threads, (title) => toastManager.add({ type: "warning", title }));
-            }}
+            onClick={() => send("manual")}
           >
             {sending ? "Sending…" : "Send"}
           </Button>

@@ -60,11 +60,11 @@ in the order of this table. The Inbox names the others below the row.
 
 When a reply ends by saying what it needs, the chat shows a **Needs you** card in its place. What work waits on comes first, then **No rush**.
 
-1. Click an answer in each row you want to deal with. Click it again to take it back. To write your own answer, click the pencil (**Write in**).
-2. Read the message your picks make at the bottom of the card, such as "D1 A, D4 done".
-3. Click **Send**, or **Edit first** to put it in the message box, after anything you typed there.
+**Picking the last answer sends the whole message right away**, even when there’s only one question. The bottom of the card shows what your picks say, such as “D1 A, D4 done”. While you’re still choosing, click a pick again to take it back.
 
-Nothing is sent before that. A button shows the option's name when the reply gives one. Click a row's underlined words to go to where the reply explains it, and **Back to D1** to return. Once you have written in the thread, the card loses its buttons.
+To write your own answer, click the pencil (**Write in**). With a field open, a question that needs words or a link to answer on a page, the card waits for **Send**. You can also send a few answers early or choose **Edit first** to add them to the message box after anything you typed there. After **Edit first**, changing a pick on the card won’t send anything automatically.
+
+A button shows the option's name when the reply gives one. Click a row's underlined words to go to where the reply explains it, and **Back to D1** to return. Once you have written in the thread, the card loses its buttons.
 
 Only the newest **Needs you** in a thread shows. To see an older one again, point at its message and click the hand among the actions below it.
 
@@ -72,8 +72,9 @@ Only the newest **Needs you** in a thread shows. To see an older one again, poin
 
 An agent can leave a question open and go on working. It joins the top of the thread's message box until you deal with it, however far the chat has moved on.
 
-1. Pick an answer for each question you want to deal with, or click **In your own words** to write one. Click a pick again to take it back.
-2. Click **Send**. Your answers go to the thread as one message from you, with each question quoted, and those questions close.
+**Picking an option for the last question sends your answers right away.** Each thread gets one message from you, with each question quoted above its answer. Those questions then close.
+
+Click **In your own words** to write an answer. While any field is open, you choose when to click **Send**. You can also use **Send** to answer just some questions. If a send fails or T3 can’t confirm it, check the thread before sending again.
 
 - **Several questions:** the button at the top right switches between the full list and one at a time. One at a time, a pick moves on to the next question, and the arrows go back and forth. This device remembers your choice. A narrow window always shows one at a time.
 - Click the arrow (**⌄**) at the top right to fold it to one line. It stays folded in that thread, also when a new question arrives.
@@ -81,9 +82,9 @@ An agent can leave a question open and go on working. It joins the top of the th
 - The question leaves **Needs you** and the Inbox on your devices until that time. A reminder in a reply won't bring it back. Other questions in the same thread still show. To bring it back early, click **Undo** or open the snoozed line above the message box in the thread that asked and click **Wake**.
 - To close a question without an answer, click its ✕. The agent isn't told. **Undo** shows for a few seconds.
 - If a question changes after you picked, the panel says so and your pick is gone.
-- A thread that leads others also has a line such as **3 more in its threads**. Open it to answer them there. Each answer goes to the thread that asked.
+- A thread that leads others also has a line such as **3 more in its threads**. Folded questions don’t count toward the last pick. If you already answered some of them, the count beside **Send** shows how many. Click **Send** to include them, or unfold the line to change them.
 - A thread with an open question stays in **Needs you**, even when you settle it.
-- When Switchboard can't be reached, the list is dimmed and shows when it was last read.
+- When Switchboard can't be reached, the list is dimmed and shows when it was last read. Your picks wait for **Send**.
 
 This needs Switchboard's address and token in **Settings → TS Code → Home**.
 

@@ -2,6 +2,7 @@ import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { canDeliverNeedsReply, createNeedsDraft, pendingReplySettings } from "./needsCardDraft.ts";
 import { expect, it } from "vite-plus/test";
 
+import { allOptionsPicked } from "./allOptionsPicked.ts";
 import { type CardNeed, readNeedsCard, replyFor } from "./needsCard.logic.ts";
 
 const buttons = (need: CardNeed | undefined) =>
@@ -158,6 +159,18 @@ it("shows a page to answer on as its link, and only with one", () => {
     { onPage: true, words: "[Plan](https://x.invalid)", choices: [], takesWords: false },
   ]);
   expect(readNeedsCard("Needs you: answer on the page")).toBeNull();
+});
+
+it("requires a current option for every need, even one answered elsewhere", () => {
+  const done = only("Needs you: Do · under a minute\nsign in");
+  const page = only("Needs you: answer on the page with Send: [Plan](https://x.invalid)");
+  const words = only(decide("Which day?"));
+  const picked = () => ({ reply: "done" });
+  expect(allOptionsPicked([], picked)).toBe(false);
+  expect(allOptionsPicked([done], picked)).toBe(true);
+  expect(allOptionsPicked([done, page], picked)).toBe(false);
+  expect(allOptionsPicked([done, words], picked)).toBe(false);
+  expect(allOptionsPicked([done], () => ({ words: "done" }))).toBe(false);
 });
 
 it("finds the words of repeated needs in the message before", () => {

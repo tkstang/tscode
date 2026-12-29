@@ -1,5 +1,6 @@
 import "~/index.css";
 import { EventId, MessageId, RunId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import { readNeedsCard } from "@tscode/shared/mobile-spaces/needsCard.logic";
 import type * as Context from "effect/Context";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -13,9 +14,12 @@ import {
   type FakeThread,
   installFakeEnvironment,
   pushThreadEvent,
+  rejectPendingCommand,
   threadWithHistory,
 } from "../../../../test/fakeEnvironment";
 import { openApp } from "../../../../test/openApp";
+import { render } from "../../../../test/render";
+import { NeedsCard } from "./NeedsCard";
 
 // The socket is the only fake layer.
 // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- the same fake as upstream's ChatView browser tests, which its config exempts by name
@@ -54,6 +58,55 @@ const sentTexts = () =>
   );
 const button = (name: string | RegExp) => page.getByRole("button", { name, exact: true });
 
+it("sends one reply on the last pick and leaves an unconfirmed send for the user", async () => {
+  localStorage.clear();
+  using _environment = installFakeEnvironment([saying(threadWithHistory("choices", 1), REPLY)], {
+    acceptCommands: true,
+    holdCommand: (command) => command.type === "message.dispatch",
+  });
+  await page.viewport(1200, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/choices`);
+  await button("Write in").nth(1).click();
+  await button("B · Cheaper").click();
+  await expect.element(button("Send")).toBeEnabled();
+  await button("Write in").nth(1).click();
+  await button("Yes").dblClick();
+  await expect.poll(sentTexts).toEqual(["D1 B, D2 yes"]);
+  await expect.element(button("Yes")).toHaveAttribute("aria-pressed", "true");
+  await rejectPendingCommand("The provider is off.");
+  await expect.element(button("Send again")).toBeEnabled();
+  await button("A · Local").click();
+  await expect.element(page.getByText("“D1 A, D2 yes”")).toBeVisible();
+  expect(sentTexts()).toEqual(["D1 B, D2 yes"]);
+});
+
+it("keeps a failed single answer for explicit Send even after reopening and changing it", async () => {
+  const send = vi.fn(async () => "failed" as const);
+  const card = readNeedsCard(NEEDS.split("\n\n")[0]!)!;
+  const show = () => (
+    <NeedsCard
+      id="refused"
+      card={card}
+      threadRef={undefined}
+      cwd={undefined}
+      reply={{ send, edit: () => false }}
+      frozen={false}
+      scrollTo={() => {}}
+    />
+  );
+  await using screen = await render(show());
+  await button("A").click();
+  await expect.element(page.getByText(/Couldn’t send it/)).toBeVisible();
+  await screen.rerender(<div />);
+  await screen.rerender(show());
+  await expect.element(button("A")).toHaveAttribute("aria-pressed", "true");
+  await button("B").click();
+  await expect.element(button("Send")).toBeEnabled();
+  expect(send.mock.calls).toEqual([["D1 A"]]);
+  await button("Send").click();
+  expect(send.mock.calls).toEqual([["D1 A"], ["D1 B"]]);
+});
+
 it("gathers named answers, and sends them as one message that leaves the message box alone", async () => {
   localStorage.clear();
   using _environment = installFakeEnvironment([saying(threadWithHistory("open", 1), REPLY)], {
@@ -67,12 +120,11 @@ it("gathers named answers, and sends them as one message that leaves the message
   await expect.element(button("Send")).toBeDisabled();
 
   await button("B · Cheaper").click();
-  await button("Yes").click();
-  await expect.element(page.getByText("“D1 B, D2 yes”")).toBeVisible();
+  await expect.element(page.getByText("“D1 B”")).toBeVisible();
   // A pick can be changed, or taken back.
   await button("A · Local").click();
-  await button("Yes").click();
-  await expect.element(page.getByText("“D1 A”")).toBeVisible();
+  await button("A · Local").click();
+  await expect.element(button("Send")).toBeDisabled();
   // D2 can be answered in the user's own words, as each one can.
   expect(document.querySelector("[data-needs-card] input")).toBeNull();
   await button("Write in").nth(1).click();
@@ -81,7 +133,9 @@ it("gathers named answers, and sends them as one message that leaves the message
   await expect.element(button("Write in").nth(1)).toHaveFocus();
   expect(document.querySelector("[data-needs-card] input")).toBeNull();
   await userEvent.keyboard("{Enter}");
-  await userEvent.keyboard("two columns");
+  await userEvent.keyboard("two columns{Enter>5/}");
+  await expect.element(button("Send")).toHaveFocus();
+  await button("A · Local").click();
   expect(sentTexts()).toEqual([]);
 
   const box = () => document.querySelector<HTMLElement>(".composer-tiptap")!;
@@ -89,6 +143,12 @@ it("gathers named answers, and sends them as one message that leaves the message
   await userEvent.keyboard("Also this");
   await button("Edit first").click();
   await expect.poll(() => box().innerText).toMatch(/^Also this\s+D1 A\s+D2: two columns$/);
+  await button("Yes").click();
+  await expect.element(page.getByText("“D1 A, D2 yes”")).toBeVisible();
+  expect(sentTexts()).toEqual([]);
+  expect(box().innerText).toContain("D2: two columns");
+  await button("Write in").nth(1).click();
+  await userEvent.keyboard("two columns");
   await button("Send from here instead").click();
   await button("Send").click();
   await expect.poll(sentTexts).toEqual(["D1 A\nD2: two columns"]);

@@ -25,9 +25,14 @@ know what A and B is."
   letter give none, and neither do a whole sentence, code, or a label that two needs share. Then only the letter shows.
 - **The words link to that explanation,** and **Back to D1** beside it returns. The label is the link when the words have links of
   their own.
-- **Picks only gather.** Another click takes one back. The foot shows the message they make, such as "D1 A, D4 done". **Send**
-  sends it as the user's own message, and **Edit first** adds it to the message box after what is typed there. While the box holds an
-  answer to a question, or a queued message, it refuses. Until the picks change, the card then leaves sending to the box, or the answers would arrive twice.
+- **On the Mac, the last pick sends immediately** (Thomas, dec_gxgapag7t3xc). A click or keyboard pick must leave every need
+  answered by an option, even on a card of one. A page, a need without options or an open write-in field leaves sending to **Send**.
+  Closing an empty field and picking an option counts. Restoring a draft, a failed or unconfirmed send, a stale Switchboard list
+  or a snooze being saved never triggers a send.
+- **Send** can still send a partial answer. Until then another click takes a pick back. The foot shows the message the picks make,
+  such as "D1 A, D4 done". **Edit first** adds it to the message box after what is typed there. While the box holds an
+  answer to a question, or a queued message, it refuses. After **Edit first**, changing picks never sends automatically. The user
+  may still be editing the draft. **Send from here instead** returns control to the card.
 - **Send works as the message box does,** also with its choice to queue or steer while the thread works. It never touches what is typed
   or attached there. An open question or approval stays open: the message box would answer or decline it, and a card must not.
 - **Without a reply part,** Do offers **Done**, Approve **Yes** and Review **Looks good**. Decide takes words.
@@ -55,9 +60,9 @@ know what A and B is."
 - **Hiding never moves what is being read.** Needs on the screen when a newer reply replaces them keep their size, with controls that do
   nothing, until their message is out of sight or the user is back at the end of the chat. In a page loaded later they are hidden from
   the start.
-- **Hiding anything else would be worse than leaving old needs,** so they stay as text when anything else can be among them: code among or
-  right under them, a heading, a table or a quote, further items of a list that a need is one of, items with a name of their own such as
-  "Next:", and more words under "Needs you: nothing". Text after the needs stays. Lines of another form in the middle of a reply are no
+- **Old needs stay visible when hiding them could hide other text.** If the chat can still show a card, it has no answer buttons.
+  This can happen with code, a heading, a table or a quote, further items in a list, an item with its own name such as "Next:",
+  or more words under "Needs you: nothing". Text after the needs stays. Lines of another form in the middle of a reply are no
   closing block at all.
 - **A reply with text after its needs counts as the newest too,** since the sidebar also says that it needs the user.
 
@@ -72,6 +77,8 @@ words put each answer on a line of its own; picks are kept until the app restart
   the same two. The timeline asks once for all its messages, so a row knows from its first render.
 - `useMessageNeeds` decides per message. The text before the needs goes to `ChatMarkdown` as its text and the card as its
   `footer`, so a selection across both is copied by one handler. `data-markdown-copy` holds the lines.
+- The pick handler checks the updated answers with `allOptionsPicked` in `packages/tscode-shared/src/mobileSpaces`.
+  Only that handler can start an automatic send. It uses the same message and sender as **Send**.
 - `NeedRow.tsx` knows nothing of messages or Markdown, for other places that will show a need.
 - `useNeedsReply` in `ChatView.tsx` is how the card reaches the thread and the message box. Scrolling goes through the chat's list, which would take back an element's own scroll.
 
@@ -84,7 +91,7 @@ After an update, run `needsCard.browser.test.tsx`, then answer a card while the 
 
 ## Ports
 
-On iPhone, `NeedsCard.tsx` and `messageNeeds.ts` under `apps/mobile/src/features/needs-you/` use the same rules.
+On iPhone, `NeedsCard.tsx` and `messageNeeds.ts` under `apps/mobile/src/features/needs-you/` use the same reply format. On the phone, tap **Send** after picking.
 The panel takes the card’s place. A replaced card in view stays still until it scrolls away or the reader returns
 to the end. The hand brings it back without buttons. Unsent picks belong to the thread and message, so reusing a
 row can’t give another reply those picks. **Send from here instead** clears the card’s handoff after **Edit first**.

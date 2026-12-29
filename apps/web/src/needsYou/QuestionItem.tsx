@@ -167,7 +167,7 @@ export function QuestionBody(props: {
   readonly saysWant?: boolean;
   readonly disabled: boolean;
   /** After a click on an option: false when that took it back. */
-  readonly onPick?: ((isPicked: boolean) => void) | undefined;
+  readonly onPick: (isPicked: boolean) => void;
 }) {
   const { question } = props;
   const { pick, isDropped } = usePick(question);
@@ -222,9 +222,13 @@ export function QuestionBody(props: {
                 type="button"
                 aria-pressed={isPicked}
                 disabled={props.disabled}
-                onClick={() => {
+                onKeyDown={(event) => {
+                  if (event.repeat && event.key === "Enter") event.preventDefault();
+                }}
+                onClick={(event) => {
+                  if (event.detail > 1) return;
                   setPick(question, isPicked ? null : { option: name });
-                  props.onPick?.(!isPicked);
+                  props.onPick(!isPicked);
                 }}
                 className="flex w-full cursor-pointer items-start gap-2.5 rounded-md px-1.5 py-1 text-start outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-default disabled:opacity-50"
               >

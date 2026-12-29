@@ -25,13 +25,29 @@ interface Picked {
   readonly pick: Pick;
 }
 
+interface SendProblem {
+  readonly message: string;
+  readonly revisions: ReadonlyMap<string, number>;
+}
+
+export const problemFor = (question: OpenQuestion, problem: SendProblem | undefined) =>
+  problem?.revisions.get(question.id) === question.revision ? problem.message : undefined;
+
+// Dismiss and Snooze hide a question. Undo must bring back its warning too.
+const stillApplies = (key: string, problem: SendProblem) =>
+  useOpenQuestions
+    .getState()
+    .list?.questions.some(
+      (question) => questionThreadKey(question) === key && problemFor(question, problem),
+    );
+
 interface Answers {
   readonly picks: Readonly<Record<string, Picked>>;
   readonly sending: boolean;
   /** Questions whose snooze is being saved. Send waits, so an answer can't overtake it. */
   readonly snoozing: readonly string[];
   /** Why the last send, or part of it, did not go out, by thread. */
-  readonly problems: Readonly<Record<string, string>>;
+  readonly problems: Readonly<Record<string, SendProblem>>;
 }
 
 export const useAnswers = create<Answers>(() => ({
@@ -47,8 +63,12 @@ const without = <T>(record: Readonly<Record<string, T>>, keys: readonly string[]
 // Another Switchboard's questions are others, whatever their IDs.
 useOpenQuestions.subscribe((state, previous) => {
   if (state.reader !== previous.reader) useAnswers.setState({ picks: {}, problems: {} });
+  const { picks, problems } = useAnswers.getState();
+  if (state.list !== previous.list) {
+    const cleared = Object.keys(problems).filter((key) => !stillApplies(key, problems[key]!));
+    if (cleared.length) useAnswers.setState({ problems: without(problems, cleared) });
+  }
   if (state.allByThread === previous.allByThread) return;
-  const { picks } = useAnswers.getState();
   const dropped = Object.keys(picks).filter((id) =>
     state.allByThread
       .get(picks[id]!.threadKey)
@@ -81,13 +101,25 @@ export async function whileSnoozing<T>(id: string, save: () => Promise<T>): Prom
   }
 }
 
-/** What the user has answered, or null. Empty words are no answer. */
-export function pickedAnswer(question: OpenQuestion, picks: Answers["picks"]): string | null {
+export function currentPick(question: OpenQuestion, picks: Answers["picks"]): Pick | null {
   const picked = picks[question.id];
   if (picked?.revision !== question.revision || picked.threadKey !== questionThreadKey(question))
     return null;
-  const answer = "option" in picked.pick ? picked.pick.option : picked.pick.words;
+  return picked.pick;
+}
+
+/** What the user has answered, or null. Empty words are no answer. */
+export function pickedAnswer(question: OpenQuestion, picks: Answers["picks"]): string | null {
+  const pick = currentPick(question, picks);
+  if (!pick) return null;
+  const answer = "option" in pick ? pick.option : pick.words;
   return answer.trim() === "" ? null : answer.trim();
+}
+
+export function canSendOnPick() {
+  return (
+    useAnswers.getState().snoozing.length === 0 && useOpenQuestions.getState().staleSince === null
+  );
 }
 
 const PROBLEMS: Readonly<Record<Exclude<SendOutcome, "sent">, string>> = {
@@ -105,7 +137,7 @@ const messageId = (threadKey: string, questions: readonly OpenQuestion[], text: 
 
 /**
  * Sends each thread the answers to its questions, in one message. First looks whether a question
- * changed: then nothing goes to its thread. While Switchboard is down the answers still go out.
+ * changed: then nothing goes to its thread. Only an explicit Send can use a stale list.
  */
 export async function sendAnswers(
   threads: ReadonlyArray<{
@@ -114,32 +146,49 @@ export async function sendAnswers(
   }>,
   /** Says it where the panel can't: it has no question of that thread left. */
   onMissing?: (message: string) => void,
+  mode: "manual" | "automatic" = "manual",
 ): Promise<void> {
   const { sending, picks } = useAnswers.getState();
   if (sending) return;
   // What the user sees now, before the list is read again.
   const seen = threads.flatMap(({ ref, send }) => {
     const key = threadKeyOf(ref);
-    const answers = readThreadQuestions(key).flatMap((question) => {
+    const shown = readThreadQuestions(key);
+    const answers = shown.flatMap((question) => {
       const answer = pickedAnswer(question, picks);
       return answer === null ? [] : [{ question, answer }];
     });
-    return answers.length === 0 ? [] : [{ key, send, answers, taken: takeQuestions(answers) }];
+    return answers.length === 0
+      ? []
+      : [{ key, send, shown, answers, taken: takeQuestions(answers) }];
   });
   if (seen.length === 0) return;
   const keys = seen.map(({ key }) => key);
   useAnswers.setState(({ problems }) => ({ sending: true, problems: without(problems, keys) }));
-  const setProblem = (key: string, problem: string) => {
-    if (readThreadQuestions(key).length === 0) onMissing?.(problem);
-    else useAnswers.setState(({ problems }) => ({ problems: { ...problems, [key]: problem } }));
-  };
   try {
     await readQuestionsNow();
-    for (const { key, send, answers, taken } of seen) {
+    for (const { key, send, shown, answers, taken } of seen) {
+      const setProblem = (message: string) => {
+        const revisions = new Map(answers.map(({ question }) => [question.id, question.revision]));
+        const problem = { message, revisions };
+        if (!readThreadQuestions(key).some((q) => problemFor(q, problem))) onMissing?.(message);
+        if (stillApplies(key, problem))
+          useAnswers.setState(({ problems }) => ({ problems: { ...problems, [key]: problem } }));
+      };
       if (!taken?.isCurrent()) {
         taken?.failed();
         const isSnoozed = answers.some(({ question }) => currentQuestion(question)?.snoozedUntil);
-        setProblem(key, isSnoozed ? SNOOZED : CHANGED);
+        setProblem(isSnoozed ? SNOOZED : CHANGED);
+        continue;
+      }
+      // A new question can arrive on the last read even when every pick is still valid.
+      if (mode === "automatic" && (!canSendOnPick() || readThreadQuestions(key) !== shown)) {
+        taken.failed();
+        setProblem(
+          readThreadQuestions(key) !== shown
+            ? "The questions changed. Press Send when ready."
+            : "Couldn’t check the questions. Press Send when ready.",
+        );
         continue;
       }
       const questions = answers.map(({ question }) => question);
@@ -149,7 +198,7 @@ export async function sendAnswers(
       );
       if (outcome !== "sent") {
         taken.failed();
-        setProblem(key, PROBLEMS[outcome]);
+        setProblem(PROBLEMS[outcome]);
         continue;
       }
       // Only now: a question closed without its message would be lost.

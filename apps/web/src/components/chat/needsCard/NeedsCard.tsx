@@ -2,6 +2,7 @@
 // Custom (tkstang/needs-card): the needs an agent's message closes with, as a card that gathers the
 // answers and sends them as one message. See the maintainer page needs-card.md.
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { allOptionsPicked } from "@tscode/shared/mobile-spaces/allOptionsPicked";
 import {
   type CardNeed,
   type NeedAnswer,
@@ -12,6 +13,7 @@ import { CornerUpLeftIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { create } from "zustand";
 
+import { canSendOnPick } from "~/needsYou/answers";
 import ChatMarkdown from "../../ChatMarkdown";
 import type { SendBoxState } from "../../home/overviewSend.logic";
 import { Button } from "../../ui/button";
@@ -37,18 +39,17 @@ const changeCard = (id: string, patch: Partial<CardState>) =>
   useCards.setState({ [id]: { ...readCard(id), ...patch } });
 
 function setAnswer(id: string, index: number, answer: NeedAnswer | null) {
-  const { answers, state } = readCard(id);
-  if (state === "sending") return;
+  const { answers, state, sent } = readCard(id);
+  if (state === "sending" || sent !== null) return;
   const rest = Object.fromEntries(Object.entries(answers).filter(([at]) => Number(at) !== index));
-  changeCard(id, {
-    answers: answer === null ? rest : { ...rest, [index]: answer },
-    // An unconfirmed one may have arrived, which a new pick doesn't change.
-    state: state === "failed" ? "idle" : state,
-  });
+  const next = answer === null ? rest : { ...rest, [index]: answer };
+  changeCard(id, { answers: next });
+  return next;
 }
 
 async function sendCard(id: string, text: string, reply: NeedsReply) {
-  if (readCard(id).state === "sending") return;
+  const { state, sent } = readCard(id);
+  if (state === "sending" || sent !== null) return;
   changeCard(id, { state: "sending" });
   const outcome = await reply.send(text).catch(() => "unknown" as const);
   changeCard(id, outcome === "sent" ? { state: "idle", sent: text } : { state: outcome });
@@ -150,13 +151,13 @@ export function NeedsCard(props: {
         choices={need.choices.map((choice) => ({ id: choice.reply, label: labelOf(choice) }))}
         picked={answer && "reply" in answer ? answer.reply : null}
         note={need.note}
-        onPick={(picked) =>
-          setAnswer(
-            id,
-            index,
-            answer && "reply" in answer && answer.reply === picked ? null : { reply: picked },
-          )
-        }
+        onPick={(picked) => {
+          const removed = answer && "reply" in answer && answer.reply === picked;
+          const next = setAnswer(id, index, removed ? null : { reply: picked });
+          if (!next || removed || !active || frozen || state !== "idle" || !canSendOnPick()) return;
+          if (edited !== null || !allOptionsPicked(needs, (_, at) => next[at])) return;
+          void sendCard(id, replyFor(needs, next), active);
+        }}
         typing={
           need.takesWords
             ? {
@@ -167,7 +168,7 @@ export function NeedsCard(props: {
             : null
         }
         quiet={active === null}
-        disabled={frozen}
+        disabled={frozen || state === "sending"}
       />
     );
   };
@@ -253,6 +254,9 @@ export function NeedsCard(props: {
                 </Button>
                 <Button
                   ref={sendRef}
+                  onKeyDown={(event) => {
+                    if (event.repeat && event.key === "Enter") event.preventDefault();
+                  }}
                   size="xs"
                   disabled={frozen || text === "" || state === "sending"}
                   onClick={() => void sendCard(id, text, active)}

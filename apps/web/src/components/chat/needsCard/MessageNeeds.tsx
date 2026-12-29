@@ -52,18 +52,19 @@ const setNeedsView = (key: string, view: NeedsView | undefined) =>
 // A fork has the message under the same ID, and a card of its own.
 const keyOf = (chat: Chat, message: Pick<Message, "id">) => `${chat.routeThreadKey}:${message.id}`;
 
-/** What is left of a message without its needs, or null while they count or can't be told apart. */
-function withoutNeeds(
+/** A quote can prevent hiding an old question. It must never make the question answerable again. */
+function replacedNeeds(
   chat: Chat,
   message: Message,
   status: string | undefined,
   /** The thread's open questions show above the message box, and say what counts now. */
   hasQuestions: boolean,
 ) {
-  if (!isFinished(message.streaming, status) || chat.newestNeedsId == null) return null;
-  if (chat.newestNeedsId === message.id && !hasQuestions) return null;
-  const around = aroundClosingNeeds(message.text);
-  return around === "unclear" ? null : around;
+  const replaced =
+    isFinished(message.streaming, status) &&
+    (hasQuestions || (chat.newestNeedsId != null && chat.newestNeedsId !== message.id));
+  const around = replaced ? aroundClosingNeeds(message.text) : null;
+  return { replaced, around: around === "unclear" ? null : around };
 }
 
 const useHasQuestions = (chat: Chat) =>
@@ -125,7 +126,7 @@ export function useMessageNeeds(
   hasActions: boolean,
 ): { readonly text: string; readonly footer: ReactNode } {
   const { text } = message;
-  const around = withoutNeeds(chat, message, status, useHasQuestions(chat));
+  const { replaced, around } = replacedNeeds(chat, message, status, useHasQuestions(chat));
   const key = keyOf(chat, message);
   const view = useNeedsViews((views) => views[key]);
   // Needs the user can see now stay until they are out of sight, or the text they read would jump.
@@ -177,7 +178,7 @@ export function useMessageNeeds(
             chat={chat}
             messageId={message.id}
             card={card}
-            replaced={around === null ? null : view === "shown" ? "shown" : "held"}
+            replaced={!replaced ? null : around === null || view === "shown" ? "shown" : "held"}
           />
         )}
         {around !== null && held && view !== "shown" ? (
@@ -237,7 +238,7 @@ export function ShowNeedsButton(props: {
 }) {
   const { chat, message } = props;
   const hasQuestions = useHasQuestions(chat);
-  return withoutNeeds(chat, message, props.status, hasQuestions) === null ? null : (
+  return replacedNeeds(chat, message, props.status, hasQuestions).around === null ? null : (
     <ShowNeeds chat={chat} message={message} />
   );
 }

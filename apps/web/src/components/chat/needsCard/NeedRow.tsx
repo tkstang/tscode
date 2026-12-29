@@ -133,7 +133,12 @@ export function NeedRow(props: {
               variant={picked === choice.id ? "default" : "outline"}
               aria-pressed={picked === choice.id}
               disabled={props.disabled}
-              onClick={() => props.onPick(choice.id)}
+              onKeyDown={(event) => {
+                if (event.repeat && event.key === "Enter") event.preventDefault();
+              }}
+              onClick={(event) => {
+                if (event.detail <= 1) props.onPick(choice.id);
+              }}
             >
               <span className="min-w-0 text-start wrap-anywhere">{choice.label}</span>
             </Button>

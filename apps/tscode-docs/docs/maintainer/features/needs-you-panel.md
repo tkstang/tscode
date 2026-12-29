@@ -26,19 +26,27 @@ conversations. T3 stays the only place where the answer is said.
   without an answer, and the arrows go back and forth. The choice is per device. A narrow window always shows one at a time, as the phone does.
 - **Open on a computer** and folded to one line on a narrow window (D7). Folding is remembered per thread on the
   device, also when only the threads under it need something. A new question changes the count and never unfolds the panel.
-- **Picks gather, and one Send sends them** (D8), as the user's own message, with each question quoted above its answer. The message box
-  and what is typed there stay as they are.
+- **On the Mac, the last pick sends immediately** (Thomas, dec_gxgapag7t3xc, updating D8). A click or keyboard pick must leave
+  every question in the list answered by an option, even for one question or in the one-at-a-time view. An open field, empty or
+  filled, leaves sending to **Send**. Closing an empty field and picking counts again. **Send** also works for partial answers.
+  Each thread gets one message with each question quoted above its answer. The message box stays as it is.
+  If the user switches threads during the last read, the message queues in the original thread.
+- **Only a fresh pick can send.** Reopening with picks, a failed or unconfirmed send, a snooze being saved or a stale list
+  leaves the picks for **Send**. The pick handler uses the same `allOptionsPicked` check as the [reply card](needs-card.md).
 - **A pencil opens the field for own words,** as on the card (dec_bqrbdi5t7453). At first each question had an open field, which Thomas found too much.
-- **Send takes every pick of the panel,** also those in the folded part for a lead's threads. The count beside it names those, so nothing goes out unseen.
+- **Folded questions under a lead don’t count toward completion.** If they hold answers, **Send** includes them and its count
+  names them. In that case the user must click **Send**, so a pick in the lead can’t silently answer another thread.
 - **First the message, then the close.** A question closed without its message would be lost, so a failed or unconfirmed message closes
   nothing. A failed close is tried again, also after a restart, and never sends the message again.
 - **The same answers to the same questions are one message to T3,** whatever window or repeat they come from: its ID is made from them, and
   T3 takes an ID once. T3 also keeps a refusal under its ID, so after one the next try gets the next ID. While one window sends, the
   questions are taken in the others, for five minutes at most.
 - **Right before a send the list is read once more.** When a question changed, closed or was snoozed meanwhile, nothing goes to its thread and the
-  panel says so. If the last question disappears, a toast says why the send stopped, failed or wasn't confirmed, even in a lead's thread.
+  panel says so. A warning lasts while Switchboard lists any question in that send at the same revision.
+  Snooze and Dismiss hide the warning with the question. Undo brings it back. If no affected question is visible
+  when the send stops, fails or goes unconfirmed, a toast says why, even in a lead's thread.
   A pick counts for one revision of its question only, so a changed question drops it. When Switchboard doesn't
-  answer that read, the answer still goes out.
+  answer that read, or another question appears in that thread, an automatic send stops. An explicit **Send** can use the last list.
 - **Dismiss closes a question without telling its thread.** It waits eight seconds, so that Undo can take it back.
 - **Snooze puts off one question across devices** (dec_pz6flczwf2jw, user decision). The thread itself stays awake so that
   **Needs you** lists what the user can act on now, including a new question in the same thread.
@@ -64,7 +72,7 @@ conversations. T3 stays the only place where the answer is said.
 
 Agent calls, not decided by Thomas: the eight seconds and the minute above; the order within the panel (what work waits on, then the
 quickest, then the oldest); a question without options offers Yes, Done or Looks good, as the card does; the full list is where several start; while one shows at a
-time, all of them take the room of the tallest, so the arrows stay under the pointer; after the last answer the focus goes to Send.
+time, all of them take the room of the tallest, so the arrows stay under the pointer; after the last answer the focus goes to Send if the picks need a manual send.
 
 ## How it works
 
@@ -119,6 +127,8 @@ On iPhone, the panel takes the [needs card](needs-card.md)’s place even when f
 in `apps/mobile/src/features/needs-you/QuestionBody.tsx`. The [Inbox pass](swipe-answers.md) shares those picks and uses the same sender.
 
 ### Where the phone differs from the Mac
+
+- **Send** still takes a tap after picking.
 
 - **An unconfirmed message stays separate.** Send leaves its picks out of the count and the next message.
   After checking the thread, **Send again** repeats the original group in order with the same ID.

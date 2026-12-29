@@ -71,6 +71,7 @@ function standIn(initial: ReadonlyArray<ReturnType<typeof question>>) {
     /** What it answers instead, such as 500 or 0 for no answer. */
     failReads: false,
     closeStatus: 200,
+    holdRead: undefined as Promise<void> | undefined,
     holdPost: undefined as Promise<void> | undefined,
     closes: [] as Array<{ id: string; revision: number; status: string; answer?: string }>,
     [Symbol.asyncDispose]: async () => {
@@ -87,6 +88,7 @@ function standIn(initial: ReadonlyArray<ReturnType<typeof question>>) {
     expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer made-up");
     if (init?.method !== "POST") {
       server.reads += 1;
+      await server.holdRead;
       if (server.failReads) throw new TypeError("Failed to fetch");
       return Response.json({ v: 1, questions: server.questions, closed: [] });
     }
@@ -147,12 +149,10 @@ it("answers go out as one quoted message, and only then close their questions, o
     .toBeInTheDocument();
 
   await inPanel(/^Monday Recommended When the shop is open\./).click();
-  await inPanel("Done").click();
-  await expect.element(page.getByText("2 of 2 answered")).toBeVisible();
-
-  // One changed since the last look: nothing goes out, and its pick is gone.
+  await expect.element(inPanel("Send")).toBeEnabled();
+  // The final pick checks again. One changed since the last look, so neither goes out.
   server.questions = [{ ...server.questions[0]!, revision: 2 }, server.questions[1]!];
-  await inPanel("Send").click();
+  await inPanel("Done").click();
   await expect.element(page.getByText(/A question changed or closed since/)).toBeVisible();
   await expect.element(page.getByText(/so your answer is gone/)).toBeVisible();
   expect(sent()).toEqual([]);
@@ -160,6 +160,7 @@ it("answers go out as one quoted message, and only then close their questions, o
   // Switchboard fails right after the message went out: it is told again, the thread is not.
   server.closeStatus = 500;
   await inPanel(/^Friday/).click();
+  await expect.element(page.getByText("2 of 2 answered")).toBeVisible();
   await inPanel("Send").click();
   await expect
     .poll(sent)
@@ -176,6 +177,66 @@ it("answers go out as one quoted message, and only then close their questions, o
   });
   expect(sent()).toHaveLength(1);
   expect(panel()).toBeNull();
+});
+
+it("sends the last pick once, skipping folded questions without picks", async () => {
+  const old = "Needs you: Approve · a few minutes\ncollect the order\n> Keep the receipt";
+  const indented = "- Next steps\n    Needs you: Do · a few minutes\n    sign in";
+  using _environment = installFakeEnvironment(
+    [
+      replying(threadWithHistory("both", 1), old),
+      replying(threadWithHistory("other", 1), indented),
+    ],
+    { acceptCommands: true },
+  );
+  useThreadNestingStore.setState({
+    placed: { [`${ENVIRONMENT_ID}:other`]: `${ENVIRONMENT_ID}:both` },
+  });
+  using _nesting = { [Symbol.dispose]: () => useThreadNestingStore.setState({ placed: {} }) };
+  await using server = standIn([
+    question("first", "both", { kind: "do" }),
+    question("third", "other", { kind: "do" }),
+  ]);
+  await page.viewport(1200, 900);
+  await using app = await openApp(`/${ENVIRONMENT_ID}/both`);
+  await expect.poll(panel).not.toBeNull();
+  // A quote keeps the old need visible, but the panel supersedes it even before the user writes.
+  await expect.element(page.getByText("Keep the receipt")).toBeVisible();
+  const oldCard = document.querySelector<HTMLElement>("[data-needs-card]")!;
+  expect(oldCard.innerText).toContain("collect the order");
+  expect(oldCard.querySelectorAll("[aria-pressed]")).toHaveLength(0);
+  // A new question on the last read leaves the affected pick for an explicit Send.
+  server.questions = [
+    ...server.questions,
+    question("second", "both", { options: [{ name: "Near" }] }),
+  ];
+  await inPanel("Done").click();
+  await expect.element(page.getByText("1 of 2 answered")).toBeVisible();
+  const problem = page.getByText(/Press Send when ready/);
+  await expect.element(problem).toBeVisible();
+  await inPanel("Near").click();
+  await expect.element(inPanel("Send")).toBeEnabled();
+  expect(sent()).toEqual([]);
+  // The same ID at a new revision is a new question. The unrelated pick stays.
+  server.questions = [{ ...server.questions[0]!, revision: 2 }, ...server.questions.slice(1)];
+  await readQuestionsNow();
+  await expect.element(problem).not.toBeInTheDocument();
+  await inPanel("Show one at a time").click();
+  using _view = { [Symbol.dispose]: () => setOneAtATime(false) };
+  const held = Promise.withResolvers<void>();
+  server.holdRead = held.promise;
+  try {
+    inPanel("Done").element().focus();
+    await userEvent.keyboard("{Enter}{Enter}");
+    app.router.history.push(`/${ENVIRONMENT_ID}/other`);
+    await expect.poll(() => panel()?.innerText).toContain("Question third?");
+    await expect.element(page.getByText("sign in", { exact: true })).toBeVisible();
+    expect(document.querySelector("[data-needs-card] [aria-pressed]")).toBeNull();
+  } finally {
+    held.resolve();
+  }
+  await expect.poll(() => server.closes.map(({ id }) => id).sort()).toEqual(["first", "second"]);
+  expect(sent()).toEqual([["both", "> Question first?\n\nDone\n\n> Question second?\n\nNear"]]);
 });
 
 it("a lead's thread shows what is under it, folded, and answers the thread that asked", async () => {
@@ -233,7 +294,7 @@ it("a lead's thread shows what is under it, folded, and answers the thread that 
   await inPanel("Needs you 1 in its threads").click();
   // Folded again, it stays so when the lead gets a question of its own.
   await inPanel("Fold the questions").click();
-  server.questions = [...server.questions, question("own", "lead")];
+  server.questions = [...server.questions, question("own", "lead", { kind: "do" })];
   lookAgain();
   await expect.poll(() => panel()!.innerText).toContain("Question own?");
   expect(panel()!.querySelectorAll("button")).toHaveLength(1);
@@ -244,9 +305,17 @@ it("a lead's thread shows what is under it, folded, and answers the thread that 
   // Folded, its answer still goes along, so the panel says so.
   await inPanel("1 more in its threads").click();
   await expect.element(page.getByText("1 answered in its threads")).toBeVisible();
+  await inPanel("Done").click();
+  await inPanel("Fold the questions").click();
+  await inPanel(/^Needs you/).click();
+  await expect.element(inPanel("Send")).toBeEnabled();
+  expect(sent()).toEqual([]);
   await inPanel("Send").click();
-  await expect.poll(sent).toEqual([["child", "> Question c?\n\nNear"]]);
-  await expect.poll(() => server.closes.map(({ id }) => id)).toEqual(["c"]);
+  await expect.poll(sent).toEqual([
+    ["lead", "> Question own?\n\nDone"],
+    ["child", "> Question c?\n\nNear"],
+  ]);
+  await expect.poll(() => server.closes.map(({ id }) => id)).toEqual(["own", "c"]);
 });
 
 it("keeps the last list while Switchboard doesn't answer, folds per thread, and dismisses with Undo", async () => {
@@ -285,7 +354,9 @@ it("keeps the last list while Switchboard doesn't answer, folds per thread, and 
   // In the user's own words, over what was picked.
   expect(panel()!.querySelector("input")).toBeNull();
   await inPanel("In your own words").first().click();
-  await userEvent.keyboard("Neither, wait");
+  await userEvent.keyboard("Neither, wait{Enter>5/}");
+  await expect.element(inPanel("Send")).toHaveFocus();
+  expect(sent()).toEqual([]);
   await inPanel("Send").click();
   const message = ["kept", "> Question k?\n\nNeither, wait"];
   await expect.poll(sent).toEqual([message]);
@@ -464,7 +535,18 @@ it("snoozes just the question, including its reply lines, until Undo or Wake", a
       ?.getAttribute("data-thread-item");
   const inbox = (name: string | RegExp) => page.getByRole("button", { name, exact: true });
   await expect.poll(listed).toBe(`${ENVIRONMENT_ID}:days`);
+  // A failed last read leaves the pick for Send. A later successful read must not send it.
+  server.failReads = true;
   await inPanel("Monday").click();
+  await expect.element(page.getByText(/^From \d/)).toBeVisible();
+  await expect.element(page.getByText(/Press Send when ready/)).toBeVisible();
+  await expect.element(inPanel("Send")).toBeEnabled();
+  server.failReads = false;
+  await readQuestionsNow();
+  await inPanel("Fold the questions").click();
+  await inPanel(/^Needs you/).click();
+  await expect.element(inPanel("Send")).toBeEnabled();
+  expect(sent()).toEqual([]);
   const snooze = async () => {
     await inPanel("Snooze D1").click();
     await page.getByRole("menuitem", { name: /^Tomorrow/ }).click();
@@ -472,7 +554,9 @@ it("snoozes just the question, including its reply lines, until Undo or Wake", a
   };
   await snooze();
   await expect.poll(() => server.closes.at(-1)?.status).toBe("snoozed");
+  await expect.element(page.getByText(/Press Send when ready/)).not.toBeInTheDocument();
   await inbox("Undo").click();
+  await expect.element(page.getByText(/Press Send when ready/)).toBeVisible();
   await expect.element(inPanel("Send")).toBeDisabled();
   await expect.poll(() => server.closes.at(-1)?.status).toBe("open");
   await snooze();
@@ -563,10 +647,10 @@ it("keeps the question and its pick until Switchboard confirms a snooze", async 
   await page.viewport(1200, 900);
   await using _app = await openApp(`/${ENVIRONMENT_ID}/busy`);
   await expect.poll(panel).not.toBeNull();
-  await inPanel("Done").click();
   await inPanel("Snooze this question").click();
   await page.getByRole("menuitem", { name: /^Tomorrow/ }).click();
   await expect.element(inPanel("Snooze this question")).toBeDisabled();
+  await inPanel("Done").click();
   await expect.element(inPanel("Send")).toBeDisabled();
   // A second snooze can't start behind the first, also not in a panel that was folded meanwhile.
   await inPanel("Fold the questions").click();
@@ -591,9 +675,9 @@ it("says that a send wasn’t confirmed also when its question is gone by then",
   await page.viewport(1200, 900);
   await using _app = await openApp(`/${ENVIRONMENT_ID}/left`);
   await expect.poll(panel).not.toBeNull();
-  await inPanel("Done").click();
-  await inPanel("Send").click();
-  await expect.poll(sent).toHaveLength(1);
+  await inPanel("Done").dblClick();
+  await expect.poll(sent).toEqual([["left", "> Question q?\n\nDone"]]);
+  await expect.element(inPanel("Done")).toHaveAttribute("aria-pressed", "true");
   server.questions = [];
   await readQuestionsNow();
   await expect.poll(panel).toBeNull();
@@ -617,9 +701,8 @@ it.each(["own", "child"])(
     await using _app = await openApp(`/${ENVIRONMENT_ID}/own`);
     await expect.poll(panel).not.toBeNull();
     if (which === "child") await inPanel(/^Needs you/).click();
-    await inPanel("Done").click();
     server.questions = [question("q", which, { kind: "do", snoozedUntil: "2099-02-01T09:00:00Z" })];
-    await inPanel("Send").click();
+    await inPanel("Done").click();
     if (which === "child") await expect.poll(panel).toBeNull();
     else await expect.element(inPanel(/^1 snoozed/)).toBeVisible();
     await expect.element(page.getByText(/A question was snoozed/)).toBeVisible();
