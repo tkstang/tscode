@@ -32,6 +32,22 @@ const ACT_STATES: Record<ActView["state"], string> = {
 const SETTINGS_HINT = "Check Settings › Voice mode.";
 const UNAVAILABLE: Record<VoiceUnavailableCode, { title: string; body: string; settings?: true }> =
   {
+    "voice-only-busy": {
+      title: "Voice only is busy",
+      body: "Another call is starting. Try again in a moment.",
+    },
+    "voice-only-missing": {
+      title: "Voice only isn't available here yet",
+      body: "This Switchboard doesn't have voice only yet. Full voice still works.",
+    },
+    "voice-only-unavailable": {
+      title: "Couldn't start voice only",
+      body: "Voice only couldn't be set up on the ChatGPT plan. Full voice still works.",
+    },
+    "voice-audio-failed": {
+      title: "Couldn't open voice audio",
+      body: "The microphone or playback didn't start. Check the microphone in Settings › Voice and try again.",
+    },
     "voice-not-configured": {
       title: "Voice mode isn't set up",
       body: "Add the key endpoint and the voice token in Settings › Voice mode.",
@@ -44,7 +60,7 @@ const UNAVAILABLE: Record<VoiceUnavailableCode, { title: string; body: string; s
     },
     "voice-daily-limit": {
       title: "Today's voice limit is reached",
-      body: "The key endpoint has issued today's sessions. Try again tomorrow.",
+      body: "You've used today's voice sessions. Try again tomorrow.",
     },
     "voice-key-missing": {
       title: "No OpenAI key for voice",
@@ -61,7 +77,7 @@ const UNAVAILABLE: Record<VoiceUnavailableCode, { title: string; body: string; s
     },
     "voice-endpoint-refused": {
       title: "The key endpoint refused the request",
-      body: `The endpoint answered but wouldn't issue a key. ${SETTINGS_HINT}`,
+      body: `The endpoint answered but wouldn't start a voice session. ${SETTINGS_HINT}`,
       settings: true,
     },
     "voice-socket-failed": {
@@ -106,10 +122,7 @@ export function VoiceModePanel() {
       ? endedAfterSeconds
       : Math.max(0, Math.floor((now - Date.parse(state.startedAt)) / 1000));
   const notice = audioFailed
-    ? {
-        title: "Couldn't open voice audio",
-        body: "The microphone or playback didn't start. Check the microphone in Settings › Voice and try again.",
-      }
+    ? UNAVAILABLE["voice-audio-failed"]
     : state.code === undefined
       ? { title: "Couldn't start voice", body: "Voice didn't start." }
       : UNAVAILABLE[state.code];

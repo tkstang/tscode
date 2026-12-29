@@ -1638,3 +1638,80 @@ it("copies only this conversation, with what was answered", async () => {
   h.say("u2", "Hello.");
   expect(h.mode.transcript()).toBe("You: Hello.");
 });
+
+describe("switching voice on the Mac", () => {
+  it("waits for a second tap, never starting full voice on a double or reopening after End", async () => {
+    const voiceOnly = vi.fn(() => ({ stop: vi.fn(), mute: vi.fn() }));
+    const h = setup({ voiceOnly });
+    h.mode.tap();
+    await vi.advanceTimersByTimeAsync(299);
+    expect(h.mode.running()).toBe(false);
+    h.mode.tap();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(voiceOnly).toHaveBeenCalledOnce();
+    expect(h.wire).toEqual([]);
+    h.mode.tap();
+    h.mode.stop("escape");
+    await vi.advanceTimersByTimeAsync(300);
+    expect(h.mode.running()).toBe(false);
+
+    h.mode.tap(RELEASE);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(h.wire[0]?.type).toBe("session.update");
+    expect(h.mode.view().about?.title).toBe(RELEASE.title);
+    h.mode.tap();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(h.mode.running()).toBe(false);
+  });
+
+  it("passes only masked notes and requires a fresh spoken turn before acting", async () => {
+    const talks = talkStore();
+    const h = setup(
+      {
+        talks,
+        openThread: () => RELEASE,
+        voiceOnly: ({ caption, note }) => {
+          void note.then((text) => notes.push(text));
+          caption({ role: "user", text: "Send it. token=private", id: "u", final: true });
+          return { stop: vi.fn(), mute: vi.fn() };
+        },
+      },
+      {
+        read: async () => ({
+          ...SAID,
+          messages: [
+            { ...SAID.messages[0]!, text: "x".repeat(5_000) + " final line password=private" },
+          ],
+        }),
+      },
+    );
+    const notes: string[] = [];
+    h.mode.tap();
+    h.mode.tap();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(h.wire).toEqual([]);
+    expect(notes[0]).toContain("Release notes");
+    expect(notes[0]).toContain("final line");
+    expect(notes[0]).not.toContain("private");
+    expect(notes[0]!.length).toBeLessThanOrEqual(3_000);
+    expect(await talks.load()).toMatchObject({ talks: [{ thread: "studio:release" }] });
+    h.mode.switchMode();
+    await vi.advanceTimersByTimeAsync(0);
+    h.emit({ type: "session.updated", session: {} });
+    h.emit({ type: "response.created", response: { id: "greeting" } });
+    expect(h.notes()).toHaveLength(1);
+    expect(h.notes()[0]).toContain("Send it");
+    expect(h.notes()[0]).not.toContain("private");
+    expect(await h.call("greeting", "take_action", GO)).toMatchObject({ error: "not-asked" });
+    expect(h.sent).toEqual([]);
+    h.finish("greeting");
+    await vi.advanceTimersByTimeAsync(1_000);
+    h.say("again", "Send that now.");
+    await h.call("r-again", "take_action", GO);
+    expect(h.sent).toHaveLength(1);
+    h.mode.tap();
+    h.mode.tap();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(notes[1]).toContain("Send that now.");
+  });
+});

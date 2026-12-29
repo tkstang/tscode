@@ -1,4 +1,4 @@
-// oxlint-disable effecttsgo/global-date -- voice runs outside Effect
+// oxlint-disable effecttsgo/global-date, effecttsgo/global-timers -- voice runs outside Effect
 /* oxlint-disable t3code/no-untranslated-copy -- the model's notes and Thomas's English-only panel */
 // Custom (tkstang/voice): the client's one voice session, its audio and what the panel shows. Each
 // client passes its own audio, state and commands. See fork/features/voice.md.
@@ -21,6 +21,7 @@ import {
   type VoiceKeyResult,
   type VoicePlayed,
   type VoiceStateView,
+  type VoiceSessionOptions,
   type VoiceTools,
 } from "./session.logic.ts";
 import {
@@ -30,6 +31,12 @@ import {
   type SkillWatch,
 } from "./skillResults.logic.ts";
 import { VoiceTalks, type VoiceTalkStore } from "./talks.logic.ts";
+import {
+  switchNote,
+  voiceOnlyNote,
+  type VoiceOnlyCall,
+  type VoiceOnlyOptions,
+} from "./voiceOnly.logic.ts";
 import { createToolHost } from "./toolHost.logic.ts";
 import {
   machineConnected,
@@ -53,6 +60,7 @@ const FEEDBACK_TEXT_MAX = 4_000;
 const FEEDBACK_TRANSCRIPT_MAX = 40_000;
 
 export interface VoiceModeView {
+  readonly voiceOnly?: boolean;
   readonly state: VoiceStateView;
   readonly captions: readonly VoiceCaption[];
   /** The microphone or playback failed to open. */
@@ -102,6 +110,7 @@ export interface VoiceAudioOptions {
 
 /** What a client provides. */
 export interface VoiceModePlatform {
+  readonly voiceOnly?: (options: VoiceOnlyOptions) => VoiceOnlyCall;
   /** The one clock capture times, played reports and the session share. */
   readonly now: () => number;
   readonly connect: ConnectRealtime;
@@ -411,7 +420,14 @@ export function createVoiceMode(platform: VoiceModePlatform) {
   /** Why acts were refused in this conversation, for a copied transcript. */
   let refusals: string[] = [];
 
-  const session = new VoiceSession({
+  let onlyCall: VoiceOnlyCall | undefined;
+  let tapTimer: ReturnType<typeof setTimeout> | undefined;
+  function cancelTap() {
+    clearTimeout(tapTimer);
+    tapTimer = undefined;
+  }
+
+  const sessionOptions: VoiceSessionOptions = {
     observe: (event) => {
       if (event.type === "tool" && event.name === "take_action" && event.code !== undefined)
         refusals.push(event.code);
@@ -441,7 +457,7 @@ export function createVoiceMode(platform: VoiceModePlatform) {
         return true;
       } catch (error) {
         // A refused permission is a denial; anything else is an audio failure.
-        audioFailed = !platform.microphoneDenied(error);
+        if (abort === controller) audioFailed = !platform.microphoneDenied(error);
         return false;
       }
     },
@@ -449,6 +465,8 @@ export function createVoiceMode(platform: VoiceModePlatform) {
       state: (state) => {
         const terminal = !voiceActive(state) && state.state !== "connecting";
         if (terminal) {
+          cancelTap();
+          onlyCall = undefined;
           releaseAudio();
           sessionOwner = undefined;
           clearWatches();
@@ -475,10 +493,60 @@ export function createVoiceMode(platform: VoiceModePlatform) {
       output: (output) => audio?.play(output.id, output.audio),
       flush: () => audio?.flush(),
     },
-  });
+  };
+  const session = new VoiceSession(sessionOptions);
 
   const voiceModeRunning = (): boolean =>
     voiceActive(view.state) || view.state.state === "connecting";
+
+  function begin(
+    thread: VoiceModeThread | undefined,
+    only: boolean,
+    previous?: string,
+    muted = false,
+  ) {
+    if (voiceModeRunning()) return;
+    cancelTap();
+    audioFailed = false;
+    if (only && !thread) {
+      const open = platform.openThread?.();
+      if (open && typeof open !== "string") {
+        const key = threadItemKey(open.environmentId, open.threadId);
+        thread = { ...open, title: titleOf(key) ?? "Untitled thread" };
+      }
+    }
+    startThread = thread;
+    shownSelection = 0;
+    const about = thread && {
+      key: threadItemKey(thread.environmentId, thread.threadId),
+      title: thread.title,
+    };
+    talks.begin(about);
+    refusals = [];
+    replace({
+      ...CLOSED,
+      acts: view.acts,
+      open: true,
+      voiceOnly: only,
+      everything: !only && thread === undefined,
+      state: { state: "connecting", muted },
+      ...(about && { about }),
+    });
+    if (only && platform.voiceOnly) {
+      copyOwner = {};
+      onlyCall = platform.voiceOnly({
+        ...(thread && { title: field("title", thread.title) }),
+        note: voiceOnlyNote(voiceModeReads.read, thread, previous),
+        muted,
+        caption: sessionOptions.sink.caption,
+        state: sessionOptions.sink.state,
+      });
+      return;
+    }
+    void outbox?.sendKept();
+    void session.start(previous);
+    if (muted) session.mute(true);
+  }
 
   const mode = {
     view: () => view,
@@ -492,32 +560,34 @@ export function createVoiceMode(platform: VoiceModePlatform) {
     setListed(next: ReadonlySet<string> | undefined): void {
       listed = next;
     },
-    /** Starts a session about everything, or about one thread (V7). */
+    canSwitch: platform.voiceOnly !== undefined,
     start(thread?: VoiceModeThread): void {
-      if (voiceModeRunning()) return;
-      audioFailed = false;
-      startThread = thread;
-      shownSelection = 0;
-      const about = thread && {
-        key: threadItemKey(thread.environmentId, thread.threadId),
-        title: thread.title,
-      };
-      talks.begin(about);
-      refusals = [];
-      void outbox?.sendKept();
-      replace({
-        ...CLOSED,
-        acts: view.acts,
-        open: true,
-        everything: thread === undefined,
-        state: { state: "connecting", muted: false },
-        ...(about && { about }),
-      });
-      void session.start();
+      begin(thread, false);
     },
-    /** Starts again with the last session's scope. */
     restart(): void {
-      mode.start(startThread);
+      begin(startThread, view.voiceOnly === true);
+    },
+    tap(thread?: VoiceModeThread): void {
+      const single = () => {
+        if (voiceModeRunning()) mode.stop();
+        else mode.start(thread);
+      };
+      if (!platform.voiceOnly) return single();
+      if (tapTimer !== undefined) {
+        cancelTap();
+        if (voiceModeRunning()) mode.switchMode();
+        else begin(thread, true);
+        return;
+      }
+      tapTimer = setTimeout(single, 300);
+    },
+    switchMode(): void {
+      if (!platform.voiceOnly || !voiceModeRunning()) return;
+      const only = !view.voiceOnly;
+      const muted = view.state.muted;
+      const thread = startThread;
+      mode.stop();
+      begin(thread, only, switchNote(talks.transcript()), muted);
     },
     /** Where a thread voice names opens; the main window's router registers it. */
     setNavigator(next: typeof navigate): () => void {
@@ -527,7 +597,12 @@ export function createVoiceMode(platform: VoiceModePlatform) {
       };
     },
     stop(reason: VoiceEndReason = "button"): void {
-      session.stop(reason);
+      cancelTap();
+      if (!onlyCall) session.stop(reason);
+      else {
+        onlyCall.stop();
+        sessionOptions.sink.state({ state: "idle", muted: false, ended: reason });
+      }
     },
     toggle(): void {
       if (voiceModeRunning()) mode.stop("button");
@@ -535,6 +610,7 @@ export function createVoiceMode(platform: VoiceModePlatform) {
     },
     mute(): void {
       const next = !view.state.muted;
+      if (onlyCall) return onlyCall.mute(next);
       // Close the page's frame gate at once, before the session publishes its state.
       audio?.mute(next);
       session.mute(next);
