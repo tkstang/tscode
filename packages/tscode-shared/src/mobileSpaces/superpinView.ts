@@ -1,4 +1,5 @@
 // custom: membership is independent of where, or whether, a row can nest (tkstang/superpin)
+import { effectiveParent } from "./threadNests.ts";
 import { threadRoots } from "../threadRoots.ts";
 
 interface Thread {
@@ -33,17 +34,21 @@ export function superpinThreads(input: {
   const result = threadRoots(
     children,
     (key) => (members.has(key) ? key : undefined),
-    (key) => {
-      const place = placed?.[key];
-      if (place !== undefined && threadByKey.get(place)?.archivedAt === null) return place;
-      if (detached?.has(key)) return null;
-      const thread = threadByKey.get(key);
-      const delegated = thread?.delegatedFrom;
-      if (delegated) return `${delegated.environmentId}:${delegated.threadId}`;
-      // Known links can cross a settled ancestor. Never ask a server about one.
-      const link = launchLink(key);
-      return link === undefined && !open(thread) ? null : link;
-    },
+    (key) =>
+      effectiveParent(
+        key,
+        placed,
+        detached,
+        (parent) => threadByKey.get(parent)?.archivedAt === null,
+        (key) => {
+          const thread = threadByKey.get(key);
+          const delegated = thread?.delegatedFrom;
+          if (delegated) return `${delegated.environmentId}:${delegated.threadId}`;
+          // Known links can cross a settled ancestor. Never ask a server about one.
+          const link = launchLink(key);
+          return link === undefined && !open(thread) ? null : link;
+        },
+      ),
   );
   for (const key of result.roots.keys()) members.add(key);
   return { members, unknown: result.unknown };

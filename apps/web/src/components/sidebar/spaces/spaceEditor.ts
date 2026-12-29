@@ -40,6 +40,7 @@ import {
   storedSuperpins,
   useSuperpins,
 } from "../superpin/superpinStore";
+import { startNestSync } from "../nesting/threadNestSync";
 import { sanitizeSidebarSpacesState } from "./sidebarSpaces.logic";
 import {
   adoptFollowedSpaces,
@@ -775,10 +776,12 @@ export function restartSpaceEditing() {
 
   const lifetime = new AbortController();
   const { signal } = lifetime;
+  const syncNests = startNestSync(signal, null);
   let last: Promise<void> = Promise.resolve();
   let waiting: Promise<void> | null = null;
   // One round runs and one can wait behind it. A choice always gets a round of its own.
   sync = (options = {}) => {
+    syncNests();
     const { choice = null, quiet = false } = options;
     if (waiting && !choice) return waiting;
     const next = last.then(async () => {

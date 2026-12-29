@@ -25,6 +25,7 @@ import {
   readThreadContextDragGhost,
   THREAD_CONTEXT_DROP_EVENT,
 } from "../../chat/threadContextDrag";
+import { useSpaceFollow } from "../spaces/spaceFollow";
 import { setSidebarSort } from "../sort/sidebarSortStore";
 import { useSuperpins } from "../superpin/superpinStore";
 import { useThreadNestingStore } from "./threadNestingStore";
@@ -526,6 +527,36 @@ it("Nest under… in the menu finds a thread by name, and offers a pinned one th
   );
   expect(dispatchedCommands().at(-1)).toMatchObject({ orderKey: "a5" });
   expect(savedPlaces()).toEqual({});
+});
+
+it("lists both ends of a circular placement and refuses an earlier Undo after switching to Follow", async () => {
+  localStorage.clear();
+  const key = (id: string) => ENVIRONMENT_ID + ":" + id;
+  using _nesting = freshNesting();
+  useThreadNestingStore.setState({
+    placed: { [key("one")]: key("two"), [key("two")]: key("one") },
+  });
+  using _environment = installFakeEnvironment(
+    ["open", "one", "two"].map((id) => threadWithHistory(id, 1)),
+    { acceptCommands: true },
+  );
+  await page.viewport(1400, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/open`);
+  await vi.waitFor(() => {
+    expect(rowOf("one")).toBeTruthy();
+    expect(rowOf("two")).toBeTruthy();
+  });
+  await userEvent.click(rowOf("one"), { button: "right" });
+  await page.getByRole("menuitem", { name: "Organize" }).click();
+  await page.getByRole("menuitem", { name: /Detach from/ }).click();
+  try {
+    useSpaceFollow.setState({ following: true });
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect.element(page.getByText("This Mac only follows")).toBeVisible();
+    expect(useThreadNestingStore.getState().detached).toEqual([key("one")]);
+  } finally {
+    useSpaceFollow.setState({ following: false });
+  }
 });
 
 it("a drag in the Inbox says that nothing moves there, also with the message box in focus", async () => {

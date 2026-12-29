@@ -16,6 +16,9 @@ A following Mac only reads the shared copy. An online phone with the write token
 [edit the shared documents](mobile-spaces.md#changes-from-the-phone). The editor takes those changes just as it
 takes another Mac's edits.
 
+[Thread nests](thread-nesting.md) share the same settings and refresh times. They merge separately, even
+while a Spaces question is open. Keep them out of the editing record so older builds can still read it.
+
 ## What to preserve
 
 **Deciding**

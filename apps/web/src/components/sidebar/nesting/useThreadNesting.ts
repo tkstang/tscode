@@ -1,6 +1,7 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { effectiveParent } from "@tscode/shared/mobile-spaces/threadNests";
 import { useEffect, useState } from "react";
 
 import { isAwayRow, threadKeyOfRow } from "../superpin/superpinRows.logic";
@@ -71,13 +72,14 @@ export function useThreadNesting(input: {
           thread.archivedAt === null && places.has(keyOf(thread)) ? [keyOf(thread)] : [],
         ),
   );
-  const placeOf = (key: string) => {
-    const place = enabled ? placed[key] : undefined;
-    return place !== undefined && present.has(place) ? place : undefined;
-  };
   const startedBy = (key: string) =>
-    placeOf(key) ??
-    (detached.has(key) ? null : ((links as Readonly<Record<string, string | null>>)[key] ?? null));
+    effectiveParent(
+      key,
+      placed,
+      detached,
+      (parent) => present.has(parent),
+      (child) => (links as Readonly<Record<string, string | null>>)[child] ?? null,
+    );
   const awayKeys = new Set(input.away.map(keyOf));
   const nesting = nestThreads<Thread>({
     sections: [input.pinned, input.active, input.superpins.hosts],

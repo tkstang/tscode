@@ -188,9 +188,9 @@ export interface NestingSettings {
   readonly enabled: boolean;
   /** Threads whose nested ones show. The rest are folded. */
   readonly unfolded: readonly string[];
-  /** Nested threads the user lists on their own on this device. */
+  /** Nested threads the user lists on their own. */
   readonly detached: readonly string[];
-  /** Threads the user put under another on this device, by key. This wins over who started them. */
+  /** Threads the user put under another, by key. This wins over who started them. */
   readonly placed: Readonly<Record<string, string>>;
 }
 

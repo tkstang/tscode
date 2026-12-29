@@ -4,7 +4,7 @@ Run one Node 24 process per file from a checkout with workspace dependencies ins
 nothing guards against it when their ports differ, and they would overwrite each other's changes.
 Set these environment variables privately before launching.
 
-- `SPACES_FILE` is an absolute file path in an existing private directory outside the checkout. Group links and superpins are kept beside it, in `spaces.groups.json` and `spaces.superpins.json` for `spaces.json`.
+- `SPACES_FILE` is an absolute file path in an existing private directory outside the checkout. For `spaces.json`, the companions are `spaces.groups.json`, `spaces.superpins.json` and `spaces.nests.json` in that directory.
 - `SPACES_READ_TOKEN` and `SPACES_WRITE_TOKEN` are distinct, fixed secrets. Generate each independently with `openssl rand -hex 32` and store them securely.
 - `SPACES_ORIGINS` is a comma-separated list of exact browser origins (scheme, host and optional port, no trailing slash). Include `t3code://app` for the packaged desktop app. The desktop shell can strip its Origin header, so this also allows Chromium to accept the reply in that window. By default only requests without an Origin header are accepted.
 - `SPACES_PORT` defaults to 8787. The listener binds only to 127.0.0.1. Use private HTTPS for remote access and keep authorization headers out of logs.
@@ -18,6 +18,12 @@ The phone uses either token for `GET /spaces` (200 JSON, or 404 before the first
 With the write token it can also change membership using a versioned `PUT /spaces`. The read token can never write.
 `/groups` works the same way for which thread group sits inside which: `{"version":1,"outer":{"<inner>":"<outer>"}}`, and `/superpins` for
 superpinned threads in order: `{"version":1,"threadKeys":["<environment>:<thread>"]}`.
+`/nests` stores up to 2,000 scoped children within 1 MiB.
+`{"version":1,"entries":{"a:child":{"choice":"b:parent","at":0,"by":"device"}}}`.
+A choice is a scoped parent, `detached` or `cleared`. The later millisecond timestamp wins per child,
+then the greater device id. A clear stays to prevent an older choice from returning.
+Authenticated `GET /spaces` advertises support with `Spaces-Nests: 1`, even on 404.
+
 Browser preflight uses `OPTIONS /spaces` without a token.
 
 ## Without a checkout
@@ -36,7 +42,7 @@ Then use `server.mjs` and `restore.mjs` wherever this page names the `.ts` files
 
 ## Versions
 
-Each of the three documents has a version of its own, so an app can make sure it doesn't overwrite a change it
+Each document has a version of its own, so an app can make sure it doesn't overwrite a change it
 hasn't seen. The app sends these headers while **Edit** is chosen in Settings › Spaces. Apps that don't know them keep working, and the JSON is the same.
 
 | Request | Headers                                                                                                       | Answer                                                                                                                                                                                                                                                                                                                                                            |
@@ -51,18 +57,21 @@ Every accepted `PUT` makes a new version, also with the content that is already 
 again shuts out the first request if it is still under way. The same content takes no place among the older copies.
 
 **Require versions** by creating an empty file `spaces.versions-required` beside `spaces.json`. Remove it to make them
-optional again. It counts for all three documents, from the next request on, without a restart.
+optional again. It counts for all four documents, from the next request on, without a restart.
 
 ## Files
 
-For `spaces.json`, and in the same way for `spaces.groups.json` and `spaces.superpins.json`:
+For `spaces.json`, and in the same way for `spaces.groups.json`, `spaces.superpins.json` and `spaces.nests.json`:
 
 - `spaces.json` is the document, in the same form as before versions.
 - `spaces.versions.json` holds its version, a hash of the document it belongs to and the accepted sends. If it is missing,
   malformed or doesn't fit the document, the service gives the document a new version and forgets the sends. Don't edit it.
 - `spaces.history/` holds the current copy and the 50 before it. The highest number is normally the current one.
 
-**To put an older copy back,** keep the service running and name the copy. The command uses the same environment variables
+**Thread nests have history but no restore command.** Devices would merge their newer entries back in.
+Reapply the desired choices in Edit.
+
+**To put an older copy of Spaces, groups or superpins back,** keep the service running and name the copy. The command uses the same environment variables
 as the service. If they are in a private file, let Node read it, so that no token is printed or on the command line:
 
 ```sh
@@ -89,8 +98,21 @@ mv spaces.json.new spaces.json
 A write without a version still replaces a damaged document while versions are optional. If a document is deleted, its
 version and sends are gone too.
 
-**Never start an older version of this service once an app edits with versions.** It ignores them and would replace
+**Never return to a service without version checks once an app edits with versions.** It would replace
 a newer change. While only one publisher writes, and without versions, going back is safe.
+
+## Updating for thread nests
+
+Update the service first, keeping its files and required versions. Check that an authenticated
+`GET /spaces` returns `Spaces-Nests: 1` before updating the Macs in either order. Without the
+header, nests stay local. Choose **Edit** on both Macs to combine their existing nests. If they
+disagree about a child on first import, the greater device ID wins.
+
+You can roll back the Macs and the version-aware service in either order without choosing **Off**.
+Keep the nest files. Rolling back keeps the latest local copy. It cannot restore the nests from before the update.
+An older Mac build stops sharing nests. When you upgrade again, additions and moves from that build
+count as edits made now because it saved no timestamps. They can replace newer choices for the same
+threads on the other Mac. Missing entries are ignored because the old build trims its lists to 500.
 
 ## Test
 

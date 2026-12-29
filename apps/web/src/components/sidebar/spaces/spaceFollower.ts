@@ -2,6 +2,7 @@ import type { ProjectGroupingSettings } from "@t3tools/client-runtime/state/proj
 import * as Equal from "effect/Equal";
 import { useEffect } from "react";
 
+import { startNestSync } from "../nesting/threadNestSync";
 import {
   ensureClientSettingsHydrated,
   getClientSettings,
@@ -71,9 +72,11 @@ export function restartFollowing() {
 
   const lifetime = new AbortController();
   const { signal } = lifetime;
+  const syncNests = startNestSync(signal, started);
   let running: Promise<void> | null = null;
 
   async function refresh() {
+    syncNests();
     try {
       if (!isClientSettingsHydrated()) {
         status("waiting");

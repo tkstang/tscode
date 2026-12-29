@@ -10,7 +10,7 @@ import { useLaunchLinksStore } from "./launchLinks";
 import { openNestDialog } from "./NestDialogs";
 import {
   placeThreadUnder,
-  removeNestPlace,
+  refuseNestEdit,
   restoreNestPlace,
   setThreadDetached,
   useThreadNestingStore,
@@ -18,32 +18,8 @@ import {
 
 type NestActionId = "detach-thread" | "nest-thread" | "nest-under";
 
-/**
- * Going back under a thread can close a circle, where neither would list under the other. The later
- * wish wins: the newest other place in it ends, or without one, the thread that started from here
- * lists by itself.
- */
-function endCircle(key: string) {
-  const { links } = useLaunchLinksStore.getState();
-  for (;;) {
-    const { placed, detached } = useThreadNestingStore.getState();
-    const above = (child: string) =>
-      placed[child] ?? (detached.includes(child) ? null : (links[child] ?? null));
-    const others: string[] = [];
-    let next = above(key);
-    for (; next !== null && next !== key && !others.includes(next); next = above(next)) {
-      others.push(next);
-    }
-    const last = others.at(-1);
-    if (next !== key || last === undefined) return;
-    const newest = Object.keys(placed).findLast((child) => others.includes(child));
-    if (newest === undefined) setThreadDetached(last, true);
-    else removeNestPlace(newest);
-  }
-}
 function putBack(key: string, before: Parameters<typeof restoreNestPlace>[1]) {
-  restoreNestPlace(key, before);
-  endCircle(key);
+  return restoreNestPlace(key, before, useLaunchLinksStore.getState().links);
 }
 
 const titleOf = (key: string) => {
@@ -56,11 +32,11 @@ const titleOf = (key: string) => {
 /** Lists a nested thread by itself, with Undo. */
 export function detachThread(key: string, title: string) {
   const before = useThreadNestingStore.getState();
-  setThreadDetached(key, true);
+  if (!setThreadDetached(key, true)) return;
   const toast = toastManager.add({
     type: "success",
     title: "Detached",
-    description: `${title} lists by itself on this device.`,
+    description: `${title} lists by itself.`,
     actionProps: {
       children: "Undo",
       onClick: () => {
@@ -92,10 +68,13 @@ async function nestOne(
   const parentRef = parseScopedThreadKey(parentKey);
   const thread = ref && readThreadShell(ref);
   const parent = parentRef && readThreadShell(parentRef);
-  if (!ref || !thread || !parent) return null;
+  if (!ref || !thread || !parent || refuseNestEdit()) return null;
   if (pin && !(await pin.remove(ref))) return null;
   const before = useThreadNestingStore.getState();
-  placeThreadUnder(key, parentKey);
+  if (!placeThreadUnder(key, parentKey)) {
+    await pin?.restore(ref);
+    return null;
+  }
   const [from, to] = [thread.group ?? null, parent.group ?? null];
   const moves = from?.id !== to?.id;
   if (moves && !(await setGroup(ref, { from, to }))) {
@@ -105,7 +84,7 @@ async function nestOne(
     return null;
   }
   return () => {
-    putBack(key, before);
+    if (!putBack(key, before)) return;
     void (async () => {
       if (!moves || (await setGroup(ref, { from: to, to: from }))) await pin?.restore(ref);
     })();
@@ -230,8 +209,7 @@ export function threadNestActions(thread: {
         return true;
       }
       if (id === "nest-thread") {
-        setThreadDetached(thread.key, false);
-        endCircle(thread.key);
+        setThreadDetached(thread.key, false, useLaunchLinksStore.getState().links);
         return true;
       }
       if (id !== "detach-thread") return false;

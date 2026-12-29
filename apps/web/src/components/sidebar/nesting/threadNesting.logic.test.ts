@@ -2,7 +2,8 @@ import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environ
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { partitionThreadList } from "@t3tools/client-runtime/state/thread-list";
 import { ThreadId } from "@t3tools/contracts/baseSchemas";
-import { describe, expect, it } from "vite-plus/test";
+import { createMemoryStorage } from "~/lib/storage";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import { makeThreadFixture } from "../../../test-fixtures";
 import {
@@ -22,7 +23,7 @@ import {
   withBusyRows,
   withCarriedRows,
 } from "./threadNesting.logic";
-import { useThreadNestingStore } from "./threadNestingStore";
+import { placeThreadUnder, setThreadDetached, useThreadNestingStore } from "./threadNestingStore";
 
 const NOW = "2026-01-02T00:00:00.000Z";
 const keyOf = (thread: EnvironmentThreadShell) =>
@@ -342,15 +343,20 @@ it("a drop nests under the row's own parent, or says why it can't", () => {
 });
 
 it("putting a thread back under another ends the newest place that would close a circle", () => {
+  using _storage = { [Symbol.dispose]: () => vi.unstubAllGlobals() };
+  let now = 1000;
+  using _clock = vi.spyOn(Date, "now").mockImplementation(() => ++now);
   const putBack = (
     links: Record<string, string>,
     placed: Record<string, string>,
-    detached = ["key"],
+    detached = ["h:key"],
   ) => {
     useLaunchLinksStore.setState({ links });
-    useThreadNestingStore.setState({ detached, placed });
+    vi.stubGlobal("window", { localStorage: createMemoryStorage() });
+    for (const [child, parent] of Object.entries(placed)) placeThreadUnder(child, parent);
+    for (const child of detached) setThreadDetached(child, true);
     threadNestActions({
-      key: "key",
+      key: "h:key",
       title: "Key",
       parentKey: undefined,
       nestUnder: null,
@@ -360,20 +366,23 @@ it("putting a thread back under another ends the newest place that would close a
     useThreadNestingStore.setState({ detached: [], placed: {} });
     return { placed: after.placed, detached: after.detached };
   };
-  expect(putBack({ key: "s" }, { s: "key", x: "key" })).toEqual({
-    placed: { x: "key" },
+  expect(putBack({ "h:key": "h:s" }, { "h:s": "h:key", "h:x": "h:key" })).toEqual({
+    placed: { "h:x": "h:key" },
     detached: [],
   });
   // The older place, of the starter under a third thread, stays.
-  expect(putBack({ key: "s" }, { s: "t", t: "key" })).toEqual({ placed: { s: "t" }, detached: [] });
+  expect(putBack({ "h:key": "h:s" }, { "h:s": "h:t", "h:t": "h:key" })).toEqual({
+    placed: { "h:s": "h:t" },
+    detached: [],
+  });
   // Without that newest place, who started the third thread can still close it.
-  expect(putBack({ key: "s", t: "key" }, { s: "t", t: "key" })).toEqual({
+  expect(putBack({ "h:key": "h:s", "h:t": "h:key" }, { "h:s": "h:t", "h:t": "h:key" })).toEqual({
     placed: {},
     detached: [],
   });
   // Only links besides its own place: what it started lists by itself.
-  expect(putBack({ s: "key" }, { key: "s" }, [])).toEqual({
-    placed: { key: "s" },
-    detached: ["s"],
+  expect(putBack({ "h:s": "h:key" }, { "h:key": "h:s" }, [])).toEqual({
+    placed: { "h:key": "h:s" },
+    detached: ["h:s"],
   });
 });

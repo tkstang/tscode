@@ -86,7 +86,7 @@ export function fakeTimers() {
 /** Never the network of a device. */
 const direct = globalThis.fetch;
 
-export const served = async (name: "spaces" | "groups" | "superpins" = "spaces") => {
+export const served = async (name: "spaces" | "groups" | "superpins" | "nests" = "spaces") => {
   const response = await direct(new URL(`/${name}`, endpoint), {
     headers: { Authorization: `Bearer ${readToken}` },
   });
@@ -108,6 +108,8 @@ async function modules() {
       import("./spacePublisherProfile"),
     ]);
   return {
+    ...(await import("../nesting/threadNestingStore")),
+    ...(await import("../nesting/threadNestSync")),
     ...editor,
     ...spaces,
     ...follow,
@@ -124,7 +126,7 @@ async function modules() {
 /** What the app's menu passes along, which also refuses an edit that has to wait. */
 export const threadGroup = (id: string) => ({ id: id as ThreadGroup["id"], name: id });
 
-export function newDevice() {
+export function newDevice(options: { olderService?: boolean } = {}) {
   const disk = createMemoryStorage();
   /** Runs once, while the app turns editing on or off. */
   let whileSwitching: (() => unknown) | undefined;
@@ -152,6 +154,7 @@ export function newDevice() {
   let reads = 0;
   /** Runs once, while the app waits for an answer. */
   let meanwhile: (() => unknown) | undefined;
+  let afterNestRead: (() => unknown) | undefined;
   const page = {
     addEventListener: () => {},
     removeEventListener: () => {},
@@ -186,6 +189,8 @@ export function newDevice() {
     vi.stubGlobal("window", page);
     vi.stubGlobal("indexedDB", profiles);
     vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      if (options.olderService && new URL(url).pathname === "/nests")
+        throw new TypeError("no CORS");
       if (network === "offline") throw new TypeError("offline");
       if (init.method === "PUT" && network !== "ok") {
         const { signal: _signal, ...rest } = init;
@@ -200,6 +205,20 @@ export function newDevice() {
         throw error;
       });
       const name = new URL(url).pathname.slice(1);
+      if (name === "nests") {
+        if (read) {
+          const run = afterNestRead;
+          afterNestRead = undefined;
+          await run?.();
+        }
+        return response;
+      }
+      if (name === "spaces" && read && !new Headers(init.headers).has("Accept")) {
+        if (!options.olderService) return response;
+        const headers = new Headers(response.headers);
+        headers.delete("Spaces-Nests");
+        return new Response(response.body, { status: response.status, headers });
+      }
       if (response.status === 404) known.delete(name);
       if (response.status === 200) known.set(name, await response.clone().json());
       if (response.status === 204) known.set(name, JSON.parse(String(init.body)));
@@ -227,14 +246,19 @@ export function newDevice() {
       use().restartFollowing();
       use().restartSpaceEditing();
       await app.syncSpaces();
+      await app.pendingNestSync();
     },
     async sync() {
       await use().syncSpaces();
+      await app.pendingNestSync();
       return app.useSpaceEditing.getState().status;
     },
     async join() {
       await use().startSpaceEditing({ endpoint, token });
       return this.sync();
+    },
+    afterNestRead(action: () => unknown) {
+      afterNestRead = action;
     },
     network(next: typeof network) {
       network = next;

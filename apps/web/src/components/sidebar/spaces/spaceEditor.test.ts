@@ -34,8 +34,8 @@ afterEach(() => {
 });
 
 /** Two devices that share Studio and Garden. */
-async function pair(): Promise<[Device, Device]> {
-  const [one, two] = [newDevice(), newDevice()];
+async function pair(one = newDevice()): Promise<[Device, Device]> {
+  const two = newDevice();
   await one.open();
   one.use().useSidebarSpacesStore.getState().addSpace("Studio", ["studio"]);
   one.use().useSidebarSpacesStore.getState().addSpace("Garden", ["garden"]);
@@ -1029,4 +1029,262 @@ it("gives Unpin only its own removals after a version race and a lost reply", as
   expect(await mac.sync()).toBe("shared");
   expect(mac.use().useSuperpins.getState().keys).toEqual(["h:b", "h:d"]);
   expect(mac.use().useSpaceEditing.getState().question).toBeNull();
+});
+
+const oldNestsKey = "t3code:custom:thread-nesting:v1";
+const shownNests = (device: Device) => {
+  const { placed, detached } = device.use().useThreadNestingStore.getState();
+  return { placed, detached: [...detached].sort() };
+};
+
+it("keeps each child through late and forgotten writes, restarts, a Spaces clash and rollbacks", async () => {
+  const options = { olderService: false };
+  const [one, two] = await pair(newDevice(options));
+  const both = async (detached: string[], placed: Record<string, string> = {}) => {
+    await one.sync();
+    await two.sync();
+    await one.sync();
+    for (const mac of [one, two])
+      expect(shownNests(mac)).toEqual({ placed, detached: [...detached].sort() });
+  };
+
+  one.network("late");
+  one.use().setThreadDetached("h:first", true);
+  await one.sync();
+  one.use().setThreadDetached("h:second", true);
+  two.use().setThreadDetached("h:other", true);
+  await two.sync();
+  expect(await one.deliverLate()).toEqual([412]);
+  one.network("ok");
+  await both(["h:first", "h:second", "h:other"]);
+
+  one.network("lost");
+  one.use().setThreadDetached("h:lost", true);
+  await one.sync();
+  await two.sync();
+  two.use().setThreadDetached("h:lost", false);
+  await two.sync();
+  NodeFS.writeFileSync(NodePath.join(directory, "spaces.nests.versions.json"), "[]");
+  one.network("ok");
+  await one.open();
+  await one.start();
+  await both(["h:first", "h:second", "h:other"]);
+
+  // The delayed request now wins just after the second Mac reads. Its PUT must retry on 412.
+  one.network("late");
+  one.use().setThreadDetached("h:remote", true);
+  await one.sync();
+  one.network("ok");
+  two.afterNestRead(() => one.deliverLate());
+  two.use().setThreadDetached("h:local", true);
+  await two.sync();
+  expect(shownNests(two).detached).toContain("h:remote");
+  expect((await served("nests")).content.entries["h:local"].choice).toBe("detached");
+  rename(one, "Studio", "Office");
+  one.use().setThreadDetached("h:remote2", true);
+  await one.sync();
+  rename(two, "Studio", "Piano");
+  expect(await two.sync()).toBe("choose");
+  two.use().setThreadDetached("h:local2", true);
+  const all = ["h:first", "h:second", "h:other", "h:remote", "h:local", "h:remote2", "h:local2"];
+  await both(all);
+  await two.pick("mine");
+  await two.use().pendingNestSync();
+  await one.sync();
+
+  one.network("lost");
+  one.use().setThreadDetached("h:old", true);
+  await one.sync();
+  options.olderService = true;
+  one.network("ok");
+  one.use().superpinThread("h:new");
+  expect(await one.sync()).toBe("shared");
+  expect((await served("superpins")).content.threadKeys).toEqual(["h:new"]);
+  await one.use().stopSpaceEditing();
+  await two.sync();
+  two.use().setThreadDetached("h:old", false);
+  await two.sync();
+  await one.join();
+  options.olderService = false;
+  await both(all);
+
+  one.use().placeThreadUnder("h:A", "h:X");
+  one.use().placeThreadUnder("h:B", "h:C");
+  one.use().setThreadDetached("h:C", true);
+  await one.sync();
+  await two.sync();
+  one.use().placeThreadUnder("h:A", "h:B");
+  two.use().setThreadDetached("h:D", true);
+  await two.sync();
+  await one.sync();
+  one.use().setThreadDetached("h:C", false, { "h:C": "h:A" });
+  await both([...all, "h:D"], { "h:B": "h:C" });
+
+  await one.use().stopSpaceEditing();
+  NodeFS.unlinkSync(NodePath.join(directory, "spaces.nests.json"));
+  await one.join();
+  expect((await served("nests")).content.entries["h:lost"].choice).toBe("cleared");
+  await both([...all, "h:D"], { "h:B": "h:C" });
+
+  // Two windows, before either receives a storage event.
+  const first = one.use();
+  await one.open();
+  first.setThreadDetached("h:one", true);
+  one.use().setThreadDetached("h:two", true);
+  await one.start();
+  const together = [...all, "h:D", "h:one", "h:two"];
+  await both(together, { "h:B": "h:C" });
+
+  // Roll back to a writer that keeps only the last 500 and drops unknown fields.
+  one.use();
+  const placed = Object.fromEntries(Array.from({ length: 501 }, (_, i) => ["h:" + i, "h:parent"]));
+  window.localStorage.setItem(oldNestsKey, JSON.stringify({ placed }));
+  await one.open();
+  await one.start();
+  const old = JSON.parse(window.localStorage.getItem(oldNestsKey)!);
+  const trimmed = Object.fromEntries(Object.entries(old.placed).slice(-499));
+  window.localStorage.setItem(
+    oldNestsKey,
+    JSON.stringify({ placed: { ...trimmed, "h:new": "h:parent" }, detached: ["h:0"] }),
+  );
+  await one.open();
+  await one.start();
+  delete placed["h:0"];
+  await both([...together, "h:0"], { ...placed, "h:B": "h:C", "h:new": "h:parent" });
+
+  // The entries were saved but the mirror was interrupted.
+  one.failSaves((i) => i === 1);
+  one.use().setThreadDetached("h:new", true);
+  await one.open();
+  await one.start();
+  await both([...together, "h:0", "h:new"], { ...placed, "h:B": "h:C" });
+});
+
+it("imports both Macs at zero, overlays Follow, and keeps each Mac's own choices for Off and Edit", async () => {
+  const options = { olderService: true };
+  const one = newDevice(),
+    two = newDevice(options);
+  for (const [device, parent] of [
+    [one, "h:a"],
+    [two, "h:b"],
+  ] as const) {
+    await device.open();
+    window.localStorage.setItem(
+      oldNestsKey,
+      JSON.stringify({ placed: { "h:child": parent }, detached: [parent] }),
+    );
+    if (device === one) {
+      vi.spyOn(window.localStorage, "setItem").mockImplementationOnce(() => {
+        throw new Error("storage full");
+      });
+    }
+    await device.open();
+    expect(shownNests(device)).toEqual({ placed: { "h:child": parent }, detached: [parent] });
+  }
+  one.use().useSidebarSpacesStore.getState().addSpace("Studio", ["studio"]);
+  await one.join();
+  const app = two.use();
+  const refresh = async () => {
+    two.use();
+    await app.refreshFollowedSpaces();
+    await app.pendingNestSync();
+  };
+  expect(await app.followSpaces({ endpoint, token })).toBeNull();
+  await refresh();
+  expect(app.setThreadDetached("h:local", true)).toBe(true);
+  options.olderService = false;
+  await refresh();
+  expect(shownNests(two)).toEqual(shownNests(one));
+  two.use();
+  expect(app.placeThreadUnder("h:z", "h:p")).toBe(false);
+  options.olderService = true;
+  await refresh();
+  expect(app.setThreadDetached("h:local", true)).toBe(true);
+  options.olderService = false;
+  await refresh();
+  expect(shownNests(two)).toEqual(shownNests(one));
+  two.use();
+  app.setNestingEnabled(false);
+  await app.stopFollowing();
+  expect(shownNests(two)).toEqual({ placed: { "h:child": "h:b" }, detached: ["h:b", "h:local"] });
+  await two.join();
+  await one.sync();
+  const { entries } = (await served("nests")).content;
+  expect(entries["h:child"].at).toBe(0);
+  const parent = entries["h:a"].by > entries["h:b"].by ? "h:a" : "h:b";
+  expect(shownNests(one)).toEqual({
+    placed: { "h:child": parent },
+    detached: ["h:a", "h:b", "h:local"],
+  });
+  expect(shownNests(two)).toEqual(shownNests(one));
+  expect(one.use().useThreadNestingStore.getState().enabled).toBe(true);
+});
+
+it("flushes nests before publishing and checks that editing is still on after the flush", async () => {
+  const [one] = await pair();
+  const app = one.use();
+  app.placeThreadUnder("h:x", "h:parent");
+  await one.sync();
+  const before = await served("nests");
+  app.setThreadDetached("h:x", true);
+  using flush = vi
+    .spyOn(window.desktopBridge!, "flushLocalStorage")
+    .mockImplementationOnce(async () => {
+      // Another window turns editing off while the disk write finishes.
+      window.localStorage.setItem(
+        app.EDIT_SPACES_STORAGE_KEY,
+        JSON.stringify({ ...app.readEditingRecord(), on: false }),
+      );
+    });
+  await one.sync();
+  expect(flush).toHaveBeenCalled();
+  expect(await served("nests")).toEqual(before);
+  flush.mockRejectedValueOnce(new Error("Disk unavailable"));
+  await one.join();
+  expect((await served("nests")).content.entries["h:x"].choice).toBe("detached");
+});
+
+it("sets damaged nest data aside and resumes editing with the shared choices", async () => {
+  const [one, two] = await pair();
+  one.use().setThreadDetached("h:shared", true);
+  await one.sync();
+  two.use();
+  const key = "t3code:custom:thread-nests:v1";
+  window.localStorage.setItem(key, "{");
+  using writes = vi.spyOn(window.localStorage, "setItem");
+  await two.open();
+  await two.start();
+  expect(writes).toHaveBeenCalledWith(expect.stringContaining(key + ":damaged:"), "{");
+  expect(shownNests(two).detached).toEqual(["h:shared"]);
+  window.localStorage.setItem(oldNestsKey, "[");
+  await two.open();
+  expect(shownNests(two).detached).toEqual(["h:shared"]);
+  expect(two.use().placeThreadUnder("h:local", "h:parent")).toBe(true);
+  await two.start();
+  await one.sync();
+  expect(shownNests(one)).toEqual({ placed: { "h:local": "h:parent" }, detached: ["h:shared"] });
+});
+
+it("reports each background nesting problem once, and each refused user edit", async () => {
+  const device = newDevice();
+  await device.open();
+  const app = device.use();
+  const { toastManager } = await import("../../ui/toast");
+  using add = vi.spyOn(toastManager, "add");
+  const entry = { choice: "detached", at: 1, by: "other" };
+  const entries = Object.fromEntries(Array.from({ length: 2000 }, (_, i) => ["h:" + i, entry]));
+  app.mergeStoredNests({ version: 1, entries });
+  const tryTwice = (key: string, choice: string) => {
+    for (let i = 0; i < 2; i++)
+      app.mergeStoredNests({ version: 1, entries: { [key]: { ...entry, at: 2, choice } } });
+    for (let i = 0; i < 2; i++)
+      expect(app.setThreadDetached(key, choice === "detached")).toBe(false);
+  };
+  tryTwice("h:extra", "detached");
+  device.failSaves(() => true);
+  tryTwice("h:0", "cleared");
+  expect(add.mock.calls.map(([notice]) => notice.id)).toEqual([
+    ...Array(3).fill("thread-nests-full"),
+    ...Array(3).fill("thread-nests-storage"),
+  ]);
 });

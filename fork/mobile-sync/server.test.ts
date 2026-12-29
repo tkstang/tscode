@@ -53,7 +53,7 @@ NodeTest.test(
       projectGroupingOverrides: {},
     };
     const valid = JSON.stringify(snapshot);
-    const exposed = ["ETag", "Spaces-Accepted", "Spaces-Versions"];
+    const exposed = ["ETag", "Spaces-Accepted", "Spaces-Versions", "Spaces-Nests"];
     const preflight = await fetch(url, {
       method: "OPTIONS",
       headers: { Origin: origin, "Access-Control-Request-Method": "PUT" },
@@ -96,6 +96,39 @@ NodeTest.test(
     NodeAssert.deepEqual(JSON.parse(NodeFS.readFileSync(file, "utf8")), snapshot);
     NodeAssert.deepEqual(await (await get()).json(), snapshot);
 
+    NodeAssert.equal((await get()).headers.get("Spaces-Nests"), "1");
+    const nestsUrl = url.replace("/spaces", "/nests");
+    const putNests = (document: unknown, token = write) =>
+      fetch(nestsUrl, { method: "PUT", headers: auth(token), body: JSON.stringify(document) });
+    const placed = { choice: "b:mcp:launch:parent", at: 0, by: "device" };
+    const nests = {
+      version: 1,
+      entries: { "a:child": placed, "b:other": { ...placed, choice: "detached" } },
+    };
+    NodeAssert.equal((await fetch(nestsUrl, { headers: auth(read) })).status, 404);
+    NodeAssert.equal((await putNests(nests, read)).status, 401);
+    NodeAssert.equal((await putNests(nests)).status, 204);
+    for (const bad of [
+      { ...nests, unfolded: [] },
+      { ...nests, entries: { bad: placed } },
+      {
+        ...nests,
+        entries: Object.fromEntries(Array.from({ length: 2001 }, (_, i) => ["a:" + i, placed])),
+      },
+      ...[
+        { choice: "bad" },
+        { choice: "a:child" },
+        { at: -1 },
+        { at: 0.5 },
+        { by: "" },
+        { link: "a:x" },
+      ].map((patch) => ({
+        ...nests,
+        entries: { "a:child": { ...placed, ...patch } },
+      })),
+    ])
+      NodeAssert.equal((await putNests(bad)).status, 400);
+    NodeAssert.deepEqual(await (await fetch(nestsUrl, { headers: auth(read) })).json(), nests);
     const groupsUrl = url.replace("/spaces", "/groups");
     const putGroups = (outer: unknown) =>
       fetch(groupsUrl, {
@@ -144,7 +177,7 @@ const macA = NodeCrypto.randomUUID();
 const macB = NodeCrypto.randomUUID();
 const newSend = (mac: string) => mac + "." + NodeCrypto.randomUUID();
 
-/** Where `/superpins` lives in a temporary folder. It stands for all three documents, which share the code. */
+/** Where `/superpins` lives in a temporary folder. It stands for all documents, which share the code. */
 function temporaryFiles(t: NodeTest.TestContext) {
   const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "mobile-sync-"));
   t.after(() => NodeFS.rmSync(directory, { recursive: true, force: true }));

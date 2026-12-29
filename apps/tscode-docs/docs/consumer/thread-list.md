@@ -54,6 +54,9 @@ A thread that another thread started lists under it, folded, when both are in th
 - **If it can't nest, the drag says why.** For a pinned thread, its pin turns red. Let go and choose **Unpin and nest**, or move on to keep dragging. In the menu it is **Organize → Unpin and nest under…**.
 - **Take one out:** drag it out of its nest, or right-click it and choose **Organize → Detach from**. **Put back under** in the same submenu returns a started thread.
 
+[Share Spaces between your Macs](spaces.md#share-spaces-between-your-macs) to share the threads you nest or detach by hand.
+Each Mac keeps its own folds and **Nest started threads** setting.
+
 After each drop, the notice has **Undo**. To list every thread by itself, turn off **Nest started threads**.
 
 ## Put a group inside another
@@ -107,6 +110,6 @@ In **Settings → TS Code → Sidebar**, under **Sidebar environment names**, ty
 - Folding a nest never hides a thread that waits or works. It lists in **Needs you** or **Working**.
 - A thread that waits or works shows twice while finished ones are nested under it: in **Needs you** or **Working**, and in its usual place with those under it.
 - A hidden thread still lists when it needs you, or when it failed and you haven't seen it.
-- Looks, sorting, nesting, hiding, icons, the logo's color and nicknames are saved on this device only.
+- Looks, sorting, thread folds, icons, the logo's color and nicknames are saved on this device only.
 
 How it works: [Calm sidebar](../maintainer/features/sidebar-calm.md), [Sorting and folding](../maintainer/features/sidebar-sort.md), [Nested threads](../maintainer/features/thread-nesting.md), [Hidden threads and filters](../maintainer/features/sidebar-attention.md), [Sidebar icons](../maintainer/features/sidebar-icons.md), [Snooze times](../maintainer/features/snooze-last.md)

@@ -15,8 +15,11 @@ A Mac can follow [the shared copy](mobile-spaces.md) of the Spaces, so its sideb
 | Permanent Spaces, with their members, order, colors and icons         | Temporary Spaces                                 |
 | Hidden projects, threads and rules                                    | The open Space, narrowing and swipe              |
 | The Automations Space switch                                          | Filters, dot settings and machine names          |
-| Project grouping                                                      | Nested threads and the other **TS Code** pages |
+| Project grouping                                                      | Thread folds, nesting switch and launch links |
 | [Groups inside groups](group-nesting.md) and [superpins](superpin.md) |                                                  |
+
+[Thread nests](thread-nesting.md) follow separately when the service supports them. Follow shows the
+shared choices read-only and keeps this Mac’s own choices for Off or Edit.
 
 It reads on load, when the window gets focus, after sleep or reconnecting, and every minute while the window is visible.
 
@@ -41,7 +44,6 @@ It reads on load, when the window gets focus, after sleep or reconnecting, and e
 ## Known gaps
 
 - Changing project grouping on a follower isn't refused. The next check sets it back.
-- Threads nested by hand stay on the Mac where they were nested.
 
 ## Key files
 

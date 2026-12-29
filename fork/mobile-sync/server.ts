@@ -7,6 +7,7 @@ import * as NodePath from "node:path";
 import { parseGroupLinks } from "../../packages/tscode-shared/src/mobileSpaces/groupLinks.ts";
 import { parseSpaceSnapshot } from "../../packages/tscode-shared/src/mobileSpaces/snapshot.ts";
 import { parseSuperpins } from "../../packages/tscode-shared/src/mobileSpaces/superpins.ts";
+import { parseThreadNests } from "../../packages/tscode-shared/src/mobileSpaces/threadNests.ts";
 import { beside } from "./beside.ts";
 
 const maxBytes = 1024 * 1024;
@@ -195,7 +196,7 @@ export function createSpaceServer(env: NodeJS.ProcessEnv) {
     );
   }
   if (!file || !NodePath.isAbsolute(file)) throw new Error("Set an absolute SPACES_FILE path.");
-  // Group links and superpins have files of their own: iPhone builds reject a snapshot with unknown fields.
+  // Companions have files of their own: iPhone builds reject a snapshot with unknown fields.
   const open = (file: string, parse: (value: unknown) => object | null) => ({
     document: versionedDocument(file, parse),
     parse,
@@ -203,6 +204,7 @@ export function createSpaceServer(env: NodeJS.ProcessEnv) {
   const documents = new Map([
     ["/spaces", open(file, parseSpaceSnapshot)],
     ["/superpins", open(beside(file, ".superpins.json"), parseSuperpins)],
+    ["/nests", open(beside(file, ".nests.json"), parseThreadNests)],
     ["/groups", open(beside(file, ".groups.json"), parseGroupLinks)],
   ]);
   const requireFile = beside(file, ".versions-required");
@@ -240,7 +242,10 @@ export function createSpaceServer(env: NodeJS.ProcessEnv) {
       // Desktop strips its synthetic Origin on remote requests, but Chromium still checks CORS.
       res.setHeader("Access-Control-Allow-Origin", desktop);
     }
-    res.setHeader("Access-Control-Expose-Headers", "ETag, Spaces-Accepted, Spaces-Versions");
+    res.setHeader(
+      "Access-Control-Expose-Headers",
+      "ETag, Spaces-Accepted, Spaces-Versions, Spaces-Nests",
+    );
     if (req.method === "OPTIONS") {
       res.setHeader("Access-Control-Allow-Methods", "GET, PUT");
       res.setHeader(
@@ -260,6 +265,7 @@ export function createSpaceServer(env: NodeJS.ProcessEnv) {
 
     try {
       if (req.method === "GET") {
+        if (req.url === "/spaces") res.setHeader("Spaces-Nests", "1");
         res.setHeader("Spaces-Versions", versionsRequired() ? "required" : "optional");
         const current = document.read();
         if (current === "damaged") return finish(500);

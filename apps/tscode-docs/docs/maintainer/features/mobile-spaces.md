@@ -7,7 +7,7 @@ description: "What Macs and a phone share through the private service, and how t
 
 The phone needs the same [Spaces](spaces.md) as the desktop, but each device chooses which Space to open.
 A Mac that [edits](edit-spaces.md) sends a complete copy to a separate private service. A [following Mac](follow-spaces.md)
-reads it. A connected phone with the write token can edit all three shared documents. Pairing with each T3 environment is still required to see its threads.
+reads it. A connected phone with the write token can edit Spaces, group links and superpins. Pairing with each T3 environment is still required to see its threads.
 See [The phone app](../../consumer/phone.md) for setup.
 
 ## What crosses the network
@@ -23,6 +23,9 @@ because installed iPhone builds reject a snapshot with a field they don't know. 
 removed, or by Undo after making the only permanent Space from a temporary one. Group links are sent once there has been one.
 
 [Superpins](superpin.md) travel separately in display order at `/superpins`, so existing readers of `/spaces` keep working.
+
+Macs share [thread nests](thread-nesting.md) separately at `/nests`. Older clients replace whole documents
+and reject unknown fields. The current phone keeps using the three routes above.
 
 ## Changes from the phone
 
@@ -59,8 +62,8 @@ assignment and group returns so an editor can adopt the result without writing i
   Keep the snapshot parser compatible with installed readers and the running service. See [Phone builds](../phone-builds.md)
   before changing the format or merging a new nightly into the phone branch.
 
-Update the running service before installing a build that sends a new document. An older service answers
-without CORS headers, and the settings page then says it can't reach the endpoint.
+An older service omits CORS headers on unknown routes. Check for `Spaces-Nests: 1` on
+`GET /spaces` before requesting nests.
 
 ## Versions and older copies
 

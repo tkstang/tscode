@@ -78,7 +78,7 @@ A thread that an agent started from another thread lists under that thread.
 - **One level deep.** A thread started by a nested one lists under the topmost ancestor in its place.
 - **The open thread always shows.** Its parent unfolds for it. Folding that parent, or collapsing the
   group, leaves the open thread's row and its parent.
-- **Organize → Detach from …** (dec_wa25hzu35hw2) in a nested thread's menu lists it by itself on this device,
+- **Organize → Detach from …** (dec_wa25hzu35hw2) in a nested thread's menu lists it by itself,
   with Undo. **Put back under …** reverses it. Moving the thread to another group takes it out of
   the nest too. A thread put under another by hand has Detach also while it lists elsewhere.
 - A group's count counts every row under its heading, also a parent that waits or works and keeps
@@ -131,8 +131,7 @@ don't nest by dragging.
   group's place, and its pin, as the next member always has. A drop below a row uses that row's own
   key, not the one it stands in for.
 - Nothing nests under a filtered thread that lists only because it is open.
-- Stored in localStorage under `t3code:custom:thread-nesting:v1` and
-  `t3code:custom:thread-launch-links:v2`.
+- The switch, folds and launch links stay on each device.
 
 - `nestDrop.ts` watches a drag beside dnd-kit. While it has a target, `moveThreadContextDrag` in
   `Sidebar.tsx` treats the drag like one outside the list, so the rows go back to their places and
@@ -147,9 +146,20 @@ don't nest by dragging.
 - Unpinning for a nest shows no Undo of its own (`ownUndo`), or ⌘Z would bring back the pin alone.
 - Sorting shows section labels that the list loses during a hold. The scroll position is set back by
   their height, not to where the drag began, which would jump a list that has scrolled since.
-- Where the user put a thread is saved per device as `placed`, and `startedBy` answers with it first.
-  A drop can't put a thread under one it started. Going back by Undo or the menu can, so that ends the
-  newest other place in the circle instead (`endCircle`).
+- The list and [Superpins](superpin.md) use `effectiveParent`. A present, unarchived placement wins,
+  then Detach stops the chain, then the recorded link applies. The list keeps circular nests visible.
+  Undo and Put back break a circle at the newest other placement by timestamp.
+
+## Sharing choices
+
+[Edit](edit-spaces.md) merges `/nests` by child. Later timestamps win, then device id. A change always
+beats one already seen. Missing means nothing to merge. Only a confirmed deletion clears a lost thread.
+At 2,000 entries, forget oldest clears first. A stale device can then bring an old choice back.
+If live choices alone exceed the limit, keep both copies and warn.
+
+`threadNestingStore.ts` imports existing choices at time zero into `t3code:custom:thread-nests:v1`.
+It keeps `placed` and `detached` in the old key for rollback. An older build drops the mirror flag on
+save. Import its new or changed choices, never its omissions, since it trims to 500.
 
 ## Updating T3
 
@@ -169,6 +179,7 @@ Checks after a T3 update:
 
 ## Known gaps
 
+- Settings doesn’t flag unsent nests. They retry on the next poll or focus. A follower that starts offline shows its own nests until the service answers.
 - A superpin's own card only moves among the superpins, in a drag of its own, so holding it over a thread says nothing. Its menu has
   **Unpin and nest under…**.
 
