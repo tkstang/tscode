@@ -11,15 +11,15 @@ A Space is a named set of projects, thread groups and single threads. The sideba
 
 Click **+** at the right of the dots, at the bottom of the sidebar, and choose **New Space…**. Its options open so you can name it.
 
-**New Space from a group** moves that group in: it stops listing in your other permanent Spaces. The notice has **Undo**.
+Right-click a group heading and choose **Organize → New Space from this group**. The group moves into the new Space and leaves your other permanent Spaces. The notice has **Undo**.
 
 **Add Unspaced**, in the drop-down at the top of the sidebar, makes a Space of everything no other permanent Space holds.
 
 ## Add projects, groups and threads
 
 - **Project:** with a Space you made open, use the project button beside **New thread** and pick one under **Add to** your Space.
-- **Group:** pick it in the same menu, or use **Add to Space** in the group's own menu.
-- **Thread:** right-click it and choose **Add to Space**. **New Space…** at the end of that list asks for a name and makes the Space with the thread in it. It opens, unless you chose this in a Space's own window.
+- **Group:** pick it in the same menu, or use **Organize → Add to Space** in the group's own menu.
+- **Thread:** right-click it and choose **Organize → Add to Space**. With nothing else to organize, **Add to Space** is in the menu itself. **New Space…** at the end of that list asks for a name and makes the Space with the thread in it. It opens, unless you chose this in a Space's own window.
 
 An item can be in several Spaces. In **Add to Space**, choose a checked Space to remove the item from it.
 You can also [change membership on your phone](phone.md#add-or-remove-a-project-group-or-thread). **Settings → TS Code → Spaces** has everything in one place.

@@ -21,7 +21,7 @@ A green check means finished and unread; click it to mark the thread read. An em
 
 ## Pin threads
 
-Right-click a thread and choose **Pin thread**. It moves to **Pinned** at the top of the list. The other threads of its group stay under **Active**. Pin several from one group and they sit together under the group's name. **Pin group**, in a group's menu, pins the threads listed under it. One that joins later starts under **Active**.
+Right-click a thread and choose **Pin**. It moves to **Pinned** at the top of the list. The other threads of its group stay under **Active**. Pin several from one group and they sit together under the group's name. **Pin group**, in a group's menu, pins the threads listed under it. One that joins later starts under **Active**.
 
 Drag pinned threads into the order you like. They stay in their group, unless you drop them on another one. Drag one down to **Active** to unpin it.
 
@@ -46,26 +46,26 @@ A thread that another thread started lists under it, folded, when both are in th
 - **Unfold one:** click the arrow at the start of the row. While folded, the arrow takes the color of the most urgent thread inside.
 - **Fold or unfold them all:** use **Collapse all nested threads** and **Expand all nested threads** in **Sort and fold**.
 - **Nest a thread yourself:** drag it over another and hold still for half a second. The row lights up and the drag says "Nest under". Let go. It joins that thread's group.
-- **Or pick the thread from a list:** right-click a thread and choose **Nest under…**, then search by name or group. This also works for several selected threads.
-- **If it can't nest, the drag says why.** For a pinned thread, its pin turns red. Let go and choose **Unpin and nest**, or move on to keep dragging. In the menu it is **Unpin and nest under…**.
-- **Take one out:** drag it out of its nest, or right-click it and choose **Detach from**. **Put back under** returns a started thread.
+- **Or pick the thread from a list:** right-click a thread and choose **Organize → Nest under…**, then search by name or group. This also works for several selected threads.
+- **If it can't nest, the drag says why.** For a pinned thread, its pin turns red. Let go and choose **Unpin and nest**, or move on to keep dragging. In the menu it is **Organize → Unpin and nest under…**.
+- **Take one out:** drag it out of its nest, or right-click it and choose **Organize → Detach from**. **Put back under** in the same submenu returns a started thread.
 
 After each drop, the notice has **Undo**. To list every thread by itself, turn off **Nest started threads**.
 
 ## Put a group inside another
 
-To start a new one, open a group's menu (**⋯**, or right-click its heading) and choose **New subgroup…**. Give it a name and tick the threads that go in. At least one thread stays in the outer group. Threads you selected in one group have the same choice in their menu.
+To start a new one, open a group's menu (**⋯**, or right-click its heading) and choose **Organize → New subgroup…**. Give it a name and tick the threads that go in. At least one thread stays in the outer group. Threads you selected in one group have the same choice in their menu.
 
 To put in a group you already have:
 
 Drag a group's heading over another group and hold still until that group's heading lights up, then let go. It then lists under that group and folds with it. To take it out, drag its heading out of the group. It goes back to its own place in the list.
 
-You can also use the group's menu (**⋯**, or right-click its heading): choose **Put inside** or **Take out of**. After each change, the notice has **Undo**. Groups go two levels deep, so a group that holds others can't go inside another.
+You can also use the group's menu (**⋯**, or right-click its heading). Under **Organize**, choose **Put inside** or **Take out of**. After each change, the notice has **Undo**. Groups go two levels deep, so a group that holds others can't go inside another.
 
 - **Move a thread into an inner group:** drag it onto the group's heading or one of its threads. The heading lights up and the drag says "Move to". Drag it onto another group to move it out again.
 - **Pinned threads:** a group with pinned threads can still go inside another. It then lists inside that one in both places.
 - **Fold everything under a group:** Shift-click its heading.
-- **Move a group:** choose **Move up** or **Move down**, or drag an outer group. Both sorts must be **Your own order**.
+- **Move a group:** choose **Move up** or **Move down** under **Organize**, or drag an outer group. Both sorts must be **Your own order**.
 - The outer group keeps its heading while it has a group inside, also when all of its own threads are settled.
 
 This is saved on this device, and [your other Macs can share it](spaces.md#share-spaces-between-your-macs). Your phone shows them the same way, but you can only put a group inside another on a Mac.

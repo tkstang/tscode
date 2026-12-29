@@ -83,7 +83,6 @@ import {
   scopeThreadRef,
   scopedThreadKey,
 } from "@t3tools/client-runtime/environment";
-import type { ContextMenuItem } from "@t3tools/contracts/ipc";
 import { resolveListedAncestorThreadRef } from "@t3tools/client-runtime/state/threads";
 
 import { ChevronDownIcon, ListFilterIcon, PlusIcon, XIcon } from "lucide-react";
@@ -210,6 +209,7 @@ import {
   buildSidebarThreadMenuItems,
   canMarkLatestRunUnread,
   joinMenuGroups,
+  submenuOrSingle,
   isThreadTriageAction,
   threadActionRequiresOperate,
 } from "./threadActionMenu.logic";
@@ -1361,27 +1361,6 @@ const groupThreads = (
   ...(outline?.innerMembers ?? []),
 ];
 
-/**
- * Custom (tkstang/sidebar-attention, tkstang/space-threads): puts items in the thread menu's
- * group above Archive.
- */
-function insertBeforeArchive<A extends string, B extends string>(
-  added: ReadonlyArray<ContextMenuItem<A>>,
-  items: ReadonlyArray<ContextMenuItem<B>>,
-): ReadonlyArray<ContextMenuItem<A | B>> {
-  const index = items.findIndex((candidate) => candidate.id === "archive");
-  const separated = (separatorBefore: boolean) =>
-    added.map((item, at) => ({ ...item, separatorBefore: at === 0 && separatorBefore }));
-  if (index < 0) return [...items, ...separated(true)];
-  const archive = items[index]!;
-  return [
-    ...items.slice(0, index),
-    ...separated(archive.separatorBefore ?? false),
-    { ...archive, separatorBefore: false },
-    ...items.slice(index + 1),
-  ];
-}
-
 function isOptimisticDropReleased(input: {
   readonly optimisticDrop: SidebarOptimisticDrop;
   readonly threads: readonly EnvironmentThreadShell[];
@@ -2100,20 +2079,24 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       void (async () => {
         const clicked = await settlePromise(() =>
           api.contextMenu.show(
-            [
-              { id: "new-thread", label: gt`New thread` },
-              { id: "copy-path", label: gt`Copy path` },
-              ...(canPinProject(group)
-                ? [
-                    group.pinned
-                      ? { id: "unpin", label: gt`Unpin project`, icon: "pin-off" }
-                      : { id: "pin", label: gt`Pin project`, icon: "pin" },
-                  ]
-                : []),
-              ...(!group.archived ? [spaceActions.item] : []),
-              ...hideActions.items,
-              { id: "project-settings", label: gt`Project settings`, icon: "settings" },
-            ],
+            joinMenuGroups<string>([
+              [{ id: "new-thread", label: gt`New thread` }],
+              [
+                ...(canPinProject(group)
+                  ? [
+                      group.pinned
+                        ? { id: "unpin", label: gt`Unpin project`, icon: "pin-off" }
+                        : { id: "pin", label: gt`Pin project`, icon: "pin" },
+                    ]
+                  : []),
+                ...(!group.archived ? [spaceActions.item] : []),
+              ],
+              [
+                { id: "copy-path", label: gt`Copy path` },
+                { id: "project-settings", label: gt`Project settings`, icon: "settings" },
+              ],
+              hideActions.items,
+            ]),
             position,
             source,
           ),
@@ -4941,15 +4924,45 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       // The open thread joins a selection by itself, so it doesn't count when it is in no group or another.
       const picked = selectedThreads.filter((thread) => threadShellKey(thread) !== routeThreadKey);
       const groupId = picked[0]?.group?.id;
+      const subgroupMembers = selectedThreads.filter(({ group }) => group?.id === groupId);
       const makesSubgroup = picked.every(({ group }) => group?.id === groupId)
-        ? subgroupRequest(
-            groupId,
-            selectedThreads.filter(({ group }) => group?.id === groupId),
-          )
+        ? subgroupRequest(groupId, subgroupMembers)
         : null;
+      const organize = joinMenuGroups<string>([
+        groups
+          ? buildGroupMenuItems(
+              {
+                grouped: selectedThreads.some((thread) => thread.group),
+                groups,
+                disabled: !canOperateThreads(selectedThreads),
+              },
+              messages,
+            )
+          : [],
+        [
+          ...(makesSubgroup
+            ? [
+                {
+                  id: "new-subgroup",
+                  label: NEW_SUBGROUP_LABEL,
+                  disabled: !canOperateThreads(subgroupMembers),
+                },
+              ]
+            : []),
+          ...(nestsUnder
+            ? [
+                {
+                  id: "nest-under",
+                  label: nestUnderLabel(nestsUnder),
+                  disabled: !canOperateThreads(selectedThreads),
+                },
+              ]
+            : []),
+        ],
+      ]);
       const clicked = await settlePromise(() =>
         api.contextMenu.show(
-          // Same groups as the single-thread menu: status, edit and organize, remove.
+          // custom: keep placement together, as on one thread (tkstang/menu-order).
           joinMenuGroups<string>([
             [
               ...(openThreadsAsSplit !== null && count > 1
@@ -5012,26 +5025,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     },
                   ]
                 : []),
-              ...(groups
-                ? buildGroupMenuItems(
-                    {
-                      grouped: selectedThreads.some((thread) => thread.group),
-                      groups,
-                      disabled: !canOperateThreads(selectedThreads),
-                    },
-                    messages,
-                  )
-                : []),
-              ...(makesSubgroup ? [{ id: "new-subgroup", label: NEW_SUBGROUP_LABEL }] : []),
-              ...(nestsUnder
-                ? [
-                    {
-                      id: "nest-under",
-                      label: nestUnderLabel(nestsUnder),
-                      disabled: !canOperateThreads(selectedThreads),
-                    },
-                  ]
-                : []),
+              ...submenuOrSingle<string>(
+                {
+                  id: "organize",
+                  label: gt`Organize`,
+                  disabled: organize.every((item) => item.disabled),
+                },
+                organize,
+              ),
             ],
             [
               {
@@ -5316,18 +5317,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         );
         // The menu item the user reads decides the action, also when the pop-out closes meanwhile.
         const wasPoppedOut = isThreadPoppedOut(threadRef);
-        // custom: Hide thread, just above Archive (tkstang/sidebar-attention)
+        // custom: Hide thread (tkstang/sidebar-attention)
         const hideActions = threadHideActions({ key: threadKey, title: thread.title });
-        // custom: Add to Space, just above Hide thread (tkstang/space-threads)
+        // custom: Add to Space (tkstang/space-threads)
         const spaceActions = threadSpaceActions(threadKey, !sidebarHost?.fixedSpace);
-        // custom: Show in Catch up, above Add to Space (tkstang/home-inbox)
+        // custom: Show in Catch up (tkstang/home-inbox)
         const overviewActions = threadOverviewActions({
           environmentId: thread.environmentId,
           threadId: thread.id,
         });
         // custom: the way out of a wrong Blocked (tkstang/reply-asks)
         const askActions = replyAskActions(thread);
-        // custom: Send message, in the group above Archive (tkstang/bulk-send)
+        // custom: Send message (tkstang/bulk-send)
         const bulkActions = bulkThreadActions([thread]);
         // custom: Detach a nested thread, or put it back (tkstang/thread-nesting)
         const nestActions = threadNestActions({
@@ -5338,60 +5339,57 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         });
         const clicked = await settlePromise(() =>
           api.contextMenu.show(
-            insertBeforeArchive(
-              [
-                ...(askActions.item ? [askActions.item] : []),
-                bulkActions.sendItem,
-                ...nestActions.items,
-                overviewActions.item,
-                spaceActions.item,
-                hideActions.item,
-              ],
-              buildSidebarThreadMenuItems(
-                {
-                  canOperate: readEnvironmentScope(
-                    threadRef.environmentId,
-                    AuthOrchestrationOperateScope,
-                  ),
-                  canTriage: threadTriagePermitted(threadRef.environmentId),
-                  ...(readEnvironmentThreadGroupsEnabled(thread.environmentId)
-                    ? { grouped: !!thread.group }
-                    : {}),
-                  branch: thread.branch ?? null,
-                  isPinned,
-                  superpinned: isSuperpinned(threadKey),
-                  isSettled,
-                  isSnoozed,
-                  canSnoozeNow: canSnooze(thread, { now: new Date().toISOString() }),
-                  isRegeneratingTitle,
-                  isRunning: !threadRuntimeCanArchive(thread.runtime),
-                  hasCompletedRun: canMarkLatestRunUnread(thread.latestRun, thread.source),
-                  canShareWithGuest: appAtomRegistry.get(
-                    canShareWithGuestAtom(threadRef.environmentId),
-                  ),
-                  canMoveWorkspace: canMoveThreadWorkspace(thread),
-                  canContinueElsewhere:
-                    threadCanStartHandoff(thread.handoff) &&
-                    readCanMoveThreads(threadRef.environmentId),
-                  canTurnIntoProject: canTurnThreadIntoProject(threadRef),
-                  canRename: !fromSearch,
-                  // With Labs off, an open window still offers its way back.
-                  canPopout: threadPopoutsSupported && (threadPopoutWindowsEnabled || wasPoppedOut),
-                  isPoppedOut: wasPoppedOut,
-                  ...(threadKey === routeThreadKey
-                    ? { shortcutLabel: (command) => shortcutLabelForCommand(keybindings, command) }
-                    : {}),
-                  supports: {
-                    settlement: configLoaded,
-                    snooze: configLoaded,
-                    pinning: configLoaded,
-                    titleRegeneration: configLoaded,
-                  },
-                  snoozePresets,
-                  confirmsDelete: confirmThreadDelete,
+            buildSidebarThreadMenuItems(
+              {
+                canOperate: readEnvironmentScope(
+                  threadRef.environmentId,
+                  AuthOrchestrationOperateScope,
+                ),
+                canTriage: threadTriagePermitted(threadRef.environmentId),
+                ...(readEnvironmentThreadGroupsEnabled(thread.environmentId)
+                  ? { grouped: !!thread.group }
+                  : {}),
+                branch: thread.branch ?? null,
+                isPinned,
+                superpinned: isSuperpinned(threadKey),
+                isSettled,
+                isSnoozed,
+                canSnoozeNow: canSnooze(thread, { now: new Date().toISOString() }),
+                isRegeneratingTitle,
+                isRunning: !threadRuntimeCanArchive(thread.runtime),
+                hasCompletedRun: canMarkLatestRunUnread(thread.latestRun, thread.source),
+                canShareWithGuest: appAtomRegistry.get(
+                  canShareWithGuestAtom(threadRef.environmentId),
+                ),
+                canMoveWorkspace: canMoveThreadWorkspace(thread),
+                canContinueElsewhere:
+                  threadCanStartHandoff(thread.handoff) &&
+                  readCanMoveThreads(threadRef.environmentId),
+                canTurnIntoProject: canTurnThreadIntoProject(threadRef),
+                canRename: !fromSearch,
+                // With Labs off, an open window still offers its way back.
+                canPopout: threadPopoutsSupported && (threadPopoutWindowsEnabled || wasPoppedOut),
+                isPoppedOut: wasPoppedOut,
+                ...(threadKey === routeThreadKey
+                  ? { shortcutLabel: (command) => shortcutLabelForCommand(keybindings, command) }
+                  : {}),
+                supports: {
+                  settlement: configLoaded,
+                  snooze: configLoaded,
+                  pinning: configLoaded,
+                  titleRegeneration: configLoaded,
                 },
-                messages,
-              ),
+                snoozePresets,
+                confirmsDelete: confirmThreadDelete,
+              },
+              messages,
+              {
+                start: [bulkActions.sendItem, ...(askActions.item ? [askActions.item] : [])],
+                spaces: spaceActions.item,
+                nesting: nestActions.items,
+                overview: overviewActions.item,
+                hide: hideActions.item,
+              },
             ),
             position,
             source,

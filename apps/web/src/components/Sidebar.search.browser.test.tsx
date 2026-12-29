@@ -346,7 +346,11 @@ it("lists threads without their groups, and idle ones in the Inbox, by name", as
   await vi.waitFor(() => expect(names()).toEqual(["Thread a", "Thread b", "Thread c"]));
   // Its menu still knows the group.
   await rows.first().click({ button: "right" });
+  const addToSpace = page.getByRole("menuitem", { name: "Add to Space" });
+  await expect.element(page.getByRole("menuitem", { name: "Organize" })).toBeVisible();
+  await expect.element(addToSpace).not.toBeInTheDocument();
   await page.getByRole("menuitem", { name: "Organize" }).hover();
+  await expect.element(addToSpace).toBeVisible();
   await expect.element(page.getByRole("menuitem", { name: /Remove from group/i })).toBeVisible();
   await userEvent.keyboard("{Escape}{Escape}");
 

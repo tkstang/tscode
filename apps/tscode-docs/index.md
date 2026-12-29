@@ -54,6 +54,7 @@
     - [Nested threads](docs/maintainer/features/thread-nesting.md) — Threads listed under the thread that started them, and dragging them in and out.
     - [Captains](docs/maintainer/features/captains-list.md) — The hat in the footer that lists coordinating threads with their reports.
     - [Metas in the sidebar](docs/maintainer/features/metas-view.md) — A sidebar view of the threads that lead, help or were started by a Meta, by Meta or in their groups.
+    - [Sidebar menu order](docs/maintainer/features/menu-order.md) — Where an action belongs when you right-click a thread, group or project.
     - [Answer from the sidebar](docs/maintainer/features/sidebar-answer.md) — Answering a question or approval from its mark in the sidebar.
     - [Notes beside an answer](docs/maintainer/features/answer-notes.md) — Text typed beside a picked option goes with it, and a question can be closed to reply in text.
     - [Bulk send and group selection](docs/maintainer/features/bulk-send.md) — One message to several threads, and acting on several groups together.

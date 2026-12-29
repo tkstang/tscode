@@ -511,6 +511,7 @@ it("Nest under… in the menu finds a thread by name, and offers a pinned one th
   await using _app = await openApp(`/${ENVIRONMENT_ID}/${open.id}`);
   await vi.waitFor(() => expect(rowOf(mine.id)).not.toBeNull());
   await userEvent.click(rowOf(mine.id), { button: "right" });
+  await page.getByRole("menuitem", { name: "Organize" }).click();
   await page.getByRole("menuitem", { name: "Unpin and nest under…" }).click();
   await page.getByPlaceholder("Search threads").fill("Crew");
   await expect.element(page.getByRole("option")).toHaveLength(1);

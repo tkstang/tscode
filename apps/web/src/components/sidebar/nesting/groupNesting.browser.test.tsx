@@ -103,7 +103,7 @@ it("puts a group inside another, folds them together, and takes it out again", a
   };
   await expect.poll(listed).toContain("started");
 
-  await choose("Models", "Put inside", "Compute");
+  await choose("Models", "Organize", "Put inside", "Compute");
   await expect
     .poll(listed)
     .toEqual(expect.arrayContaining(["[compute]", "  [models]", "  lead", "  started", "disk"]));
@@ -132,7 +132,7 @@ it("puts a group inside another, folds them together, and takes it out again", a
   await expect.poll(listed).toContain("  lead");
   expect(listed()).not.toContain("  started");
 
-  await choose("Models", "Take out of Compute");
+  await choose("Models", "Organize", "Take out of Compute");
   await expect.poll(listed).toContain("[models]");
   expect(JSON.parse(localStorage.getItem("t3code:custom:group-nesting:v1")!)).toEqual({
     outer: {},
@@ -160,6 +160,7 @@ it("moves an outer group from its menu with its inner groups inside, and orders 
       ).toEqual([]),
     );
     await page.getByRole("button", { name: `Group actions for ${group}` }).click({ force: true });
+    await page.getByRole("menuitem", { name: "Organize" }).click();
     await page.getByRole("menuitem", { name, exact: true }).click();
   };
   const outerFirst = before[0] === "[compute]";
@@ -209,6 +210,7 @@ it("keeps inner groups inside an outer one whose own threads are settled, and mo
 
   const move = async (name: string) => {
     await page.getByRole("button", { name: "Group actions for Compute" }).click({ force: true });
+    await page.getByRole("menuitem", { name: "Organize" }).click();
     await page.getByRole("menuitem", { name }).click();
   };
   expect(block().at).toBe(0);
@@ -280,6 +282,7 @@ it("reorders the groups inside such an outer one in its place, and only those li
   const moveDown = async (group: string) => {
     await settled();
     await page.getByRole("button", { name: `Group actions for ${group}` }).click({ force: true });
+    await page.getByRole("menuitem", { name: "Organize" }).click();
     await page.getByRole("menuitem", { name: "Move down" }).click();
   };
   const inside = (...names: string[]) => ["[compute]", ...names.map((n) => `  [${n}]`), "[tools]"];
@@ -426,20 +429,20 @@ it("nests a heading in Pinned too, where the outer one moves by the pinned threa
   const tools = ["[tools]", "t1", "t2"];
   const rest = ["[compute]", "c1", "open"];
   await expect.poll(listed).toEqual([...inside("models", "disks"), ...tools, ...rest]);
-  const choose = async (group: string, name: string) => {
+  const choose = async (group: string, ...items: string[]) => {
     await settled();
     await page
       .getByRole("button", { name: `Group actions for ${group}` })
       .first()
       .click({ force: true });
-    await page.getByRole("menuitem", { name, exact: true }).click();
+    for (const name of items) await page.getByRole("menuitem", { name, exact: true }).click();
   };
   const moved = () =>
     dispatchedCommands().flatMap((command) =>
       command.type === "thread.pin.reorder" ? [String(command.threadId)] : [],
     );
 
-  await choose("Compute", "Move down");
+  await choose("Compute", "Organize", "Move down");
   await expect.poll(listed).toEqual([...tools, ...inside("models", "disks"), ...rest]);
   await expect.poll(() => moved().toSorted()).toEqual(["d1", "d2", "m1", "m2"]);
   await settled();
@@ -450,7 +453,7 @@ it("nests a heading in Pinned too, where the outer one moves by the pinned threa
   await expect.poll(listed).toEqual([...inside("models", "disks"), ...tools, ...rest]);
   await expect.poll(moved).toHaveLength(8);
 
-  await choose("Models", "Move down");
+  await choose("Models", "Organize", "Move down");
   await expect.poll(listed).toEqual([...inside("disks", "models"), ...tools, ...rest]);
   await expect.poll(moved).toHaveLength(12);
   await settled();
@@ -458,7 +461,7 @@ it("nests a heading in Pinned too, where the outer one moves by the pinned threa
 
   // Until the server has the keys, the list stays as it was dropped.
   holds = true;
-  await choose("Compute", "Move down");
+  await choose("Compute", "Organize", "Move down");
   await expect.poll(listed).toEqual([...tools, ...inside("disks", "models"), ...rest]);
   await settled();
   expect(listed().slice(0, 3)).toEqual(tools);
@@ -854,6 +857,7 @@ it("New subgroup… moves the picked threads into a group inside theirs, and Und
   await settled();
   const before = listed();
   await page.getByRole("button", { name: "Group actions for Compute" }).click({ force: true });
+  await page.getByRole("menuitem", { name: "Organize" }).click();
   await page.getByRole("menuitem", { name: "New subgroup…" }).click();
   const create = page.getByRole("button", { name: /^Create/ });
   await page.getByPlaceholder("Subgroup name").fill("Models");
@@ -878,6 +882,7 @@ it("New subgroup… moves the picked threads into a group inside theirs, and Und
   await settled();
   for (const id of ["c1", "c3"]) await userEvent.click(at(id), { modifiers: ["ControlOrMeta"] });
   await userEvent.click(at("c1"), { button: "right" });
+  await page.getByRole("menuitem", { name: "Organize" }).click();
   await page.getByRole("menuitem", { name: "New subgroup…" }).click();
   await page.getByPlaceholder("Subgroup name").fill("Models");
   await expect.element(create).toHaveTextContent("Create with 2 threads");

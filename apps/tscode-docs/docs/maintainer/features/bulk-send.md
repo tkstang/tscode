@@ -24,10 +24,10 @@ next steps (2026-12-22), and to act on several groups from one right-click menu 
 Cmd+Enter on it, to select it or take it out. A plain click still folds the group, and clears the
 selection; so do Escape and opening a thread. Threads or groups are selected, never both.
 
-**Their menu.** Right-click a selected heading, or use its ⋯ button: Show only these, Add to Space,
-New Space and New temporary Space from these, Collapse or Expand, Open as split, Send message to N
-threads…, Mark all as read, Settle N finished threads. One group keeps the menu it had and gains the
-new items. The + menu in the dots row names the selected groups, "New Space from Metas" or "from 3
+**Their menu.** Right-click a selected heading or use its ⋯ button. Open as split and Send message come
+first, followed by Settle finished and Mark all as read. **Organize** holds the Space choices.
+Show only these and Collapse or Expand follow. One group also has its own actions in the
+[same order](menu-order.md). The + menu in the dots row names the selected groups, "New Space from Metas" or "from 3
 groups", in place of its list of groups (dec_5n5wck3xwlcf). A permanent Space takes the groups; a
 temporary one shows them (dec_7hct5vpd4a5y).
 

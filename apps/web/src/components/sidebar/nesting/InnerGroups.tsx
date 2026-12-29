@@ -76,15 +76,9 @@ export function GroupPlacementItems({ placement }: { readonly placement: GroupPl
   const { choices, outerName } = placement;
   return (
     <>
-      <MenuSeparator />
-      <MenuItem disabled={!placement.canMoveUp} onClick={() => placement.onMove(-1)}>
-        <ArrowUpIcon />
-        Move up
-      </MenuItem>
-      <MenuItem disabled={!placement.canMoveDown} onClick={() => placement.onMove(1)}>
-        <ArrowDownIcon />
-        Move down
-      </MenuItem>
+      {placement.onNewSubgroup || choices.length > 0 || outerName !== null ? (
+        <MenuSeparator />
+      ) : null}
       {placement.onNewSubgroup === null ? null : (
         <MenuItem onClick={placement.onNewSubgroup}>
           <FolderTreeIcon />
@@ -112,6 +106,15 @@ export function GroupPlacementItems({ placement }: { readonly placement: GroupPl
           Take out of {outerName}
         </MenuItem>
       )}
+      <MenuSeparator />
+      <MenuItem disabled={!placement.canMoveUp} onClick={() => placement.onMove(-1)}>
+        <ArrowUpIcon />
+        Move up
+      </MenuItem>
+      <MenuItem disabled={!placement.canMoveDown} onClick={() => placement.onMove(1)}>
+        <ArrowDownIcon />
+        Move down
+      </MenuItem>
     </>
   );
 }

@@ -53,7 +53,7 @@ A thread that an agent started from another thread lists under that thread.
   other thread's group, or leaves its own if that one has none. This works for any thread, whoever
   started it, and wins over the recorded link while that other thread is there. Over a nested row it
   means that row's parent. While the pointer scrolls the list from its edge, no hold begins.
-- **Nest under…** in a thread's menu, also for several selected ones, lists the threads that can hold it, with search by
+- **Organize → Nest under…** in a thread's menu, also for several selected ones, lists the threads that can hold it, with search by
   name or group, so nesting doesn't depend on dragging (dec_3kfppeprh5ss in `tscode`, 2026-12-28). It can go to other groups as a hold can.
   A pinned one has **Unpin and nest under…** in its place. One Undo takes all of them back, with their groups and pins.
 - **A hold that can't nest says why** (dec_3kfppeprh5ss). It did nothing, and Thomas couldn't tell that a pin was the reason. They asked
@@ -78,7 +78,7 @@ A thread that an agent started from another thread lists under that thread.
 - **One level deep.** A thread started by a nested one lists under the topmost ancestor in its place.
 - **The open thread always shows.** Its parent unfolds for it. Folding that parent, or collapsing the
   group, leaves the open thread's row and its parent.
-- **Detach from …** (dec_wa25hzu35hw2) in a nested thread's menu lists it by itself on this device,
+- **Organize → Detach from …** (dec_wa25hzu35hw2) in a nested thread's menu lists it by itself on this device,
   with Undo. **Put back under …** reverses it. Moving the thread to another group takes it out of
   the nest too. A thread put under another by hand has Detach also while it lists elsewhere.
 - A group's count counts every row under its heading, also a parent that waits or works and keeps

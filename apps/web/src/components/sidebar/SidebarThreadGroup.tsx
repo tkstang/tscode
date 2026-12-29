@@ -77,7 +77,7 @@ import {
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 // custom: groups inside groups (tkstang/group-nesting)
-import { type GroupPlacement, GroupPlacementItems, InnerGroups } from "./nesting/InnerGroups";
+import { type GroupPlacement, InnerGroups } from "./nesting/InnerGroups";
 import { type GroupNesting, type NestedOutline, nestOutlines } from "./nesting/useGroupNesting";
 import {
   Menu,
@@ -661,75 +661,81 @@ export function SidebarThreadGroup(props: {
                 <T>New thread in group</T>
               </MenuItem>
             )}
-            <BulkGroupItems groups={[group]} actions={props.bulk} />
-            {placement === null ? null : <GroupPlacementItems placement={placement} />}
-            <MenuSeparator />
-            {/* Headings in Working and Needs Input list only some members; pin those one by one. */}
-            {threadGroupPinnable(section) && section !== "working" && section !== "needsInput" ? (
-              <MenuItem disabled={!props.canPin} onClick={() => props.onPin(id)}>
-                {isPinned ? <PinOffIcon /> : <PinIcon />}
-                {isPinned ? <T>Unpin group</T> : <T>Pin group</T>}
-              </MenuItem>
-            ) : null}
-            <MenuItem disabled={!props.canSettle} onClick={props.onSettle}>
-              {settled ? <Undo2Icon /> : <CircleCheckIcon />}
-              {settled ? <T>Reopen group</T> : <T>Settle group</T>}
-            </MenuItem>
-            {snoozed ? (
-              <MenuItem disabled={!props.canSettle} onClick={props.onWake}>
-                <AlarmClockOffIcon />
-                <T>Wake group</T>
-              </MenuItem>
-            ) : (
-              <MenuSub>
-                <MenuSubTrigger
-                  disabled={
-                    !props.canSettle ||
-                    !props.resting.every((t) => canSnooze(t, { now: snoozeGateNow }))
-                  }
-                >
-                  <ClockIcon />
-                  <T>Snooze group</T>
-                </MenuSubTrigger>
-                <MenuSubPopup>
-                  {presets.map((preset) => (
-                    <Fragment key={preset.id}>
-                      {/* custom: Last sits with Custom… (tkstang/snooze-last) */}
-                      {isLastCustomSnooze(preset) ? <MenuSeparator /> : null}
-                      <MenuItem
-                        onClick={() => {
-                          const choice = pickSnoozePreset(
-                            presets,
-                            preset.id,
-                            props.timestampFormat,
-                            environmentId,
-                            m,
-                          );
-                          if (choice) props.onSnooze(choice);
-                        }}
-                      >
-                        {preset.label}
-                        <MenuItemDetail>{preset.whenLabel}</MenuItemDetail>
-                      </MenuItem>
-                    </Fragment>
-                  ))}
-                  {customSnoozeNeedsSeparator(presets) ? <MenuSeparator /> : null}
-                  <MenuItem
-                    onClick={async () => {
-                      const choice = await requestCustomSnooze();
-                      if (choice) props.onSnooze(choice);
-                    }}
+            {/* custom: interleave the heading and selection actions (tkstang/menu-order). */}
+            <BulkGroupItems
+              groups={[group]}
+              actions={props.bulk}
+              placement={placement}
+              edit={
+                <MenuItem disabled={!props.canEdit} onClick={() => props.onEdit("rename")}>
+                  <PencilIcon />
+                  <T>Edit group</T>
+                </MenuItem>
+              }
+            >
+              {/* Headings in Working and Needs Input list only some members; pin those one by one. */}
+              {threadGroupPinnable(section) && section !== "working" && section !== "needsInput" ? (
+                <MenuItem disabled={!props.canPin} onClick={() => props.onPin(id)}>
+                  {isPinned ? <PinOffIcon /> : <PinIcon />}
+                  {isPinned ? <T>Unpin group</T> : <T>Pin group</T>}
+                </MenuItem>
+              ) : null}
+              {snoozed ? (
+                <MenuItem disabled={!props.canSettle} onClick={props.onWake}>
+                  <AlarmClockOffIcon />
+                  <T>Wake group</T>
+                </MenuItem>
+              ) : (
+                <MenuSub>
+                  <MenuSubTrigger
+                    disabled={
+                      !props.canSettle ||
+                      !props.resting.every((t) => canSnooze(t, { now: snoozeGateNow }))
+                    }
                   >
-                    <T>Custom…</T>
-                  </MenuItem>
-                </MenuSubPopup>
-              </MenuSub>
-            )}
+                    <ClockIcon />
+                    <T>Snooze group</T>
+                  </MenuSubTrigger>
+                  <MenuSubPopup>
+                    {presets.map((preset) => (
+                      <Fragment key={preset.id}>
+                        {/* custom: Last sits with Custom… (tkstang/snooze-last) */}
+                        {isLastCustomSnooze(preset) ? <MenuSeparator /> : null}
+                        <MenuItem
+                          onClick={() => {
+                            const choice = pickSnoozePreset(
+                              presets,
+                              preset.id,
+                              props.timestampFormat,
+                              environmentId,
+                              m,
+                            );
+                            if (choice) props.onSnooze(choice);
+                          }}
+                        >
+                          {preset.label}
+                          <MenuItemDetail>{preset.whenLabel}</MenuItemDetail>
+                        </MenuItem>
+                      </Fragment>
+                    ))}
+                    {customSnoozeNeedsSeparator(presets) ? <MenuSeparator /> : null}
+                    <MenuItem
+                      onClick={async () => {
+                        const choice = await requestCustomSnooze();
+                        if (choice) props.onSnooze(choice);
+                      }}
+                    >
+                      <T>Custom…</T>
+                    </MenuItem>
+                  </MenuSubPopup>
+                </MenuSub>
+              )}
+              <MenuItem disabled={!props.canSettle} onClick={props.onSettle}>
+                {settled ? <Undo2Icon /> : <CircleCheckIcon />}
+                {settled ? <T>Reopen group</T> : <T>Settle group</T>}
+              </MenuItem>
+            </BulkGroupItems>
             <MenuSeparator />
-            <MenuItem disabled={!props.canEdit} onClick={() => props.onEdit("rename")}>
-              <PencilIcon />
-              <T>Edit group</T>
-            </MenuItem>
             <MenuItem disabled={!props.canEdit} onClick={() => props.onEdit("dissolve")}>
               <UngroupIcon />
               <T>Ungroup threads</T>

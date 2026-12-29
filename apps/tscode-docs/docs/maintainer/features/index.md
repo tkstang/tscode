@@ -50,6 +50,7 @@ to check after an update. Read the page before changing the feature, and change 
 
 ### Act on threads
 
+- [Sidebar menu order](menu-order.md) - Where to put actions on threads, groups and project folders.
 - [Answer from the sidebar](sidebar-answer.md) - Answering a question or approval from its mark in the sidebar.
 - [Notes beside an answer](answer-notes.md) - Text typed beside a picked option goes with it, and a question can be closed to reply in text.
 - [Bulk send and group selection](bulk-send.md) - One message to several threads, and acting on several groups together.

@@ -16,9 +16,9 @@ that a topic is part of another. He chose the design from a clickable mockup on 
 
 ## Behavior
 
-- **Two levels.** A group's menu has **Put inside** and **Take out of …**, both with Undo. A group that holds groups
+- **Two levels.** A group's **Organize** submenu has **Put inside** and **Take out of …**, both with Undo. A group that holds groups
   can't go inside another.
-- **New subgroup…** in a group's menu makes a group inside it (dec_3kfppeprh5ss in `tscode`, 2026-12-28). A group is only the
+- **Organize → New subgroup…** in a group's menu makes a group inside it (dec_3kfppeprh5ss in `tscode`, 2026-12-28). A group is only the
   threads in it, so it asks for a name and which threads go in, and leaves at least one in the outer group, or that one
   would be gone. Settled threads aren't offered. Selected threads of one group have it too, and are picked already; the
   open thread, which joins a selection by itself, doesn't count when it isn't in that group. Undo moves them back. An inner group has no such item.

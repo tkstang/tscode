@@ -338,10 +338,10 @@ export function joinMenuGroups<T extends string>(
 }
 
 /** A submenu, or its only entry shown directly so a single choice needs no extra step. */
-function submenuOrSingle(
-  item: ContextMenuItem<ThreadActionMenuId>,
-  children: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>>,
-): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
+export function submenuOrSingle<T extends string>(
+  item: ContextMenuItem<T>,
+  children: ReadonlyArray<ContextMenuItem<T>>,
+): ReadonlyArray<ContextMenuItem<T>> {
   if (children.length <= 1) return children;
   return [{ ...item, children }];
 }
@@ -372,14 +372,25 @@ function lockForReadOnly(
 }
 
 /**
- * The sidebar row menu: text only, in four groups (status, edit and organize, transfer and copy,
- * remove). Header-only actions such as New thread on branch and Auto-settle stay in the thread
- * header and command palette, and project settings and filters stay in the project controls.
+ * The sidebar row menu leaves New thread on branch and Auto-settle in the thread header and
+ * command palette, and project settings and filters in the project controls.
  */
-export function buildSidebarThreadMenuItems(
+export function buildSidebarThreadMenuItems<T extends string = never>(
   state: SidebarThreadMenuState,
   resolve: MessageResolver = mSource,
-): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
+  // custom: each addition handles its own availability, even inside Organize (tkstang/menu-order).
+  local?: {
+    start: ReadonlyArray<ContextMenuItem<T>>;
+    spaces: ContextMenuItem<T>;
+    nesting: ReadonlyArray<ContextMenuItem<T>>;
+    overview: ContextMenuItem<T>;
+    hide: ContextMenuItem<T>;
+  },
+): ReadonlyArray<ContextMenuItem<ThreadActionMenuId | T>> {
+  const prepare = (group: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>>) => {
+    const items = withShortcutDetails(group, state.shortcutLabel);
+    return state.canOperate ? items : lockForReadOnly(items, state.canTriage === true);
+  };
   const status: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
     ...(state.supports.pinning
       ? [
@@ -425,8 +436,8 @@ export function buildSidebarThreadMenuItems(
       ? [{ id: "mark-unread" as const, label: resolve(msg("Mark unread")) }]
       : []),
   ];
-  const organize: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
-    ...(state.grouped !== undefined
+  const groups: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> =
+    state.grouped !== undefined
       ? [
           {
             id: "group" as const,
@@ -436,7 +447,8 @@ export function buildSidebarThreadMenuItems(
             ? [{ id: "ungroup" as const, label: resolve(msg("Remove from group")) }]
             : []),
         ]
-      : []),
+      : [];
+  const projects: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
     ...(state.canMoveWorkspace
       ? [
           {
@@ -471,9 +483,14 @@ export function buildSidebarThreadMenuItems(
       ? [{ id: "share-guest" as const, label: resolve(msg("Share with guest…")) }]
       : []),
   ];
-  const groupedItems = joinMenuGroups([
-    status,
-    [
+  const organize = joinMenuGroups<ThreadActionMenuId | T>([
+    local ? [local.spaces] : [],
+    prepare(groups),
+    local?.nesting ?? [],
+    prepare(projects),
+  ]);
+  const sections = {
+    edit: prepare([
       {
         id: "rename",
         label: resolve(msg("Rename…")),
@@ -490,16 +507,9 @@ export function buildSidebarThreadMenuItems(
             },
           ]
         : []),
-      ...submenuOrSingle(
-        {
-          id: "organize",
-          label: resolve(msg({ context: "submenu, organize the thread" })`Organize`),
-        },
-        organize,
-      ),
-    ],
-    [
-      ...(state.canPopout
+    ]),
+    popout: prepare(
+      state.canPopout
         ? [
             {
               id: "popout" as const,
@@ -508,7 +518,9 @@ export function buildSidebarThreadMenuItems(
                 : resolve(msg("Pop out into window")),
             },
           ]
-        : []),
+        : [],
+    ),
+    share: prepare([
       ...submenuOrSingle(
         {
           id: "hand-off",
@@ -522,8 +534,8 @@ export function buildSidebarThreadMenuItems(
         label: resolve(msg({ context: "submenu of other things to copy" })`Copy other`),
         children: copyChildren(state.branch, resolve).map(({ icon: _icon, ...child }) => child),
       },
-    ],
-    [
+    ]),
+    remove: prepare([
       {
         id: "archive",
         label: resolve(msg({ context: "verb, archive the thread" })`Archive`),
@@ -536,10 +548,25 @@ export function buildSidebarThreadMenuItems(
           : resolve(msg({ context: "verb, delete the thread" })`Delete`),
         destructive: true,
       },
+    ]),
+  };
+  return joinMenuGroups<ThreadActionMenuId | T>([
+    local?.start ?? [],
+    prepare(status),
+    [
+      ...sections.edit,
+      ...submenuOrSingle<ThreadActionMenuId | T>(
+        {
+          id: "organize",
+          label: resolve(msg({ context: "submenu, organize the thread" })`Organize`),
+          disabled: !state.canOperate && organize.every((child) => child.disabled),
+        },
+        organize,
+      ),
     ],
+    [...sections.popout, ...(local ? [local.overview] : []), ...sections.share],
+    [...(local ? [local.hide] : []), ...sections.remove],
   ]);
-  const items = withShortcutDetails(groupedItems, state.shortcutLabel);
-  return state.canOperate ? items : lockForReadOnly(items, state.canTriage === true);
 }
 
 export function buildThreadActionMenuItems(

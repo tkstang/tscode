@@ -8,12 +8,13 @@ import {
   CircleCheckIcon,
   Columns2Icon,
   FoldVerticalIcon,
+  FolderTreeIcon,
   FunnelIcon,
   LayersIcon,
   LayersPlusIcon,
   SendIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { clearSidebarSelection } from "~/groupSelectionStore";
 import { SPLIT_COPY } from "~/splitPanes/copy";
@@ -28,6 +29,7 @@ import {
   MenuSubPopup,
   MenuSubTrigger,
 } from "../../ui/menu";
+import { type GroupPlacement, GroupPlacementItems } from "../nesting/InnerGroups";
 import { useSidebarHost } from "../sidebarHost";
 import { useSidebarSpacesStore } from "../spaces/sidebarSpacesStore";
 import { createSpace, type SpaceGroup } from "../spaces/spaceActions";
@@ -53,6 +55,9 @@ export interface BulkGroupActions {
 export function BulkGroupItems(props: {
   readonly groups: ReadonlyArray<SpaceGroup>;
   readonly actions: BulkGroupActions;
+  readonly children?: ReactNode;
+  readonly edit?: ReactNode;
+  readonly placement?: GroupPlacement | null;
 }) {
   const { groups, actions } = props;
   const fixedSpace = !!useSidebarHost()?.fixedSpace;
@@ -76,33 +81,6 @@ export function BulkGroupItems(props: {
   const narrowing = narrowToGroups({ spaces, selection }, persistedScopeKeys, groups);
   return (
     <>
-      {fixedSpace || standIns ? null : (
-        <MenuItem
-          disabled={narrowing === null}
-          onClick={() => {
-            useSidebarSpacesStore.getState().setNarrowing(narrowing);
-            clearSidebarSelection();
-          }}
-        >
-          <FunnelIcon />
-          {`Show only ${these}`}
-        </MenuItem>
-      )}
-      {standIns ? null : several ? (
-        <SeveralGroupsSpaceItems groups={groups} open={!fixedSpace} />
-      ) : (
-        <GroupSpaceMenu id={groups[0]!.id} name={groups[0]!.name} />
-      )}
-      <MenuItem
-        onClick={() => {
-          actions.setCollapsed(ids, !collapsed);
-          clearSidebarSelection();
-        }}
-      >
-        <FoldVerticalIcon />
-        {`${collapsed ? "Expand" : "Collapse"} ${several ? `(${groups.length})` : "group"}`}
-      </MenuItem>
-      <MenuSeparator />
       {actions.openAsSplit === null ? null : (
         <MenuItem
           disabled={recipients.length < 2}
@@ -119,16 +97,8 @@ export function BulkGroupItems(props: {
         <SendIcon />
         {`Send message to ${countOf(recipients.length, "thread")}…`}
       </MenuItem>
-      <MenuItem
-        disabled={unread.length === 0}
-        onClick={() => {
-          void markThreads(unread, "Read");
-          clearSidebarSelection();
-        }}
-      >
-        <CheckCheckIcon />
-        Mark all as read
-      </MenuItem>
+      <MenuSeparator />
+      {props.children}
       <MenuItem
         disabled={finishedCount === 0}
         onClick={() => {
@@ -140,6 +110,56 @@ export function BulkGroupItems(props: {
       >
         <CircleCheckIcon />
         {`Settle ${countOf(finishedCount, "finished thread")}`}
+      </MenuItem>
+      <MenuItem
+        disabled={unread.length === 0}
+        onClick={() => {
+          void markThreads(unread, "Read");
+          clearSidebarSelection();
+        }}
+      >
+        <CheckCheckIcon />
+        Mark all as read
+      </MenuItem>
+      {props.edit || !standIns ? <MenuSeparator /> : null}
+      {props.edit}
+      {standIns ? null : (
+        <MenuSub>
+          <MenuSubTrigger>
+            <FolderTreeIcon />
+            Organize
+          </MenuSubTrigger>
+          <MenuSubPopup>
+            {several ? (
+              <SeveralGroupsSpaceItems groups={groups} open={!fixedSpace} />
+            ) : (
+              <GroupSpaceMenu id={groups[0]!.id} name={groups[0]!.name} />
+            )}
+            {props.placement ? <GroupPlacementItems placement={props.placement} /> : null}
+          </MenuSubPopup>
+        </MenuSub>
+      )}
+      <MenuSeparator />
+      {fixedSpace || standIns ? null : (
+        <MenuItem
+          disabled={narrowing === null}
+          onClick={() => {
+            useSidebarSpacesStore.getState().setNarrowing(narrowing);
+            clearSidebarSelection();
+          }}
+        >
+          <FunnelIcon />
+          {`Show only ${these}`}
+        </MenuItem>
+      )}
+      <MenuItem
+        onClick={() => {
+          actions.setCollapsed(ids, !collapsed);
+          clearSidebarSelection();
+        }}
+      >
+        <FoldVerticalIcon />
+        {`${collapsed ? "Expand" : "Collapse"} ${several ? `(${groups.length})` : "group"}`}
       </MenuItem>
     </>
   );
