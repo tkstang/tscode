@@ -102,7 +102,8 @@ don't nest by dragging.
 
 ## How it works
 
-- Shells don't carry `launchedFrom`. For listed threads made by an agent over MCP, `launchLinks.ts`
+- Shells don't carry `launchedFrom`. For listed threads made by an agent over MCP,
+  `packages/tscode-shared/src/launchLinks.ts`
   reads the thread's record once with `getThreadProjection` and `fields: []`, which the server
   answers from the thread row without runs or messages. Without a link there, one `getTurnItem` reads
   the first message's sender. Its item id follows from the thread's: `t3_thread_launch` gives both one
@@ -173,12 +174,13 @@ Checks after a T3 update:
 
 ## Ports
 
-None yet.
+The iPhone shares the launch-link reads for [Metas](metas-view.md#ports) and keeps its own cache.
+It doesn’t nest the Chats list.
 
 ## Key files
 
 Under `apps/web/src/components/sidebar/nesting/`: `threadNesting.logic.ts` (the rules),
-`useThreadNesting.ts` (the list and what is shown), `launchLinks.ts` (the reads),
+`useThreadNesting.ts` (the list and what is shown), `launchLinks.ts` (the browser cache),
 `threadNestingStore.ts`, `nestDrop.ts` (dragging), `nestRefusal.ts` (what can nest, and the reasons), `NestDialogs.tsx`,
 `NoDragHint.tsx`, `ThreadNestArrow.tsx`, `NestedRows.tsx`,
 `nestMenuActions.ts`. Tests:

@@ -1,11 +1,10 @@
+import { nestGroups, pinnedHeadings } from "@t3tools/client-runtime/state/group-nesting";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
   canPutInside,
   decodeGroupLinks,
   liveGroupLinks,
-  nestGroups,
-  pinnedHeadings,
   withGroupLink,
   withKeysInPlace,
   withoutGroupLinkChange,

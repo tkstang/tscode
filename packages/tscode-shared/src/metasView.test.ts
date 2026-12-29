@@ -4,6 +4,8 @@ import {
   arrangeMetas,
   attachedThreads,
   groupMetas,
+  decodeMetasView,
+  metaRows,
   KIND_PLACES,
   KIND_SEPARATORS,
   KIND_WRAPPERS,
@@ -50,22 +52,13 @@ interface Options {
   readonly showStarted?: boolean;
 }
 
-/** The arrangement as text: `kind: name[child, child](thread, thread)`. */
-function arranged(entries: MetaEntry[], ids: readonly string[], options: Options = {}) {
+function sections(entries: MetaEntry[], ids: readonly string[], options: Options = {}) {
   const metas = new Map(entries.map((entry) => [entry.id, entry]));
   const keys = ids.map(key);
   const { places } = placeMetaThreads(attachedThreads(metas.values()), keys, (from) => {
     const starter = options.startedBy?.[from.slice("env:".length)];
     return starter === undefined ? null : key(starter);
   });
-  type Node = ReturnType<typeof arrangeMetas<string>>[number]["nodes"][number];
-  const show = (node: Node): string =>
-    node.meta.name +
-    (node.leadMissing === null ? "" : ` ${node.leadMissing}`) +
-    (node.children.length > 0 ? `[${node.children.map(show).join(", ")}]` : "") +
-    (node.contributors.length + node.started.length > 0
-      ? `(${[...node.contributors, ...node.started].join(", ")})`
-      : "");
   return arrangeMetas<string>({
     metas,
     places,
@@ -76,7 +69,21 @@ function arranged(entries: MetaEntry[], ids: readonly string[], options: Options
     everySpace: options.space === undefined,
     showStarted: options.showStarted ?? true,
     activityOf: (id) => ids.length - ids.indexOf(id),
-  }).map(({ kind, nodes }) => `${kind}: ${nodes.map(show).join(", ")}`);
+  });
+}
+
+function arranged(entries: MetaEntry[], ids: readonly string[], options: Options = {}) {
+  type Node = ReturnType<typeof arrangeMetas<string>>[number]["nodes"][number];
+  const show = (node: Node): string =>
+    node.meta.name +
+    (node.leadMissing === null ? "" : ` ${node.leadMissing}`) +
+    (node.children.length > 0 ? `[${node.children.map(show).join(", ")}]` : "") +
+    (node.contributors.length + node.started.length > 0
+      ? `(${[...node.contributors, ...node.started].join(", ")})`
+      : "");
+  return sections(entries, ids, options).map(
+    ({ kind, nodes }) => `${kind}: ${nodes.map(show).join(", ")}`,
+  );
 }
 
 it("lists children under their open parent and the rest by kind, those that wait first", () => {
@@ -178,6 +185,65 @@ it("groups a Meta's threads with those below it, and leaves one that works alone
   });
   expect(links).toEqual({ "meta:Oven": "meta:Bakery" });
   expect([...outers.values()]).toEqual([{ id: "meta:Bakery", name: "Bakery" }]);
+});
+
+it("keeps a waiting branch reachable when only started threads fold, including after restoring choices", () => {
+  const tree = sections(
+    [
+      meta("Area", "area", { helper: "h" }),
+      meta("Shop", "project", { lead: "s", parents: ["Area"] }),
+    ],
+    ["h", "s", "run"],
+    { startedBy: { run: "s" }, waiting: ["run"] },
+  );
+  const rows = (saved: unknown) => metaRows(tree, decodeMetasView(saved).unfolded, key);
+  const first = rows(null);
+  expect(first.map((row) => row.key)).toEqual([
+    "meta-kind:area",
+    "meta:Area",
+    "meta:Shop",
+    "meta:Area:env:h",
+  ]);
+  expect(first[2]).toMatchObject({ below: 1, unfolded: false, node: { waitsBelow: true } });
+  const expanded = rows({ unfolded: { Area: "false", Shop: true } });
+  expect(expanded[3]).toMatchObject({ thread: "run", rails: ["solid", "dashed"] });
+  expect(expanded[4]).toMatchObject({ thread: "h", rails: ["solid"] });
+  expect(rows({ unfolded: { Area: false, Shop: true } }).map((row) => row.key)).toEqual([
+    "meta-kind:area",
+    "meta:Area",
+  ]);
+});
+
+it("keeps valid choices when the saved arrangement or folds are damaged", () => {
+  expect(
+    decodeMetasView({
+      arrangement: "other",
+      showStarted: false,
+      unfolded: [true],
+      kindIconSize: "huge",
+    }),
+  ).toEqual({
+    arrangement: "metas",
+    showStarted: false,
+    unfolded: {},
+    kindLabel: "icon",
+    kindPlace: "after",
+    kindStyle: "()",
+    kindIconSize: "medium",
+    kindIconColor: "normal",
+  });
+  expect(
+    decodeMetasView({
+      arrangement: "by-meta",
+      unfolded: { one: false, two: "true" },
+      kindStyle: ":",
+    }),
+  ).toMatchObject({
+    kindStyle: ":",
+    arrangement: "by-meta",
+    showStarted: true,
+    unfolded: { one: false },
+  });
 });
 
 it("knows the kind each leading thread leads, and leaves it out of a title that says it", () => {

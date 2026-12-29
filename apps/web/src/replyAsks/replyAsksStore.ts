@@ -6,10 +6,6 @@ import { create } from "zustand";
 
 import type { SectionMenu } from "../components/sidebar/bulk/openAsSplit";
 import { decodeNeeds } from "@tscode/shared/mobile-spaces/replyNeeds.logic";
-import {
-  markOpenQuestions,
-  type OpenQuestion,
-} from "@tscode/shared/mobile-spaces/openQuestions.logic";
 import { readLocalApi } from "../localApi";
 import {
   useAllThreadQuestions,
@@ -18,7 +14,7 @@ import {
 } from "../needsYou/openQuestions";
 import {
   isCurrentRecord,
-  markReplyAsk,
+  markThread,
   needsReplyRead,
   type ReplyAskRecord,
   type ReplyAskRecords,
@@ -127,17 +123,6 @@ export function recordReplyRead(threadKey: string, record: ReplyAskRecord): void
 
 export const replyAskKey = (thread: Pick<EnvironmentThreadShell, "environmentId" | "id">) =>
   scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
-
-// custom: even a snoozed question takes the place of its reply text (tkstang/needs-you-snooze)
-function markThread(
-  thread: EnvironmentThreadShell,
-  record: ReplyAskRecord | undefined,
-  hasQuestions: boolean,
-  open: readonly OpenQuestion[] | undefined,
-  inPlace = false,
-) {
-  return hasQuestions ? markOpenQuestions(thread, open) : markReplyAsk(thread, record, inPlace);
-}
 
 /** The sidebar's threads, marked. With blocked threads not shown in Needs you, in their places. */
 export function useSidebarThreadsWithReplyAsks(

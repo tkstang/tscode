@@ -1,3 +1,5 @@
+import { readVersion } from "./spaceEditing.ts";
+import { changeMembership, listsMember, type SpaceMember } from "./spaceMembership.ts";
 import { parseSpaceSnapshot, type SpaceSnapshot } from "./snapshot.ts";
 import { publisherEndpoint } from "./endpoint.ts";
 import * as Equal from "effect/Equal";
@@ -13,12 +15,30 @@ interface Config {
 }
 
 export type SpaceSyncStatus = "loading" | "unconfigured" | "stale" | "ready" | "unavailable";
-export type SpaceSyncSetupError = "invalid-endpoint" | "invalid-token" | "storage";
+export type SpaceSyncSetupError =
+  | "invalid-endpoint"
+  | "invalid-token"
+  | "storage"
+  | "unavailable"
+  | "missing"
+  | "damaged";
+export type MembershipError =
+  | "busy"
+  | "read-only"
+  | "unversioned"
+  | "gone"
+  | "conflict"
+  | "unavailable"
+  | "missing"
+  | "damaged"
+  | "unconfirmed";
 
 export type DocumentRequest = (
   url: string,
-  options: Pick<RequestInit, "method" | "headers" | "credentials" | "redirect" | "signal">,
-) => Promise<Pick<Response, "ok" | "redirected" | "body"> & { readonly status?: number }>;
+  options: Pick<RequestInit, "method" | "headers" | "credentials" | "redirect" | "signal"> & {
+    readonly body?: string;
+  },
+) => Promise<Pick<Response, "ok" | "redirected" | "body" | "status" | "headers">>;
 
 interface Platform {
   readonly request: DocumentRequest;
@@ -26,13 +46,18 @@ interface Platform {
   readonly writeSettings: (value: string | null) => Promise<void>;
   readonly readCache: () => string | null;
   readonly writeCache: (value: string | null) => void;
+  /** UUIDs for the saved cache (also this setup’s device id) and each send. */
   readonly newCacheId: () => string;
+  /** Follow each actual read attempt and disconnect, independently of the Spaces response. */
+  readonly refreshCompanions?: () => void;
 }
 
 interface SyncState {
   readonly snapshot: SpaceSnapshot | null;
   readonly status: SpaceSyncStatus;
   readonly endpoint: string | null;
+  /** A cached snapshot says nothing about the saved token until the service answers. */
+  readonly canWrite: boolean | null;
   readonly isRefreshing: boolean;
   readonly isSaving: boolean;
   /** The newest request that brought the snapshot back; see `confirm`. */
@@ -77,13 +102,18 @@ function readCache(platform: Platform, cacheId: string): SpaceSnapshot | null {
   }
 }
 
-/** A published document's JSON, "missing" when the publisher has none, or null when it can't be read. */
 export async function fetchDocument(
   request: DocumentRequest,
   url: string,
   token: string,
   signal: AbortSignal,
-): Promise<{ readonly json: unknown } | "missing" | null> {
+): Promise<
+  | { readonly json: unknown; readonly headers: Headers }
+  | "missing"
+  | "invalid-token"
+  | "damaged"
+  | "unavailable"
+> {
   const response = await request(url, {
     method: "GET",
     headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
@@ -92,11 +122,13 @@ export async function fetchDocument(
     signal,
   });
   const body = response.body;
-  const missing = response.status === 404 && !response.redirected ? "missing" : null;
-  if (!body) return missing;
-  if (!response.ok || response.redirected) {
-    void body.cancel().catch(() => {});
-    return missing;
+  if (!response.ok || response.redirected || !body) {
+    void body?.cancel().catch(() => {});
+    if (response.redirected) return "unavailable";
+    if (response.status === 401) return "invalid-token";
+    if (response.status === 404) return "missing";
+    if (response.status === 500) return "damaged";
+    return "unavailable";
   }
 
   const reader = body.getReader();
@@ -107,7 +139,7 @@ export async function fetchDocument(
       const { done, value } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > maxSnapshotBytes) return null;
+      if (size > maxSnapshotBytes) return "damaged";
       chunks.push(value);
     }
   } finally {
@@ -119,16 +151,46 @@ export async function fetchDocument(
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return { json: JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) };
+  try {
+    const json: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    return { json, headers: response.headers };
+  } catch {
+    return "damaged";
+  }
+}
+
+async function timed<T>(controller: AbortController, run: (signal: AbortSignal) => Promise<T>) {
+  // oxlint-disable-next-line effecttsgo/global-timers -- Bound each native request, including the response body.
+  const timeout = setTimeout(() => controller.abort(), requestTimeoutMs);
+  try {
+    const result = await run(controller.signal);
+    return controller.signal.aborted ? null : result;
+  } catch {
+    // Native errors and response bodies can contain connection details.
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 async function fetchSnapshot(
   platform: Platform,
   config: Config,
-  signal: AbortSignal,
-): Promise<SpaceSnapshot | null> {
-  const found = await fetchDocument(platform.request, config.endpoint, config.token, signal);
-  return found === null || found === "missing" ? null : parseSpaceSnapshot(found.json);
+  controller = new AbortController(),
+) {
+  const found = await timed(controller, (signal) =>
+    fetchDocument(platform.request, config.endpoint, config.token, signal),
+  );
+  if (!found) return "unavailable";
+  if (typeof found === "string") return found;
+  const snapshot = parseSpaceSnapshot(found.json);
+  if (!snapshot) return "damaged";
+  return {
+    snapshot,
+    canWrite: found.headers.has("Spaces-Accepted"),
+    versionsRequired: found.headers.get("Spaces-Versions") === "required",
+    version: readVersion(found.headers),
+  };
 }
 
 export function createSpaceSync(platform: Platform) {
@@ -136,6 +198,7 @@ export function createSpaceSync(platform: Platform) {
   let state: SyncState = {
     snapshot: null,
     status: "loading",
+    canWrite: null,
     endpoint: null,
     isRefreshing: false,
     isSaving: false,
@@ -146,6 +209,7 @@ export function createSpaceSync(platform: Platform) {
   let initialized = false;
   let opening: Promise<void> | undefined;
   let request: AbortController | null = null;
+  let refreshAfterSave = false;
   let connectedKey: string | undefined;
 
   function update(patch: Partial<SyncState>) {
@@ -160,6 +224,7 @@ export function createSpaceSync(platform: Platform) {
       const snapshot = config && readCache(platform, config.cacheId);
       update({
         endpoint: config?.endpoint ?? null,
+        canWrite: config ? null : false,
         snapshot,
         status: snapshot ? "stale" : config ? "loading" : "unconfigured",
       });
@@ -186,32 +251,41 @@ export function createSpaceSync(platform: Platform) {
     return opening;
   }
 
+  function show(current: Config, snapshot: SpaceSnapshot, canWrite: boolean, answered: number) {
+    storeCache(current, snapshot);
+    update({
+      snapshot: Equal.equals(state.snapshot, snapshot) ? state.snapshot : snapshot,
+      status: "ready",
+      isRefreshing: false,
+      canWrite,
+      answered,
+    });
+  }
+
   async function refresh() {
     await initialize();
-    if (config === null || state.isSaving || request !== null) return;
+    if (state.isSaving) {
+      refreshAfterSave = true;
+      return;
+    }
+    if (config === null || request !== null) return;
     const current = config;
     const number = ++requests;
     const controller = new AbortController();
     request = controller;
-    // oxlint-disable-next-line effecttsgo/global-timers -- Bound the native fetch lifetime to its AbortController.
-    const timeout = setTimeout(() => controller.abort(), requestTimeoutMs);
+    platform.refreshCompanions?.();
     update({ isRefreshing: true, status: state.snapshot ? state.status : "loading" });
-    let next: SpaceSnapshot | null = null;
-    try {
-      next = await fetchSnapshot(platform, current, controller.signal);
-    } catch {
-      // Native errors and response bodies can contain connection details. Keep them out of the UI.
-    } finally {
-      clearTimeout(timeout);
-    }
+    const next = await fetchSnapshot(platform, current, controller);
     if (request !== controller) return;
     request = null;
-    if (next && !controller.signal.aborted) {
-      storeCache(current, next);
-      const snapshot = Equal.equals(state.snapshot, next) ? state.snapshot : next;
-      update({ snapshot, status: "ready", isRefreshing: false, answered: number });
+    if (typeof next !== "string") {
+      show(current, next.snapshot, next.canWrite, number);
     } else {
-      update({ status: state.snapshot ? "stale" : "unavailable", isRefreshing: false });
+      update({
+        status: state.snapshot ? "stale" : "unavailable",
+        isRefreshing: false,
+        ...(next === "invalid-token" ? { canWrite: false } : {}),
+      });
     }
   }
 
@@ -221,33 +295,136 @@ export function createSpaceSync(platform: Platform) {
     active?.abort();
   }
 
+  function beginSave() {
+    cancelRefresh();
+    update({ isSaving: true, isRefreshing: false });
+  }
+
+  function finishSave() {
+    update({ isSaving: false });
+    if (refreshAfterSave) {
+      refreshAfterSave = false;
+      void refresh();
+    }
+  }
+
   async function changeConfig(
     settings: Omit<Config, "cacheId"> | null,
   ): Promise<SpaceSyncSetupError | null> {
     if (state.isSaving) return "storage";
-    cancelRefresh();
-    update({ isSaving: true, isRefreshing: false });
-    await initialize();
-    let next: Config | null = null;
+    beginSave();
     try {
-      next = settings && { ...settings, cacheId: platform.newCacheId() };
+      await initialize();
+      const next = settings && { ...settings, cacheId: platform.newCacheId() };
+      const number = ++requests;
+      const checked = next && (await fetchSnapshot(platform, next));
+      if (typeof checked === "string") return checked;
       await platform.writeSettings(next && JSON.stringify(next));
+      initialized = true;
+      config = next;
+      const snapshot = checked?.snapshot ?? null;
+      storeCache(next, snapshot);
+      update({
+        endpoint: next?.endpoint ?? null,
+        snapshot,
+        canWrite: checked?.canWrite ?? false,
+        status: next ? "ready" : "unconfigured",
+        answered: next ? number : state.answered,
+      });
+      platform.refreshCompanions?.();
+      return null;
     } catch {
-      update({ isSaving: false });
-      void refresh();
       return "storage";
+    } finally {
+      if (config && state.status === "loading") refreshAfterSave = true;
+      finishSave();
     }
-    initialized = true;
-    config = next;
-    storeCache(null, null);
-    update({
-      endpoint: next?.endpoint ?? null,
-      snapshot: null,
-      status: next ? "loading" : "unconfigured",
-      isSaving: false,
-    });
-    if (next) void refresh();
-    return null;
+  }
+
+  async function setMembership(
+    id: string,
+    member: SpaceMember,
+    action: "add" | "remove",
+  ): Promise<MembershipError | null> {
+    if (state.isSaving) return "busy";
+    const current = config;
+    const shown = state.snapshot;
+    if (!current || state.canWrite === false) return "read-only";
+    if (!shown) return "unavailable";
+    beginSave();
+    try {
+      const sendId = platform.newCacheId();
+      const latest = async () => {
+        const number = ++requests;
+        const read = await fetchSnapshot(platform, current);
+        if (typeof read === "string") {
+          update({ status: "stale", ...(read === "invalid-token" ? { canWrite: false } : {}) });
+          return read === "invalid-token" ? ("read-only" as const) : read;
+        }
+        const space = read.snapshot.spaces.find(
+          (entry) => entry.id === id && !entry.rest && !entry.temporary,
+        );
+        const asWanted = space && listsMember(space, member) === (action === "add");
+        return { ...read, number, space, asWanted };
+      };
+      for (let attempt = 0; attempt <= 3; attempt++) {
+        const read = await latest();
+        if (typeof read === "string") return read;
+        const { snapshot, version, canWrite, number, space } = read;
+        const finish = (error: MembershipError | null) => {
+          show(current, snapshot, canWrite, number);
+          return error;
+        };
+        if (!canWrite) return finish("read-only");
+        if (!space) return finish("gone");
+        if (read.asWanted) return finish(null);
+        if (
+          member.field === "projectKeys" &&
+          (shown.projectGrouping !== snapshot.projectGrouping ||
+            !Equal.equals(shown.projectGroupingOverrides, snapshot.projectGroupingOverrides))
+        )
+          return finish("conflict");
+        if (attempt === 3) return finish("conflict");
+        if (!read.versionsRequired || !version) return finish("unversioned");
+        const spaces = changeMembership(snapshot.spaces, id, member, action);
+        const content = { ...snapshot, spaces };
+        const response = await timed(new AbortController(), (signal) =>
+          platform.request(current.endpoint, {
+            method: "PUT",
+            credentials: "omit",
+            redirect: "error",
+            signal,
+            headers: {
+              Authorization: `Bearer ${current.token}`,
+              "Content-Type": "application/json",
+              "If-Match": `"${version}"`,
+              "Spaces-Send": `${current.cacheId}.${sendId}`,
+            },
+            body: JSON.stringify(content),
+          }),
+        );
+        void response?.body?.cancel().catch(() => {});
+        if (!response || response.redirected || response.status >= 500) break;
+        if (response.status === 204) {
+          show(current, content, true, number);
+          return null;
+        }
+        if (response.status === 401) {
+          update({ canWrite: false });
+          return "read-only";
+        }
+        if (response.status !== 412) return "unavailable";
+      }
+      // A lost answer can hide a successful write that another device has already reversed.
+      const check = await latest();
+      if (typeof check === "string") return "unconfirmed";
+      show(current, check.snapshot, check.canWrite, check.number);
+      return check.asWanted ? null : "unconfirmed";
+    } catch {
+      return "unconfirmed";
+    } finally {
+      finishSave();
+    }
   }
 
   return {
@@ -256,6 +433,7 @@ export function createSpaceSync(platform: Platform) {
       return () => listeners.delete(listener);
     },
     getSnapshot: () => state,
+    setMembership,
     revealReadToken: () => config?.token ?? null,
     refresh,
     /**

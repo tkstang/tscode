@@ -567,6 +567,12 @@ it("keeps the question and its pick until Switchboard confirms a snooze", async 
   await inPanel("Snooze this question").click();
   await page.getByRole("menuitem", { name: /^Tomorrow/ }).click();
   await expect.element(inPanel("Snooze this question")).toBeDisabled();
+  await expect.element(inPanel("Send")).toBeDisabled();
+  // A second snooze can't start behind the first, also not in a panel that was folded meanwhile.
+  await inPanel("Fold the questions").click();
+  await inPanel(/^Needs you/).click();
+  await expect.element(inPanel("Snooze this question")).toBeDisabled();
+  await expect.element(inPanel("Send")).toBeDisabled();
   const before = server.reads;
   held.resolve();
   await expect.element(page.getByText(/Couldn’t snooze the question/)).toBeVisible();

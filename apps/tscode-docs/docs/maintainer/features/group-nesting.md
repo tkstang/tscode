@@ -63,8 +63,9 @@ that a topic is part of another. He chose the design from a clickable mockup on 
 - **Inner groups are drawn inside the outer heading's list item and are no items of the list.** The drop planner reads the
   order keys of neighboring rows, and an inner group's keys belong to another place. Nested threads are left out the same
   way. So putting a group inside another writes no order keys, and taking it out returns it to where it was.
-- `groupNesting.logic.ts` holds the rules. `useGroupNesting.ts` applies them to Pinned and the main list, and adds the nesting to
-  the outlines of `useSidebarOutlines`.
+- The Mac and iPhone share `nestGroups` and `pinnedHeadings` in `packages/client-runtime/src/state/groupNesting.ts`.
+  On the Mac, `useGroupNesting.ts` adds nesting to the outlines of `useSidebarOutlines`. The rules for editing links
+  stay in `groupNesting.logic.ts`.
 - `nestDrop.ts` watches heading drags too. A lifted group moves others aside by its whole height, so the group in sight under
   the heading is the target, and the one dnd-kit has the drag over counts only above the gap. `outerChoices` decides both what
   the menu offers and what lights up.
@@ -95,8 +96,21 @@ that a topic is part of another. He chose the design from a clickable mockup on 
 - A thread in an inner group can't be reordered by dragging, or dragged out of all groups: use **Remove from group**.
 - Several selected threads can't be dropped on an inner group: use **Move to group**.
 - A group whose first thread moves away stands where its next one does, as with **Move to group**.
-- The phone lists the groups separately. The links are published in a [document of their own](mobile-spaces.md), which it
-  doesn't read yet. [Another Mac](follow-spaces.md) can follow them.
+
+## Ports
+
+The iPhone and [another Mac](follow-spaces.md) can follow the links published [beside Spaces](mobile-spaces.md).
+The phone reads `/groups` when it reads `/superpins`, with the same address and read token. Each keeps its own
+last good answer for offline starts. A publisher that returns 404 for `/groups` clears the links.
+
+- Set nesting on the Mac. On the phone, tap headings to fold them. Pinned and Active fold independently.
+  A folded heading keeps the open thread and its heading visible. Its count and status include the inner groups.
+  Its menu acts only on its own group.
+- In a section with nested headings, **Move up**, **Move down** and **Arrange threads** can move an ungrouped
+  thread between ungrouped neighbors or at an end beside one. The phone checks the whole section across Spaces.
+  It refuses moves that would rewrite other keys or create a nested heading. A grouped pin can still return to its
+  group without changing its place.
+- **By Meta** keeps its flat groups. The Nitro client keeps T3's own list.
 
 ## Updating T3
 

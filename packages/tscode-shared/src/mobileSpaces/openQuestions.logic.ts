@@ -116,6 +116,134 @@ export function isQuestionSnoozed(question: OpenQuestion, now: number): boolean 
   return question.snoozedUntil !== null && Date.parse(question.snoozedUntil) > now;
 }
 
+export const questionThreadKey = (question: Pick<OpenQuestion, "environmentId" | "threadId">) =>
+  `${question.environmentId}:${question.threadId}`;
+
+type QuestionsByThread = ReadonlyMap<string, readonly OpenQuestion[]>;
+
+export interface QuestionGroups {
+  /** Only questions that need an answer now. */
+  readonly byThread: QuestionsByThread;
+  /** Even a snoozed question replaces the thread’s reply text. */
+  readonly allByThread: QuestionsByThread;
+}
+
+function group(questions: readonly OpenQuestion[], previous: QuestionsByThread) {
+  const entriesByKey = new Map<string, OpenQuestion[]>();
+  for (const question of questions) {
+    const key = questionThreadKey(question);
+    const entries = entriesByKey.get(key);
+    if (entries) entries.push(question);
+    else entriesByKey.set(key, [question]);
+  }
+  const grouped = new Map<string, readonly OpenQuestion[]>();
+  for (const [key, entries] of entriesByKey) {
+    const ordered = orderQuestions(entries);
+    const known = previous.get(key);
+    grouped.set(key, known && JSON.stringify(known) === JSON.stringify(ordered) ? known : ordered);
+  }
+  return grouped.size === previous.size &&
+    [...grouped].every(([key, entries]) => previous.get(key) === entries)
+    ? previous
+    : grouped;
+}
+
+/** Both views advance on the local clock, even if the last read failed. */
+export function groupQuestions(
+  state: QuestionGroups & { readonly list: QuestionList | null },
+  hidden: (question: OpenQuestion) => boolean,
+  now: number,
+): QuestionGroups {
+  const all: OpenQuestion[] = [];
+  const open: OpenQuestion[] = [];
+  for (const question of state.list?.questions ?? []) {
+    if (hidden(question)) continue;
+    const isSnoozed = isQuestionSnoozed(question, now);
+    const current =
+      isSnoozed || question.snoozedUntil === null ? question : { ...question, snoozedUntil: null };
+    if (!isSnoozed) open.push(current);
+    all.push(current);
+  }
+  const byThread = group(open, state.byThread);
+  const allByThread = open.length === all.length ? byThread : group(all, state.allByThread);
+  return { byThread, allByThread };
+}
+
+export type SnoozedQuestion = OpenQuestion & { readonly snoozedUntil: string };
+
+export const snoozedQuestions = (all: readonly OpenQuestion[]) =>
+  all
+    .filter((q): q is SnoozedQuestion => q.snoozedUntil !== null)
+    .sort((a, b) => Date.parse(a.snoozedUntil) - Date.parse(b.snoozedUntil));
+
+/** Snoozes and wakes are sent once. Retrying could undo a later choice on another device. */
+export function createQuestionSnoozes<Access extends { readonly url: string }>(input: {
+  readonly access: () => Access | null;
+  readonly now: () => number;
+  readonly state: () => QuestionGroups & { readonly list: QuestionList | null };
+  readonly post: (own: Access, body: object) => Promise<{ status: number; body: unknown }>;
+  readonly replace: (list: QuestionList) => void;
+  readonly refresh: () => Promise<void>;
+}) {
+  // A read started before a confirmation can bring back the old state.
+  let confirmed = 0;
+  const currentQuestion = (question: OpenQuestion) =>
+    input
+      .state()
+      .allByThread.get(questionThreadKey(question))
+      ?.find((item) => item.id === question.id && item.revision === question.revision);
+  async function setQuestionSnooze(
+    question: OpenQuestion,
+    until: string | null,
+    reader: string | null,
+  ) {
+    const own = input.access();
+    // A menu or Undo can outlive its reader or be for an earlier snooze.
+    if (
+      !own ||
+      own.url !== reader ||
+      currentQuestion(question)?.snoozedUntil !== question.snoozedUntil
+    )
+      return "changed";
+    const { id, revision } = question;
+    const status = until === null ? "open" : "snoozed";
+    const response = await input
+      .post(own, {
+        v: 1,
+        id,
+        revision,
+        status,
+        ...(until === null ? {} : { until }),
+      })
+      .catch(() => null);
+    const { list } = input.state();
+    if (input.access() !== own || !list || !currentQuestion(question)) return "changed";
+    const body =
+      response?.status === 200
+        ? (response.body as { id?: unknown; status?: unknown } | null)
+        : null;
+    if (
+      body?.id !== id ||
+      typeof body.status !== "string" ||
+      (body.status !== status && (body.status === "snoozed" || body.status === "open"))
+    ) {
+      void input.refresh();
+      // An older Switchboard doesn't know the status. A current one refuses a time that has passed.
+      return response?.status === 400 && until !== null && Date.parse(until) > input.now()
+        ? "outdated"
+        : "failed";
+    }
+    confirmed += 1;
+    // A closed status means someone else already finished the question.
+    const questions = list.questions.flatMap((item) =>
+      item.id !== id ? [item] : body.status === status ? [{ ...item, snoozedUntil: until }] : [],
+    );
+    input.replace({ ...list, questions });
+    return body.status;
+  }
+  return { currentQuestion, setQuestionSnooze, confirmations: () => confirmed };
+}
+
 const speed = (time: NeedTime | null) =>
   time === null ? NEED_TIMES.length : NEED_TIMES.indexOf(time);
 

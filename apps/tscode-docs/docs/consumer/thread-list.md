@@ -68,7 +68,7 @@ You can also use the group's menu (**⋯**, or right-click its heading): choose 
 - **Move a group:** choose **Move up** or **Move down**, or drag an outer group. Both sorts must be **Your own order**.
 - The outer group keeps its heading while it has a group inside, also when all of its own threads are settled.
 
-This is saved on this device, and [your other Macs can share it](spaces.md#share-spaces-between-your-macs). Your phone still lists the groups separately.
+This is saved on this device, and [your other Macs can share it](spaces.md#share-spaces-between-your-macs). Your phone shows them the same way, but you can only put a group inside another on a Mac.
 
 ## Hide threads you don't want to see
 

@@ -10,6 +10,10 @@ answer it, or start a new one, without typing.
 
 ## Set it up
 
+On iPhone, open **More › Settings › Live voice** and tap **Key endpoint and token**.
+
+On your Mac, follow these steps.
+
 1. Open **Settings › TS Code › Voice mode**.
 2. Under **Key endpoint**, save the **Endpoint URL** and the **Voice token**. Both come from a service you run,
    described in [Tools and services](tools.md).
@@ -44,7 +48,7 @@ What is waiting includes finished threads whose last message says what they need
 approvals, decisions and other steps there are and how long they take.
 
 It also knows "this one" or "this thread" as the thread open in the main window, or the one you are reading in Home's Inbox,
-as you start to speak. If it can't be sure which one that was, it asks.
+as you start to speak. On the phone it is the thread on screen. If it can't be sure which one that was, it asks.
 
 A session about one thread can also steer it, which adds your words to the work already running. A normal message
 joins that work too, unless the agent is waiting for you or can't take one yet.

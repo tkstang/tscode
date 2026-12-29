@@ -84,7 +84,9 @@ After an update, run `needsCard.browser.test.tsx`, then answer a card while the 
 
 ## Ports
 
-None yet.
+The iPhone has no card. It hides out of date needs by the same two functions (`messageNeeds.ts` under
+`apps/mobile/src/features/needs-you/`), with the hand among a reply's actions to show them again. Needs on the screen when a newer reply
+replaces them stay until their row has scrolled away.
 
 ## Key files
 

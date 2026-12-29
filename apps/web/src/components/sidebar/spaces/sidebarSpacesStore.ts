@@ -3,12 +3,12 @@ import { useUiStateStore } from "~/uiStateStore";
 import * as Equal from "effect/Equal";
 import { create, type StateCreator } from "zustand";
 import type { SpaceSnapshot } from "@tscode/shared/mobile-spaces/snapshot";
+import { changeMembership } from "@tscode/shared/mobile-spaces/spaceMembership";
 import type { SpaceTakeover } from "@tscode/shared/mobile-spaces/spaceEditing";
 
 import {
   AUTOMATIONS_SPACE_ID,
   resolveHeldSelection,
-  toggleThreadKey,
   sanitizeSidebarSpacesState,
   type HiddenRule,
   type SidebarSpace,
@@ -296,21 +296,7 @@ const createStore: StateCreator<SidebarSpacesStore> = (set, get) => ({
   },
   toggleMember: (id, field, key) =>
     set((state) => {
-      const toggled = state.spaces.map((space) => {
-        if (space.id !== id || space.rest) return space;
-        const keys = space[field] ?? [];
-        return {
-          ...space,
-          [field]:
-            field === "threadKeys"
-              ? toggleThreadKey(keys, key)
-              : keys.includes(key)
-                ? keys.filter((k) => k !== key)
-                : [...keys, key],
-        };
-      });
-      // A group its owner lets go of lists again where it was (tkstang/space-dots).
-      const spaces = settleTakes(toggled);
+      const spaces = changeMembership(state.spaces, id, { field, key }, "toggle");
       // A member taken out of the Space leaves the narrowing too, so re-adding it doesn't narrow.
       return { spaces, narrowing: pruneSpaceNarrowing(state.narrowing, spaces) };
     }),

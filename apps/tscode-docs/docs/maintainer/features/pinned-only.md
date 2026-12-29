@@ -41,8 +41,7 @@ Agent calls, not decided by Thomas:
 
 ## How it works
 
-- `partitionThreadList` takes `pinnedThreadsOnly` and then skips `placePinnedGroups`. Only the web sidebar sets it. T3's own mobile code
-  has more that expects the old rule: `threadArrangementPreviewTops`, `getThreadListOrderedSection` and the `followers` of its arrangement sheet.
+- `partitionThreadList` takes `pinnedThreadsOnly` and then skips `placePinnedGroups`. The web sidebar and the [iPhone](#ports) set it.
 - `pinnedHeadings` decides which groups have a heading. `loosePins` are the pinned threads without one: `useSidebarOutlines` never gets them,
   so everything that reads an outline takes them for ungrouped rows. Their `group` is still set.
 - The main list sorts with the pinned members as context, as it does with snoozed ones. A group nobody arranged keeps its place when its first
@@ -50,6 +49,17 @@ Agent calls, not decided by Thomas:
 - `keepsGroup` in `planDrop` is the drop rule. `returnsToGroup` holds such a drop without an order, as Settle does.
 - The headings are T3's own drag labels, `SidebarDragBoundary`, with a `count`. A label that shows at rest takes no new room when a drag starts,
   which `labelGrowth` in `handleThreadDragStart` accounts for.
+
+## Ports
+
+The iPhone follows the same rules (Thomas, 2026-12-28: "Same as the Mac"). `PINNED_THREADS_ONLY` in `apps/mobile/src/lib/pinnedThreadsOnly.ts` goes to
+everything that must agree: the list (`buildThreadListItems`), the places moves are planned from (`getThreadListOrderedSection`), the hold on a move
+(`createPendingThreadOrderHold`) and the arrange sheet's preview (`threadArrangementPreviewTops`). T3's own rule stays the default, for `apps/mobile-nitro`.
+
+- The iPhone uses the Mac's `pinnedHeadings`. A single pin lists alone unless its group holds a
+  [subgroup with a heading](group-nesting.md#ports). A subgroup with several pins keeps the outer heading even when
+  the outer group has no pins of its own. The section headings are rows of their own, `list-section`.
+- The Inbox has no Pinned, and a search has no headings.
 
 ## Updating T3
 

@@ -12,7 +12,9 @@ have to be right there too.
 
 It shares what [following](follow-spaces.md#what-it-copies) copies, through the same service. The service has to
 [require versions](https://github.com/tkstang/tscode/blob/main/fork/mobile-sync/README.md), or the app sends nothing.
-The phone and a following Mac read the shared copy as before.
+A following Mac only reads the shared copy. An online phone with the write token can
+[change membership](mobile-spaces.md#membership-from-the-phone). The editor takes those changes just as it
+takes another Mac's edits.
 
 ## What to preserve
 

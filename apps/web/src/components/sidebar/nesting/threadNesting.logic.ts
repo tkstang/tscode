@@ -218,11 +218,4 @@ export function decodeNestingSettings(stored: unknown): NestingSettings {
 }
 
 /** What started each thread, by key. Null means the server recorded nothing, which is final. */
-export type LaunchLinks = Readonly<Record<string, string | null>>;
-
-export function decodeLaunchLinks(stored: unknown): LaunchLinks {
-  if (typeof stored !== "object" || stored === null || Array.isArray(stored)) return {};
-  return Object.fromEntries(
-    Object.entries(stored).filter(([, value]) => value === null || typeof value === "string"),
-  );
-}
+export { decodeLaunchLinks, type LaunchLinks } from "@tscode/shared/launch-links";

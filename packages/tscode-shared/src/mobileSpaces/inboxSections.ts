@@ -5,7 +5,7 @@ import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import * as Schema from "effect/Schema";
 
 import { orderThreads } from "./listOrder.ts";
-import { NEED_TIMES } from "./replyNeeds.logic.ts";
+import { NEED_KINDS, NEED_TIMES, type NeedKind, type NeedTime } from "./replyNeeds.logic.ts";
 
 /** Questions and approvals in every Space, for the Inbox tab. Blocked is a guess, so it isn't counted. */
 export function countInboxRequests(
@@ -34,6 +34,8 @@ export type InboxSection<Row> =
       readonly blocked: boolean;
       /** Custom (tkstang/needs-kinds): in place of the usual heading. */
       readonly title?: string;
+      /** How long those threads need, or null when they don't say. */
+      readonly time?: NeedTime | null;
       readonly count: number;
     };
 
@@ -55,6 +57,25 @@ export function inboxSections<Row extends { readonly key: string }>(
       ...section.map((entry) => entry.row),
     ];
   });
+}
+
+/**
+ * Custom (tkstang/needs-kinds): how many rows need each kind, and the rows of the chosen one. A
+ * chosen kind that none need any more, once its last thread is answered, shows them all again.
+ */
+export function inboxOfKind<Row>(
+  rows: readonly Row[],
+  threadOf: (row: Row) => EnvironmentThreadShell | null,
+  chosen: NeedKind | null,
+) {
+  const ofKind = (kind: NeedKind) =>
+    rows.filter((row) => threadOf(row)?.replyNeeds?.some((need) => need.kinds.includes(kind)));
+  const kinds = NEED_KINDS.flatMap((kind) => {
+    const count = ofKind(kind).length;
+    return count > 0 ? [{ kind, count }] : [];
+  });
+  const kind = kinds.some((listed) => listed.kind === chosen) ? chosen : null;
+  return { kinds, kind, rows: kind === null ? rows : ofKind(kind) };
 }
 
 const TIME_TITLES = [
@@ -83,10 +104,26 @@ export function inboxSectionsByTime<Row extends { readonly key: string }>(
     const at = need?.time ? NEED_TIMES.indexOf(need.time) : NEED_TIMES.length;
     byTime[at]!.push({ row, noRush: need?.noRush === true });
   }
-  const section = (key: string, title: string, blocked: boolean, listed: readonly Row[]) =>
+  const section = (
+    key: string,
+    title: string,
+    blocked: boolean,
+    listed: readonly Row[],
+    time?: NeedTime | null,
+  ) =>
     listed.length === 0
       ? []
-      : [{ type: "inbox-section" as const, key, blocked, title, count: listed.length }, ...listed];
+      : [
+          {
+            type: "inbox-section" as const,
+            key,
+            blocked,
+            title,
+            ...(time === undefined ? {} : { time }),
+            count: listed.length,
+          },
+          ...listed,
+        ];
   return [
     ...section("inbox-requests", "Questions and approvals", false, requests),
     ...byTime.flatMap((entries, at) =>
@@ -95,6 +132,7 @@ export function inboxSectionsByTime<Row extends { readonly key: string }>(
         TIME_TITLES[at]!,
         true,
         entries.sort((a, b) => Number(a.noRush) - Number(b.noRush)).map(({ row }) => row),
+        NEED_TIMES[at] ?? null,
       ),
     ),
   ];

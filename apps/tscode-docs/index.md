@@ -14,7 +14,7 @@
   - [Captains](docs/consumer/captains.md) — Keep the threads that coordinate other threads in one list, with their latest report and what it links to.
   - [Metas](docs/consumer/metas.md) — See only the threads that belong to your Metas, by area and project or in your own groups.
   - [Voice mode](docs/consumer/voice.md) — Set up voice mode, ask what needs you, answer or start threads by speaking, and see what a session costs.
-  - [The phone app](docs/consumer/phone.md) — What the personal iPhone app adds to T3's own: Spaces, Needs you, Blocked threads and Captains, and what it needs to work.
+  - [The phone app](docs/consumer/phone.md) — What the personal iPhone app adds to T3's own: Spaces, Needs you, Blocked threads, Captains and Metas, and what it needs to work.
   - [Tools and services](docs/consumer/tools.md) — The outside services this app can read, what each one adds, what happens without it, and where its address and token go.
   - [Shortcuts and settings](docs/consumer/shortcuts.md) — Every shortcut this version of T3 Code adds, which ones you can change, and its own settings pages.
 - Maintaining TS Code
@@ -36,6 +36,7 @@
     - [Every Space](docs/maintainer/features/every-space.md) — Switches that bring other Spaces' waiting, blocked or working threads into the open one.
     - [Spaces](docs/maintainer/features/spaces.md) — Named sets of projects, groups and threads, and how the sidebar shows one at a time.
     - [The shared copy of your Spaces](docs/maintainer/features/mobile-spaces.md) — What Macs and a phone share through the private service, and how the last complete copy is protected.
+    - [The phone's thread list](docs/maintainer/features/phone-list.md) — How Needs you, Working, Spaces and Captains behave in the iPhone app, where it differs from the Mac.
     - [Two versions](docs/maintainer/features/two-versions.md) — Why Settings shows T3's version and TS Code's apart, and warns when they don't match.
     - [Follow your other Macs](docs/maintainer/features/follow-spaces.md) — How a desktop only shows the shared Spaces, and why it can't edit them.
     - [Edit Spaces on each Mac](docs/maintainer/features/edit-spaces.md) — How several Macs change the same Spaces, also offline, and why no edit is lost without asking.

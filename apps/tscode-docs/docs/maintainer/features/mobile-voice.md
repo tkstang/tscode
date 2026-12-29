@@ -37,6 +37,18 @@ They are options that the web client leaves off.
 - **Voice doesn't answer a question he has typed for.** Resolving it would delete his unsent text or photos, so voice
   tells him to send or clear them first. It checks again as the answer leaves.
 
+## "This one" and stated needs
+
+- **`openThread` is the page on screen:** the thread itself, or a page opened from it that names the thread, such as its files.
+  The lists, settings and a pull request or issue count as no thread.
+- **`replies` come from the Inbox's reader** (`useBlocked.ts`), which by default reads the chosen Space only. A session about everything
+  therefore asks it for every open thread, newest first, until it ends. What isn't read yet makes the answer partial.
+  With **Blocked** off in the filters, voice reads none and says nothing of them.
+  A thread hidden on the Mac comes up when its reply says what it needs, as in the Inbox; a guess doesn't lift it,
+  nor does a need he has answered or snoozed.
+- **Only a thread's current run is read.** A list covered by another page keeps the threads it last showed, and its old run
+  would otherwise crowd out the one voice asks for.
+
 ## The card and its small button
 
 - **The small button docks in a corner,** the top right until he drags it (Thomas, 2026-12-25: at the bottom it covered
@@ -56,6 +68,10 @@ answer about all threads says it is partial, and the phone asks for the rules ag
 ## Audio
 
 - **One engine for the microphone and the reply.** Apple's echo canceller removes only what its own engine plays.
+- **Apple's automatic gain is off.** It lifts whatever is quiet, so on the speaker it brought back what the canceller
+  leaves of the assistant, and voice answered its own words (2026-12-27). The cost is that he is quieter from further away.
+- **A report says what iOS really gave,** in its `app` field: the route, the Mic Mode he chose in Control Center, echo
+  cancelling, gain, and the microphone's channels and rate. Wide Spectrum keeps the room's sounds, the reply among them. Apple doesn't say which channel is the processed one. The module takes the first.
 - **One clock.** Capture times, played reports and the session's `now` all come from the native host clock. The echo guard
   means nothing if they don't.
 - **Guesses lean one way.** An unknown latency makes speech look earlier and the assistant sound longer. That refuses an

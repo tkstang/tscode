@@ -34,6 +34,8 @@ export const PhoneFilters = Schema.Struct({
   showHiddenThreads: Schema.Boolean,
   showAutomations: Schema.Boolean,
   everySpace: Schema.Boolean,
+  // Optional, or filters saved before it existed would be dropped, and the chosen Space with them.
+  workingEverySpace: Schema.optionalKey(Schema.Boolean),
   blocked: Schema.Literals(["off", "selected", "all"]),
 });
 export type PhoneFilters = typeof PhoneFilters.Type;
@@ -44,6 +46,7 @@ export const defaultFilters: PhoneFilters = {
   showHiddenThreads: false,
   showAutomations: false,
   everySpace: true,
+  workingEverySpace: false,
   blocked: "selected",
 };
 const keyOf = (row: Thread) => row.environmentId + ":" + row.id;
@@ -70,10 +73,16 @@ export function spaceIndex(
         memberProjectRefs: group.memberProjectRefs,
       }))
     : [];
+  const byProject = new Map(
+    groups.flatMap((group) =>
+      group.memberProjectRefs.map((ref) => [projectKey(ref), group] as const),
+    ),
+  );
   const memberships = resolveSpaceMemberships(state.spaces, groups);
   return {
     spaces: state.spaces,
     memberships,
+    projectOf: (ref: ScopedProjectRef) => byProject.get(projectKey(ref)),
     automationsEnabled: state.automationsSpaceEnabled,
     projectNamesOf: sidebarProjectNamesOf(groups, projects),
     classify: compileHiddenFilters(state).classify,
@@ -103,7 +112,10 @@ export function scopeInbox(input: {
   const onlyAutomations = filters.selected === AUTOMATIONS_SPACE_ID && index.automationsEnabled;
   const ordinal = index.spaces.findIndex((s) => s.id === filters.selected);
   const unresolved =
-    input.awaitingSnapshot && filters.selected !== ALL_SPACE_ID && !onlyAutomations && ordinal < 0;
+    input.awaitingSnapshot === true &&
+    filters.selected !== ALL_SPACE_ID &&
+    !onlyAutomations &&
+    ordinal < 0;
   const includes = unresolved ? () => false : index.memberships[ordinal];
   const selected = onlyAutomations
     ? AUTOMATIONS_SPACE_ID
@@ -117,6 +129,7 @@ export function scopeInbox(input: {
     inProject(row) && (onlyAutomations ? automations.has(keyOf(row)) : !includes || includes(row));
   const inSpace = new Set<string>();
   const eligible = new Set<string>();
+  const statedOnly = new Set<string>();
   const later = new Set<string>();
   const refs = new Map<string, ScopedProjectRef>();
   for (const thread of threads) {
@@ -128,9 +141,14 @@ export function scopeInbox(input: {
         projectId: thread.projectId,
       });
     }
+    if (filters.blocked === "off") continue;
     const priority = (scoped && held) || CAPTAIN_TITLE.test(thread.title);
-    if (priority && filters.blocked !== "off") eligible.add(keyOf(thread));
+    if (priority) eligible.add(keyOf(thread));
     else if (filters.blocked === "all") later.add(keyOf(thread));
+    else if (!scoped) {
+      later.add(keyOf(thread));
+      statedOnly.add(keyOf(thread));
+    }
   }
   for (const key of later) eligible.add(key);
   // A selected Space with no resolved projects must never become the unrestricted All scope.
@@ -139,9 +157,13 @@ export function scopeInbox(input: {
     index,
     selected,
     scoped,
+    unresolved,
     onlyAutomations,
     filters,
+    /** Whose replies to read, in this order. */
     eligible,
+    /** Of those, the ones that count only when the reply says what it needs, not on a guess. */
+    statedOnly,
     inSpace,
     rows,
     automations,
@@ -180,10 +202,10 @@ export function buildInbox(
   );
   const visibleKeys = new Set([...inSpace].filter((key) => onlyAutomations || !hidden.has(key)));
   const listed = waiting.filter((thread) => visibleKeys.has(keyOf(thread)));
-  const showElsewhere = filters.everySpace && !onlyAutomations && scope.scoped;
+  const hasElsewhere = !onlyAutomations && scope.scoped;
   const queue = appendEverySpaceRows({
     listed,
-    everySpace: showElsewhere ? waiting.filter(scope.inProject) : [],
+    everySpace: filters.everySpace && hasElsewhere ? waiting.filter(scope.inProject) : [],
     shownKeys: visibleKeys,
     filteredKeys: hidden,
     keyOf,
@@ -195,7 +217,8 @@ export function buildInbox(
     filteredKeys: hidden,
     keyOf,
   });
-  const requests = waiting.filter((t) => !t.replyAsks);
+  // An open question is a request, not a guess (tkstang/needs-you-panel).
+  const requests = waiting.filter((t) => !t.replyAsks || t.openQuestions !== undefined);
   const counts = new Map(
     index.spaces.map((space, i) => [space.id, requests.filter(index.memberships[i]!).length]),
   );
@@ -206,6 +229,17 @@ export function buildInbox(
     waiting: [...requestsFirst(listed), ...requestsFirst(queue.rows.slice(listed.length))],
     elsewhereKeys: queue.elsewhereKeys,
     scoped: scope.scoped,
+    ...(filters.workingEverySpace && hasElsewhere && !scope.unresolved
+      ? {
+          workingElsewhere: {
+            includes: (thread: Thread) =>
+              scope.inProject(thread) &&
+              !visibleKeys.has(keyOf(thread)) &&
+              !hidden.has(keyOf(thread)),
+            memberships: index.memberships,
+          },
+        }
+      : {}),
     includePending(task) {
       const row = { ...task, ...(task.message ? { threadId: task.message.threadId } : {}) };
       if (!scope.inProject(row) || (includes && !includes(row))) return false;
@@ -220,5 +254,10 @@ export function buildInbox(
       return match.automation;
     },
   };
-  return { list, captains, counts, waitingKeys };
+  // For the Inbox, when asked. A guess it leaves out isn't marked, so it is here by the usual filters.
+  // The list itself takes out those that work, which it follows for a moment after they stop.
+  const idle = [...all.pinnedThreads, ...all.activeThreads].filter((thread) =>
+    visibleKeys.has(keyOf(thread)),
+  );
+  return { list, captains, counts, waitingKeys, idle };
 }

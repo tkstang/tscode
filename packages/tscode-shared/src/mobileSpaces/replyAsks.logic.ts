@@ -9,6 +9,7 @@ import {
 import * as DateTime from "effect/DateTime";
 
 import { isReplyInText } from "../answerNotes.ts";
+import { markOpenQuestions, type OpenQuestion } from "./openQuestions.logic.ts";
 import { needsOfRun } from "./replyNeeds.logic.ts";
 import type { EnvironmentThreadShell, ThreadNeed } from "@t3tools/client-runtime/state/models";
 
@@ -154,12 +155,14 @@ type RepliedThread = Pick<
   | "lineage"
   | "runtime"
   | "settledOverride"
->;
+> & { readonly source?: Pick<EnvironmentThreadShell["source"], "latestRunQuiet"> };
 
 /** A finished thread of the user's own whose latest reply hasn't been read yet. */
 export function needsReplyRead(thread: RepliedThread, record: ReplyAskRecord | undefined): boolean {
   return (
     thread.latestRun?.status === "completed" &&
+    // A scheduled run that had nothing to say has no reply.
+    thread.source?.latestRunQuiet !== true &&
     record?.runId !== thread.latestRun.runId &&
     thread.runtime?.activeRunId == null &&
     !thread.hasPendingUserInput &&
@@ -276,4 +279,15 @@ export function markReplyAsk(
     markedThreads.set(thread, marked);
   }
   return marked;
+}
+
+// custom: even a snoozed question takes the place of its reply text (tkstang/needs-you-snooze)
+export function markThread(
+  thread: EnvironmentThreadShell,
+  record: ReplyAskRecord | undefined,
+  hasQuestions: boolean,
+  open: readonly OpenQuestion[] | undefined,
+  inPlace = false,
+) {
+  return hasQuestions ? markOpenQuestions(thread, open) : markReplyAsk(thread, record, inPlace);
 }

@@ -95,7 +95,7 @@ Checks after a T3 update:
 
 ## Ports
 
-None yet.
+The iPhone, in its filters, without an order for groups ([phone-list.md](phone-list.md)).
 
 ## Key files
 

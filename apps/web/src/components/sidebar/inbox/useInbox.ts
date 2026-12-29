@@ -1,7 +1,7 @@
 // Custom (tkstang/inbox): Inbox shares the thread list's Space and never widens that list.
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { InboxSort, listInbox } from "@tscode/shared/mobile-spaces/inboxSections";
-import { NEED_KINDS, type NeedKind } from "@tscode/shared/mobile-spaces/replyNeeds.logic";
+import { inboxOfKind, InboxSort, listInbox } from "@tscode/shared/mobile-spaces/inboxSections";
+import type { NeedKind } from "@tscode/shared/mobile-spaces/replyNeeds.logic";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Schema from "effect/Schema";
@@ -64,15 +64,7 @@ export function useInbox(input: {
   // custom: threads that need nothing, for a look at everything open (tkstang/list-order)
   const [showIdle, setShowIdle] = useLocalStorage("tkstang:inbox:idle", false, Schema.Boolean);
   const [chosenKind, setKind] = useState<NeedKind | null>(null);
-  const hasKind = (thread: EnvironmentThreadShell, kind: NeedKind) =>
-    thread.replyNeeds?.some((need) => need.kinds.includes(kind)) === true;
-  const kinds = NEED_KINDS.flatMap((kind) => {
-    const count = rows.filter(({ thread }) => hasKind(thread, kind)).length;
-    return count > 0 ? [{ kind, count }] : [];
-  });
-  // The last thread of a kind can go while only that kind shows.
-  const kind = kinds.some((listed) => listed.kind === chosenKind) ? chosenKind : null;
-  const listed = kind === null ? rows : rows.filter(({ thread }) => hasKind(thread, kind));
+  const { kinds, kind, rows: listed } = inboxOfKind(rows, (row) => row.thread, chosenKind);
   // A blocked thread left out above is still open, so it lists here instead of nowhere.
   const idle =
     input.open && showIdle && kind === null

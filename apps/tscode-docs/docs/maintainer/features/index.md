@@ -26,6 +26,7 @@ to check after an update. Read the page before changing the feature, and change 
 
 - [Spaces](spaces.md) - Named sets of projects, groups and threads, and how the sidebar shows one at a time.
 - [The shared copy of your Spaces](mobile-spaces.md) - What Macs and a phone share through the private service.
+- [The phone's thread list](phone-list.md) - Needs you, Working, Spaces and Captains in the iPhone app.
 - [Two versions](two-versions.md) - T3's version and TS Code's, shown apart, with a warning when they differ.
 - [Follow your other Macs](follow-spaces.md) - How a desktop only shows the shared Spaces.
 - [Edit Spaces on each Mac](edit-spaces.md) - How several Macs change the same Spaces, also offline.

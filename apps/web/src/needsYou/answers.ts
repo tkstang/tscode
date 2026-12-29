@@ -28,11 +28,18 @@ interface Picked {
 interface Answers {
   readonly picks: Readonly<Record<string, Picked>>;
   readonly sending: boolean;
+  /** Questions whose snooze is being saved. Send waits, so an answer can't overtake it. */
+  readonly snoozing: readonly string[];
   /** Why the last send, or part of it, did not go out, by thread. */
   readonly problems: Readonly<Record<string, string>>;
 }
 
-export const useAnswers = create<Answers>(() => ({ picks: {}, sending: false, problems: {} }));
+export const useAnswers = create<Answers>(() => ({
+  picks: {},
+  sending: false,
+  snoozing: [],
+  problems: {},
+}));
 
 const without = <T>(record: Readonly<Record<string, T>>, keys: readonly string[]) =>
   Object.fromEntries(Object.entries(record).filter(([key]) => !keys.includes(key)));
@@ -61,6 +68,17 @@ export function setPick(question: OpenQuestion, pick: Pick | null): void {
         ? rest
         : { ...rest, [id]: { revision, threadKey: questionThreadKey(question), pick } },
   });
+}
+
+/** One at a time for each question, or the first to end would let Send go during the other. */
+export async function whileSnoozing<T>(id: string, save: () => Promise<T>): Promise<T | "changed"> {
+  if (useAnswers.getState().snoozing.includes(id)) return "changed";
+  useAnswers.setState(({ snoozing }) => ({ snoozing: [...snoozing, id] }));
+  try {
+    return await save();
+  } finally {
+    useAnswers.setState(({ snoozing }) => ({ snoozing: snoozing.filter((other) => other !== id) }));
+  }
 }
 
 /** What the user has answered, or null. Empty words are no answer. */

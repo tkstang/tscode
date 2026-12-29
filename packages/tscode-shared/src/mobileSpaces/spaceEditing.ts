@@ -190,3 +190,8 @@ export function describeDifference(
   // oxlint-disable-next-line t3code/no-untranslated-copy -- English-only fork
   return `Different: ${listed(parts)}.`;
 }
+
+/** Without the quotes, and without the `W/` a compressing proxy may put before them. */
+export function readVersion(headers: Headers): string | null {
+  return /^(?:W\/)?"([^"]+)"$/.exec(headers.get("ETag") ?? "")?.[1] ?? null;
+}

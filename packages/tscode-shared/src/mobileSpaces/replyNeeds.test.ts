@@ -2,7 +2,7 @@ import type { EnvironmentThreadShell, ThreadNeed } from "@t3tools/client-runtime
 import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
 import { expect, it } from "vite-plus/test";
 
-import { inboxSectionsByTime, listInbox } from "./inboxSections.ts";
+import { inboxOfKind, inboxSectionsByTime, listInbox } from "./inboxSections.ts";
 import {
   aroundClosingNeeds,
   decodeNeeds,
@@ -199,6 +199,29 @@ it("lists requests, then blocked threads by the time of their most urgent need",
     "No time given 1",
     "plain",
   ]);
+});
+
+it("shows one kind of need, and everything again once no thread has it", () => {
+  const row = (key: string, ...kinds: ThreadNeed["kinds"][]) => ({
+    key,
+    thread: { replyNeeds: kinds.map((each) => ({ kinds: each })) },
+  });
+  const rows = [row("both", ["review", "decide"]), row("two", ["do"], ["decide"]), row("plain")];
+  const of = (chosen: "decide" | "approve") => {
+    const {
+      kinds,
+      kind,
+      rows: listed,
+    } = inboxOfKind(rows, (each) => each.thread as unknown as EnvironmentThreadShell, chosen);
+    return { kinds, kind, listed: listed.map(({ key }) => key) };
+  };
+  const kinds = [
+    { kind: "decide", count: 2 },
+    { kind: "do", count: 1 },
+    { kind: "review", count: 1 },
+  ];
+  expect(of("decide")).toEqual({ kinds, kind: "decide", listed: ["both", "two"] });
+  expect(of("approve")).toEqual({ kinds, kind: null, listed: ["both", "two", "plain"] });
 });
 
 it("orders each section by the chosen sort, with idle threads last", () => {

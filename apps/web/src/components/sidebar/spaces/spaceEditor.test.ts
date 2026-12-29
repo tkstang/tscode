@@ -1,8 +1,10 @@
 // oxlint-disable effecttsgo/node-builtin-import -- the real sync service keeps its files on disk
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
+import { createSpaceSync, type DocumentRequest } from "@tscode/shared/mobile-spaces/spaceSync";
 import type { SpaceSnapshot } from "@tscode/shared/mobile-spaces/snapshot";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
+import { randomUUID } from "~/lib/utils";
 
 import {
   directory,
@@ -765,3 +767,116 @@ it("changes the token only to one that works", async () => {
 });
 
 const nameOf = (space: SpaceSnapshot["spaces"][number]) => space.name;
+
+const direct = globalThis.fetch;
+async function phone(request: DocumentRequest = direct, bearer = token) {
+  const sync = createSpaceSync({
+    request,
+    readSettings: async () => null,
+    writeSettings: async () => {},
+    readCache: () => null,
+    writeCache: () => {},
+    newCacheId: randomUUID,
+  });
+  expect(await sync.configure(endpoint, bearer)).toBeNull();
+  return sync;
+}
+
+it("takes a phone edit without asking, including the group returned to its previous Space", async () => {
+  const [mac] = await pair();
+  const store = mac.use().useSidebarSpacesStore;
+  const studio = mac.idOf("Studio");
+  const garden = mac.idOf("Garden");
+  store.getState().toggleMember(studio, "groupIds", "tools");
+  store.getState().takeGroups(garden, [{ groupId: "tools", projectRefs: ["host:project"] }]);
+  expect(await mac.sync()).toBe("shared");
+  const mobile = await phone();
+  expect(
+    await mobile.setMembership(garden, { field: "groupIds", key: "tools" }, "remove"),
+  ).toBeNull();
+  const after = await served();
+  expect(after.content.spaces[0].groupIds).toEqual(["tools"]);
+  expect(after.content.spaces[1].groupIds).toBeUndefined();
+  expect(after.content.spaces[1].takes).toBeUndefined();
+  expect(await mac.sync()).toBe("shared");
+  expect(store.getState().spaces).toEqual(after.content.spaces);
+  expect(mac.use().useSpaceEditing.getState().question).toBeNull();
+  expect((await served()).version).toBe(after.version);
+});
+
+it("keeps both writers' changes and never recreates a Space removed during a phone edit", async () => {
+  const [mac] = await pair();
+  const id = mac.idOf("Garden");
+  const first = await phone();
+  const project = { field: "projectKeys", key: "tool" } as const;
+  const thread = { field: "threadKeys", key: "host:one" } as const;
+  let meanwhile = async () => {
+    expect(await first.setMembership(id, project, "add")).toBeNull();
+  };
+  const second = await phone(async (url, options) => {
+    if (options.method === "PUT") {
+      const run = meanwhile;
+      meanwhile = async () => {};
+      await run();
+    }
+    return direct(url, options);
+  });
+  expect(await second.setMembership(id, thread, "add")).toBeNull();
+  const after = await served();
+  expect(after.content.spaces[1]).toMatchObject({
+    projectKeys: ["garden", "tool"],
+    threadKeys: ["host:one"],
+  });
+  expect(await first.setMembership(id, { ...thread, key: "elsewhere:one" }, "add")).toBeNull();
+  expect((await served()).version).toBe(after.version);
+  meanwhile = async () => {
+    expect(await mac.sync()).toBe("shared");
+    mac.use().useSidebarSpacesStore.getState().removeSpace(id);
+    expect(await mac.sync()).toBe("shared");
+  };
+  expect(await second.setMembership(id, thread, "remove")).toBe("gone");
+  expect((await served()).content.spaces).toHaveLength(1);
+});
+
+it("checks a lost phone answer once without resending or undoing a later edit", async () => {
+  const [mac] = await pair();
+  const id = mac.idOf("Garden");
+  const thread = { field: "threadKeys", key: "host:one" } as const;
+  const other = await phone();
+  let writes = 0;
+  const mobile = await phone(async (url, options) => {
+    if (options.method !== "PUT") return direct(url, options);
+    writes++;
+    if (writes === 1) throw new TypeError("lost before delivery");
+    expect((await direct(url, options)).status).toBe(204);
+    if (writes === 3) expect(await other.setMembership(id, thread, "add")).toBeNull();
+    throw new TypeError("lost answer");
+  });
+  expect(await mobile.setMembership(id, thread, "add")).toBe("unconfirmed");
+  expect(writes).toBe(1);
+  expect(await mobile.setMembership(id, thread, "add")).toBeNull();
+  expect(writes).toBe(2);
+  expect(await mobile.setMembership(id, thread, "remove")).toBe("unconfirmed");
+  expect(writes).toBe(3);
+  expect((await served()).content.spaces[1].threadKeys).toEqual(["host:one"]);
+});
+
+it("detects a read token both on setup and if write access is lost during a change", async () => {
+  const [mac] = await pair();
+  const reader = await phone(direct, readToken);
+  expect(reader.getSnapshot().canWrite).toBe(false);
+  const mobile = await phone(async (url, options) => {
+    if (options.method !== "PUT") return direct(url, options);
+    const headers = new Headers(options.headers);
+    headers.set("Authorization", "Bearer " + readToken);
+    const response = await direct(url, { ...options, headers });
+    expect(response.status).toBe(401);
+    return response;
+  });
+  const before = await served();
+  expect(
+    await mobile.setMembership(mac.idOf("Garden"), { field: "projectKeys", key: "tool" }, "add"),
+  ).toBe("read-only");
+  expect(mobile.getSnapshot().canWrite).toBe(false);
+  expect(await served()).toEqual(before);
+});

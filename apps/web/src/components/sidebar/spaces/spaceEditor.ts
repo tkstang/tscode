@@ -3,6 +3,7 @@ import type { ProjectGroupingSettings } from "@t3tools/client-runtime/state/proj
 import {
   describeDifference,
   nextStep,
+  readVersion,
   settleSend,
   SPACE_DOCUMENTS,
   type DocumentStep,
@@ -56,7 +57,7 @@ import {
   useSpaceFollow,
 } from "./spaceFollow";
 import { isSaved, refreshFollowedSpaces, restartFollowing } from "./spaceFollower";
-import { fetchSharedSpaces, readVersion, type SharedSpaces } from "./spaceFollower.logic";
+import { fetchSharedSpaces, type SharedSpaces } from "./spaceFollower.logic";
 import {
   MAX_DOCUMENT_BYTES,
   parseService,

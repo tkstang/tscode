@@ -76,6 +76,7 @@ time, all of them take the room of the tallest, so the arrows stay under the poi
 - **Snooze and Wake wait for confirmation** (dec_mwxrwb4begnf, agent decision, `tkstang/needs-you-snooze`). They post
   `snoozed` with `until`, or `open`, for the revision shown. A retry could undo a later choice on another device, so neither
   goes into storage. The shared [Last preset](snooze-last.md) still remembers the custom time alone.
+  Meanwhile **Send** waits when that question has a pick, on the phone too, so an answer can't overtake the snooze.
   Until the answer the question stays in place. Then the change goes into the list this window holds, and a list asked for
   before that is read again. Any closed status in the answer closes the question here. Other windows see it on their next read.
   On failure a toast explains and the reader looks again. A 400 for a time still ahead means an older Switchboard, and the toast says so.
@@ -114,7 +115,35 @@ do. Both answer from a stand-in for Switchboard. Never test sending against the 
 
 ## Ports
 
-The phone app is to use `openQuestions.logic.ts`, with the panel folded at first (D7).
+The iPhone, under `apps/mobile/src/features/needs-you/`, with the same shared rules. Where it differs:
+
+- **Open at first** (Thomas, 2026-12-28, replacing D7 on the phone). **Settings › Needs you** can start it folded.
+  The phone remembers a choice made in a thread over that default. Questions from threads under a lead start folded,
+  even when they’re all it has. A new panel waits for the message box to lose focus unless opened by hand.
+
+- **Always one question at a time** (dec_5mmbw6tttxbl), joined to the top of the message box (dec_xwfosgnisjns). The arrows and Send are in
+  the last line, which stays where it is while questions of different heights come and go.
+- **Snooze** uses the clock beside the question and the asking thread’s native menu, including **Custom…**.
+  Only the asking thread shows the quiet line. **Wake** brings one question straight back. When several are snoozed,
+  the line shows the earliest return and **Wake…** lets you choose by question and time.
+  The phone keeps unsent picks in memory for the same revision. Send leaves them out until the question wakes.
+  The phone keeps no saved list of snoozes. If the app restarts while Switchboard is unreachable, a snoozed question’s
+  thread can show up in **Needs you** again from its reply text until Switchboard answers.
+  Once the list has loaded, the five-second foreground check ends snoozes even while Switchboard is offline.
+- **A tap on "In your own words" never takes back what was typed.** The whole row is a target, so that would happen by accident. Deleting the words does it.
+- **One reader, no windows.** `openQuestions.ts` asks every 5 seconds while the app is in front. What is closed waits in one file, written at
+  once, so an answer sent just before the app is killed still closes its question. Expo removes the old file before it moves the new one there, so the
+  reader falls back to the new one. A send that the app didn't outlive gives its question back.
+- **Its own address and token,** in **Settings › Needs you**, in the keychain of that phone only, over HTTPS. Redirects are refused.
+  If Switchboard refuses the token, the phone clears the list and keeps checking. The warning stays and
+  pending closures wait until a read succeeds.
+- **The same message ID as the Mac** for the same answers, so both devices sending at once make one message.
+- **Under a lead it knows only delegated threads and subagents.** Which threads a thread launched, and what was nested by hand, isn't on the
+  phone.
+- **It never dismisses the questions of archived or deleted threads.** A Mac does.
+- **It folds while an approval waits**, and leaves room for the keyboard. Both would not fit on a phone.
+- **Voice** leaves out an open question whose thread is still at work: the shared rules take stated needs only from finished threads.
+- With **Blocked** off in the Inbox's filters, open questions still list: they are asked, not guessed.
 
 ## Key files
 

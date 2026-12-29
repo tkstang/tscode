@@ -73,6 +73,8 @@ The Inbox can also list Orca and super.engineering sessions that wait on you. Ad
 
 Home's options button, at the top right, then lets you choose **Mixed in**, **Own group** or **Hidden**. Home can't open these sessions. Selecting one tells you where to find it, and **Hide until it changes** removes it for now.
 
+On iPhone, set up [Needs you](phone.md) separately in **More › Settings › Needs you › Switchboard address and token**.
+
 ## Open Home when T3 starts
 
 Tick **Open on start** in Home's options button, or turn on **Open Home when T3 starts** in **Settings > TS Code > Home**. It is off by default. It needs at least one project, and does nothing when T3 opens straight to a thread.

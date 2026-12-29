@@ -6,8 +6,8 @@ description: "What Macs and a phone share through the private service, and how t
 # The shared copy of your Spaces
 
 The phone needs the same [Spaces](spaces.md) as the desktop, but each device chooses which Space to open.
-A Mac that [edits](edit-spaces.md) sends a complete copy to a separate private service. A phone or a Mac that only
-[follows](follow-spaces.md) reads it. Pairing with each T3 environment is still required to see its threads.
+A Mac that [edits](edit-spaces.md) sends a complete copy to a separate private service. A [following Mac](follow-spaces.md)
+reads it. A phone can also change permanent Space membership while connected. Pairing with each T3 environment is still required to see its threads.
 See [The phone app](../../consumer/phone.md) for setup.
 
 ## What crosses the network
@@ -23,6 +23,23 @@ because installed iPhone builds reject a snapshot with a field they don't know. 
 removed, or by Undo after making the only permanent Space from a temporary one. Group links are sent once there has been one.
 
 [Superpins](superpin.md) travel separately in display order at `/superpins`, so existing readers of `/spaces` keep working.
+
+## Membership from the phone
+
+Keep the single device-only keychain entry compatible with earlier installs. Before replacing it, read and
+validate the candidate snapshot. The cache cannot tell which token is saved. A GET with `Spaces-Accepted`
+identifies the write token, even if the header is empty. Only write when that GET also says
+`Spaces-Versions: required`, so an older publisher cannot overwrite the edit. A read token still works for all three documents.
+
+The menu uses the snapshot's project grouping and overrides. A phone folder can cover several shared
+projects. Offer them individually and check direct membership only. A thread matches by id across hosts.
+
+Apply one explicit add or remove to a fresh `/spaces` copy with its ETag. A 412 means read again and
+retry against that copy. After a lost response, read once without sending again. Confirm success only
+if the requested membership is present or the requested removal took effect. Otherwise report that the
+change could not be confirmed. Each tap applies an explicit choice, so it is safe to try again by hand.
+Use the same group returns and empty list conventions as the Mac. Never publish a cached snapshot
+or queue a change for later.
 
 ## What to preserve
 

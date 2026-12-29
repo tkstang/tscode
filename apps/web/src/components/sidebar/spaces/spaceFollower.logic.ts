@@ -1,10 +1,11 @@
 import { parseGroupLinks, type GroupLinksDocument } from "@tscode/shared/mobile-spaces/groupLinks";
 import { parseSpaceSnapshot, type SpaceSnapshot } from "@tscode/shared/mobile-spaces/snapshot";
 
-import type {
-  SharedCopy,
-  SpaceContents,
-  SpaceDocument,
+import {
+  readVersion,
+  type SharedCopy,
+  type SpaceContents,
+  type SpaceDocument,
 } from "@tscode/shared/mobile-spaces/spaceEditing";
 import { parseSuperpins, type SuperpinsDocument } from "@tscode/shared/mobile-spaces/superpins";
 import { documentUrl } from "./spacePublisher.logic";
@@ -80,11 +81,6 @@ export async function fetchPublishedSpaces(
   return spaces.value === null
     ? "empty"
     : { snapshot: spaces.value, links: groups.value, superpins: superpins.value };
-}
-
-/** Without the quotes, and without the `W/` a compressing proxy may put before them. */
-export function readVersion(headers: Headers): string | null {
-  return /^(?:W\/)?"([^"]+)"$/.exec(headers.get("ETag") ?? "")?.[1] ?? null;
 }
 
 export interface SharedDocument<T> {

@@ -3,7 +3,12 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 
 import type { SidebarSection } from "../../Sidebar.logic";
-import { type GroupLinks, nestGroups, pinnedHeadings } from "./groupNesting.logic";
+import {
+  type GroupLinks,
+  loadedOuterGroups,
+  nestGroups,
+  pinnedHeadings,
+} from "@t3tools/client-runtime/state/group-nesting";
 import { useGroupNestingStore } from "./groupNestingStore";
 
 type Thread = EnvironmentThreadShell;
@@ -63,16 +68,7 @@ export function useGroupNesting(input: {
 }): GroupNesting {
   const stored = useGroupNestingStore((state) => state.links);
   const links = input.enabled ? (input.standIns?.links ?? stored) : NO_LINKS;
-  const linkedOuterIds = new Set(Object.values(links));
-  const outers =
-    input.standIns?.outers ??
-    new Map(
-      input.loaded.flatMap(({ group, archivedAt }) =>
-        group && archivedAt === null && linkedOuterIds.has(group.id)
-          ? [[group.id, group] as const]
-          : [],
-      ),
-    );
+  const outers = input.standIns?.outers ?? loadedOuterGroups(input.loaded, links);
   const headings = pinnedHeadings(input.shownPins, links);
   const pinnedAway = input.away.filter(({ pinnedAt }) => pinnedAt != null);
   const activeAway = input.away.filter(({ pinnedAt }) => pinnedAt == null);

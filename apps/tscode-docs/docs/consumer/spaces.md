@@ -21,7 +21,8 @@ Click **+** at the right of the dots, at the bottom of the sidebar, and choose *
 - **Group:** pick it in the same menu, or use **Add to Space** in the group's own menu.
 - **Thread:** right-click it and choose **Add to Space**. **New Space…** at the end of that list asks for a name and makes the Space with the thread in it. It opens, unless you chose this in a Space's own window.
 
-These only add, so something can be in several Spaces. **Settings → TS Code → Spaces** has everything in one place.
+An item can be in several Spaces. In **Add to Space**, choose a checked Space to remove the item from it.
+You can also [change membership on your phone](phone.md#add-or-remove-a-project-group-or-thread). **Settings → TS Code → Spaces** has everything in one place.
 
 ## Switch Spaces
 

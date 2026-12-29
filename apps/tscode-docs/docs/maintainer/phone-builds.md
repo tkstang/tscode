@@ -13,14 +13,16 @@ where its parts are and what a change can break. For what it does, read [The pho
 The phone app is on its own branch, `tkstang/mobile-local-6683`, which is only on the build machine and not on GitHub.
 The Mac side, snapshot service and shared Space definitions live on `main`. The app and phone list stay on the phone branch.
 
-| Path                                                     | Holds                                                                       |
-| -------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `apps/mobile/fork-config/ts-code/`                       | The app's identity: Expo config, icon, their tests and the build README     |
-| `apps/mobile/src/features/mobileSpaces/`                 | The Space bar, filters, Space sync form, Captains screen and Blocked checks |
-| `packages/tscode-shared/src/mobileSpaces/`              | The rules and types that the web and phone share                            |
-| `apps/web/src/components/sidebar/spaces/spaceEditor.ts`  | The Mac side: **Edit** in the Spaces settings sends the shared copy         |
-| `fork/mobile-sync/`                                      | The optional snapshot service, with its own README                          |
-| [The shared copy](features/mobile-spaces.md)             | Snapshot format, what to preserve and checks                                |
+| Path                                                    | Holds                                                                         |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `apps/mobile/fork-config/ts-code/`                      | The app's identity: Expo config, icon, their tests and the build README       |
+| `apps/mobile/src/features/mobileSpaces/`                | The Space bar, filters, Space sync form, Captains screen and Blocked checks   |
+| `apps/mobile/src/features/voice-mode/`                  | [Live voice](features/mobile-voice.md): panel, settings and the phone's rules |
+| `apps/mobile/modules/t3-live-voice/`                    | Its microphone and playback. A change here needs a new native build           |
+| `packages/tscode-shared/src/mobileSpaces/`              | The rules and types that the web and phone share                              |
+| `apps/web/src/components/sidebar/spaces/spaceEditor.ts` | The Mac side: **Edit** in the Spaces settings sends the shared copy           |
+| `fork/mobile-sync/`                                     | The optional snapshot service, with its own README                            |
+| [The shared copy](features/mobile-spaces.md)            | Snapshot format, what to preserve and checks                                  |
 
 ## Build it
 

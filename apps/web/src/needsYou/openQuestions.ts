@@ -4,9 +4,11 @@ import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environ
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
   closeOutcome,
-  isQuestionSnoozed,
   type OpenQuestion,
-  orderQuestions,
+  createQuestionSnoozes,
+  groupQuestions,
+  type QuestionGroups,
+  questionThreadKey,
   parseQuestions,
   type QuestionList,
   questionsUrl,
@@ -34,16 +36,12 @@ const MAX_ANSWER = 4_000;
 /** Long enough for any list Switchboard still held to run out. */
 const CLOSED_FOR_MS = 60_000;
 
-interface OpenQuestionsState {
+interface OpenQuestionsState extends QuestionGroups {
   /** The address the list is from. */
   readonly reader: string | null;
   readonly list: QuestionList | null;
   /** Since when, in ms, Switchboard has not answered. The list is from then. */
   readonly staleSince: number | null;
-  /** What is open here, in order, by thread key. */
-  readonly byThread: ReadonlyMap<string, readonly OpenQuestion[]>;
-  /** Includes snoozed questions for their own panel and archive cleanup. */
-  readonly allByThread: ReadonlyMap<string, readonly OpenQuestion[]>;
 }
 
 const NONE: ReadonlyMap<string, readonly OpenQuestion[]> = new Map();
@@ -56,8 +54,7 @@ export const useOpenQuestions = create<OpenQuestionsState>(() => ({
   allByThread: NONE,
 }));
 
-export const questionThreadKey = (question: Pick<OpenQuestion, "environmentId" | "threadId">) =>
-  `${question.environmentId}:${question.threadId}`;
+export { questionThreadKey };
 export const threadKeyOf = (ref: ScopedThreadRef) =>
   scopedThreadKey(scopeThreadRef(ref.environmentId, ref.threadId));
 
@@ -91,46 +88,22 @@ function noteOver(id: string, closing: Closing | null | undefined) {
   });
 }
 
-/** Counts the snoozes and wakes that went through. A list asked for before one can lack it. */
-let confirmed = 0;
-
-function group(questions: readonly OpenQuestion[], previous: OpenQuestionsState["byThread"]) {
-  const grouped = new Map<string, readonly OpenQuestion[]>();
-  for (const question of questions) {
-    const key = questionThreadKey(question);
-    grouped.set(key, [...(grouped.get(key) ?? []), question]);
-  }
-  for (const [key, entries] of grouped) {
-    const ordered = orderQuestions(entries);
-    const known = previous.get(key);
-    grouped.set(key, known && same(known, ordered) ? known : ordered);
-  }
-  return grouped.size === previous.size &&
-    [...grouped].every(([key, entries]) => previous.get(key) === entries)
-    ? previous
-    : grouped;
-}
-
 /** Applies a change, keeping each thread's questions the same object while they are equal. */
-function update(patch: Partial<Omit<OpenQuestionsState, "byThread" | "allByThread">> = {}) {
+function update(patch: Partial<Omit<OpenQuestionsState, keyof QuestionGroups>> = {}) {
   const state = { ...useOpenQuestions.getState(), ...patch };
   const closings: Closings = state.reader === null ? {} : readClosings(state.reader);
   for (const [id, closing] of Object.entries(closings)) noteOver(id, closing);
-  const now = Date.now();
-  const all: OpenQuestion[] = [];
-  const open: OpenQuestion[] = [];
-  for (const question of state.list?.questions ?? []) {
-    if (question.revision <= (over.get(question.id)?.revision ?? -Infinity)) continue;
-    const closing = closings[question.id];
-    if (closing && question.revision <= closing.revision && !ownSends.has(closing.op)) continue;
-    const isSnoozed = isQuestionSnoozed(question, now);
-    const current =
-      isSnoozed || question.snoozedUntil === null ? question : { ...question, snoozedUntil: null };
-    if (!isSnoozed) open.push(current);
-    all.push(current);
-  }
-  const byThread = group(open, state.byThread);
-  const allByThread = open.length === all.length ? byThread : group(all, state.allByThread);
+  const { byThread, allByThread } = groupQuestions(
+    state,
+    (question) => {
+      if (question.revision <= (over.get(question.id)?.revision ?? -Infinity)) return true;
+      const closing = closings[question.id];
+      return (
+        closing !== undefined && question.revision <= closing.revision && !ownSends.has(closing.op)
+      );
+    },
+    Date.now(),
+  );
   if (
     byThread === state.byThread &&
     allByThread === state.allByThread &&
@@ -169,7 +142,7 @@ function syncAccess(): Access | null {
 
 /** One read. False when Switchboard didn't answer, which keeps the last list. */
 async function read(own: Access): Promise<boolean> {
-  const before = confirmed;
+  const before = confirmations();
   const startedAt = Date.now();
   let list: QuestionList | null = null;
   try {
@@ -179,7 +152,7 @@ async function read(own: Access): Promise<boolean> {
     // The list keeps its time, which says enough.
   }
   if (syncAccess() !== own) return false;
-  if (list !== null && confirmed !== before) return read(own);
+  if (list !== null && confirmations() !== before) return read(own);
   if (list === null) {
     // Without a list there is nothing to date, and the chat doesn't complain.
     if (lastAnswerAt !== null && useOpenQuestions.getState().staleSince !== lastAnswerAt)
@@ -329,53 +302,26 @@ export function takeQuestions(
   };
 }
 
-export function currentQuestion(question: OpenQuestion) {
-  return useOpenQuestions
-    .getState()
-    .allByThread.get(questionThreadKey(question))
-    ?.find((item) => item.id === question.id && item.revision === question.revision);
-}
+const { currentQuestion, setQuestionSnooze, confirmations } = createQuestionSnoozes({
+  access: syncAccess,
+  now: () => Date.now(),
+  state: useOpenQuestions.getState,
+  post: async (own, body) => {
+    const response = await request(own, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    return {
+      status: response.status,
+      body: response.status === 200 ? await response.json().catch(() => null) : null,
+    };
+  },
+  replace: (list) => update({ list }),
+  refresh: readQuestionsNow,
+});
 
-/**
- * Sends the change once, since a late retry could undo a later choice on another device. Gives the
- * status Switchboard has now, which can be a closed one.
- */
-export async function setQuestionSnooze(
-  question: OpenQuestion,
-  until: string | null,
-  reader: string | null,
-) {
-  const own = syncAccess();
-  // A menu or Undo can outlive its reader or be for an earlier snooze.
-  if (
-    !own ||
-    own.url !== reader ||
-    currentQuestion(question)?.snoozedUntil !== question.snoozedUntil
-  )
-    return "changed";
-  const { id, revision } = question;
-  const status = until === null ? "open" : "snoozed";
-  const response = await request(own, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ v: 1, id, revision, status, until: until ?? undefined }),
-  }).catch(() => null);
-  const body = response?.status === 200 ? await response.json().catch(() => null) : null;
-  if (syncAccess() !== own || !currentQuestion(question)) return "changed";
-  if (body?.id !== id || typeof body.status !== "string") {
-    void readQuestionsNow();
-    // An older Switchboard doesn't know the status. A current one refuses a time that has passed.
-    const isOutdated = response?.status === 400 && until !== null && Date.parse(until) > Date.now();
-    return isOutdated ? "outdated" : "failed";
-  }
-  confirmed += 1;
-  const { list } = useOpenQuestions.getState();
-  const questions = (list?.questions ?? []).flatMap((item) =>
-    item.id !== id ? [item] : body.status === status ? [{ ...item, snoozedUntil: until }] : [],
-  );
-  update({ list: list && { ...list, questions } });
-  return body.status as string;
-}
+export { currentQuestion, setQuestionSnooze };
 
 /** Closes a question without an answer. Within `delayMs`, the returned function takes it back. */
 export function dismissQuestion(question: OpenQuestion, delayMs = 0): () => void {

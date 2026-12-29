@@ -255,6 +255,7 @@ export interface MetaNode<T> {
   readonly started: readonly T[];
   /** Something here or below waits on the user. */
   readonly waits: boolean;
+  readonly waitsBelow: boolean;
 }
 
 export interface MetaSection<T> {
@@ -314,6 +315,9 @@ export function arrangeMetas<T>(input: {
       .filter((child) => child.listed)
       .sort(byRank);
     const leadListed = lead !== undefined && input.includes(lead.thread);
+    const waitsBelow =
+      [...contributors, ...started].some((row) => input.waitingKeys.has(row.key)) ||
+      children.some((child) => child.waits);
     return {
       meta,
       lead: leadListed ? lead.thread : null,
@@ -327,10 +331,8 @@ export function arrangeMetas<T>(input: {
       children,
       contributors: contributors.map((row) => row.thread),
       started: started.map((row) => row.thread),
-      waits:
-        (leadListed && input.waitingKeys.has(lead.key)) ||
-        [...contributors, ...started].some((row) => input.waitingKeys.has(row.key)) ||
-        children.some((child) => child.waits),
+      waits: (leadListed && input.waitingKeys.has(lead.key)) || waitsBelow,
+      waitsBelow,
       at: lead ? input.activityOf(lead.thread) : Date.parse(meta.lastActivityAt ?? "") || 0,
       listed:
         leadListed ||
@@ -347,4 +349,130 @@ export function arrangeMetas<T>(input: {
     const listed = nodes.filter((node) => node.meta.kind === kind);
     return listed.length > 0 ? [{ kind, nodes: listed }] : [];
   });
+}
+
+/** One line for each level above a row. The started threads hang from a dashed one. */
+export type MetaRail = "solid" | "dashed";
+
+export type MetaRow<T> =
+  | {
+      readonly type: "meta-kind";
+      readonly key: string;
+      readonly kind: MetaKind;
+      readonly count?: number;
+    }
+  | {
+      readonly type: "meta";
+      readonly key: string;
+      readonly node: MetaNode<T>;
+      readonly rails: readonly MetaRail[];
+      /** How many rows it can open, or 0 without an arrow. */
+      readonly below: number;
+      readonly unfolded: boolean;
+    }
+  | {
+      readonly type: "meta-thread";
+      readonly key: string;
+      readonly thread: T;
+      readonly role: "contributor" | "started";
+      readonly rails: readonly MetaRail[];
+    };
+
+/** Started threads alone stay folded, because one Meta can have started many. */
+export const startsUnfolded = ({ children, contributors }: MetaNode<unknown>) =>
+  children.length + contributors.length > 0;
+
+/** The tree as rows, for a list that shows only what is on screen. */
+export function metaRows<T>(
+  sections: ReadonlyArray<MetaSection<T>>,
+  unfolded: Readonly<Record<string, boolean>>,
+  keyOf: (thread: T) => string,
+): MetaRow<T>[] {
+  const rows: MetaRow<T>[] = [];
+  const add = (node: MetaNode<T>, rails: readonly MetaRail[]) => {
+    const { meta, children, contributors, started } = node;
+    const below = children.length + contributors.length + started.length;
+    const chosen = unfolded[meta.id];
+    const isOpen = below > 0 && (typeof chosen === "boolean" ? chosen : startsUnfolded(node));
+    rows.push({ type: "meta", key: `meta:${meta.id}`, node, rails, below, unfolded: isOpen });
+    if (!isOpen) return;
+    const inside = [...rails, "solid" as const];
+    for (const child of children) add(child, inside);
+    const addThreads = (
+      threads: readonly T[],
+      role: "contributor" | "started",
+      own: readonly MetaRail[],
+    ) => {
+      for (const thread of threads)
+        rows.push({
+          type: "meta-thread",
+          key: `meta:${meta.id}:${keyOf(thread)}`,
+          thread,
+          role,
+          rails: own,
+        });
+    };
+    addThreads(contributors, "contributor", inside);
+    addThreads(started, "started", [...rails, "dashed"]);
+  };
+  for (const { kind, nodes } of sections) {
+    rows.push({ type: "meta-kind", key: `meta-kind:${kind}`, kind, count: nodes.length });
+    for (const node of nodes) add(node, []);
+  }
+  return rows;
+}
+
+export const META_ARRANGEMENTS = ["metas", "by-meta", "groups"] as const;
+export type MetasArrangement = (typeof META_ARRANGEMENTS)[number];
+
+export const KIND_LABELS = ["icon", "word", "none"] as const;
+export const KIND_ICON_SIZES = ["small", "medium", "large"] as const;
+export type KindIconSize = (typeof KIND_ICON_SIZES)[number];
+export const KIND_ICON_COLORS = ["normal", "muted"] as const;
+/** The one of these that a stored or picked value is, else the first. */
+export const oneOf = <T extends string>(options: readonly [T, ...T[]], value: unknown): T =>
+  options.find((option) => option === value) ?? options[0];
+
+/** How a device shows the Metas. */
+export interface MetasViewChoices {
+  /**
+   * "metas" is the tree of Metas. The other two are the thread list with only their threads: with the
+   * Metas in place of groups, or in the user's own groups.
+   */
+  readonly arrangement: MetasArrangement;
+  readonly showStarted: boolean;
+  /** Metas folded or unfolded by hand, by ID. */
+  readonly unfolded: Readonly<Record<string, boolean>>;
+  /** What stands beside the name of a thread that leads a Meta, in every view. */
+  readonly kindLabel: (typeof KIND_LABELS)[number];
+  readonly kindPlace: KindPlace;
+  readonly kindStyle: KindStyle;
+  readonly kindIconSize: KindIconSize;
+  readonly kindIconColor: (typeof KIND_ICON_COLORS)[number];
+}
+
+/** Saved choices, with the defaults for whatever is missing or damaged. */
+export function decodeMetasView(value: unknown): MetasViewChoices {
+  const saved = (typeof value === "object" && value !== null ? value : {}) as Partial<
+    Record<keyof MetasViewChoices, unknown>
+  >;
+  return {
+    arrangement:
+      META_ARRANGEMENTS.find((arrangement) => arrangement === saved.arrangement) ?? "metas",
+    showStarted: saved.showStarted !== false,
+    unfolded: Object.fromEntries(
+      Object.entries(
+        typeof saved.unfolded === "object" &&
+          saved.unfolded !== null &&
+          !Array.isArray(saved.unfolded)
+          ? saved.unfolded
+          : {},
+      ).filter(([, own]) => typeof own === "boolean"),
+    ),
+    kindLabel: oneOf(KIND_LABELS, saved.kindLabel),
+    kindPlace: oneOf(KIND_PLACES, saved.kindPlace),
+    kindStyle: oneOf([...KIND_WRAPPERS, ...KIND_SEPARATORS], saved.kindStyle),
+    kindIconSize: KIND_ICON_SIZES.find((size) => size === saved.kindIconSize) ?? "medium",
+    kindIconColor: oneOf(KIND_ICON_COLORS, saved.kindIconColor),
+  };
 }

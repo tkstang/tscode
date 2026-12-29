@@ -4,6 +4,9 @@
   "type": "module",
   "exports": {
     "./answer-notes": "./src/answerNotes.ts",
+    "./launch-links": "./src/launchLinks.ts",
+    "./metas-contract": "./src/metasContract.ts",
+    "./metas-groups": "./src/metasGroups.ts",
     "./metas-view": "./src/metasView.ts",
     "./waiting-for-you": "./src/waitingForYou.ts",
     "./mobile-spaces/*": "./src/mobileSpaces/*.ts",

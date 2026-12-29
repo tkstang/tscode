@@ -22,7 +22,7 @@ import { Button } from "../components/ui/button";
 import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
 import { toastManager } from "../components/ui/toast";
 import { cn } from "../lib/utils";
-import { setPick, useAnswers } from "./answers";
+import { setPick, useAnswers, whileSnoozing } from "./answers";
 import { dismissQuestion, setQuestionSnooze, useOpenQuestions } from "./openQuestions";
 
 /** Dismissing waits this long, so that Undo can still take it back. */
@@ -46,7 +46,9 @@ function usePick(question: OpenQuestion) {
 export function useChangeSnooze() {
   const reader = useOpenQuestions((state) => state.reader);
   return async (question: OpenQuestion, until: string | null) => {
-    const result = await setQuestionSnooze(question, until, reader);
+    const result = await whileSnoozing(question.id, () =>
+      setQuestionSnooze(question, until, reader),
+    );
     if (result === "failed" || result === "outdated")
       toastManager.add({
         type: "error",
@@ -61,7 +63,7 @@ export function useChangeSnooze() {
 
 function SnoozeQuestion({ question, disabled }: { question: OpenQuestion; disabled: boolean }) {
   const [open, setOpen] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
+  const isSaving = useAnswers(({ snoozing }) => snoozing.includes(question.id));
   const changeSnooze = useChangeSnooze();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const label = `Snooze ${question.label ?? "this question"}`;
@@ -78,9 +80,7 @@ function SnoozeQuestion({ question, disabled }: { question: OpenQuestion; disabl
       timestampFormat={timestampFormat}
       environmentId={EnvironmentId.make(question.environmentId)}
       onSnooze={async ({ snoozedUntil }) => {
-        setIsSaving(true);
         const result = await changeSnooze(question, snoozedUntil);
-        setIsSaving(false);
         if (result !== "snoozed") return;
         const toast = toastManager.add({
           type: "info",

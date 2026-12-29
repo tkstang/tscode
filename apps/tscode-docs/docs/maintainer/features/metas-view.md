@@ -85,6 +85,23 @@ started threads stay out. Search in this view finds every thread. The arrangemen
   would hide it (`familyOf`).
 - Search and project folders: search uses the real threads, and By Meta shows no project folders.
 
+## Ports
+
+On iPhone, save the reader in **More › Settings › Metas** to add **Metas** under **More**. The address and
+token stay in the phone’s keychain. Settings checks the connection on save. While Settings shows its status or a
+thread list shows Meta kinds, the phone reads the index once a minute. Reads stop in the background or
+when a thread covers the list. A refused token clears the index until a read succeeds.
+The phone uses the Mac’s default kind icons after the name. Nested Metas keep the kind in the caption too.
+The three arrangements and **N started** sit under the title. Each level is indented. A gray Meta opens a
+small sheet explaining why its thread can’t open. The phone has no Details or Files panels.
+
+The two thread lists follow Chats, including its Space and filters. Needs you has its own Inbox on the phone.
+**By group** shows nested groups as in Chats. **By Meta** keeps descendants in the outermost group to leave
+room for their titles. The phone uses recorded launch links because the Mac’s hand-made nests stay on that Mac. Search looks beyond Metas in the same Space.
+
+For a private release, run `node fork/phone-metas-icon.mjs <source-dir>` on an unpacked source copy before
+building. It refuses Git checkouts. Skip it to keep the boxes.
+
 ## Updating T3
 
 Upstream files it edits: `Sidebar.tsx`, `SidebarChrome.tsx`, `SidebarThreadRow.tsx` (`leading` and `titleNote`), `RightPanelTabs.tsx`, `SettingsSidebarNav.tsx` and `index.css`.

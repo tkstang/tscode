@@ -5,7 +5,11 @@ import { isIndefiniteSnooze } from "@t3tools/client-runtime/state/thread-settled
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { OpenQuestion } from "@tscode/shared/mobile-spaces/openQuestions.logic";
+import {
+  type OpenQuestion,
+  type SnoozedQuestion,
+  snoozedQuestions,
+} from "@tscode/shared/mobile-spaces/openQuestions.logic";
 import {
   ChevronDownIcon,
   ChevronLeftIcon,
@@ -43,8 +47,6 @@ import { setPanelFolded, usePanelFolds } from "./panelFolds";
 import { setOneAtATime, usePanelView } from "./panelView";
 import { QuestionBody, QuestionMeta, QuestionWords, useChangeSnooze } from "./QuestionItem";
 
-type SnoozedQuestion = OpenQuestion & { readonly snoozedUntil: string };
-
 export function NeedsYouPanel(props: {
   readonly threadRef: ScopedThreadRef | null;
   /** Null where the user can't write to this thread. */
@@ -57,9 +59,7 @@ export function NeedsYouPanel(props: {
   const under = useLeadQuestions(threadKey);
   if (threadKey === null || props.reply === null) return null;
   if (all.length === 0 && under.length === 0) return null;
-  const snoozed = all
-    .filter((q): q is SnoozedQuestion => q.snoozedUntil !== null)
-    .sort((a, b) => Date.parse(a.snoozedUntil) - Date.parse(b.snoozedUntil));
+  const snoozed = snoozedQuestions(all);
   return (
     <Panel
       // Another thread's picks and folds are its own.
@@ -93,7 +93,7 @@ function Panel(props: {
   const prefersOne = usePanelView((state) => state.oneAtATime);
   const staleSince = useOpenQuestions((state) => state.staleSince);
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  const { picks, sending, problems } = useAnswers();
+  const { picks, sending, snoozing, problems } = useAnswers();
   const underKey = `${threadKey}|under`;
   const isUnderFolded = folds[underKey] ?? true;
   // With nothing of its own, all of it is the one line for the threads under it.
@@ -137,7 +137,8 @@ function Panel(props: {
     }),
   ];
   const isAnswered = (question: OpenQuestion) => pickedAnswer(question, picks) !== null;
-  const count = threads.flatMap(({ questions }) => questions.filter(isAnswered)).length;
+  const answered = threads.flatMap(({ questions }) => questions.filter(isAnswered));
+  const count = answered.length;
   // Send takes them along, so the user has to see that they are there.
   const foldedCount = isUnderFolded
     ? under.flatMap(({ questions }) => questions.filter(isAnswered)).length
@@ -454,7 +455,7 @@ function Panel(props: {
           <Button
             ref={sendRef}
             size="xs"
-            disabled={count === 0 || sending}
+            disabled={count === 0 || sending || answered.some(({ id }) => snoozing.includes(id))}
             onClick={() => {
               stopAdvance();
               void sendAnswers(threads, (title) => toastManager.add({ type: "warning", title }));
@@ -513,7 +514,7 @@ function SnoozedQuestions(props: {
 }
 
 function SnoozedRow({ question, isOnly }: { question: SnoozedQuestion; isOnly: boolean }) {
-  const [isSaving, setIsSaving] = useState(false);
+  const isSaving = useAnswers(({ snoozing }) => snoozing.includes(question.id));
   const changeSnooze = useChangeSnooze();
   const name = [question.label, question.question].filter(Boolean).join(" ");
   return (
@@ -525,11 +526,7 @@ function SnoozedRow({ question, isOnly }: { question: SnoozedQuestion; isOnly: b
         variant="ghost-muted"
         disabled={isSaving}
         aria-label={isOnly ? undefined : `Wake ${name}`}
-        onClick={async () => {
-          setIsSaving(true);
-          await changeSnooze(question, null);
-          setIsSaving(false);
-        }}
+        onClick={() => void changeSnooze(question, null)}
       >
         Wake
       </Button>

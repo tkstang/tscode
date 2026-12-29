@@ -138,7 +138,7 @@ Whether to show it is `localStorage["tkstang:reply-asks:shown"]` (`"false"`, abs
   finished replies often sign off with it.
 - If a background wake starts a run after a question and its reply doesn't repeat the question, the mark
   goes away.
-- Desktop notifications, the command palette and the mobile app don't include it. [Voice](voice.md) tells only of threads
+- Desktop notifications and the command palette don't include it. The phone has its own reader ([phone-list.md](phone-list.md)). [Voice](voice.md) tells only of threads
   whose `Needs you:` lines say what they need.
 - Records and dismissals are per device.
 

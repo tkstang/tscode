@@ -8,7 +8,12 @@ import {
 } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
-import { arrangeMetas, type MetaKind, type MetaNode } from "@tscode/shared/metas-view";
+import {
+  arrangeMetas,
+  type MetaKind,
+  type MetaNode,
+  startsUnfolded,
+} from "@tscode/shared/metas-view";
 import { Link } from "@tanstack/react-router";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import type { ReactNode } from "react";
@@ -192,8 +197,7 @@ function MetaRow({
 }) {
   const { meta, lead, children, contributors, started } = node;
   const chosen = useMetasViewStore((state) => state.unfolded[meta.id]);
-  // Started threads alone stay folded, because one Meta can have started many.
-  const unfolded = chosen ?? children.length + contributors.length > 0;
+  const unfolded = chosen ?? startsUnfolded(node);
   const below = children.length + contributors.length + started.length;
   const arrow =
     below === 0 ? (

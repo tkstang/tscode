@@ -1,5 +1,7 @@
 import { expect, it, vi } from "vite-plus/test";
 
+import { createCompanionSync } from "./companionSync.ts";
+import { parseGroupLinks } from "./groupLinks.ts";
 import type { DocumentRequest } from "./spaceSync.ts";
 import { createSuperpinSync } from "./superpinSync.ts";
 
@@ -55,4 +57,37 @@ it("keeps the last good list through failures, clears it when told, and never sh
   await sync.refresh();
   expect(sync.getKeys()).toEqual([]);
   expect(cache).toBeNull();
+});
+
+it("restores group links offline, keeps them through a malformed reply and forgets them on a 404", async () => {
+  const request = vi.fn<DocumentRequest>();
+  let cache: string | null = null;
+  const open = () =>
+    createCompanionSync(
+      {
+        request,
+        source: () => home,
+        readCache: () => cache,
+        writeCache: (value) => {
+          cache = value;
+        },
+      },
+      "groups",
+      parseGroupLinks,
+      { version: 1, outer: {} },
+    );
+  const links = { version: 1, outer: { models: "compute" } };
+  request.mockResolvedValueOnce(json(links));
+  await open().refresh();
+  expect(request.mock.lastCall?.[0]).toBe("https://spaces.example.test/groups");
+  const restarted = open();
+  request.mockRejectedValueOnce(new Error("offline"));
+  await restarted.refresh();
+  expect(restarted.getSnapshot()).toEqual(links);
+  request.mockResolvedValueOnce(json({ version: 1, outer: { a: "b", b: "a" } }));
+  await restarted.refresh();
+  expect(restarted.getSnapshot()).toEqual(links);
+  request.mockResolvedValueOnce(json({}, 404));
+  await restarted.refresh();
+  expect(restarted.getSnapshot().outer).toEqual({});
 });

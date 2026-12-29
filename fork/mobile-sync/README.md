@@ -14,8 +14,8 @@ The desktop app uses the write token for `PUT /spaces` with a complete version 1
 (up to 1 MiB). Success returns 204. A changed document is replaced in one step
 by a file with mode 0600. Sending the same content again leaves the file and its mode alone.
 Invalid or oversized uploads return 400 or 413 and preserve the previous snapshot.
-The phone uses the read token for `GET /spaces` (200 JSON, or 404 before the first publish).
-The write token can read too. The read token can never write.
+The phone uses either token for `GET /spaces` (200 JSON, or 404 before the first publish).
+With the write token it can also change membership using a versioned `PUT /spaces`. The read token can never write.
 `/groups` works the same way for which thread group sits inside which: `{"version":1,"outer":{"<inner>":"<outer>"}}`, and `/superpins` for
 superpinned threads in order: `{"version":1,"threadKeys":["<environment>:<thread>"]}`.
 Browser preflight uses `OPTIONS /spaces` without a token.
