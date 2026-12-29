@@ -7,7 +7,11 @@ description: "How a build gets onto a Mac, how to preview changes live, and how 
 
 From a clean `main`, run `fork/check.sh`, which also builds, then `fork/install.sh <ssh-host|local>...`. **T3 watches the
 folder and reloads its window once the new build is in place.** Agents keep running, but it interrupts whoever is
-typing, so ask Thomas first, for each Mac that uses it (dec_42oof4gbnn33).
+typing, so install a finished piece of work once, not each step of it.
+
+**Install without asking Thomas, unless something about the build is risky** (dec_q6avm3ww5eer). Then ask first. Risky means that
+going back wouldn't undo it, such as a new format for stored or shared data, that he has to do something for it to work, that it needs
+another T3 version, or that a check or review is missing. Tell him afterwards what changed.
 
 Metas' icon isn't in the repository yet, so build on the Mac that has it. `fork/build.sh` says so when a build lacks it
 ([metas-view.md](features/metas-view.md)).
