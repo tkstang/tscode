@@ -54,7 +54,7 @@ it("moves icons to More and back from Settings, and keeps their count and open v
   await using screen = await renderFooter("20rem");
   const more = screen.getByRole("button", { name: /^More/ });
   await expect.element(more).not.toBeInTheDocument();
-  expect(barButtons(screen.container)).toHaveLength(10);
+  expect(barButtons(screen.container)).toHaveLength(SIDEBAR_ICON_IDS.length);
 
   await userEvent.click(screen.getByRole("button", { name: "Move Inbox to More" }));
   await expect.element(more).toHaveAccessibleName("More, inbox");
@@ -70,7 +70,7 @@ it("moves icons to More and back from Settings, and keeps their count and open v
 
   await userEvent.click(screen.getByRole("button", { name: "Reset the sidebar icons" }));
   await expect.element(more).not.toBeInTheDocument();
-  expect(barButtons(screen.container)).toHaveLength(10);
+  expect(barButtons(screen.container)).toHaveLength(SIDEBAR_ICON_IDS.length);
 });
 
 it("keeps every icon reachable at the narrowest sidebar once More is used", async () => {
@@ -82,7 +82,7 @@ it("keeps every icon reachable at the narrowest sidebar once More is used", asyn
     .getByRole("menuitem")
     .elements()
     .map((item) => item.textContent);
-  expect(inMore).toEqual(["issues", "usage", "wrapped"]);
+  expect(inMore).toEqual(["pullRequests", "issues", "usage", "wrapped"]);
   expect(barButtons(screen.container)).toHaveLength(8);
 });
 
@@ -94,11 +94,11 @@ it("reorders with the arrow keys inside the Settings dialog, and across the line
     </AppRouteModal>,
   );
   const handle = page.getByRole("button", { name: /^Reorder Usage/ });
-  await expect.element(handle).toHaveAccessibleName("Reorder Usage, 9 of 10 in the bar");
+  await expect.element(handle).toHaveAccessibleName("Reorder Usage, 10 of 11 in the bar");
   (handle.element() as HTMLElement).focus();
   await userEvent.keyboard("{ArrowDown}{ArrowDown}");
   await expect.element(handle).toHaveAccessibleName("Reorder Usage, 1 of 1 in More");
   await expect.element(handle).toHaveFocus();
   await userEvent.keyboard("{ArrowUp}");
-  await expect.element(handle).toHaveAccessibleName("Reorder Usage, 10 of 10 in the bar");
+  await expect.element(handle).toHaveAccessibleName("Reorder Usage, 11 of 11 in the bar");
 });

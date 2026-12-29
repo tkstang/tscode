@@ -1,4 +1,4 @@
-/* oxlint-disable t3code/no-untranslated-copy -- personal English-only customization; translating would add keys to all 11 locale catalogs, a rebase conflict on every nightly */
+/* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 import { useNavigate } from "@tanstack/react-router";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -86,8 +86,9 @@ export function SidebarSpaceBar(props: {
 }) {
   const navigate = useNavigate();
   const store = useSidebarSpacesStore();
-  const captainsOpen = useSidebarViewStore((state) => state.view === "captains");
-  const metasOpen = useSidebarViewStore((state) => state.view === "metas");
+  const view = useSidebarViewStore((state) => state.view);
+  const captainsOpen = view === "captains";
+  const metasOpen = view === "metas";
   const metasGroups = useMetasViewStore((state) => state.arrangement !== "metas");
   const [menuOpen, setMenuOpen] = useState(false);
   const [iconSpaceId, setIconSpaceId] = useState<string | null>(null);
@@ -100,6 +101,13 @@ export function SidebarSpaceBar(props: {
   const setPersistedScopeKeys = useUiStateStore((ui) => ui.setSidebarProjectScopeKeys);
   const pickableKeys = props.scopeGroups.map((group) => group.projectKey);
   const inbox = props.inboxSpaceId !== null;
+  const viewName = inbox
+    ? "Inbox"
+    : metasOpen
+      ? "Metas"
+      : view === "superpins"
+        ? "Superpins"
+        : null;
   const activeId = props.inboxSpaceId ?? resolveActiveSpaceId(store, persistedScopeKeys);
   const membersByGroupKey = new Map(
     props.scopeGroups.map((group) => [
@@ -322,17 +330,20 @@ export function SidebarSpaceBar(props: {
   };
 
   return (
-    <div className="flex items-center gap-1 px-1 pt-1" data-custom="sidebar-space-bar">
+    <div className="@container flex items-center gap-1 px-1 pt-1" data-custom="sidebar-space-bar">
       <div className="flex min-w-0 flex-1 items-center gap-1">
-        {inbox || metasOpen ? (
+        {viewName ? (
           <button
             type="button"
-            aria-label={`Back to threads from ${inbox ? "Inbox" : "Metas"}`}
-            className={SPACE_NAME_CLASS_NAME}
+            aria-label={`Back to threads from ${viewName}`}
+            className={cn(
+              SPACE_NAME_CLASS_NAME,
+              "shrink-0 @max-[14.5rem]:gap-0.5 @max-[14.5rem]:px-0.5 @max-[14.5rem]:text-xs",
+            )}
             onClick={returnToThreads}
           >
             <ChevronLeftIcon aria-hidden className="size-3.5 shrink-0" />
-            {inbox ? "Inbox" : "Metas"}
+            {viewName}
           </button>
         ) : null}
         <Popover
@@ -358,7 +369,8 @@ export function SidebarSpaceBar(props: {
                   aria-label={`Spaces, ${activeName}${narrowedSpaceId === null ? "" : `, narrowed`}`}
                   className={cn(
                     SPACE_NAME_CLASS_NAME,
-                    (inbox || metasOpen) && "text-xs font-medium text-sidebar-muted-foreground",
+                    viewName &&
+                      "text-xs font-medium text-sidebar-muted-foreground @max-[14.5rem]:gap-0.5 @max-[14.5rem]:px-0.5",
                   )}
                 />
               }
@@ -401,7 +413,7 @@ export function SidebarSpaceBar(props: {
             <XIcon />
           </Button>
         ) : null}
-        {activeSpaceIsEmpty && !inbox && !captainsOpen ? (
+        {activeSpaceIsEmpty && !inbox && !captainsOpen && view !== "superpins" ? (
           <span className="shrink-0 px-1 text-2xs text-sidebar-muted-foreground">{`No projects`}</span>
         ) : null}
       </div>

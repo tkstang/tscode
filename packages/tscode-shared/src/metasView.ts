@@ -4,6 +4,8 @@ import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
 
+import { threadRoots } from "./threadRoots.ts";
+
 export type MetaKind = "area" | "project" | "mission" | "portfolio";
 /** The order they list in. */
 export const META_KINDS: readonly MetaKind[] = ["area", "project", "mission", "portfolio"];
@@ -133,24 +135,9 @@ export function placeMetaThreads(
   startedBy: (key: string) => string | null | undefined,
 ): { readonly places: ReadonlyMap<string, MetaPlace>; readonly unknown: ReadonlySet<string> } {
   const places = new Map(attached);
-  const unknown = new Set<string>();
-  // Every key passed on the way shares the answer, so a long chain is walked once.
-  const metaIds = new Map<string, string | null>();
-  for (const key of threadKeys) {
-    const path: string[] = [];
-    let next: string | null = key;
-    while (next !== null && !attached.has(next) && !metaIds.has(next)) {
-      // Until the end is known. It also ends a loop.
-      metaIds.set(next, null);
-      path.push(next);
-      const starter = startedBy(next);
-      if (starter === undefined) unknown.add(next);
-      next = starter ?? null;
-    }
-    const metaId: string | null =
-      next === null ? null : (attached.get(next)?.metaId ?? metaIds.get(next) ?? null);
-    for (const passed of path) metaIds.set(passed, metaId);
-    if (metaId !== null && !attached.has(key)) places.set(key, { metaId, role: "started" });
+  const { roots, unknown } = threadRoots(threadKeys, (key) => attached.get(key)?.metaId, startedBy);
+  for (const [key, metaId] of roots) {
+    if (!attached.has(key)) places.set(key, { metaId, role: "started" });
   }
   return { places, unknown };
 }

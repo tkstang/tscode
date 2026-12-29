@@ -7,6 +7,7 @@ export const SIDEBAR_ICON_IDS = [
   "inbox",
   "captains",
   "metas",
+  "superpins",
   "voice",
   "settings",
   "pullRequests",

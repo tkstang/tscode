@@ -18,6 +18,19 @@ thread in a fixed place while its usual row still moves (dec_iahiy7oxh6tw).
 - **Unpin** clears both kinds of pin. Undo restores the kinds and order the thread had before.
   An existing regular pin remains in effect until unpinned.
 
+## Superpins view
+
+The filled pin in the sidebar footer opens the ordinary thread list with just superpins and their children.
+It follows the current Space, machines and Filters. The dot counts waiting threads across Spaces. Search
+still finds every thread. Unpinning the last superpin leaves the view open until you go back.
+As in a Space, [Pin group](pinned-only.md) pins the rows listed under the heading. Rename, New subgroup and Move act on the whole group.
+
+The `tscode` Meta records the view decisions. **Agent call** on what counts as a child. Follow the chain of
+starters at any depth, even across groups and Metas. A [nest made by hand](thread-nesting.md) takes
+precedence while its parent is present. Detach breaks the link. Delegated threads count where the list
+shows them. Turning off nesting changes only the layout. Settled children stay out, but a superpin keeps
+its usual rows. Only the open view requests missing links, and never for a settled thread.
+
 ## Why the second row is separate
 
 The custom client saves the ordered thread keys on this device. Superpin alone never writes a regular

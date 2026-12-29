@@ -24,10 +24,10 @@ menu: "I would never really wanna hide any. It would just be like collapse into 
   view is open or voice is on. More has a dot in the color of the first entry with a mark, and its accessible name lists
   the entries with one.
 - **There is no way to hide an icon here.** T3's own Navigation entries setting still hides Pull requests, Issues and
-  Usage, and their rows say so. An icon that can't show now, such as Captains without a captain, keeps its place and
+  Usage, and their rows say so. An icon that can't show now, such as [Superpins](superpin.md) without a superpin, keeps its place and
   says why.
-- **At the narrowest widths** (a footer of 14.5rem or less) at most eight buttons fit beside a warning and an update.
-  Once something is in More, the last icons of the bar move to the top of More until there is room. While More isn't used,
+- **At the narrowest widths** (a footer of 14.5rem or less) the default row closes the gaps between icons.
+  Once something is in More, the last icons of the bar move to the top of More until at most eight buttons remain. While More isn't used,
   Usage (only with Metas) and Wrapped still disappear there, as before, and the command palette opens both. Settings doesn't
   note that, since it depends on the width alone.
 - The update button, the undo notice and the host-pressure warning are not part of the order. Neither is Back.
@@ -41,7 +41,7 @@ menu: "I would never really wanna hide any. It would just be like collapse into 
   drawn after them. An icon that a T3 update adds therefore shows, and can be arranged once it has an ID.
 - `sidebarIcons.logic.ts` holds the order's rules and has no web code, so the phone could share it.
 - `sidebarIconsStore.ts` keeps the order in `tscode:sidebar-icons:v1`. The row reports which icons it has, for Settings.
-- Inbox, Captains and Metas come from `Sidebar.tsx` as elements made by `inboxIcon` and `attentionIcon`. They are functions
+- Inbox, Captains, Metas and Superpins come from `Sidebar.tsx` as elements made by `inboxIcon` and `attentionIcon`. They are functions
   for the reason above. `useVoiceModeIcon` reads voice's state as text, so captions don't render the footer.
 - The arrow keys move an icon directly. Settings is a dialog that keeps arrow keys from dnd-kit's keyboard dragging, so test
   the list inside it.

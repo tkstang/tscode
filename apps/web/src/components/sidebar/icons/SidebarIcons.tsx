@@ -39,7 +39,7 @@ export interface SidebarIconProps {
   readonly onClick: () => void;
 }
 
-const VIEWS: ReadonlySet<SidebarIconId> = new Set(["inbox", "captains", "metas"]);
+const VIEWS: ReadonlySet<SidebarIconId> = new Set(["inbox", "captains", "metas", "superpins"]);
 /** The footer container's width up to which it drops icons. The same as `@max-[14.5rem]`. */
 const NARROW_REM = 14.5;
 

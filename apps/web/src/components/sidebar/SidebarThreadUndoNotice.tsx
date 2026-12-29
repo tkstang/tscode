@@ -78,8 +78,9 @@ export function SidebarThreadUndoNotice() {
   if (!text) return null;
 
   return (
+    // custom: reserve the Undo icon even when every footer button is present (tkstang/superpin)
     <SidebarMenuItem
-      className="@container flex min-w-0 flex-1"
+      className="@container flex min-w-6 flex-1"
       aria-hidden={!summary}
       inert={!summary}
     >

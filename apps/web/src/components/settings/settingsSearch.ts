@@ -429,7 +429,10 @@ const SETTINGS_SEARCH_ITEMS = [
     title: msg("Sidebar icons"),
     to: "/settings/sidebar",
     searchTerms: [
-      msg("reorder arrange footer icons more menu home inbox captains metas voice usage wrapped"),
+      // custom: include the filled pin in icon searches (tkstang/superpin)
+      msg(
+        "reorder arrange footer icons more menu home inbox captains metas superpins voice usage wrapped",
+      ),
       TS_CODE_LABEL,
     ],
   },

@@ -4,7 +4,7 @@ import { create } from "zustand";
 
 import { clearSidebarSelection } from "~/groupSelectionStore";
 
-export type SidebarView = "threads" | "captains" | "inbox" | "metas";
+export type SidebarView = "threads" | "captains" | "inbox" | "metas" | "superpins";
 
 export const useSidebarViewStore = create<{
   readonly view: SidebarView;
@@ -12,18 +12,19 @@ export const useSidebarViewStore = create<{
 }>(() => ({ view: "threads", inboxExcluded: [] }));
 
 // Scrolling does not publish a store update on every frame.
-export const sidebarScrollTop = { threads: 0, inbox: 0, captains: 0, metas: 0 };
+export const sidebarScrollTop = { threads: 0, inbox: 0, captains: 0, metas: 0, superpins: 0 };
 
 export function returnToThreads() {
   clearSidebarSelection();
   useSidebarViewStore.setState({ view: "threads" });
 }
 
-/** The list, Inbox and Metas share one Space, so a new one starts them at the top. Captains has none. */
+/** All these lists share one Space, so a new one starts them at the top. Captains has none. */
 export function showPickedSpace() {
   sidebarScrollTop.threads = 0;
   sidebarScrollTop.inbox = 0;
   sidebarScrollTop.metas = 0;
+  sidebarScrollTop.superpins = 0;
   if (useSidebarViewStore.getState().view === "captains") {
     useSidebarViewStore.setState({ view: "threads" });
   }

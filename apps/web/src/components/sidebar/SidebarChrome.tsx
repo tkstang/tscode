@@ -237,10 +237,12 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
 const SidebarUtilityMenu = memo(function SidebarUtilityMenu({
   captainsHat,
   metasButton,
+  superpinsButton,
   inboxButton,
 }: {
   captainsHat: ReactNode;
   metasButton: ReactNode;
+  superpinsButton: ReactNode;
   inboxButton: ReactNode;
 }) {
   const navigate = useNavigate();
@@ -295,8 +297,14 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu({
   };
 
   return (
-    // Keep room for undo and updates at the minimum sidebar width.
-    <SidebarMenu className="flex-row items-center @max-[15rem]:[&>li]:-mx-px @max-[14.5rem]:has-[[data-host-pressure]]:[&_[data-size=icon]]:max-w-6">
+    // custom: share the room beside Undo with warning and update buttons (tkstang/superpin)
+    <SidebarMenu
+      className={cn(
+        "flex-row items-center @max-[19rem]:[&>li]:-mx-0.5",
+        "[&>li]:shrink [&>li:has(>button)]:min-w-3.5 [&>li>button]:max-w-full",
+        "@max-[14.5rem]:has-[[data-host-pressure]]:[&_[data-size=icon]]:max-w-[min(100%,1.5rem)]",
+      )}
+    >
       {isOnUtilityPage ? (
         <SidebarMenuItem className="min-w-0 flex-1">
           <SidebarMenuButton onClick={handleBackClick}>
@@ -320,6 +328,8 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu({
           {inboxButton}
           {captainsHat}
           {metasButton}
+          {/* custom: the filled pin opens the filtered list (tkstang/superpin) */}
+          {superpinsButton}
           {/* custom: voice mode beside Home (tkstang/voice) */}
           <SidebarIcon {...voiceIcon} />
           <SidebarIcon
@@ -375,6 +385,7 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter({
   isElectron,
   captainsHat = null,
   metasButton = null,
+  superpinsButton = null,
   inboxButton = null,
 }: {
   isElectron: boolean;
@@ -382,6 +393,7 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter({
   captainsHat?: ReactNode;
   /** custom: null until Metas is connected (tkstang/metas-view) */
   metasButton?: ReactNode;
+  superpinsButton?: ReactNode;
   inboxButton?: ReactNode;
 }) {
   return (
@@ -391,11 +403,12 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter({
         <SidebarProviderUpdatePill />
         <SidebarUpdateArchitectureWarning />
       </div>
-      <div className={cn(isElectron && "drag-region")}>
+      <div className={cn(isElectron && "drag-region", "@max-[14.5rem]:-mx-1.5")}>
         <SidebarUtilityMenu
           inboxButton={inboxButton}
           captainsHat={captainsHat}
           metasButton={metasButton}
+          superpinsButton={superpinsButton}
         />
       </div>
     </SidebarFooter>

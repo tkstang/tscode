@@ -1,11 +1,15 @@
 import "~/index.css";
+import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
+import * as Effect from "effect/Effect";
 import type * as Context from "effect/Context";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 // The thread route loads ChatView lazily; its first transform would eat the test's timeout.
 import "~/components/ChatView";
+import { openThreadGroupDialog } from "~/components/ThreadGroupDialog";
 import {
+  answerRpc,
   dispatchedCommands,
   ENVIRONMENT_ID,
   type FakeDriver,
@@ -14,8 +18,13 @@ import {
 } from "../../../../test/fakeEnvironment";
 import { openApp } from "../../../../test/openApp";
 import { useThreadSelectionStore } from "~/threadSelectionStore";
+import { useThreadNestingStore } from "../nesting/threadNestingStore";
+import { returnToThreads } from "../sidebarViewStore";
 import { useSuperpins } from "./superpinStore";
 import { undoLatestThreadAction } from "~/hooks/showThreadUndoNotice";
+
+// oxlint-disable-next-line t3code/no-mock-soup-in-tests -- spy on the real dialog request because Save re-reads the group after the sidebar checks permissions
+vi.mock(import("~/components/ThreadGroupDialog"), { spy: true });
 
 // The socket is the only fake layer.
 // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- the same fake as upstream's ChatView browser tests, which its config exempts by name
@@ -103,4 +112,81 @@ it("starts a Shift-click range at the activated Working row, skipping Active abo
   await expect
     .poll(() => useThreadSelectionStore.getState().selectedThreadKeys)
     .toEqual(new Set(keys));
+});
+
+it("lists only superpins and their children, even with nesting off, until the last unpin", async () => {
+  localStorage.clear();
+  const group = { id: "garden", name: "Garden" };
+  const parent = { ...threadWithHistory("plans", 1), group };
+  const child = { ...threadWithHistory("mcp:seeds", 1), launchedByAgent: true as const };
+  const other = { ...threadWithHistory("tools", 1), group };
+  const key = (id: string) => `${ENVIRONMENT_ID}:${id}`;
+  const nesting = useThreadNestingStore.getState();
+  using _cleanup = {
+    [Symbol.dispose]() {
+      returnToThreads();
+      useThreadNestingStore.setState(nesting);
+      useSuperpins.setState({ keys: [] });
+    },
+  };
+  useThreadNestingStore.setState({ enabled: false });
+  useSuperpins.setState({ keys: [key(parent.id)] });
+  using _environment = installFakeEnvironment([parent, child, other], {
+    settings: { threadGroupsEnabled: true },
+  });
+  using _records = answerRpc(ORCHESTRATION_V2_WS_METHODS.getThreadProjection, () =>
+    Effect.succeed({
+      thread: { launchedFrom: { threadId: parent.id } },
+      runs: [],
+      messages: [],
+      turnItems: [],
+    }),
+  );
+  await page.viewport(1400, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/${other.id}`);
+  const rows = () =>
+    [...document.querySelectorAll<HTMLElement>("[data-app-sidebar] li[data-thread-item]")].map(
+      (row) => row.dataset.threadItem,
+    );
+  await page.getByRole("button", { name: "Superpins", exact: true }).click();
+  await expect.element(page.getByText(child.title, { exact: true })).toBeVisible();
+  expect(rows().toSorted()).toEqual(
+    [`:superpin:${key(parent.id)}`, key(child.id), key(parent.id)].toSorted(),
+  );
+
+  const pin = document.querySelector<HTMLElement>("[data-superpin]")!;
+  await userEvent.click(pin, { button: "right" });
+  await page.getByRole("menuitem", { name: "Unpin", exact: true }).click();
+  await expect.element(page.getByText("No superpins in this Space")).toBeVisible();
+  expect(rows()).toEqual([]);
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByText(parent.title, { exact: true })).toBeVisible();
+  expect(rows()).toContain(key(other.id));
+});
+
+it("passes the whole group to Edit group when Superpins hides a member", async () => {
+  localStorage.clear();
+  const group = { id: "orchard", name: "Orchard" };
+  using _cleanup = {
+    [Symbol.dispose]() {
+      returnToThreads();
+      useSuperpins.setState({ keys: [] });
+    },
+  };
+  const hidden = { ...threadWithHistory("pears", 1), group };
+  useSuperpins.setState({ keys: [`${ENVIRONMENT_ID}:apples`] });
+  using _environment = installFakeEnvironment(
+    [threadWithHistory("open", 1), { ...threadWithHistory("apples", 1), group }, hidden],
+    { settings: { threadGroupsEnabled: true } },
+  );
+  await page.viewport(1400, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/open`);
+  await page.getByRole("button", { name: "Superpins", exact: true }).click();
+  await expect.element(page.getByText(hidden.title, { exact: true })).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Group actions for Orchard" }).click({ force: true });
+  await page.getByRole("menuitem", { name: "Edit group" }).click();
+  const request = vi.mocked(openThreadGroupDialog).mock.lastCall?.[0];
+  expect(request?.kind).toBe("rename");
+  expect(request?.threads.map(({ id }) => id).toSorted()).toEqual(["apples", "pears"]);
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
 });

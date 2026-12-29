@@ -1,11 +1,14 @@
+import { RegistryProvider } from "@effect/atom-react";
 import type { DesktopUpdateState } from "@t3tools/contracts/ipc";
+import { CALM_HOST_PRESSURE } from "@t3tools/contracts/resourceTelemetry";
 import { getMessages } from "gt-react";
-import type { CSSProperties } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
-import { render, stubGlobal } from "../../../test/render";
+import { act, render, stubGlobal } from "../../../test/render";
+import { useThreadUndoNotice } from "../../hooks/showThreadUndoNotice";
+import { environmentHostPressureAtom, environmentPresentations } from "../../state/presentation";
 import { ConfirmDialogHost } from "../ConfirmDialogHost";
 import { Sidebar, SidebarProvider } from "../ui/sidebar";
 import { SidebarChromeFooter } from "./SidebarChrome";
@@ -13,6 +16,7 @@ import { inboxIcon } from "./inbox/SidebarInbox";
 import { MetasIcon } from "../metas/MetasIcon";
 import { attentionIcon } from "./attentionIcon";
 import { HatIcon } from "./captains/CaptainsHat";
+import { SuperpinIcon } from "./superpin/SuperpinsView";
 import { SidebarUpdatePill } from "./SidebarUpdatePill";
 import type { UpdateEverythingRow } from "./updateEverything.logic";
 
@@ -219,15 +223,19 @@ describe("SidebarUpdatePill install", () => {
   });
 });
 
-describe("SidebarChromeFooter at the narrowest sidebar", () => {
+// custom: all the footer controls share one row, even during Undo (tkstang/superpin)
+describe("SidebarChromeFooter", () => {
   it.each([
-    ["one update button", "up-to-date", 11],
-    ["the manual update notice and Update everything", "manual", 12],
-  ] as const)("keeps every button inside with %s", async (_, status, count) => {
+    ["no updates", null, false, 0],
+    ["one update button", "up-to-date", false, 1],
+    ["both update buttons", "manual", false, 2],
+    ["host pressure and both updates", "manual", true, 3],
+  ] as const)("keeps every button usable with %s", async (_, status, pressure, extras) => {
     await page.viewport(1280, 800);
-    setup({ ...nightlyUpdate([]), status }, { hasUpdates: true });
-    await using screen = await render(
-      <SidebarProvider style={{ "--sidebar-width": "13rem" } as CSSProperties}>
+    setup(status && { ...nightlyUpdate([]), status }, { hasUpdates: status !== null });
+    using _reset = { [Symbol.dispose]: () => useThreadUndoNotice.setState({ notice: null }) };
+    const sidebar = (
+      <SidebarProvider>
         <Sidebar>
           <SidebarChromeFooter
             isElectron
@@ -236,6 +244,15 @@ describe("SidebarChromeFooter at the narrowest sidebar", () => {
               id: "captains",
               name: "Captains",
               icon: <HatIcon />,
+              needInput: 1,
+              needApproval: 0,
+              onToggle: () => {},
+            })}
+            // custom: the filled pin also fits beside both updates (tkstang/superpin)
+            superpinsButton={attentionIcon({
+              id: "superpins",
+              name: "Superpins",
+              icon: <SuperpinIcon />,
               needInput: 1,
               needApproval: 0,
               onToggle: () => {},
@@ -250,20 +267,58 @@ describe("SidebarChromeFooter at the narrowest sidebar", () => {
             })}
           />
         </Sidebar>
-      </SidebarProvider>,
+      </SidebarProvider>
     );
-    const last = screen.getByRole("button", { name: "Update everything" });
-    await expect.element(last).toBeVisible();
-    const footer = last.element().closest('[data-sidebar="footer"]')!;
-    expect(footer.querySelectorAll("button")).toHaveLength(count);
-    // custom: the fork's five extra buttons shrink with T3's and stay wide enough to hit.
-    const boxes = [...footer.querySelectorAll("button")]
-      .map((b) => b.getBoundingClientRect())
-      .filter((box) => box.width > 0);
-    expect(Math.min(...boxes.map((box) => box.width))).toBeGreaterThanOrEqual(14);
-    expect(boxes.slice(1).every((box, i) => box.left >= boxes[i]!.right - 0.5)).toBe(true);
-    expect(last.element().getBoundingClientRect().right).toBeLessThanOrEqual(
-      footer.getBoundingClientRect().right,
+    const lab = <T,>(value: T) => new Map([["lab", value]]);
+    const entry = { target: { label: "Lab", _tag: "RelayConnectionTarget" } };
+    const warning = [
+      [environmentPresentations.serverConfigsAtom, lab({ environment: entry.target })],
+      [
+        environmentPresentations.presentationsAtom,
+        lab({ entry, connection: { phase: "connected" } }),
+      ],
+      [environmentHostPressureAtom, lab({ ...CALM_HOST_PRESSURE, memory: "severe" })],
+    ] as const;
+    await using screen = await render(
+      <RegistryProvider initialValues={pressure ? warning : []}>{sidebar}</RegistryProvider>,
     );
+    if (status) {
+      await expect.element(screen.getByRole("button", { name: "Update everything" })).toBeVisible();
+    }
+    if (pressure) {
+      await expect
+        .element(screen.getByRole("button", { name: "Lab is low on memory" }))
+        .toBeVisible();
+    }
+    const footer = screen.container.querySelector<HTMLElement>('[data-sidebar="footer"]')!;
+    const wrapper = footer.closest<HTMLElement>('[data-slot="sidebar-wrapper"]')!;
+    const checkButtons = (undo: boolean) => {
+      for (const width of [208, 310, 400, 436]) {
+        wrapper.style.setProperty("--sidebar-width", `${width}px`);
+        // Usage and Wrapped are intentionally hidden at 208px. Zero-width controls still have a box.
+        const buttons = [...footer.querySelectorAll("button")].filter(
+          (button) => button.getClientRects().length,
+        );
+        const boxes = buttons.map((button) => button.getBoundingClientRect());
+        const bounds = footer.getBoundingClientRect();
+        expect(buttons).toHaveLength((width === 208 ? 9 : 11) + extras + Number(undo));
+        expect(Math.min(...boxes.map((box) => box.width))).toBeGreaterThanOrEqual(14);
+        expect(boxes[0]!.left).toBeGreaterThanOrEqual(bounds.left);
+        expect(boxes.slice(1).every((box, i) => box.left >= boxes[i]!.right - 0.5)).toBe(true);
+        expect(boxes.at(-1)!.right).toBeLessThanOrEqual(bounds.right);
+        if (undo) {
+          expect(
+            screen.getByRole("button", { name: /undo/i }).element().getBoundingClientRect().width,
+          ).toBeGreaterThanOrEqual(24);
+        }
+      }
+    };
+    checkButtons(false);
+    await act(() =>
+      useThreadUndoNotice.setState({
+        notice: { action: "Unpinned", count: 1, unconfirmed: false, undo: async () => {} },
+      }),
+    );
+    checkButtons(true);
   });
 });

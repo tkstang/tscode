@@ -1,73 +1,56 @@
 // Custom (tkstang/metas-view): which listed threads belong to a Meta, from the Metas reader and T3's
 // own record of who started each thread.
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { SpaceRow } from "@t3tools/client-runtime/state/every-space-rows";
-import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { attachedThreads, type MetaPlace, placeMetaThreads } from "@tscode/shared/metas-view";
 import { metasAsGroups } from "@tscode/shared/metas-groups";
-import { useEffect } from "react";
 
 import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
 import { useMetasIndex, useMetasOnce } from "../../metas/useMetas";
-import { mayHaveLaunchLink, requestLaunchLinks, useLaunchLinksStore } from "../nesting/launchLinks";
-import { useThreadNestingStore } from "../nesting/threadNestingStore";
 import { ALL_SPACE_ID } from "../spaces/sidebarSpaces.logic";
 import { useHeldSpace } from "../spaces/useHeldSpace";
-import type { SpaceRouteReveal } from "../spaces/useSpaceRouteReveal";
+import {
+  keyOf,
+  type ThreadOrigins,
+  type ThreadRow,
+  useViewLaunchLinks,
+  waitingCounts,
+} from "../viewThreads";
 import { useMetasViewStore } from "./metasViewStore";
 
 const NO_PLACES: ReadonlyMap<string, MetaPlace> = new Map();
-type ThreadRow = Pick<SpaceRow, "environmentId" | "id">;
-/** As scopedThreadKey, for the rows a Space's rule reads too. */
-const keyOf = (thread: ThreadRow) => `${thread.environmentId}:${thread.id}`;
 
 export function useMetasView(input: {
   readonly open: boolean;
-  readonly threads: readonly EnvironmentThreadShell[];
+  readonly origins: ThreadOrigins;
   readonly connectedEnvironmentIds: readonly EnvironmentId[];
 }) {
   const { open } = input;
   const { reader, index } = useMetasIndex(open);
-  const links = useLaunchLinksStore((state) => state.links);
-  const retries = useLaunchLinksStore((state) => state.retries);
-  const placed = useThreadNestingStore((state) => state.placed);
   const { arrangement, showStarted } = useMetasViewStore();
   // For the kinds in the closed view and on the hover cards. Opening a thread reads it again.
   useMetasOnce(true);
   const metas = index.data;
   const attached = metas ? attachedThreads(metas.values()) : NO_PLACES;
-  const threadByKey = new Map(input.threads.map((thread) => [keyOf(thread), thread]));
+  const { threadByKey, placed, launchLink } = input.origins;
   // As in the thread list, a hand-made place counts only while that thread is there.
   const startedBy = (key: string) => {
     const place = placed[key];
     if (place !== undefined && threadByKey.get(place)?.archivedAt === null) return place;
-    if (links[key] !== undefined) return links[key];
-    const thread = threadByKey.get(key);
-    return thread && mayHaveLaunchLink(thread) ? undefined : null;
+    return launchLink(key);
   };
   // Settled threads are history: only the ones attached to a Meta still count.
   const { places, unknown } = placeMetaThreads(
     attached,
     open && metas
-      ? input.threads
+      ? [...threadByKey.values()]
           .filter((thread) => thread.archivedAt === null && thread.settledOverride !== "settled")
           .map(keyOf)
       : [],
     startedBy,
   );
 
-  const connected = new Set(input.connectedEnvironmentIds);
-  const unread = [...unknown].filter((key) => connected.has(threadByKey.get(key)!.environmentId));
-  // Text, so the effect runs when the threads to read change, as in useThreadNesting.
-  const request = unread.length === 0 ? null : JSON.stringify([retries, ...unread]);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- asks the servers which thread started each one in the open view
-  useEffect(() => {
-    if (request === null) return;
-    const [, ...keys] = JSON.parse(request) as [number, ...string[]];
-    requestLaunchLinks(keys);
-  }, [request]);
-
+  useViewLaunchLinks(unknown, threadByKey, input.connectedEnvironmentIds);
   const groups = open && arrangement !== "metas";
   return {
     configured: reader.hasToken,
@@ -122,13 +105,6 @@ export function useMetasList(input: {
     needsInputThreads.map(keyOf),
     view.startedBy,
   ).places;
-  const waiting = needsInputThreads.filter((thread) => {
-    const key = keyOf(thread);
-    return theirs.has(key) && !filteredKeys.has(key);
-  });
-  const needApproval = waiting.filter(
-    (thread) => resolveThreadListRowStatus(thread) === "approval",
-  ).length;
   return {
     /** Open threads of every Space that are not listed under a parent. */
     openThreads,
@@ -140,19 +116,8 @@ export function useMetasList(input: {
       !excludedEnvironmentIds.has(thread.environmentId) &&
       (space.onlyAutomations || !filteredKeys.has(keyOf(thread))),
     everySpace: space.id === ALL_SPACE_ID,
-    needInput: waiting.length - needApproval,
-    needApproval,
+    ...waitingCounts(needsInputThreads, filteredKeys, theirs),
   };
 }
 
 export type MetasList = ReturnType<typeof useMetasList>;
-
-/** The held Space's rule, and only what the view includes. */
-export function onlyMetaThreads(
-  reveal: Pick<SpaceRouteReveal, "includes">,
-  only: ((thread: ThreadRow) => boolean) | null,
-): Pick<SpaceRouteReveal, "includes"> {
-  if (only === null) return reveal;
-  const { includes } = reveal;
-  return { includes: (row) => only(row) && (includes?.(row) ?? true) };
-}

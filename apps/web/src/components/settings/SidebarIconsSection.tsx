@@ -23,6 +23,7 @@ import { IssueGlyph } from "../issue/issuePresentation";
 import { MetasIcon } from "../metas/MetasIcon";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { HatIcon } from "../sidebar/captains/CaptainsHat";
+import { SuperpinIcon } from "../sidebar/superpin/SuperpinsView";
 import {
   arrangementList,
   isDefaultArrangement,
@@ -53,6 +54,11 @@ const ICONS: Readonly<
   inbox: { name: "Inbox", Icon: InboxIcon },
   captains: { name: "Captains", Icon: HatIcon, missing: "no captains" },
   metas: { name: "Metas", Icon: MetasIcon, missing: "Metas isn’t connected" },
+  superpins: {
+    name: "Superpins",
+    Icon: SuperpinIcon,
+    missing: "no superpins",
+  },
   voice: { name: "Voice", Icon: AudioWaveformIcon },
   settings: { name: "Settings", Icon: SettingsIcon },
   pullRequests: {

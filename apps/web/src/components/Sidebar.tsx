@@ -388,6 +388,10 @@ import {
   withRowsLeftBehind,
 } from "./sidebar/nesting/nestedDrop.logic";
 import { NestedRows } from "./sidebar/nesting/NestedRows";
+// custom: the ordinary list for superpins and their children (tkstang/superpin)
+import { onlyViewThreads, useThreadOrigins } from "./sidebar/viewThreads";
+import { useSuperpinsView } from "./sidebar/superpin/useSuperpinsView";
+import { SuperpinsEmpty, SuperpinIcon } from "./sidebar/superpin/SuperpinsView";
 import { SuperpinRows } from "./sidebar/superpin/SuperpinRows";
 import {
   awayRowId,
@@ -425,12 +429,7 @@ import {
   MetasViewBar,
   SidebarMetas,
 } from "./sidebar/metas/SidebarMetas";
-import {
-  type MetasAsGroups,
-  onlyMetaThreads,
-  useMetasList,
-  useMetasView,
-} from "./sidebar/metas/useMetasView";
+import { type MetasAsGroups, useMetasList, useMetasView } from "./sidebar/metas/useMetasView";
 import type { MetaKind } from "@tscode/shared/metas-view";
 import { readMetasStandIn, useMetasViewStore } from "./sidebar/metas/metasViewStore";
 import { useSidebarView } from "./sidebar/useSidebarView";
@@ -1831,7 +1830,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const metasOpen = view === "metas";
   const metasGroups = useMetasViewStore((state) => state.arrangement !== "metas") && metasOpen;
   const showMetas = metasOpen && !metasGroups && !searching;
-  const showThreadList = (view === "threads" || metasGroups) && !searching;
+  // custom: these views share the list and its Space, without visitors or drafts (tkstang/superpin)
+  const superpinsOpen = view === "superpins";
+  const filteredList = metasGroups || superpinsOpen;
+  const showThreadList = (view === "threads" || filteredList) && !searching;
   const showInbox = inboxOpen && !searching;
   // Inbox and the hat use independent machine filters on the same partition.
   const shells = useQuietThreadShells(isSearchingThreads);
@@ -1895,8 +1897,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   });
   // custom: an open thread the held Space leaves out lists on its own (tkstang/space-visitor)
   const spaceVisitorThread = resolveSpaceVisitor({
-    // custom: Metas list only their own threads (tkstang/metas-view)
-    includes: metasGroups ? null : spaceReveal.includes,
+    // custom: a filtered view has no visitor row (tkstang/superpin)
+    includes: filteredList ? null : spaceReveal.includes,
     revealOpenThread: spaceReveal.revealOpenThread,
     isSearching: isSearchingThreads,
     // Only a thread the list could show: not archived, and not one listed under its parent.
@@ -2123,13 +2125,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     },
   );
 
-  // custom: loaded pages say nothing about how many older threads belong to Metas (tkstang/metas-view)
-  const filtersGroups = spaceReveal.filtersGroups || metasGroups;
+  // custom: loaded pages can't predict which older threads belong to a view (tkstang/superpin)
+  const filtersGroups = spaceReveal.filtersGroups || filteredList;
+  const origins = useThreadOrigins(allThreads);
+  const superpinsView = useSuperpinsView({ open: superpinsOpen, origins, connectedEnvironmentIds });
   // custom: the threads that belong to a Meta (tkstang/metas-view)
   const metasView = useMetasView({
     open: metasOpen,
     // Every machine: who started a thread does not depend on the machine filter.
-    threads: allThreads,
+    origins,
     connectedEnvironmentIds,
   });
   // Search ranks by the real pins, and finds threads of no Meta.
@@ -2147,8 +2151,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     threads: listedThreads,
     isSearching: isSearchingThreads,
     routeThreadKey: routeRowThreadKey,
-    // custom: Metas by their groups list only their threads, as a Space does its own. Search finds all.
-    spaceReveal: onlyMetaThreads(spaceReveal, isSearchingThreads ? null : metasView.includes),
+    // custom: search looks beyond either view (tkstang/superpin)
+    spaceReveal: onlyViewThreads(
+      spaceReveal,
+      isSearchingThreads ? null : (superpinsView.includes ?? metasView.includes),
+    ),
     // custom: one project naming for the sidebar and Home's filters (tkstang/home-hidden)
     projectNamesOf: sidebarProjectNamesOf(projectGroups, projects),
   });
@@ -2159,8 +2166,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const sidebarSpaces = useSidebarSpacesStore((state) => state.spaces);
   const everySpaceRows: EverySpaceRows | null =
     (needsInputEverySpace || blockedEverySpace || workingEverySpace) &&
-    // Metas list the held Space's threads only.
-    !(isSearchingThreads || metasGroups)
+    // A filtered list stays in the held Space.
+    !(isSearchingThreads || filteredList)
       ? {
           needsInput: needsInputEverySpace,
           blocked: blockedEverySpace,
@@ -2255,6 +2262,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ).filter(sidebarFilters.keepsProjectFolder)
         : null,
     keepEmptyFolders: (group) =>
+      !superpinsOpen &&
       group.projectKey !== spaceReveal.revealFolderKey &&
       (scopedProjectGroups.length > 0 || (group.pinned && !group.archived)),
   });
@@ -2520,7 +2528,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     excludedEnvironmentIds,
     spaceReveal.includes,
   );
-  const draftIds = metasGroups ? EMPTY_DRAFT_IDS : listableDraftIds;
+  const draftIds = filteredList ? EMPTY_DRAFT_IDS : listableDraftIds;
   // Draft rows sit above the threads, so jumps and traversal reach them first.
   // Search hides them, so they drop out while it is open.
   const listedDraftIds = showThreadList ? draftIds : EMPTY_DRAFT_IDS;
@@ -3494,6 +3502,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     projectGroupsRef.current = projectGroups;
     orderedThreadKeysRef.current = orderedThreadKeys;
     threadByKeyRef.current = threadByKey;
+    // custom: unpinning or detaching can remove a whole selected branch (tkstang/superpin)
+    if (superpinsOpen && !searching) {
+      const selected = useThreadSelectionStore.getState().selectedThreadKeys;
+      if (selected.size) removeFromSelection([...selected].filter((key) => !threadByKey.has(key)));
+    }
     settledThreadKeysRef.current = settledThreadKeys;
     snoozedThreadKeysRef.current = snoozedThreadKeys;
     sectionByThreadKeyRef.current = sectionByThreadKey;
@@ -3804,7 +3817,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const showEmptyState = useComposerDraftStore(
     (store) =>
       canShowEmptyState &&
-      (metasGroups ||
+      (filteredList ||
         !Object.entries(store.draftThreadsByThreadKey).some(
           ([draftKey, session]) =>
             session.promotedTo == null &&
@@ -5913,7 +5926,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             )}
             {/* custom: global attention counts (tkstang/sidebar-attention). Over the captains they
                 would read as a count of that list (tkstang/captains-list). */}
-            {showCaptains || inboxOpen ? null : metasOpen ? (
+            {showCaptains || inboxOpen || superpinsOpen ? null : metasOpen ? (
               <MetasViewBar view={metasView} list={metasList} />
             ) : (
               <SidebarStatusStrip
@@ -6028,7 +6041,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           {/* A scope can hide every active thread; say so even when its project still has settled ones. */}
           {showEmptyState ? (
             <div className="flex flex-col items-center gap-2 px-2 py-6 text-center text-xs text-muted-foreground/60">
-              {metasGroups ? (
+              {superpinsOpen ? (
+                <SuperpinsEmpty />
+              ) : metasGroups ? (
                 <MetasGroupsEmpty />
               ) : projects.length === 0 ? (
                 <>
@@ -6866,6 +6881,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 needInput: captains.needInput,
                 needApproval: captains.needApproval,
                 onToggle: sidebarView.toggleCaptains,
+              })
+            : null
+        }
+        // custom: count the same machines as the hat, across Spaces (tkstang/superpin)
+        superpinsButton={
+          !sidebarHost?.fixedSpace && superpinsView.available
+            ? attentionIcon({
+                id: "superpins",
+                name: "Superpins",
+                icon: <SuperpinIcon />,
+                ...superpinsView.waiting(
+                  captainSource.needsInputThreads,
+                  sidebarFilters.filteredKeys,
+                ),
+                onToggle: sidebarView.toggleSuperpins,
               })
             : null
         }

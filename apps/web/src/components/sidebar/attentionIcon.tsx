@@ -7,7 +7,7 @@ import { SidebarIcon } from "./icons/SidebarIcons";
 
 /** Takes counts, not threads, so the footer renders only when what the icon says changes. */
 export function attentionIcon(props: {
-  readonly id: "captains" | "metas";
+  readonly id: "captains" | "metas" | "superpins";
   readonly name: string;
   readonly icon: ReactNode;
   readonly needInput: number;

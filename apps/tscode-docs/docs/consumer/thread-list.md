@@ -27,6 +27,10 @@ Drag pinned threads into the order you like. They stay in their group, unless yo
 
 Right-click a thread and choose **Superpin** to keep it at the top of Pinned even while it appears in its group or Working. Drag superpins into order. **Unpin** clears both kinds of pin.
 
+Click the filled pin at the bottom of the sidebar to see **Superpins** in this Space. You’ll also see the threads they started, the ones those threads started, and any you nested under them by hand. They keep their own groups. Settled children stay out. A dot means someone needs you in any Space.
+
+Search still finds every thread. Click the pin again or press **Escape** to go back.
+
 ## Sort and fold
 
 The **Sort and fold** button, beside **Filters**, has:
