@@ -2,6 +2,7 @@ import { parseGroupLinks, type GroupLinksDocument } from "@tscode/shared/mobile-
 import { parseSpaceSnapshot, type SpaceSnapshot } from "@tscode/shared/mobile-spaces/snapshot";
 
 import {
+  acceptedSends,
   readVersion,
   type SharedCopy,
   type SpaceContents,
@@ -112,7 +113,7 @@ export async function fetchSharedSpaces(
   if (answers.some(({ headers }) => !headers.has("Spaces-Accepted"))) return "readOnly";
   const versioned = <T>({ value, headers }: { value: T | null; headers: Headers }) => ({
     copy: value === null ? null : { version: readVersion(headers)!, content: value },
-    accepted: (headers.get("Spaces-Accepted") ?? "").split(",").map((entry) => entry.trim()),
+    accepted: acceptedSends(headers),
   });
   return {
     spaces: versioned(read.spaces),

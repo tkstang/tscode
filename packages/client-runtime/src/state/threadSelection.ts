@@ -152,6 +152,7 @@ export function resolveBulkThreadActions(input: {
   readonly canOperateEnvironment: (environmentId: EnvironmentId) => boolean;
   readonly isTriageAllowed: (environmentId: EnvironmentId) => boolean;
   readonly queuedThreadKeys?: ReadonlySet<string>;
+  readonly superpinnedKeys?: ReadonlySet<string>;
 }): BulkThreadActionsPlan {
   const settle: EnvironmentThreadShell[] = [];
   const unsettle: EnvironmentThreadShell[] = [];
@@ -187,7 +188,7 @@ export function resolveBulkThreadActions(input: {
       if (canSnooze(thread, { now: input.now })) snooze.push(thread);
     }
     if (canOperate && pinningSupported) {
-      if (thread.pinnedAt != null) unpin.push(thread);
+      if (thread.pinnedAt != null || input.superpinnedKeys?.has(key)) unpin.push(thread);
       else pin.push(thread);
     }
     if (canOperate && titleRegenSupported && thread.titleRegeneration == null) {

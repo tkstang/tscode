@@ -1,5 +1,6 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 // Custom (tkstang/bulk-send): marks several threads read or unread, with one Undo for all of them.
+import { readTime } from "@tscode/shared/mobile-spaces/groupTriage";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
@@ -32,12 +33,6 @@ export function isUnreadThread(thread: Thread): boolean {
     ...thread,
     lastVisitedAt: resolveThreadLastVisitedAt(thread.lastVisitedAt, local),
   });
-}
-
-/** The time that marks a thread read: the same one its row's status mark uses. */
-function readTime(thread: Thread): string {
-  const completedAt = thread.latestRun?.completedAt ?? thread.updatedAt;
-  return Date.parse(thread.updatedAt) > Date.parse(completedAt) ? thread.updatedAt : completedAt;
 }
 
 /** The change and what takes it back, for a server that tracks visits. */

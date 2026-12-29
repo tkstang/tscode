@@ -21,3 +21,15 @@ it("offers no links to publish when the saved ones are lost, only when the last 
   setOuterGroup("models", null);
   expect(storedGroupLinks()).toEqual({});
 });
+
+it("says when an undo no longer fits, instead of failing silently", () => {
+  vi.stubGlobal("window", { localStorage: createMemoryStorage() });
+  const links = Object.fromEntries(Array.from({ length: 200 }, (_, n) => [`inner${n}`, "tools"]));
+  useGroupNestingStore.setState({ links });
+  const undo = setOuterGroup("inner0", null)!;
+  const undoLater = setOuterGroup("later", "tools")!;
+  expect(undo()).toBe(false);
+  expect(undoLater()).toBe(true);
+  expect(undo()).toBe(true);
+  expect(useGroupNestingStore.getState().links.inner0).toBe("tools");
+});

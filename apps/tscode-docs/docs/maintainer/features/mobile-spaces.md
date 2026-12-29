@@ -7,7 +7,7 @@ description: "What Macs and a phone share through the private service, and how t
 
 The phone needs the same [Spaces](spaces.md) as the desktop, but each device chooses which Space to open.
 A Mac that [edits](edit-spaces.md) sends a complete copy to a separate private service. A [following Mac](follow-spaces.md)
-reads it. A phone can also change permanent Space membership while connected. Pairing with each T3 environment is still required to see its threads.
+reads it. A connected phone with the write token can edit all three shared documents. Pairing with each T3 environment is still required to see its threads.
 See [The phone app](../../consumer/phone.md) for setup.
 
 ## What crosses the network
@@ -24,7 +24,7 @@ removed, or by Undo after making the only permanent Space from a temporary one. 
 
 [Superpins](superpin.md) travel separately in display order at `/superpins`, so existing readers of `/spaces` keep working.
 
-## Membership from the phone
+## Changes from the phone
 
 Keep the single device-only keychain entry compatible with earlier installs. Before replacing it, read and
 validate the candidate snapshot. The cache cannot tell which token is saved. A GET with `Spaces-Accepted`
@@ -34,12 +34,20 @@ identifies the write token, even if the header is empty. Only write when that GE
 The menu uses the snapshot's project grouping and overrides. A phone folder can cover several shared
 projects. Offer them individually and check direct membership only. A thread matches by id across hosts.
 
-Apply one explicit add or remove to a fresh `/spaces` copy with its ETag. A 412 means read again and
-retry against that copy. After a lost response, read once without sending again. Confirm success only
-if the requested membership is present or the requested removal took effect. Otherwise report that the
-change could not be confirmed. Each tap applies an explicit choice, so it is safe to try again by hand.
-Use the same group returns and empty list conventions as the Mac. Never publish a cached snapshot
-or queue a change for later.
+The [new chat picker](new-thread-picker.md#on-the-phone) adds a project immediately. It waits
+for confirmed thread creation before adding an individual thread by its actual id.
+
+The same writer handles permanent Space creation, membership and explicit hides in `/spaces`, ordered
+keys in `/superpins` and nesting in `/groups`. A tap reads the target document and applies one explicit
+change to that copy. Send its own ETag in `If-Match`. Only a missing companion document can start
+empty, using `If-None-Match: *`. A 412 starts over with a fresh read, up to three sends in total.
+After a lost answer, read once and check the intended result without resending. A new Space keeps
+one ID across attempts, even when another writer takes the name.
+
+All three share a busy guard. Never queue a change or publish cached data. Update the corresponding
+cache on confirmation and discard older reads. Preserve the Mac’s omitted empty lists, color
+assignment and group returns so an editor can adopt the result without writing it back.
+[Subgroup creation](group-nesting.md#ports) spans separate saves and T3 commands.
 
 ## What to preserve
 

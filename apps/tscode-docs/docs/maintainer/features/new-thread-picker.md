@@ -20,9 +20,30 @@ It builds on Spaces ([spaces.md](spaces.md)). Edits in upstream files are marked
 > stop and ask Thomas. When they agree, record the new decision in the `tscode` Meta and
 > update this page in the same change.
 
-Nothing new is stored. The group is upstream's draft `group` (the same field "New thread in
+On the Mac, nothing new is stored. The group is upstream's draft `group` (the same field "New thread in
 group" sets), which the thread launch carries and a machine with Thread groups off ignores.
 Adding a project to a Space uses the Spaces store's own `toggleMember`.
+
+## On the phone
+
+With a permanent Space selected, New chat opens the project picker even if a different project
+was remembered. A new request id keeps that choice separate from an already open draft. Changing
+a draft's project keeps its current project in the list. All Spaces keeps the usual shortcuts.
+Incoming shares keep their own project picker and voice can still start a draft directly.
+
+`NewTaskSpaces.tsx` uses the shared picker rules in `packages/tscode-shared/src/mobileSpaces/newThreadPicker.logic.ts`.
+Resolve each checkout against the [published project grouping](mobile-spaces.md), including when
+a single phone folder spans several published projects. Use the phone list's membership predicates
+for **Lands in**. If another Space claims the chosen group, explain the mismatch even when the held
+Space already contains the project.
+
+**Add this thread** records the chosen Space on the draft. **Remove this thread** cancels that choice.
+Preview it in **Lands in** and on unsent rows, and carry it through the outbox and into a draft
+restored after rejection. Discarding a draft leaves shared Spaces untouched.
+
+After the server confirms creation, use the new thread’s actual id for one `spaceSync.setMembership`
+call per chosen Space. If the change fails, point to **Add to Space** for manual recovery. Never
+queue that edit for a later retry. Adding the project still takes effect on tap. Both use the write token.
 
 ## Updating T3
 
@@ -69,15 +90,17 @@ thread. While one is held and lists the thread, the "Not in" hint stays away as 
 ## Known gaps
 
 - The group list has only groups with a loaded, unarchived thread, and a new group can't be made here.
-- When the held Space already has the project, but another Space took the thread's group, the thread
+- On the Mac, when the held Space already has the project, but another Space took the thread's group, the thread
   won't list there and no "Not in" hint says so. "Lands in" is still right.
 
 ## Key files
 
-All under `apps/web/src/components/`:
+Shared with the phone, in `packages/tscode-shared/src/mobileSpaces/`:
 
-- `chat/newThreadPicker/newThreadPicker.logic.ts`: where a thread lands, the held-Space hint
-  and the picker's Space scope.
+- `newThreadPicker.logic.ts`: where a thread lands, the held-Space hint and the picker's Space scope.
+
+The others are under `apps/web/src/components/`:
+
 - `chat/newThreadPicker/NewThreadSpaces.tsx`: the Group control, the "Lands in" line with its
   hint, and the picker's scope toggle.
 - `chat/newThreadPicker/useHeldSpacePickerScope.ts`: the held Space and the Show all state.
@@ -87,4 +110,4 @@ All under `apps/web/src/components/`:
 ## Constraints shared with the rest of the fork
 
 - English-only strings; the translation catalogs stay untouched. (dec_a5lwoosesmiv)
-- Spaces stay device-local; this feature reads them and writes only through the Spaces store.
+- The held Space stays device-local. The Mac edits its Spaces store and the phone edits the shared copy.

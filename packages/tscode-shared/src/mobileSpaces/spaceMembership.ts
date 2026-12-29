@@ -40,6 +40,10 @@ export function changeMembership(
   const settled = settleTakes(changed);
   // The Mac keeps empty arrays in its live store but omits them on disk readback and on the wire.
   if (action === "toggle") return settled;
+  return canonicalSpaces(settled);
+}
+
+export function canonicalSpaces(settled: readonly SidebarSpace[]) {
   return settled.map(({ groupIds, threadKeys, takes, ...space }) => ({
     ...space,
     ...(groupIds?.length ? { groupIds } : {}),
@@ -126,4 +130,10 @@ export function withoutSpace(
       : space,
   );
   return settleTakes(next);
+}
+
+export function hiddenKeys(keys: readonly string[], targets: readonly string[], hidden: boolean) {
+  return hidden
+    ? [...new Set([...keys, ...targets])]
+    : keys.filter((key) => !targets.includes(key));
 }

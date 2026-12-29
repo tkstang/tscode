@@ -49,13 +49,29 @@ T3's tabs, with the chips above the list and **Needs you** in it, as described u
   under it. T3's title would replace the name.
 - **The filter button** holds what the chips held, and Select. It is blue while a filter is on.
 
-**Superpinned threads** come from the Mac, through a `/superpins` document beside its Spaces
+**Superpinned threads** share a `/superpins` document beside Spaces
 (`mobileSpaces/superpinSync.ts`). Chats lists them at the top of Pinned in the Mac's order, in any Space that holds them,
 and also when they are snoozed or settled. A thread keeps its row in its group or project folder, in Working and in the
 shelves; an ungrouped one that would only repeat right below shows once. Servers send only their newest settled threads,
-so the phone loads an older superpinned one by itself. The phone can only read the list, so its menu names the
-superpin and leaves it to the Mac. The last good list stays through a failure, and a publisher without the document means
-there are none. The iPad and Android don't show them.
+so the phone loads an older superpinned one by itself. With the write token, **Superpin** adds a copy.
+**Unpin** removes ordinary pins independently of the shared write. If the shared write fails, show
+the reason alongside Undo for the ordinary pins.
+Undo restores only superpins removed by this write, in their last shared order. After a lost reply,
+the service must acknowledge the phone’s send for Undo to claim the change.
+The last good list stays through a failure. A publisher without the document means there are none.
+
+**Menus** use one thread definition for the row and the open title. On iOS, an inline section
+counts against the native menu depth. Keep **Organize** at the root between inline sections so
+the third level can list Spaces or groups. **More** sits inside an inline section, so its
+**Auto-settle behavior** action opens a dialog. Follow [Sidebar menu order](menu-order.md) for lone choices and project headings. Select and relative moves need the list. Each row
+subscribes to its own checkmarks and pin status. A focused chat takes the action notice from
+the list. Measure it with the dismissed questions so approvals leave it room above the composer.
+
+**Show only this group** belongs to the current view. Show the exit even if the last matching thread
+leaves. Changing scope or restarting clears the choice. **Mark all as read** and **Settle finished**
+use loaded members across sections within the current page’s visible keys, including the Metas
+page’s filter for started threads. Recheck the live group and its waiting threads before
+settling. Meta headings stand in for groups and never receive nesting or Space edits.
 
 iOS 27 closes the search field without saying so, and its text keeps filtering the list. Tapping Chats or Inbox
 clears it.

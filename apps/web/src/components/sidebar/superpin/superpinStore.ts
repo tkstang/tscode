@@ -1,5 +1,9 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
-import { MAX_SUPERPINS, parseSuperpins } from "@tscode/shared/mobile-spaces/superpins";
+import {
+  placeSuperpin,
+  MAX_SUPERPINS,
+  parseSuperpins,
+} from "@tscode/shared/mobile-spaces/superpins";
 import * as Equal from "effect/Equal";
 import { create } from "zustand";
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
@@ -68,7 +72,7 @@ function save(keys: readonly string[]) {
 
 export function superpinThread(key: string) {
   if (isSuperpinned(key)) return;
-  if (save([...useSuperpins.getState().keys, key])) ThreadUndo.invalidate("pin", key);
+  if (save(placeSuperpin(useSuperpins.getState().keys, key))) ThreadUndo.invalidate("pin", key);
 }
 
 export function moveSuperpin(key: string, over: string) {
@@ -98,12 +102,8 @@ export function removeSuperpin(key: string) {
   const before = useSuperpins.getState().keys;
   if (!before.includes(key) || !save(before.filter((k) => k !== key))) return null;
   return () => {
-    const keys = [...useSuperpins.getState().keys];
-    if (keys.includes(key)) return true;
-    const after = before.slice(before.indexOf(key) + 1);
-    const next = keys.findIndex((k) => after.includes(k));
-    keys.splice(next < 0 ? keys.length : next, 0, key);
-    return save(keys);
+    const keys = useSuperpins.getState().keys;
+    return keys.includes(key) || save(placeSuperpin(keys, key, before));
   };
 }
 

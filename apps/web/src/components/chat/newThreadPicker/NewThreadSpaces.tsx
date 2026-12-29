@@ -29,7 +29,12 @@ import { Separator } from "../../ui/separator";
 import { ComposerControl } from "../ComposerControl";
 import { useComposerMenuProps } from "../composerEventScope";
 import type { PickerSpaceScope } from "./useHeldSpacePickerScope";
-import { formatLandsIn, resolveHeldSpaceHint, resolveLandingSpaces } from "./newThreadPicker.logic";
+import {
+  draftGroupNames,
+  formatLandsIn,
+  resolveHeldSpaceHint,
+  resolveLandingSpaces,
+} from "./newThreadPicker.logic";
 
 const NO_GROUP = "";
 
@@ -94,13 +99,8 @@ export function NewThreadGroupPicker(props: {
 /** Mounted only while the menu is open, so the composer does not follow every thread change. */
 function GroupChoices(props: { readonly draftId: DraftId; readonly current: ThreadGroup | null }) {
   const threads = useQuietThreadShells();
-  // The client knows groups only through loaded threads, as Settings → Spaces does.
-  const names = new Map<string, string>();
-  for (const thread of threads) {
-    if (thread.group && thread.archivedAt === null) names.set(thread.group.id, thread.group.name);
-  }
-  if (props.current !== null) names.set(props.current.id, props.current.name);
-  const groups = [...names].toSorted(([, a], [, b]) => a.localeCompare(b));
+  const names = draftGroupNames(threads, props.current);
+  const groups = [...names];
   return (
     <MenuRadioGroup
       value={props.current?.id ?? NO_GROUP}

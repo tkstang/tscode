@@ -1,10 +1,8 @@
-/* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 // Custom (tkstang/snooze-last): the last time picked in Custom…, offered again while it is ahead.
+import { customSnoozePreset, LAST_ID } from "@tscode/shared/mobile-spaces/lastCustomSnooze";
 import type { SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
 
 const KEY = "tkstang:snooze:last";
-const LAST_ID = "last-custom";
-const DAY_MS = 24 * 60 * 60_000;
 
 export const isLastCustomSnooze = (preset: SnoozePreset) => preset.id === LAST_ID;
 
@@ -27,26 +25,5 @@ export function lastCustomSnooze(
   try {
     saved = localStorage.getItem(KEY);
   } catch {}
-  const wake = new Date(saved ?? NaN);
-  // Also false for an unreadable date.
-  if (!(wake.getTime() > now.getTime())) return null;
-  // A weekday alone is ambiguous from a week out, so those name the date too.
-  const day: Intl.DateTimeFormatOptions =
-    wake.getTime() - now.getTime() < 6 * DAY_MS
-      ? { weekday: "short" }
-      : {
-          month: "short",
-          day: "numeric",
-          year: wake.getFullYear() === now.getFullYear() ? undefined : "numeric",
-        };
-  const time = formatTime(wake);
-  return {
-    id: LAST_ID,
-    label: "Last",
-    whenLabel:
-      wake.toDateString() === now.toDateString()
-        ? time
-        : `${wake.toLocaleDateString(locale, day)} ${time}`,
-    snoozedUntil: wake.toISOString(),
-  };
+  return customSnoozePreset(saved, now, formatTime, locale);
 }

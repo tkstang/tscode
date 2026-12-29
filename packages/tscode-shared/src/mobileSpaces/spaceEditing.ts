@@ -191,6 +191,10 @@ export function describeDifference(
   return `Different: ${listed(parts)}.`;
 }
 
+export function acceptedSends(headers: Headers) {
+  return (headers.get("Spaces-Accepted") ?? "").split(",").map((entry) => entry.trim());
+}
+
 /** Without the quotes, and without the `W/` a compressing proxy may put before them. */
 export function readVersion(headers: Headers): string | null {
   return /^(?:W\/)?"([^"]+)"$/.exec(headers.get("ETag") ?? "")?.[1] ?? null;

@@ -21,5 +21,9 @@ On threads and groups, **Organize** collects Spaces, groups, nesting and moves. 
 directly. Project folders keep **Add to Space** beside **Pin project**. The title menu inside a
 thread stays upstream's.
 
+On the [phone](phone-list.md), the row and open chat title share a menu. **Organize** holds **Regenerate title**
+and names each Space choice directly. Section four groups Continue on another machine, New thread on branch,
+Copy thread, Copy thread ID, Share with guest and Auto-settle behavior under **More**. Show a lone choice directly.
+
 After an update, check **Organize → Add to Space** on a read-only thread. Its checked Spaces must
 still work even when moving the thread to a group or project is disabled.

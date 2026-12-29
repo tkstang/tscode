@@ -31,7 +31,11 @@ pointer, since jumping past a duplicate could settle unrelated threads.
 A Mac that [shares its Spaces](mobile-spaces.md) sends up to 200 scoped keys in order to `/superpins`. The first
 upload needs a nonempty list. Removing the last one saves an explicit empty list. Losing the storage
 key never clears the remote copy. A [following Mac](follow-spaces.md) reads the same document and
-refuses edits, including Undo. Phone readers can use the same parser without changing `/spaces`.
+refuses edits, including Undo. A phone with the write token edits the same ordered list. Both clients restore
+a removed key before its first surviving successor on Undo. A regular pin still belongs to the
+thread’s T3 server. If clearing it fails, the phone tries to put the superpin back.
+If the shared service refuses the change, the phone still removes the regular pin and offers
+Undo for that change alone.
 
 ## Check after an update
 
