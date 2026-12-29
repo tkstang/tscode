@@ -84,6 +84,22 @@ A failure then shows a notice that opens it again.
 Agent calls, not decided by Thomas: snoozed threads stay out of Settle finished; a kept message
 skips threads that already have it when the composer opens for other threads.
 
+## Phone
+
+The selection bar's More menu and a long press on a group heading open `BulkSendSheet`.
+Group recipients come from the filtered partition before folding. Keep them separate from
+the heading's own section keys, nested groups and the extra rows from Other Spaces.
+The phone also checks its current list of open question cards at preview and dispatch.
+It sends with the mobile creation source. Keep a failed recipient’s message editable even if
+the new text makes that recipient ineligible, and show the reason next to its name.
+
+The Mac and phone share delivery history, recipient checks and single-attempt dispatch in
+`packages/tscode-shared/src/mobileSpaces/bulkSend*`. The Mac closes on success as before.
+The phone shows results until dismissal. Closing the sheet by any route clears a completed
+message and the list of recipients left out. A send can finish after dismissal. If it fails or goes
+unconfirmed, **Open** returns to its results. SQLite keeps unfinished drafts through suspension and
+restart. Resume message marks interrupted sends unconfirmed. Never replay them on startup.
+
 ## How it works
 
 - `bulkSendStore.ts` runs the send outside React. Its `sending` flag is set in the same tick as the
@@ -128,9 +144,9 @@ Checks after a T3 update:
 ## Key files
 
 `apps/web/src/groupSelectionStore.ts` and, under `apps/web/src/components/sidebar/bulk/`:
-`bulkSend.logic.ts` (who is skipped and why), `bulkSendStore.ts` (the send), `bulkSendTargets.ts`
-(live thread state), `BulkSendDialog.tsx`, `skillCompletion.tsx` (the `$` list, shared with
+`BulkSendDialog.tsx`, `skillCompletion.tsx` (the `$` list, shared with
 [home-pull-requests.md](home-pull-requests.md)), `BulkGroupItems.tsx`, `bulkThreadActions.ts`,
-`bulkRead.ts`; `narrowToGroups` in `spaces/spaceNarrowing.logic.ts`; `messageTurn` and `sendOutcome`
-in `home/overviewSend.ts`. Tests: `bulkSend.test.ts`, `groupSelectionStore.test.ts`,
+`bulkRead.ts`; `narrowToGroups` in `spaces/spaceNarrowing.logic.ts`.
+Shared with the phone, in `packages/tscode-shared/src/mobileSpaces/`: `bulkSend.logic.ts` (who is skipped and why),
+`bulkSendStore.ts` (the send), `bulkSendTargets.ts` (live thread state, the message and its outcome). Tests: `bulkSend.test.ts`, `groupSelectionStore.test.ts`,
 `spaceNarrowing.logic.test.ts`.

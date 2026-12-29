@@ -21,6 +21,14 @@ const nest = (threads: Row[], away: Row[] = []) =>
 const keys = (rows: readonly Row[]) => rows.map((row) => row.key);
 
 describe("group links", () => {
+  it("keeps every link at capacity while allowing a move or removal", () => {
+    const full = Object.fromEntries(Array.from({ length: 200 }, (_, i) => ["group-" + i, "outer"]));
+    expect(withGroupLink(full, "extra", "outer")).toBe(full);
+    expect(withGroupLink(full, "group-0", "next")).toEqual({ ...full, "group-0": "next" });
+    const freed = withGroupLink(full, "group-0", null);
+    expect(withGroupLink(freed, "extra", "outer").extra).toBe("outer");
+  });
+
   it("stay two levels deep", () => {
     const links = { models: "compute" };
     expect(canPutInside(links, "compute", "tools")).toBe(false);

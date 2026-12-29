@@ -1,6 +1,8 @@
 // oxlint-disable effecttsgo/node-builtin-import -- the real sync service keeps its files on disk
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { subgroupIsEmpty } from "@tscode/shared/mobile-spaces/groupLinks";
 import { createSpaceSync, type DocumentRequest } from "@tscode/shared/mobile-spaces/spaceSync";
 import type { SpaceSnapshot } from "@tscode/shared/mobile-spaces/snapshot";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
@@ -879,4 +881,152 @@ it("detects a read token both on setup and if write access is lost during a chan
   ).toBe("read-only");
   expect(mobile.getSnapshot().canWrite).toBe(false);
   expect(await served()).toEqual(before);
+});
+
+it("takes racing phone edits across all three documents after lost replies, without a clash or a rewrite", async () => {
+  const [mac] = await pair();
+  const store = mac.use().useSidebarSpacesStore;
+  const studio = mac.idOf("Studio");
+  store.getState().toggleMember(studio, "groupIds", "outer");
+  expect(await mac.sync()).toBe("shared");
+  const first = await phone();
+  const reader = await phone(direct, readToken);
+  const live = () => new Set(["outer", "inner", "other", "second"]);
+  type Phone = Awaited<ReturnType<typeof phone>>;
+  type Edit = (sync: Phone) => ReturnType<Phone["setMembership"]>;
+  async function race(edit: Edit, competing: Edit) {
+    expect(await edit(reader)).toBe("read-only");
+    const requests: string[] = [];
+    const mobile = await phone(async (url, options) => {
+      requests.push(options.method!);
+      if (options.method !== "PUT") return direct(url, options);
+      if (requests.length === 2) expect(await competing(first)).toBeNull();
+      const response = await direct(url, options);
+      if (response.status === 204) throw new Error("Lost answer");
+      return response;
+    });
+    requests.length = 0;
+    expect(await edit(mobile)).toBeNull();
+    expect(requests).toEqual(["GET", "PUT", "GET", "PUT", "GET"]);
+    expect(await mac.sync()).toBe("shared");
+    expect(mac.use().useSpaceEditing.getState().question).toBeNull();
+  }
+  await race(
+    (sync) =>
+      sync.createSpace("Topic", { field: "groupIds", key: "outer" }, [
+        { groupId: "outer", projectRefs: ["h:p"] },
+      ]),
+    (sync) => sync.createSpace("Topic", { field: "threadKeys", key: "h:t" }),
+  );
+  expect(mac.names()).toEqual(["Studio", "Garden", "Topic", "Topic 2"]);
+  expect(store.getState().spaces[0]?.groupIds).toBeUndefined();
+  expect(store.getState().spaces[3]?.takes).toEqual([
+    { groupId: "outer", projectRefs: ["h:p"], from: [studio] },
+  ]);
+  await race(
+    (sync) => sync.setHidden("hiddenProjectKeys", ["h:p", "h:q"], true),
+    (sync) => sync.setHidden("hiddenThreadKeys", ["h:t"], true),
+  );
+  expect(store.getState().hiddenProjectKeys).toEqual(["h:p", "h:q"]);
+  expect(store.getState().hiddenThreadKeys).toEqual(["h:t"]);
+  await race(
+    (sync) => sync.setSuperpins(["h:b"], true),
+    (sync) => sync.setSuperpins(["h:a"], true),
+  );
+  expect(mac.use().useSuperpins.getState().keys).toEqual(["h:a", "h:b"]);
+  await race(
+    (sync) => sync.setGroupLink("inner", "outer", {}, live),
+    (sync) => sync.setGroupLink("other", "second", {}, live),
+  );
+  expect(mac.use().useGroupNestingStore.getState().links).toEqual({
+    inner: "outer",
+    other: "second",
+  });
+  expect(await first.setGroupLink("outer", "second", {}, live)).toBe("conflict");
+  expect(await first.setGroupLink("inner", "other", { inner: "outer" }, live)).toBe("conflict");
+  expect(await first.setGroupLink("inner", null, { inner: "second" }, live)).toBe("conflict");
+  // The phone hasn't loaded the other writer's child yet. Its new link must survive.
+  expect(await first.setGroupLink("outer", "second", {}, () => new Set(["outer", "second"]))).toBe(
+    "conflict",
+  );
+  await race(
+    (sync) => sync.listSubgroup("inner", "outer"),
+    (sync) => sync.setHidden("hiddenThreadKeys", ["h:t"], false),
+  );
+  expect(store.getState().spaces[3]?.groupIds).toEqual(["outer", "inner"]);
+  const versions = async () => Promise.all([served(), served("groups"), served("superpins")]);
+  const before = await versions();
+  await mac.open();
+  await mac.start();
+  expect(await mac.sync()).toBe("shared");
+  expect(await versions()).toEqual(before);
+});
+
+it("keeps a subgroup and its Spaces until all moves are accounted for, even if a member arrives during cleanup", async () => {
+  const [mac] = await pair();
+  const id = mac.idOf("Studio");
+  const live = () => new Set(["outer"]);
+  let joined = false;
+  let joinOnRead = false;
+  const mobile = await phone(async (url, options) => {
+    if (joinOnRead && url.endsWith("/groups") && options.method === "GET") joined = true;
+    return direct(url, options);
+  });
+  expect(await mobile.setMembership(id, { field: "groupIds", key: "outer" }, "add")).toBeNull();
+  expect(await mobile.setGroupLink("inner", "outer", {}, live)).toBeNull();
+  expect(await mobile.listSubgroup("inner", "outer")).toBeNull();
+  const cleanup = (unknown: boolean) =>
+    mobile.removeSubgroup("inner", "outer", [id], live, () =>
+      subgroupIsEmpty("inner", unknown, [], joined ? [member] : []),
+    );
+  const member = {
+    environmentId: EnvironmentId.make("host"),
+    id: ThreadId.make("a"),
+    group: threadGroup("inner"),
+  };
+  const before = [await served(), await served("groups")];
+  expect(await cleanup(true)).toBe("in-use");
+  expect([await served(), await served("groups")]).toEqual(before);
+  joinOnRead = true;
+  expect(await cleanup(false)).toBe("in-use");
+  expect((await served()).content.spaces[0].groupIds).toEqual(["outer", "inner"]);
+  expect((await served("groups")).content.outer).toEqual({ inner: "outer" });
+  expect(await mac.sync()).toBe("shared");
+  expect(mac.use().useSpaceEditing.getState().question).toBeNull();
+  joinOnRead = false;
+  joined = false;
+  expect(await cleanup(false)).toBeNull();
+  expect((await served()).content.spaces[0].groupIds).toEqual(["outer"]);
+  expect((await served("groups")).content.outer).toEqual({});
+});
+
+it("gives Unpin only its own removals after a version race and a lost reply", async () => {
+  const [mac] = await pair();
+  const other = await phone();
+  expect(await other.setSuperpins(["h:a", "h:b", "h:c", "h:d"], true)).toBeNull();
+  let raced = false;
+  const mobile = await phone(async (url, options) => {
+    if (options.method !== "PUT") return direct(url, options);
+    if (!raced) {
+      raced = true;
+      await other.removeSuperpins(["h:a"]);
+    }
+    const response = await direct(url, options);
+    if (response.status === 204) throw new Error("Lost answer");
+    return response;
+  });
+  const pins = await mobile.removeSuperpins(["h:c", "h:a", "h:b"]);
+  expect(pins).toEqual({ error: null, before: ["h:b", "h:c", "h:d"], removed: ["h:b", "h:c"] });
+  expect(await mobile.setSuperpins(pins.removed, true, pins.before)).toBeNull();
+  expect((await served("superpins")).content.threadKeys).toEqual(["h:b", "h:c", "h:d"]);
+  const lost = await phone(async (url, options) => {
+    if (options.method !== "PUT") return direct(url, options);
+    await other.removeSuperpins(["h:c"]);
+    throw new Error("Lost before delivery");
+  });
+  expect((await lost.removeSuperpins(["h:c"])).removed).toEqual([]);
+  expect((await mobile.removeSuperpins(["h:c"])).removed).toEqual([]);
+  expect(await mac.sync()).toBe("shared");
+  expect(mac.use().useSuperpins.getState().keys).toEqual(["h:b", "h:d"]);
+  expect(mac.use().useSpaceEditing.getState().question).toBeNull();
 });

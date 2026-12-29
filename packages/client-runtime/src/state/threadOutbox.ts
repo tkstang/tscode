@@ -1,3 +1,4 @@
+import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
@@ -89,6 +90,7 @@ export interface PendingThreadCreationInput {
   readonly runtimeMode?: RuntimeMode;
   readonly interactionMode?: ProviderInteractionMode;
   readonly creation: {
+    readonly group?: ThreadGroup;
     readonly projectId: ProjectId;
     readonly branch: string | null;
     readonly workspaceMode: "local" | "worktree";
@@ -106,6 +108,7 @@ export function pendingThreadCreationShell(
   return presentThreadShell(input.environmentId, {
     id: input.threadId,
     projectId: creation.projectId,
+    ...(creation.group ? { group: creation.group } : {}),
     title,
     providerInstanceId: input.modelSelection.instanceId,
     modelSelection: input.modelSelection,

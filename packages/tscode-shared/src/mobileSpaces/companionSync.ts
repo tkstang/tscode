@@ -92,6 +92,15 @@ export function createCompanionSync<T extends object>(
       return () => listeners.delete(listener);
     },
     getSnapshot: () => document,
+    adopt(next: T) {
+      active?.abort();
+      active = null;
+      const source = platform.source();
+      if (!source) return;
+      endpoint = source.endpoint;
+      store(JSON.stringify({ endpoint, [name]: next }));
+      show(next);
+    },
     refresh,
   };
 }

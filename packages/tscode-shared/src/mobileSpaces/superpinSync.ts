@@ -7,6 +7,7 @@ export function createSuperpinSync(platform: CompanionPlatform) {
     threadKeys: [],
   });
   return {
+    adopt: sync.adopt,
     subscribe: sync.subscribe,
     refresh: sync.refresh,
     getKeys: () => sync.getSnapshot().threadKeys,

@@ -1,3 +1,6 @@
+import { restoreBulkDraft, saveBulkDraft } from "@tscode/shared/mobile-spaces/bulkSendDraft";
+import { createBulkSendStore, initialBulkSend } from "@tscode/shared/mobile-spaces/bulkSendStore";
+import { dueThreadKeys } from "./bulkSendStore";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
@@ -130,6 +133,70 @@ describe("sending", () => {
     useBulkSendStore.setState(useBulkSendStore.getInitialState(), true);
     openBulkSend([a, b, c, a]);
     editBulkSend("hello");
+  });
+
+  it.each(["sent", "failed", "unknown"] as const)(
+    "preserves only unfinished phone drafts when dismissal races a %s result",
+    async (outcome) => {
+      for (const closeEarly of [true, false]) {
+        let state = initialBulkSend;
+        const phone = createBulkSendStore(
+          () => state,
+          (patch) => {
+            state = { ...state, ...(typeof patch === "function" ? patch(state) : patch) };
+          },
+          true,
+        );
+        phone.openBulkSend([a, b, c]);
+        phone.editBulkSend("hello");
+        phone.leaveOutOfBulkSend(c);
+        const sending = phone.runBulkSend({
+          check: (key) => ({ skipped: false, working: key === a }),
+          send: async (key) => (key === a ? "sent" : outcome),
+        });
+        if (closeEarly) phone.closeBulkSend();
+        expect(await sending).toEqual(["queued", outcome]);
+        if (!closeEarly) {
+          expect(state.results[b]).toBe(outcome);
+          phone.closeBulkSend();
+        }
+        expect(state.openId).toBeNull();
+        if (outcome === "sent") {
+          expect(saveBulkDraft(state)).toBeNull();
+          expect(state.text).toBe("");
+          expect(state.openedWith).toEqual([]);
+          phone.openBulkSend([a, b, c]);
+          expect(dueThreadKeys(state)).toEqual([a, b, c]);
+        } else {
+          const saved = restoreBulkDraft(saveBulkDraft(state)!);
+          expect(saved.text).toBe("hello");
+          expect(saved.threadKeys).toEqual([a, b]);
+          expect(dueThreadKeys(saved)).toEqual(outcome === "failed" ? [b] : []);
+        }
+      }
+    },
+  );
+
+  it("restores the phone draft after suspension without retrying an interrupted or earlier delivery", async () => {
+    const first = setup({ [b]: "failed", [c]: "failed" });
+    await first.run();
+    openBulkSend([a, b, c]);
+    editBulkSend("rewrite");
+    const second = setup({ [a]: "failed", [b]: "never", [c]: "failed" });
+    vi.useFakeTimers();
+    try {
+      const running = second.run();
+      const interrupted = restoreBulkDraft(saveBulkDraft(store())!);
+      expect(interrupted.results[b]).toBe("unknown");
+      expect(dueThreadKeys(interrupted)).toEqual([]);
+      await vi.advanceTimersByTimeAsync(SEND_TIMEOUT_MS);
+      await running;
+      const restored = restoreBulkDraft(saveBulkDraft(store())!);
+      expect(dueThreadKeys(restored)).toEqual([a, c]);
+      expect(dueThreadKeys({ ...restored, text: "hello" })).toEqual([c]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("sends once per thread however often Enter is pressed, then closes and clears", async () => {

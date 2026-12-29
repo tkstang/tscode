@@ -64,8 +64,8 @@ that a topic is part of another. He chose the design from a clickable mockup on 
   order keys of neighboring rows, and an inner group's keys belong to another place. Nested threads are left out the same
   way. So putting a group inside another writes no order keys, and taking it out returns it to where it was.
 - The Mac and iPhone share `nestGroups` and `pinnedHeadings` in `packages/client-runtime/src/state/groupNesting.ts`.
-  On the Mac, `useGroupNesting.ts` adds nesting to the outlines of `useSidebarOutlines`. The rules for editing links
-  stay in `groupNesting.logic.ts`.
+  On the Mac, `useGroupNesting.ts` adds nesting to the outlines of `useSidebarOutlines`. Both edit links by
+  the rules in `packages/tscode-shared/src/mobileSpaces/groupLinks.ts`.
 - `nestDrop.ts` watches heading drags too. A lifted group moves others aside by its whole height, so the group in sight under
   the heading is the target, and the one dnd-kit has the drag over counts only above the gap. `outerChoices` decides both what
   the menu offers and what lights up.
@@ -100,10 +100,17 @@ that a topic is part of another. He chose the design from a clickable mockup on 
 ## Ports
 
 The iPhone and [another Mac](follow-spaces.md) can follow the links published [beside Spaces](mobile-spaces.md).
-The phone reads `/groups` when it reads `/superpins`, with the same address and read token. Each keeps its own
+The phone reads `/groups` alongside `/superpins` using the same connection. Each keeps its own
 last good answer for offline starts. A publisher that returns 404 for `/groups` clears the links.
 
-- Set nesting on the Mac. On the phone, tap headings to fold them. Pinned and Active fold independently.
+- With a write token, **Organize** on a Pinned or Active heading can change nesting. Both clients
+  use the two-level checks in `tscode-shared/src/mobileSpaces/groupLinks.ts`. Recheck the parent on a
+  fresh copy before moving. At 200 links, take one out before adding another. **Put inside** unfolds the destination.
+- **New subgroup** saves the link, then lists the new group in the outer group’s Spaces, then moves
+  the picked threads with their expected old groups. Undo targets only confirmed moves. If a move
+  or its Undo goes unanswered, keep the link and Space entries, even if no member appears locally.
+  After refusals or a successful Undo, clean up only while every target is loaded and the group is empty.
+- Tap headings to fold them. Pinned and Active fold independently.
   A folded heading keeps the open thread and its heading visible. Its count and status include the inner groups.
   Its menu acts only on its own group.
 - In a section with nested headings, **Move up**, **Move down** and **Arrange threads** can move an ungrouped

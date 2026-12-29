@@ -1,5 +1,31 @@
-import { readVersion } from "./spaceEditing.ts";
-import { changeMembership, listsMember, type SpaceMember } from "./spaceMembership.ts";
+import {
+  parseGroupLinks,
+  withGroupLink,
+  canPutInside,
+  liveGroupLinks,
+  type GroupLinksDocument,
+} from "./groupLinks.ts";
+import {
+  parseSuperpins,
+  placeSuperpin,
+  MAX_SUPERPINS,
+  type SuperpinsDocument,
+} from "./superpins.ts";
+import {
+  uniqueSpaceName,
+  withSpaceColors,
+  orderSpaces,
+  takeGroups,
+  type TakenGroup,
+} from "./spaceCreation.ts";
+import { acceptedSends, readVersion, type SpaceDocument } from "./spaceEditing.ts";
+import {
+  canonicalSpaces,
+  hiddenKeys,
+  changeMembership,
+  listsMember,
+  type SpaceMember,
+} from "./spaceMembership.ts";
 import { parseSpaceSnapshot, type SpaceSnapshot } from "./snapshot.ts";
 import { publisherEndpoint } from "./endpoint.ts";
 import * as Equal from "effect/Equal";
@@ -23,6 +49,9 @@ export type SpaceSyncSetupError =
   | "missing"
   | "damaged";
 export type MembershipError =
+  | "limit"
+  | "group-limit"
+  | "in-use"
   | "busy"
   | "read-only"
   | "unversioned"
@@ -48,6 +77,8 @@ interface Platform {
   readonly writeCache: (value: string | null) => void;
   /** UUIDs for the saved cache (also this setup’s device id) and each send. */
   readonly newCacheId: () => string;
+  readonly adoptGroups?: (next: GroupLinksDocument) => void;
+  readonly adoptSuperpins?: (next: SuperpinsDocument) => void;
   /** Follow each actual read attempt and disconnect, independently of the Spaces response. */
   readonly refreshCompanions?: () => void;
 }
@@ -107,8 +138,9 @@ export async function fetchDocument(
   url: string,
   token: string,
   signal: AbortSignal,
+  missingDocument?: object,
 ): Promise<
-  | { readonly json: unknown; readonly headers: Headers }
+  | { readonly json: unknown; readonly headers: Headers; readonly missing?: boolean }
   | "missing"
   | "invalid-token"
   | "damaged"
@@ -126,7 +158,10 @@ export async function fetchDocument(
     void body?.cancel().catch(() => {});
     if (response.redirected) return "unavailable";
     if (response.status === 401) return "invalid-token";
-    if (response.status === 404) return "missing";
+    if (response.status === 404)
+      return missingDocument
+        ? { json: missingDocument, headers: response.headers, missing: true }
+        : "missing";
     if (response.status === 500) return "damaged";
     return "unavailable";
   }
@@ -341,55 +376,73 @@ export function createSpaceSync(platform: Platform) {
     }
   }
 
-  async function setMembership(
-    id: string,
-    member: SpaceMember,
-    action: "add" | "remove",
+  // Each attempt reads this document's own version. A transformation returns the
+  // original object when the intent is already satisfied, including on read-back.
+  async function write<T extends object>(
+    document: SpaceDocument,
+    parse: (value: unknown) => T | null,
+    empty: T | undefined,
+    edit: (value: T, shown: SpaceSnapshot) => T | MembershipError,
+    adopt: (value: T, canWrite: boolean, number: number) => void,
+    committed?: (before: T) => void,
   ): Promise<MembershipError | null> {
     if (state.isSaving) return "busy";
     const current = config;
     const shown = state.snapshot;
     if (!current || state.canWrite === false) return "read-only";
     if (!shown) return "unavailable";
+    const url = current.endpoint.replace(/\/spaces$/u, "/" + document);
+    if (document !== "spaces" && request) refreshAfterSave = true;
     beginSave();
     try {
-      const sendId = platform.newCacheId();
+      const send = `${current.cacheId}.${platform.newCacheId()}`;
+      let unanswered: T | undefined;
       const latest = async () => {
         const number = ++requests;
-        const read = await fetchSnapshot(platform, current);
-        if (typeof read === "string") {
-          update({ status: "stale", ...(read === "invalid-token" ? { canWrite: false } : {}) });
-          return read === "invalid-token" ? ("read-only" as const) : read;
-        }
-        const space = read.snapshot.spaces.find(
-          (entry) => entry.id === id && !entry.rest && !entry.temporary,
+        const found = await timed(new AbortController(), (signal) =>
+          fetchDocument(platform.request, url, current.token, signal, empty),
         );
-        const asWanted = space && listsMember(space, member) === (action === "add");
-        return { ...read, number, space, asWanted };
+        if (!found || typeof found === "string") {
+          update({
+            ...(document === "spaces" ? { status: "stale" } : {}),
+            ...(found === "invalid-token" ? { canWrite: false } : {}),
+          });
+          return found === "invalid-token"
+            ? ("read-only" as const)
+            : (found ?? ("unavailable" as const));
+        }
+        const snapshot = parse(found.json);
+        if (!snapshot) {
+          if (document === "spaces") update({ status: "stale" });
+          return "damaged" as const;
+        }
+        return {
+          snapshot,
+          number,
+          canWrite: found.headers.has("Spaces-Accepted"),
+          accepted: acceptedSends(found.headers).includes(send),
+          missing: found.missing,
+          version: readVersion(found.headers),
+          versionsRequired: found.headers.get("Spaces-Versions") === "required",
+        };
       };
       for (let attempt = 0; attempt <= 3; attempt++) {
         const read = await latest();
         if (typeof read === "string") return read;
-        const { snapshot, version, canWrite, number, space } = read;
+        const { snapshot, version, canWrite, number } = read;
         const finish = (error: MembershipError | null) => {
-          show(current, snapshot, canWrite, number);
+          adopt(snapshot, canWrite, number);
           return error;
         };
         if (!canWrite) return finish("read-only");
-        if (!space) return finish("gone");
-        if (read.asWanted) return finish(null);
-        if (
-          member.field === "projectKeys" &&
-          (shown.projectGrouping !== snapshot.projectGrouping ||
-            !Equal.equals(shown.projectGroupingOverrides, snapshot.projectGroupingOverrides))
-        )
-          return finish("conflict");
+        const content = edit(snapshot, shown);
+        if (typeof content === "string") return finish(content);
+        if (content === snapshot) return finish(null);
         if (attempt === 3) return finish("conflict");
-        if (!read.versionsRequired || !version) return finish("unversioned");
-        const spaces = changeMembership(snapshot.spaces, id, member, action);
-        const content = { ...snapshot, spaces };
+        if (!read.versionsRequired || (!version && !read.missing)) return finish("unversioned");
+        if (!parse(content)) return finish("damaged");
         const response = await timed(new AbortController(), (signal) =>
-          platform.request(current.endpoint, {
+          platform.request(url, {
             method: "PUT",
             credentials: "omit",
             redirect: "error",
@@ -397,16 +450,20 @@ export function createSpaceSync(platform: Platform) {
             headers: {
               Authorization: `Bearer ${current.token}`,
               "Content-Type": "application/json",
-              "If-Match": `"${version}"`,
-              "Spaces-Send": `${current.cacheId}.${sendId}`,
+              ...(read.missing ? { "If-None-Match": "*" } : { "If-Match": `"${version}"` }),
+              "Spaces-Send": send,
             },
             body: JSON.stringify(content),
           }),
         );
         void response?.body?.cancel().catch(() => {});
-        if (!response || response.redirected || response.status >= 500) break;
+        if (!response || response.redirected || response.status >= 500) {
+          unanswered = snapshot;
+          break;
+        }
         if (response.status === 204) {
-          show(current, content, true, number);
+          adopt(content, true, number);
+          committed?.(snapshot);
           return null;
         }
         if (response.status === 401) {
@@ -418,13 +475,147 @@ export function createSpaceSync(platform: Platform) {
       // A lost answer can hide a successful write that another device has already reversed.
       const check = await latest();
       if (typeof check === "string") return "unconfirmed";
-      show(current, check.snapshot, check.canWrite, check.number);
-      return check.asWanted ? null : "unconfirmed";
+      adopt(check.snapshot, check.canWrite, check.number);
+      if (edit(check.snapshot, shown) !== check.snapshot) return "unconfirmed";
+      // Seeing the requested state alone does not mean this device changed it.
+      if (unanswered && check.accepted) committed?.(unanswered);
+      return null;
     } catch {
       return "unconfirmed";
     } finally {
       finishSave();
     }
+  }
+
+  function editSpaces(
+    edit: (value: SpaceSnapshot, shown: SpaceSnapshot) => SpaceSnapshot | MembershipError,
+  ) {
+    return write("spaces", parseSpaceSnapshot, undefined, edit, (snapshot, canWrite, number) => {
+      if (config) show(config, snapshot, canWrite, number);
+    });
+  }
+
+  function groupingChanged(shown: SpaceSnapshot, snapshot: SpaceSnapshot) {
+    return (
+      shown.projectGrouping !== snapshot.projectGrouping ||
+      !Equal.equals(shown.projectGroupingOverrides, snapshot.projectGroupingOverrides)
+    );
+  }
+
+  function setMembership(id: string, member: SpaceMember, action: "add" | "remove") {
+    return editSpaces((snapshot, shown) => {
+      const space = snapshot.spaces.find(
+        (entry) => entry.id === id && !entry.rest && !entry.temporary,
+      );
+      if (!space) return "gone";
+      if (listsMember(space, member) === (action === "add")) return snapshot;
+      if (member.field === "projectKeys" && groupingChanged(shown, snapshot)) return "conflict";
+      return { ...snapshot, spaces: changeMembership(snapshot.spaces, id, member, action) };
+    });
+  }
+
+  function createSpace(name: string, member: SpaceMember, groups: readonly TakenGroup[] = []) {
+    const id = platform.newCacheId();
+    return editSpaces((snapshot, shown) => {
+      const existing = snapshot.spaces.find((space) => space.id === id);
+      if (existing) return listsMember(existing, member) ? snapshot : "conflict";
+      if (!name.trim() || (member.field === "projectKeys" && groupingChanged(shown, snapshot)))
+        return "conflict";
+      const space = {
+        id,
+        name: uniqueSpaceName(snapshot.spaces, name.trim()),
+        projectKeys: [],
+        [member.field]: [member.key],
+      };
+      const added = withSpaceColors(orderSpaces([...snapshot.spaces, space]));
+      return { ...snapshot, spaces: canonicalSpaces(takeGroups(added, id, groups)) };
+    });
+  }
+
+  function setGroupLink(
+    id: string,
+    outerId: string | null,
+    shown: GroupLinksDocument["outer"],
+    live: () => ReadonlySet<string>,
+    empty?: () => boolean,
+  ) {
+    return write<GroupLinksDocument>(
+      "groups",
+      parseGroupLinks,
+      { version: 1, outer: {} },
+      (snapshot) => {
+        if (empty && !empty()) return "in-use";
+        const current = snapshot.outer[id] ?? null;
+        if (current === outerId) return snapshot;
+        const known = live();
+        if (
+          current !== (shown[id] ?? null) ||
+          (outerId !== null &&
+            (!known.has(outerId) ||
+              !canPutInside(liveGroupLinks(snapshot.outer, known), id, outerId)))
+        )
+          return "conflict";
+        const outer = withGroupLink(snapshot.outer, id, outerId);
+        if (outer === snapshot.outer) return "group-limit";
+        // A link to a group this phone hasn't loaded can be a concurrent edit on another Mac.
+        for (const [child, parent] of Object.entries(snapshot.outer)) {
+          if (child !== id && outer[child] === undefined && shown[child] !== parent)
+            return "conflict";
+        }
+        return { version: 1, outer };
+      },
+      (groups, canWrite) => {
+        platform.adoptGroups?.(groups);
+        update({ canWrite });
+      },
+    );
+  }
+  function listSubgroup(
+    id: string,
+    outerId: string,
+    cleanup?: { added: readonly string[]; empty: () => boolean },
+  ) {
+    return editSpaces((snapshot) => {
+      if (cleanup && !cleanup.empty()) return "in-use";
+      const removeFrom = cleanup?.added;
+      const member = { field: "groupIds", key: id } as const;
+      let spaces = snapshot.spaces;
+      for (const space of snapshot.spaces) {
+        const applies = removeFrom
+          ? removeFrom.includes(space.id)
+          : space.groupIds?.includes(outerId);
+        if (applies && listsMember(space, member) === !!removeFrom)
+          spaces = changeMembership(spaces, space.id, member, removeFrom ? "remove" : "add");
+      }
+      return spaces === snapshot.spaces ? snapshot : { ...snapshot, spaces };
+    });
+  }
+
+  function setSuperpins(
+    keys: readonly string[],
+    pinned: boolean,
+    before?: readonly string[],
+    committed?: (pins: SuperpinsDocument) => void,
+  ) {
+    return write<SuperpinsDocument>(
+      "superpins",
+      parseSuperpins,
+      { version: 1, threadKeys: [] },
+      (snapshot) => {
+        const next = pinned
+          ? keys.reduce((current, key) => placeSuperpin(current, key, before), snapshot.threadKeys)
+          : snapshot.threadKeys.filter((key) => !keys.includes(key));
+        if (next.length > MAX_SUPERPINS) return "limit";
+        return Equal.equals(next, snapshot.threadKeys)
+          ? snapshot
+          : { version: 1, threadKeys: next };
+      },
+      (pins, canWrite) => {
+        platform.adoptSuperpins?.(pins);
+        update({ canWrite });
+      },
+      committed,
+    );
   }
 
   return {
@@ -433,7 +624,42 @@ export function createSpaceSync(platform: Platform) {
       return () => listeners.delete(listener);
     },
     getSnapshot: () => state,
+    setHidden(
+      field: "hiddenThreadKeys" | "hiddenProjectKeys",
+      keys: readonly string[],
+      hidden: boolean,
+    ) {
+      return editSpaces((snapshot) => {
+        const next = hiddenKeys(snapshot[field], keys, hidden);
+        return Equal.equals(next, snapshot[field]) ? snapshot : { ...snapshot, [field]: next };
+      });
+    },
+    setGroupLink,
+    listSubgroup,
+    async removeSubgroup(
+      id: string,
+      outerId: string,
+      added: readonly string[],
+      live: () => ReadonlySet<string>,
+      empty: () => boolean,
+    ) {
+      const unlist = await listSubgroup(id, outerId, { added, empty });
+      if (unlist) return unlist;
+      const unlink = await setGroupLink(id, null, { [id]: outerId }, live, empty);
+      // A thread can arrive between the two document writes.
+      if (unlink === "in-use") return (await listSubgroup(id, outerId)) ?? unlink;
+      return unlink;
+    },
+    setSuperpins,
+    async removeSuperpins(keys: readonly string[]) {
+      let before: readonly string[] = [];
+      const error = await setSuperpins(keys, false, undefined, (pins) => {
+        before = pins.threadKeys;
+      });
+      return { error, before, removed: before.filter((key) => keys.includes(key)) };
+    },
     setMembership,
+    createSpace,
     revealReadToken: () => config?.token ?? null,
     refresh,
     /**

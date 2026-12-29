@@ -1,5 +1,6 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 // Custom (tkstang/space-dots): making, opening and removing Spaces from anywhere in the app.
+import { describeGroups, uniqueSpaceName } from "@tscode/shared/mobile-spaces/spaceCreation";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 
 import { clearSidebarSelection } from "~/groupSelectionStore";
@@ -11,7 +12,6 @@ import { showPickedSpace } from "../sidebarViewStore";
 import { resolveHeldSelection, spaceSelectionKeys } from "./sidebarSpaces.logic";
 import { useSidebarSpacesStore } from "./sidebarSpacesStore";
 import { refuseFollowedEdit } from "./spaceFollow";
-import type { TakenGroup } from "./spaceDots.logic";
 
 export interface SpaceGroup {
   readonly id: string;
@@ -27,17 +27,6 @@ function openSpace(id: string) {
   const keys = spaceSelectionKeys(space, store.spaces, []);
   store.setSelection({ spaceId: id, appliedKeys: keys });
   useUiStateStore.getState().setSidebarProjectScopeKeys(keys);
-}
-
-/** The groups with the projects that hold their loaded threads. */
-function describeGroups(groupIds: readonly string[]): TakenGroup[] {
-  const refs = new Map(groupIds.map((id) => [id, new Set<string>()]));
-  for (const thread of readThreadShells()) {
-    if (thread.group) {
-      refs.get(thread.group.id)?.add(`${thread.environmentId}:${thread.projectId}`);
-    }
-  }
-  return [...refs].map(([groupId, projectRefs]) => ({ groupId, projectRefs: [...projectRefs] }));
 }
 
 function notify(title: string, description: string, undo?: () => void) {
@@ -86,13 +75,11 @@ export function createSpace(
   };
   const first = input.name?.trim() || groups[0]?.name.trim() || "New Space";
   const base = groups.length > 1 ? `${first} + ${groups.length - 1}` : first;
-  const names = new Set(store.spaces.map((space) => space.name));
-  let name = base;
-  for (let n = 2; names.has(name); n++) name = `${base} ${n}`;
+  const name = uniqueSpaceName(store.spaces, base);
   const groupIds = groups.map((group) => group.id);
   const id = store.addSpace(name, projectKeys, groupIds, temporary, threadKeys);
   if (id === null) return null;
-  if (!temporary) store.takeGroups(id, describeGroups(groupIds));
+  if (!temporary) store.takeGroups(id, describeGroups(readThreadShells(), groupIds));
   if (open) openSpace(id);
   if (groups.length === 0) return id;
   if (temporary) {
@@ -126,7 +113,7 @@ export function makeSpacePermanent(id: string) {
   if (!space?.temporary || refuseFollowedEdit()) return;
   const groupIds = space.groupIds ?? [];
   store.setTemporary(id, false);
-  store.takeGroups(id, describeGroups(groupIds));
+  store.takeGroups(id, describeGroups(readThreadShells(), groupIds));
   notify(
     `${space.name} is permanent`,
     groupIds.length > 0 ? movedNotice(groupIds.length) : "It now keeps its place and its dot.",

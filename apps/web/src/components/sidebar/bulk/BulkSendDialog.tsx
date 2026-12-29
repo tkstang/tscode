@@ -23,11 +23,9 @@ import {
 import { Textarea } from "../../ui/textarea";
 import { toastManager } from "../../ui/toast";
 import { useNowMinute } from "~/hooks/useNowMinute";
-import { countOf, sendNotice, type SendResult, skipReason } from "./bulkSend.logic";
+import { countOf, sendNotice, type SendResult } from "./bulkSend.logic";
 import {
   closeBulkSend,
-  currentResults,
-  dueThreadKeys,
   editBulkSend,
   leaveOutOfBulkSend,
   pickBulkSkill,
@@ -38,7 +36,7 @@ import {
 import {
   type BulkSendTarget,
   bulkSendTargetsAtom,
-  namedSkills,
+  bulkSendRows,
   sendBulkMessage,
 } from "./bulkSendTargets";
 import { searchSkills, type SkillRow, useSkillCompletion } from "./skillCompletion";
@@ -88,33 +86,20 @@ async function send(receiving: ReadonlyArray<BulkSendTarget>) {
 
 function BulkSendDialog() {
   const message = useBulkSendStore();
-  const { openedWith, threadKeys, text, pickedSkills, sending, sentTexts } = message;
-  const results = currentResults(message);
+  const { openedWith, text, sending } = message;
   const [targetsAtom] = useState(() => bulkSendTargetsAtom(openedWith));
   const opened = useAtomValue(targetsAtom);
   const panelRef = useRef<HTMLDivElement>(null);
 
-  const named = namedSkills({ text, pickedSkills }, opened);
-  const targets = opened.filter((target) => threadKeys.includes(target.key));
-  const due = new Set(dueThreadKeys(message));
-  const now = `${useNowMinute()}:00Z`;
-  const chips = targets.map((target) => {
-    const result = results[target.key];
-    // Edited before a retry: this thread keeps the text it was sent.
-    const changed =
-      (result === "sent" || result === "queued") &&
-      !message.earlier[target.key]?.has(text.trim()) &&
-      sentTexts[target.key] !== text.trim();
-    const skipped = due.has(target.key)
-      ? skipReason({ ...target, named, source: message.source, now })
-      : null;
-    return {
-      target,
-      result,
-      receives: due.has(target.key) && skipped === null,
-      note: skipped ?? (result ? (changed ? "got the earlier text" : RESULT_LABEL[result]) : null),
-    };
-  });
+  const { chips: rows, due, results } = bulkSendRows(message, opened, `${useNowMinute()}:00Z`);
+  const chips = rows.map(({ target, result, changed, receives, skipped }) => ({
+    target,
+    result,
+    receives,
+    note:
+      (due.has(target.key) ? skipped : null) ??
+      (result ? (changed ? "got the earlier text" : RESULT_LABEL[result]) : null),
+  }));
   const receiving = chips.filter((chip) => chip.receives).map((chip) => chip.target);
   const retrying = receiving.some((target) => results[target.key] === "failed");
   const hasResults = Object.keys(results).length > 0;

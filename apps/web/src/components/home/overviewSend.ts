@@ -1,12 +1,7 @@
 // Custom (tkstang/overview-send): sends from Overview with the composer's own command, as voice
 // does, and remembers what was sent. See fork/features/overview-send.md.
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import {
-  type AtomCommandResult,
-  isAtomCommandOutcomeUnknown,
-  runAtomCommand,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { CommandId, MessageId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { create } from "zustand";
@@ -18,7 +13,8 @@ import { readThreadShell } from "../../state/entities";
 import { startComposerTurn } from "../../state/threads";
 import { sendModes, threadRefFromCopy } from "./overviewSend.logic";
 
-export type SendOutcome = "sent" | "failed" | "unknown";
+import { sendOutcome, type SendOutcome } from "@tscode/shared/mobile-spaces/bulkSendTargets";
+export type { SendOutcome };
 
 /** `text` as the user's message to the thread, queued behind any running turn. */
 export function messageTurn(ref: ScopedThreadRef, text: string) {
@@ -36,14 +32,6 @@ export function messageTurn(ref: ScopedThreadRef, text: string) {
       dispatchMode: "queue" as const,
     },
   };
-}
-
-export function sendOutcome(result: AtomCommandResult<unknown, unknown>): SendOutcome {
-  if (result._tag === "Success") return "sent";
-  if (isAtomCommandOutcomeUnknown(result)) return "unknown";
-  const error = squashAtomCommandFailure(result);
-  const message = error instanceof Error ? error.message : String(error);
-  return /did not confirm the message/iu.test(message) ? "unknown" : "failed";
 }
 
 const MAX_REFUSALS = 20;

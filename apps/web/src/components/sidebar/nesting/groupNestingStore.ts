@@ -1,3 +1,4 @@
+import { MAX_GROUP_LINKS } from "@tscode/shared/mobile-spaces/groupLinks";
 import * as Equal from "effect/Equal";
 import { create } from "zustand";
 
@@ -28,13 +29,21 @@ export const useGroupNestingStore = create<{ readonly links: GroupLinks }>(() =>
   links: read(),
 }));
 
-/** Puts a group inside another, or takes it out for null. Returns what undoes it. */
-export function setOuterGroup(groupId: string, outerId: string | null): () => void {
+/**
+ * Puts a group inside another, or takes it out for null. Null when no more fit, else what undoes it,
+ * which is false when no more fit by then.
+ */
+export function setOuterGroup(groupId: string, outerId: string | null) {
   const before = useGroupNestingStore.getState().links;
   const after = withGroupLink(before, groupId, outerId);
+  if (after === before) return null;
   save(after);
-  return () =>
-    save(withoutGroupLinkChange(useGroupNestingStore.getState().links, { groupId, before, after }));
+  return () => {
+    const { links } = useGroupNestingStore.getState();
+    const next = withoutGroupLinkChange(links, { groupId, before, after });
+    save(next);
+    return next !== links || Object.keys(links).length < MAX_GROUP_LINKS;
+  };
 }
 
 /** Custom (tkstang/follow-spaces): the links of the Mac this one follows, or edits with. */

@@ -25,3 +25,13 @@ export function parseSuperpins(value: unknown): SuperpinsDocument | null {
   }
   return { version: 1, threadKeys: [...keys] };
 }
+
+/** Restore a removed key before the first surviving successor, even after other edits. */
+export function placeSuperpin(keys: readonly string[], key: string, before?: readonly string[]) {
+  if (keys.includes(key)) return keys;
+  const after = before?.slice(before.indexOf(key) + 1);
+  const index = after ? keys.findIndex((k) => after.includes(k)) : -1;
+  const next = [...keys];
+  next.splice(index < 0 ? keys.length : index, 0, key);
+  return next;
+}

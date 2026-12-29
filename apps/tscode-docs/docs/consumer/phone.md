@@ -41,18 +41,58 @@ the quickest first, with what they need under the title.
 Tap the Space name at the top of the list, which starts as **All Spaces**, and pick one. The numbers count
 questions and approvals. Your choice on the phone doesn't change the one on your Mac.
 
+## Start a chat in a Space
+
+Pick a Space and tap **New chat**. Choose one of its projects or tap **Show all projects**.
+If the Space has no projects on your phone, you see all projects right away. With **All Spaces**
+selected, New chat works as usual.
+
+If the machine has **Thread groups** on, tap **Group** to choose a group or **No group**.
+Check **Lands in** before you send. A group can put the thread in a different Space from its project.
+
+If your Space is missing, change the project or group, or tap **Add this thread**. You’ll see
+the Space under **Lands in**. Tap **Remove this thread** to undo that choice before sending.
+The phone adds the thread once it’s created. If the addition fails, press and hold the new
+thread and choose **Organize › Add thread to Space** to check or add it yourself.
+
+**Add _project_ to _Space_** adds the whole project immediately. Both kinds of change need a
+connection and the [write token](#get-your-spaces-onto-the-phone).
+
 ## Add or remove a project, group or thread
 
-Press and hold a thread and choose **Add to Space**. Choose **This thread** or the project by name, then
-tap a Space. You can also press and hold a group or project folder heading and choose **Add to Space**.
+Press and hold a thread, or tap its title in an open chat. Under **Organize**, choose **Add thread to Space**
+or the project by name. For a group, press and hold its heading and look under **Organize**.
+A lone choice appears directly. On a project heading, the Space choices are always on the first menu.
 
-A check means you added that item directly. Tap a checked Space to remove it. A thread can still appear
-there through its project or group. You can change membership in permanent [Spaces](spaces.md) you create
-on your Mac. Unspaced and Automations fill themselves.
+Tap a Space to add the item. A check means you added it directly. Tap a checked Space to remove it.
+A thread can still appear there through its project or group. Unspaced and Automations fill themselves.
 
-Changes need a connection and the [write token](#get-your-spaces-onto-the-phone). Wait for confirmation.
-If the service is offline, the phone keeps showing its last copy and saves no changes for later.
-If a Mac has unsent Space changes, it asks which copy to keep, and choosing **Use mine** on that Mac drops the phone’s change.
+Choose **New Space…** at the end of the list and enter a name to create a permanent [Space](spaces.md)
+with this item in it. **Creating a Space from a group moves the group out of its other Spaces.**
+Adding the group to an existing Space keeps it in the others. The phone stays in your current view.
+Use your Mac to rename, restyle, reorder or delete Spaces.
+
+Changes to Spaces, hidden items, superpins and group nesting need a connection and the
+[write token](#get-your-spaces-onto-the-phone). If the service is offline, the phone keeps showing
+its last copy and saves no changes for later. If a Mac has unsent edits to the same list, it asks
+which copy to keep. Choosing **Use mine** on that Mac drops the phone’s change.
+
+## Manage a thread
+
+The list and the chat title offer the same thread actions. **Pin**, **Snooze** and **Settle** are on
+the first menu. **Organize** holds **Regenerate title**, group changes, project moves and **Arrange threads**.
+Open **More** to continue on another machine, start a thread on the same branch, copy the thread or
+its ID, share with a guest or change auto-settle behavior.
+
+- **Superpin** keeps a copy at the top of Pinned in Spaces that include the thread, even after you
+  snooze or settle it. **Unpin** normally removes both kinds of pin. If the Spaces service is offline or you
+  only have a read token, ordinary pins are removed and superpins stay. **Undo** restores only the pins removed.
+- **Last** repeats the last custom wake time you picked on this phone, until that time passes.
+  Threads, groups and individual questions share it.
+- **Mark read** clears the unread mark without opening the chat. **Mark unread** puts it back.
+- **Hide thread** or **Hide project** on a project heading offers **Undo**. Later, turn on **Hidden threads**
+  or **Hidden projects** in **Filters**, press and hold the item and choose **Unhide**.
+  Hiding, archiving or deleting the open thread takes you back to the list.
 
 ## Choose what the list shows
 
@@ -82,13 +122,37 @@ Switchboard, check Tailscale. **Save anyway** keeps the address and token for wh
 
 In a chat, only the newest **Needs you** lines show. Tap the hand under an older reply to see what it needed.
 
+## Send one message to several threads
+
+Select threads and choose **More actions › Send message**. Or press and hold a group heading and
+choose **Send message**. A group includes its listed threads even in folded sections. It leaves
+settled and snoozed threads alone. Selecting a settled thread yourself reopens it when you send.
+
+Type your message or start a skill with `$`. Check the names and machines, then tap **Leave out**
+beside anyone you want to skip. The list explains why a thread can't receive the message. Tap
+**Send** once. Each thread keeps its model, and a busy thread queues the message.
+
+Check the result beside each name. **Retry** sends only to failed threads. If a send says
+**not confirmed**, check the thread first. If the sheet is already closed when a send fails or
+goes unconfirmed, tap **Open** in the alert to see the results. You can also choose **More actions ›
+Resume message** in selection mode. Closing the sheet keeps unfinished messages and clears a
+completed message and its exclusions. **New message** starts over.
+
 ## Sort the list, or hide its groups
 
 In **Filters**, under **Order**, choose **Agent's last message**, **Your last message**, **Name** or **Your own order**, which is
 how you arranged it. Threads you pinned stay on top, under **Pinned**. The rest of their groups stays in the list below. Turn off **Show groups** for one plain list. The threads stay in their
 groups, and you can turn it back on at any time.
 
-Groups you put inside other groups on your Mac also appear that way in **Pinned** and **Active**. Tap an outer heading to fold both levels.
+Press and hold a group heading to **Mark all as read** or **Settle finished**. These act on the
+group’s own threads in the current list, including folded ones. **Show only this group** narrows
+the list until you tap **Show all**, change the Space, project or machine, or restart the app.
+
+In **Pinned** or **Active**, open a group’s **Organize** menu. **Put inside** and **Take out** change
+which headings fold together. They leave Space membership alone. Groups go two levels deep.
+**New subgroup…** moves the threads you pick into a new group inside this one. Give it a name
+that isn’t taken and leave at least one unsettled thread behind. The new group joins every
+Space that lists the outer group. Tap the outer heading to fold both levels.
 
 ## Check your captains
 
@@ -117,14 +181,14 @@ Your Mac and phone share Spaces through a private service you run. Sharing start
    [Share Spaces between your Macs](spaces.md#share-spaces-between-your-macs). Enter the service's full `https://` address,
    ending in `/spaces`, and the write token, and choose **Start editing**.
 2. On the phone, open **More › Settings › Spaces**, or tap the Space name and then **Space sync**. Enter the same address as
-   the **Snapshot URL**. Use the **read token** to view Spaces only, or the **write token** to change membership
-   across your devices. Tap **Save Space sync settings**.
+   the **Snapshot URL**. Use the **read token** to view Spaces only, or the **write token** to change Spaces,
+   hidden items, superpins and group nesting across devices. Tap **Save Space sync settings**.
 
 Already connected? Tap **Edit** to replace your token. The phone checks the address and token before saving.
 The Spaces row in Settings shows which token works.
 
 The Mac sends permanent Spaces, their members, project paths, grouping settings, hidden items and rules,
-the Automations Space setting and which groups sit inside others. Temporary Spaces and the selected Space stay on the device.
+the Automations Space setting, superpins and which groups sit inside others. Temporary Spaces and the selected Space stay on the device.
 Only use a service you trust. The desktop profile saves the write token.
 
 **Off** stops updates on that Mac and leaves the shared copy available to your other devices. **Disconnect** in Space sync removes the phone's connection.

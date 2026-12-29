@@ -3,7 +3,7 @@ import { useUiStateStore } from "~/uiStateStore";
 import * as Equal from "effect/Equal";
 import { create, type StateCreator } from "zustand";
 import type { SpaceSnapshot } from "@tscode/shared/mobile-spaces/snapshot";
-import { changeMembership } from "@tscode/shared/mobile-spaces/spaceMembership";
+import { changeMembership, hiddenKeys } from "@tscode/shared/mobile-spaces/spaceMembership";
 import type { SpaceTakeover } from "@tscode/shared/mobile-spaces/spaceEditing";
 
 import {
@@ -449,15 +449,11 @@ const createStore: StateCreator<SidebarSpacesStore> = (set, get) => ({
     set((state) => ({ hiddenRules: state.hiddenRules.filter((rule) => rule.id !== id) })),
   setProjectsHidden: (projectKeys, hidden) =>
     set((state) => ({
-      hiddenProjectKeys: hidden
-        ? [...new Set([...state.hiddenProjectKeys, ...projectKeys])]
-        : state.hiddenProjectKeys.filter((key) => !projectKeys.includes(key)),
+      hiddenProjectKeys: hiddenKeys(state.hiddenProjectKeys, projectKeys, hidden),
     })),
   setThreadHidden: (threadKey, hidden) =>
     set((state) => ({
-      hiddenThreadKeys: hidden
-        ? [...new Set([...state.hiddenThreadKeys, threadKey])]
-        : state.hiddenThreadKeys.filter((key) => key !== threadKey),
+      hiddenThreadKeys: hiddenKeys(state.hiddenThreadKeys, [threadKey], hidden),
     })),
   focusedRuleId: null,
   setFocusedRuleId: (focusedRuleId) => set({ focusedRuleId }),

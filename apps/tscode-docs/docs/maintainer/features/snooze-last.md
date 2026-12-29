@@ -32,6 +32,10 @@ in T3, or 11:59 PM when that would be tomorrow.
 right-click menus of one and several threads, a group's menu, and Home's Inbox. Those menus only move
 the line above **Custom…** so that **Last** sits below it.
 
+The phone keeps its own last custom instant across restarts. The shared formatter supplies the label
+for a row, an open chat, a selection, a group or a question. Check again at selection time because a
+native menu can stay open past the deadline. The phone’s date picker keeps its existing defaults.
+
 ## Updating T3
 
 If T3 adds a snooze menu, move the line there too. If T3 remembers custom times itself, drop ours.

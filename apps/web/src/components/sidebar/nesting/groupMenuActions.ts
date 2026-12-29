@@ -8,8 +8,23 @@ import type { useSetThreadGroups } from "../../ThreadGroupDialog";
 import { toastManager } from "../../ui/toast";
 import { refuseFollowedEdit } from "../spaces/spaceFollow";
 import { useSidebarSpacesStore } from "../spaces/sidebarSpacesStore";
-import { liveGroupLinks } from "./groupNesting.logic";
+import {
+  liveGroupLinks,
+  MAX_GROUP_LINKS,
+  liveGroupIds,
+  subgroupMembers,
+  subgroupProblem,
+} from "@tscode/shared/mobile-spaces/groupLinks";
 import { setOuterGroup, useGroupNestingStore } from "./groupNestingStore";
+
+function refuseFullGroupList() {
+  toastManager.add({
+    type: "info",
+    title: `You can nest up to ${MAX_GROUP_LINKS} groups`,
+    description: "Take a group out first.",
+  });
+  return false;
+}
 
 const keyOf = ({ environmentId, id }: EnvironmentThreadShell) => `${environmentId}:${id}`;
 
@@ -23,6 +38,7 @@ export function placeGroup(
 ): boolean {
   if (refuseFollowedEdit()) return false;
   const undo = setOuterGroup(group.id, outer?.id ?? null);
+  if (!undo) return refuseFullGroupList();
   const toast = toastManager.add({
     type: "success",
     title: outer ? `Put inside ${outer.name}` : "Taken out",
@@ -34,7 +50,7 @@ export function placeGroup(
       onClick: () => {
         toastManager.close(toast);
         // This Mac can start following while the notice is up.
-        if (!refuseFollowedEdit()) undo();
+        if (!refuseFollowedEdit() && !undo()) refuseFullGroupList();
       },
     },
   });
@@ -70,21 +86,17 @@ export async function createSubgroup(input: {
   if (refuseFollowedEdit()) return false;
   // Read again: threads can settle or leave while the dialog is open.
   const shells = readThreadShells().filter((thread) => thread.archivedAt === null);
-  const members = shells.filter(
-    (thread) => thread.group?.id === outer.id && thread.settledOverride !== "settled",
-  );
+  const members = subgroupMembers(shells, outer.id);
   const picked = new Set(input.threads.map(keyOf));
   const threads = members.filter((thread) => picked.has(keyOf(thread)));
-  const links = liveGroupLinks(
-    useGroupNestingStore.getState().links,
-    new Set(shells.flatMap((thread) => thread.group?.id ?? [])),
-  );
+  const links = liveGroupLinks(useGroupNestingStore.getState().links, liveGroupIds(shells));
+  const issue = subgroupProblem(links, outer.id, threads.length, members.length);
   const problem =
-    links[outer.id] !== undefined
+    issue === "inner"
       ? `${outer.name} is inside another group now, and groups go two levels deep.`
-      : threads.length === 0
+      : issue === "gone"
         ? `The threads you picked are settled or no longer in ${outer.name}.`
-        : threads.length === members.length
+        : issue === "empty"
           ? `${outer.name} would have no thread left that isn’t settled.`
           : null;
   if (problem !== null) {
@@ -94,6 +106,7 @@ export async function createSubgroup(input: {
   const group = { id: randomUUID(), name };
   // First, so the new group never lists on its own while the threads move.
   const unlink = setOuterGroup(group.id, outer.id);
+  if (!unlink) return refuseFullGroupList();
   const unlist = listWithOuter(group.id, outer.id);
   const takeOut = () => {
     unlink();
