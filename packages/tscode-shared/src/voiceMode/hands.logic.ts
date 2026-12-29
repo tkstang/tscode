@@ -143,7 +143,7 @@ export class VoiceHands {
         .reachable()
         .find((item) => item.environmentId === environmentId && item.threadId === threadId);
       const stamp = row === undefined ? "absent" : row.kind + " " + row.updatedAt;
-      if (tried?.stamp === stamp || (tried !== undefined && row?.kind === "working")) return;
+      if (tried?.stamp === stamp) return;
       const attempt = { stamp };
       tried = attempt;
       void reads

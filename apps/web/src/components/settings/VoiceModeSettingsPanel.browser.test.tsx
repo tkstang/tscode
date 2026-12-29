@@ -1,4 +1,5 @@
 import "~/index.css";
+import { EnvironmentRpcUnavailableError } from "@t3tools/client-runtime/rpc";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { useSidebarSpacesStore } from "../sidebar/spaces/sidebarSpacesStore";
 import type * as Context from "effect/Context";
@@ -101,6 +102,25 @@ it("creates a dedicated locked entry and an empty helper, then refuses to send o
   const send = (text: string, mayGo = () => true) => target.send(async () => text, mayGo);
   expect(await send("Example")).toHaveProperty("messageId");
   expect(await send("Follow up")).toHaveProperty("messageId");
+  {
+    const received: string[] = [];
+    using _lost = answerRpc(
+      ORCHESTRATION_V2_WS_METHODS.dispatchCommand,
+      ({ messageId }: { messageId: string }) => {
+        received.push(messageId);
+        return Effect.fail(
+          new EnvironmentRpcUnavailableError({
+            environmentId: ENVIRONMENT_ID,
+            message: "Lost the acknowledgement.",
+            outcomeUnknown: true,
+          }),
+        );
+      },
+    );
+    const uncertain = await send("Did it arrive?");
+    expect(received).toHaveLength(1);
+    expect(uncertain).toEqual({ messageId: received[0] });
+  }
   let checks = 0;
   expect(await send("Withdrawn before dispatch", () => ++checks === 1)).toEqual({
     error: "cancelled",

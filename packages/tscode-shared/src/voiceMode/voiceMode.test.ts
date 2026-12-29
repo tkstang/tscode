@@ -1657,7 +1657,7 @@ describe("Voice Hands", () => {
   function withHands(source?: Promise<VoiceThreadState>, dispatch?: Promise<void>) {
     let changed = () => {};
     let online = true;
-    let row = item(helper);
+    let row: VoiceThreadItem = { ...item(helper), kind: "working" };
     let state: VoiceThreadState | Promise<VoiceThreadState> = {
       ...SAID,
       runs: [{ ...run, status: "running" }],
@@ -1836,6 +1836,18 @@ describe("Voice Hands", () => {
     h.say("u3", "What about the other plan?");
     await h.call("r-u3", "ask_hands", question);
     expect(h.sends).toHaveLength(2);
+  });
+
+  it("reads this answer while a later question keeps the helper working", async () => {
+    const h = withHands();
+    await h.start(RELEASE);
+    h.say("u", "Why is this ready?");
+    await h.call("r-u", "ask_hands", question);
+    h.finish("r-u");
+    h.change({ ...reply, runs: [run, { ...reply.runs[1]!, status: "running" }] }, "working");
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(h.notes().join(" ")).toContain("Tests passed.");
+    expect(h.notes().join(" ")).not.toContain("Unrelated reply");
   });
 
   it("keeps listening, reports a slow reply once, and drops a pending read at End", async () => {

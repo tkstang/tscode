@@ -3,6 +3,7 @@ import type { HandsTarget } from "@tscode/shared/voice-mode/hands.logic";
 import {
   createEnvironmentRpcQueryAtomFamily,
   executeAtomQuery,
+  isAtomCommandOutcomeUnknown,
   runAtomCommand,
 } from "@t3tools/client-runtime/state/runtime";
 import { AuthOrchestrationOperateScope, AuthProvidersManageScope } from "@t3tools/contracts/auth";
@@ -260,7 +261,10 @@ export function voiceHands(): HandsTarget | undefined {
         { reportDefect: false },
       );
       if (cancelled) return { error: "cancelled" };
-      return result._tag === "Success" ? { messageId } : { error: "failed" };
+      // A lost acknowledgement can hide an accepted question. Follow its ID without resending.
+      return result._tag === "Success" || isAtomCommandOutcomeUnknown(result)
+        ? { messageId }
+        : { error: "failed" };
     },
   };
 }
