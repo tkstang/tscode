@@ -38,6 +38,27 @@ one that nobody was on. Handing several to an agent meant opening each one. Thom
 
 There is no "needs your review" group: the state kept on a thread doesn't say whose review is waiting.
 
+## Filter
+
+Code is marked `tkstang/pull-request-filter`. On 2026-12-29 Thomas wrote that this page "badly needs filtering", by work
+and personal organizations. How it does that are agent calls.
+
+- **All, Work and Personal** each show how many open pull requests they hold. **Organization** picks a single
+  organization or repository instead. There is always one choice, kept on the device.
+- **Personal** is any account the connected machines name, on that account's host, also one whose login has expired: it
+  is still his. Every other organization is work. **Organization › Personal organizations** moves one to the other side.
+- **Nothing to set up.** The accounts come from T3's own source control discovery, asked once per machine and window
+  while this page is open, and remembered for good. Until one is known, Work and Personal can't be chosen, since
+  everything would count as work. Without any account, a line says to pick the personal organizations by hand.
+- **What is hidden is said** beside the filter, with how many of those are in Needs you, and Show all. An empty page
+  says that the filter is why.
+- **The tab counts Needs you without the filter.** The filter stays on for days, and a failing pull request it hides must
+  not read as all clear. The line beside the filter explains the difference.
+- **Selecting goes on across the filter.** A selected pull request the filter hides comes first in the box, with its
+  full name and "hidden by the filter", and is sent like the others. Select all, ranges and the keys act only on rows
+  that show.
+- The line under the groups about pull requests not synced yet counts all of them, whatever the filter.
+
 ## One thread for several (dec_cxsx3s7l63xg)
 
 A checkbox shows on hover or focus. Shift-click selects a range, and each group has **Select all**. A pull
@@ -121,6 +142,7 @@ Checks after a T3 update:
 
 - The selection, message and folds live in memory only; a reload drops them.
 - If linking failed and the page is reloaded, the row no longer shows the new thread.
+- An organization he belongs to but doesn't own counts as work until he moves it.
 - A pull request no thread has synced at all isn't listed. A line under the groups counts those.
 - Closing or merging a pull request still removes its row while others are selected.
 
@@ -129,8 +151,10 @@ Checks after a T3 update:
 Under `apps/web/src/components/home/`: `HomePullRequests.tsx` (the page), `PullRequestThreadBox.tsx`,
 `homePullRequests.logic.ts` (groups and selecting), `homePullRequestMessage.logic.ts`,
 `homePullRequestStart.ts` (model, machine and commands), `homePullRequestsStore.ts`,
-`useHomePullRequestGroups.ts`, `useOpenHomePullRequest.ts`. The `$` list is
+`useHomePullRequestGroups.ts`, `useOpenHomePullRequest.ts`; the filter is `PullRequestFilterBar.tsx`,
+`homePullRequestFilter.ts` and `homePullRequestFilter.logic.ts`. The `$` list is
 `sidebar/bulk/skillCompletion.tsx`, shared with [bulk-send.md](bulk-send.md). Tests:
-`homePullRequests.logic.test.ts`, `homePullRequestThread.test.ts`, `HomePullRequests.browser.test.tsx`.
+`homePullRequests.logic.test.ts`, `homePullRequestFilter.logic.test.ts`, `homePullRequestThread.test.ts`, `HomePullRequests.browser.test.tsx`.
 
-Storage: `localStorage["tkstang:home:pull-request-thread"]`, the last machine and the model per machine.
+Storage: `localStorage["tkstang:home:pull-request-thread"]`, the last machine and the model per machine, and
+`localStorage["tkstang:home:pull-request-filter"]`: `{show, moved, accounts}`.

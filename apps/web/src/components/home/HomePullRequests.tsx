@@ -20,6 +20,13 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { homeKeysAllowed } from "./homeKeys";
 import { openPullRequestsSummary, type PullRequestAttention } from "./homePage.logic";
 import { coverageNotes, HomePanel, THREAD_COVERAGE_NOTES, useHome } from "./HomePage";
+import { usePullRequestFilter } from "./homePullRequestFilter";
+import {
+  filterPullRequestGroups,
+  nameOfShow,
+  type PersonalSides,
+  pullRequestOrganizations,
+} from "./homePullRequestFilter.logic";
 import {
   type PullRequestGroupId,
   type PullRequestGroupRows,
@@ -37,6 +44,7 @@ import {
   togglePullRequestGroup,
   useHomePullRequestsStore,
 } from "./homePullRequestsStore";
+import { PullRequestFilterBar } from "./PullRequestFilterBar";
 import { PullRequestThreadBox } from "./PullRequestThreadBox";
 import { useOpenHomePullRequest } from "./useOpenHomePullRequest";
 
@@ -79,7 +87,18 @@ export function HomePullRequestsPage() {
   const gt = useGT();
   const messages = useMessages();
   const home = useHome();
-  const groups = home.pullRequestGroups;
+  const allGroups = home.pullRequestGroups;
+  // custom: the page lists only what the filter shows (tkstang/pull-request-filter)
+  const show = usePullRequestFilter((state) => state.show);
+  const accounts = usePullRequestFilter((state) => state.accounts);
+  const moved = usePullRequestFilter((state) => state.moved);
+  const sides: PersonalSides = { accounts: new Set(accounts), moved };
+  const groups = filterPullRequestGroups(allGroups, show, sides);
+  const shown = new Set(groups.flatMap(({ rows }) => rows.map((row) => row.item.key)));
+  const organizations = pullRequestOrganizations(home.pullRequests);
+  const hiddenIn = (some: ReadonlyArray<PullRequestGroupRows>) =>
+    some.flatMap(({ rows }) => rows.map((row) => row.item.key)).filter((key) => !shown.has(key));
+  const hidden = new Set(hiddenIn(allGroups));
   const openPullRequest = useOpenHomePullRequest();
   const selected = useHomePullRequestsStore((state) => state.selected);
   const last = useHomePullRequestsStore((state) => state.last);
@@ -100,14 +119,16 @@ export function HomePullRequestsPage() {
     selectPullRequests(
       (current) =>
         toggleSelected({ selected: current, order: selectable(listed), key, last, range }),
-      groups,
+      // Every row keeps its place, also one the filter hides.
+      allGroups,
       key,
     );
   };
 
   // A message or a start whose pull requests left the list stays within reach.
   const boxed = selected.length > 0 || hasGone || locked;
-  const chosen = groups
+  // Selecting goes on across the filter, so the box names the hidden ones too.
+  const chosen = allGroups
     .flatMap((group) => group.rows)
     .filter((row) => selected.includes(row.item.key));
 
@@ -177,7 +198,7 @@ export function HomePullRequestsPage() {
     return true;
   });
 
-  const holdRows = useEffectEvent(() => holdPlaces(groups));
+  const holdRows = useEffectEvent(() => holdPlaces(allGroups));
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers the page's keys with the dispatcher while it is mounted, and holds the rows of an earlier selection still for as long
   useEffect(() => {
     const unregister = registerCommands({}, { when: homeKeysAllowed, onKeyDown: onKey });
@@ -198,7 +219,9 @@ export function HomePullRequestsPage() {
       );
       // One that came after the rows were held is missing from their order.
       const inOrder = keys.toSorted((a, b) => order.indexOf(a) - order.indexOf(b));
-      [...inOrder, ...nearest].some(focusRow);
+      // The filter can hide all of those.
+      const rows = listed.map((row) => row.item.key);
+      [...inOrder, ...nearest, ...rows].some(focusRow);
     },
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the start ends outside React and takes the box, and the focus in it, away; the row it moved to has to be on screen first
@@ -221,7 +244,7 @@ export function HomePullRequestsPage() {
       data-custom="home-pull-requests"
     >
       <div className="@container/pull-requests mx-auto flex min-h-full max-w-6xl flex-col gap-4 p-4">
-        {groups.length === 0 ? (
+        {allGroups.length === 0 ? (
           <HomePanel
             title={gt`Open pull requests`}
             count={0}
@@ -237,12 +260,27 @@ export function HomePullRequestsPage() {
           </HomePanel>
         ) : (
           <>
+            <PullRequestFilterBar
+              keys={home.pullRequests.map(({ key }) => key)}
+              organizations={organizations}
+              show={show}
+              sides={sides}
+              environmentIds={home.liveEnvironmentIds}
+              hidden={hidden.size}
+              hiddenNeeds={hiddenIn(allGroups.filter(({ id }) => id === "needs")).length}
+            />
             {notes.length > 0 ? (
               <div role="status" className="px-3 text-xs text-warning-foreground">
                 {notes.map((note) => (
                   <p key={note.kind}>{messages(note.text)}</p>
                 ))}
               </div>
+            ) : null}
+            {groups.length === 0 ? (
+              <p className="rounded-lg border bg-card p-3 text-sm text-muted-foreground">
+                The filter hides every open pull request: none is in{" "}
+                {nameOfShow(show, organizations)}.
+              </p>
             ) : null}
             {groups.map((group) => (
               <PullRequestGroup
@@ -254,7 +292,7 @@ export function HomePullRequestsPage() {
                 onSelectAll={(on) =>
                   selectPullRequests(
                     (current) => setSelected(current, selectable(group.rows), on),
-                    groups,
+                    allGroups,
                     last,
                   )
                 }
@@ -276,8 +314,9 @@ export function HomePullRequestsPage() {
         {boxed ? (
           <PullRequestThreadBox
             rows={chosen}
+            hidden={hidden}
             onLeaveOut={(key) =>
-              selectPullRequests((current) => setSelected(current, [key], false), groups, last)
+              selectPullRequests((current) => setSelected(current, [key], false), allGroups, last)
             }
             onCancel={clear}
             onLeave={leaveBox}

@@ -41,6 +41,7 @@ import {
   withQuickOption,
   withSkillTrigger,
 } from "./homePullRequestMessage.logic";
+import { withHost } from "./homePullRequestFilter.logic";
 import { type PullRequestRow, pullRequestRef, pullRequestRefOfKey } from "./homePullRequests.logic";
 import {
   chooseMachine,
@@ -67,6 +68,8 @@ const NO_PROVIDERS: ReadonlyArray<ServerProvider> = [];
 interface BoxProps {
   /** The selected rows, in the order the page lists them. */
   readonly rows: ReadonlyArray<PullRequestRow>;
+  /** Custom (tkstang/pull-request-filter): the keys of what the page's filter leaves out. */
+  readonly hidden: ReadonlySet<string>;
   readonly onLeaveOut: (key: string) => void;
   readonly onCancel: () => void;
   /** Escape in the message goes back to the rows. */
@@ -149,24 +152,40 @@ export function PullRequestThreadBox(props: BoxProps) {
 function Chips(props: BoxProps & { readonly locked: boolean }) {
   const gone = useHomePullRequestsStore((state) => state.gone);
   const unconfirmed = useHomePullRequestsStore((state) => state.unconfirmed);
+  const { hidden } = props;
+  // Named in full, since no row on the page tells two of the same name apart.
+  const nameOf = (key: string, ref: string) =>
+    hidden.has(key) ? withHost(key.slice(key.indexOf("/") + 1), key) : ref;
+  const noteOf = (key: string) => (hidden.has(key) ? "hidden by the filter" : null);
   // An unconfirmed start is still for what it was sent for, listed or not.
-  const chips =
+  const chips = (
     unconfirmed !== null
-      ? unconfirmed.pullRequests.map(({ key, ref }) => ({ key, ref, note: null, onLeaveOut: null }))
+      ? unconfirmed.pullRequests.map(({ key, ref }) => ({
+          key,
+          ref: nameOf(key, ref),
+          note: noteOf(key),
+          receives: true,
+          onLeaveOut: null,
+        }))
       : [
-          ...props.rows.map((row) => ({
-            key: row.item.key,
-            ref: pullRequestRef(row.item),
-            note: row.working ? "a thread is on it" : null,
-            onLeaveOut: () => props.onLeaveOut(row.item.key),
+          ...props.rows.map(({ item, working }) => ({
+            key: item.key,
+            ref: nameOf(item.key, pullRequestRef(item)),
+            note: working ? "a thread is on it" : noteOf(item.key),
+            receives: !working,
+            onLeaveOut: () => props.onLeaveOut(item.key),
           })),
           ...gone.map((key) => ({
             key,
             ref: pullRequestRefOfKey(key),
             note: "no longer listed",
+            receives: false,
             onLeaveOut: () => dismissGonePullRequest(key),
           })),
-        ];
+        ]
+  )
+    // Hidden ones first, since nothing else on the page says that they are selected.
+    .toSorted((a, b) => Number(hidden.has(b.key)) - Number(hidden.has(a.key)));
   return (
     <div className="flex items-start gap-2">
       <span className="shrink-0 pt-0.5 font-medium">New thread for</span>
@@ -180,7 +199,7 @@ function Chips(props: BoxProps & { readonly locked: boolean }) {
             title={chip.ref}
             note={chip.note}
             failed={false}
-            receives={chip.note === null}
+            receives={chip.receives}
             onLeaveOut={props.locked ? null : chip.onLeaveOut}
           />
         ))}

@@ -10,6 +10,7 @@ import { WS_METHODS } from "@t3tools/contracts/rpc";
 import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -25,6 +26,7 @@ import {
 } from "../../../test/fakeEnvironment";
 import { openApp } from "../../../test/openApp";
 import { usePullRequestThreadChoice } from "./homePullRequestStart";
+import { usePullRequestFilter } from "./homePullRequestFilter";
 import { useHomePullRequestsStore } from "./homePullRequestsStore";
 
 // The socket is the only fake layer.
@@ -43,12 +45,12 @@ vi.mock(
 
 const AT = "2026-03-17T19:12:28.000Z";
 
-function pullRequest(number: number, title: string, state: object) {
+function pullRequest(number: number, title: string, state: object, repository = "acme/relay") {
   return {
     host: "github.com",
-    repository: "acme/relay",
+    repository,
     number,
-    url: `https://github.com/acme/relay/pull/${number}`,
+    url: `https://github.com/${repository}/pull/${number}`,
     source: "created",
     linkedAt: AT,
     stack: null,
@@ -96,6 +98,7 @@ async function openPage(
   } = {},
 ) {
   localStorage.clear();
+  usePullRequestFilter.setState(usePullRequestFilter.getInitialState(), true);
   useHomePullRequestsStore.setState(useHomePullRequestsStore.getInitialState(), true);
   usePullRequestThreadChoice.setState({ environmentId: null, models: {} });
   const launches: OrchestrationV2ThreadLaunchInput[] = [];
@@ -113,6 +116,13 @@ async function openPage(
     answerRpc(
       WS_METHODS.projectsEnsureScratch,
       () => options.scratch ?? Effect.succeed({ projectId: "scratch" }),
+    ),
+  );
+  // The same in every test: T3 keeps the answer for a while.
+  const auth = { host: Option.some("github.com"), account: Option.some("sam") };
+  stack.use(
+    answerRpc(WS_METHODS.serverDiscoverSourceControl, () =>
+      Effect.succeed({ versionControlSystems: [], sourceControlProviders: [{ auth }] }),
     ),
   );
   stack.use(
@@ -271,4 +281,64 @@ it("holds Enter while the skill list is open with nothing to pick", async () => 
   await expect.element(page.getByRole("option")).not.toBeInTheDocument();
   expect(app.launches).toEqual([]);
   expect(useHomePullRequestsStore.getState().status).toBe("idle");
+});
+
+it("filters by work and personal, and still names a selected pull request it hides", async () => {
+  await using app = await openPage([
+    linkedThread(
+      "idle",
+      false,
+      pullRequest(1, "Check reconnects", FAILING),
+      pullRequest(2, "Limit retries", FAILING),
+      pullRequest(3, "Fix the notes", FAILING, "Sam/notes"),
+    ),
+  ]);
+  const sides = page.getByRole("group", { name: "Show pull requests" });
+  const title = (name: string) => page.getByRole("link", { name });
+  await sides.getByRole("button", { name: "Personal, 1" }).click();
+  await expect.element(title("Fix the notes")).toBeVisible();
+  await expect.element(title("Check reconnects")).not.toBeInTheDocument();
+  await expect.element(page.getByText(/^2 hidden, 2 in Needs you\./)).toBeVisible();
+  // The tab still counts everything that needs him.
+  await expect
+    .element(page.getByRole("navigation", { name: "Home pages" }).getByText("3", { exact: true }))
+    .toBeVisible();
+
+  await userEvent.keyboard("jx");
+  await sides.getByRole("button", { name: "Work, 2" }).click();
+  await expect.element(chips()).toHaveTextContent("sam/notes#3hidden by the filter");
+  // The keys walk only what shows.
+  await userEvent.keyboard("jx");
+  await expect.element(chips().nth(0)).toHaveTextContent("sam/notes#3hidden by the filter");
+  await expect.element(chips().nth(1)).toHaveTextContent("relay#1");
+  await userEvent.keyboard("c{Enter}");
+  await vi.waitFor(() => expect(app.launches).toHaveLength(1));
+  expect(app.launches[0]).toMatchObject({ title: "Fix 2 pull requests" });
+
+  await page.getByRole("button", { name: "Organization" }).click();
+  await page.getByRole("menuitemradio", { name: /^Sam\s*1$/ }).click();
+  await expect.element(page.getByRole("button", { name: "Organization: Sam" })).toBeVisible();
+  expect(JSON.parse(localStorage.getItem("tkstang:home:pull-request-filter")!)).toMatchObject({
+    show: "github.com/sam",
+  });
+  replaceFakeThreads([linkedThread("idle", false, pullRequest(2, "Limit retries", FAILING))]);
+  await expect
+    .element(page.getByText(/hides every open pull request: none is in sam/))
+    .toBeVisible();
+  await page.getByRole("button", { name: "Show all" }).click();
+  await expect.element(title("Limit retries")).toBeVisible();
+});
+
+it("moves an organization to Personal", async () => {
+  await using _app = await openPage([
+    linkedThread("idle", false, pullRequest(1, "Check reconnects", FAILING)),
+  ]);
+  await page.getByRole("button", { name: "Personal, 0" }).click();
+  await expect.element(page.getByText(/none is in Personal/)).toBeVisible();
+  await page.getByRole("button", { name: "Organization" }).click();
+  await page.getByRole("menuitem", { name: "Personal organizations" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "acme" }).click();
+  await userEvent.keyboard("{Escape}{Escape}");
+  await expect.element(page.getByRole("link", { name: "Check reconnects" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Personal, 1" })).toBeVisible();
 });
