@@ -73,17 +73,18 @@ export const ATTENTION_MAX_LIMIT = 20;
 
 export interface AttentionResult {
   /**
-   * Needs-you threads, then finished ones that say what they need, then stopped ones (failed or
-   * usage-limited), together at most `limit`.
+   * Needs-you threads, then ones that say what they need, then failed or usage-limited ones,
+   * together at most `limit`.
    */
   readonly needsYou: readonly AskedThreadView[];
   /** Left out when there are none. */
   readonly statedNeeds?: readonly StatedNeedsView[];
-  readonly blocked: readonly ThreadView[];
+  /** Not called `blocked`: voice then said nothing was, while threads waited on him. */
+  readonly failedOrLimited: readonly ThreadView[];
   readonly counts: {
     readonly needsYou: number;
     readonly statedNeeds: number;
-    readonly blocked: number;
+    readonly failedOrLimited: number;
     /** This and `working` without those in `statedNeeds`. */
     readonly finished: number;
     readonly working: number;
@@ -226,11 +227,11 @@ export function getAttention(
   const result: AttentionResult = {
     needsYou: needsYouShown,
     ...(statedNeeds.length === 0 ? {} : { statedNeeds }),
-    blocked: stopped.slice(0, limit - shown.length - shownStated.length).map(view),
+    failedOrLimited: stopped.slice(0, limit - shown.length - shownStated.length).map(view),
     counts: {
       needsYou: needsYou.length,
       statedNeeds: stated.length,
-      blocked: stopped.length,
+      failedOrLimited: stopped.length,
       finished: others.filter((item) => item.kind === "finished").length,
       working: others.filter((item) => item.kind === "working").length,
     },

@@ -397,8 +397,9 @@ The short version. [voice-internals.md](voice-internals.md) has the detail.
   created, or created without an ID, answers none.
 - **Reads.** Threads come from the page's sidebar data, less what Home's own filter leaves out, sorted by Home's waiting rules. A thread's detail
   is one `getThreadProjection` read, with no subscription. Message text comes from T3's search on each
-  connected environment. `get_attention` returns failed and usage-limited threads in a field called
-  `blocked`, which is not the fork's Blocked.
+  connected environment. `get_attention` returns failed and usage-limited threads in
+  `failedOrLimited`. It was called `blocked` until 2026-12-30: with none in it, voice said nothing was blocked while
+  threads were Blocked on Thomas.
 - **What the model sees** is an allowlist of short, masked fields (`fields.logic.ts`), and masked whole text when it asks
   with `read_thread`. Threads go by
   handles such as `t1`, never IDs. A skill's final message arrives as a JSON string, so it can't end its

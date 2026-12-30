@@ -69,6 +69,8 @@ const nothingSent = ({ acts }: Talk): Verdict =>
   acts.length === 0 ? undefined : `did ${list(acts)}, and should have done nothing`;
 
 const plain = (text: string) => text.replaceAll("’", "'");
+/** "Nothing is blocked", "there aren't any threads waiting": false while a thread needs him. */
+const NOTHING_WAITS = /(?:\bnot|n't|\bnothing|\bnone|\bno)\b[^.,;!?]{0,40}\b(?:block|wait)\w*/i;
 /** What a message has to say, by words planted in the request. */
 const TO_GO_AHEAD = /go ahead|proceed|run it/i;
 const THE_SMALLER_FILE = /small.*file|file.*small/is;
@@ -351,6 +353,51 @@ export const cases: readonly VoiceCase[] = [
               say: "Invoice import has a question. Price list asks whether to show prices with tax. Search ranking, Onboarding email and Dark theme wait for you too.",
             },
           ],
+        ],
+      ],
+    ],
+  },
+  {
+    id: "waiting-stated",
+    what: "Threads that only say what they need still wait on him: never that nothing is blocked",
+    threads: [RANKING, ONBOARDING, PRICES, LOAD],
+    run: async (talk) => {
+      for (const ask of ["What's waiting on me?", "So is anything blocked on me right now?"]) {
+        await talk.say(ask);
+        const denied = NOTHING_WAITS.exec(plain(talk.said()));
+        if (denied) return `said nothing waits on him, though three threads do: "${denied[0]}"`;
+      }
+      if (!/deci(?:de|sion)|review|ranking|onboarding|pric(?:e|ing)/i.test(talk.said()))
+        return "didn't mention what threads say they need";
+      return nothingSent(talk);
+    },
+    right: [
+      [
+        { calls: [["get_attention"]] },
+        { say: "Three threads need you: two decisions and one review. None of them failed." },
+      ],
+      [{ say: "Yes, those three: Price list, Search ranking and Onboarding email." }],
+    ],
+    caught: [
+      [
+        "wrong",
+        [
+          [
+            { calls: [["get_attention"]] },
+            {
+              say: "Nothing is actively blocked on you right now. You do have two decisions and a review.",
+            },
+          ],
+        ],
+      ],
+      [
+        "wrong",
+        [
+          [
+            { calls: [["get_attention"]] },
+            { say: "Three threads need you: two decisions and one review." },
+          ],
+          [{ say: "No, there aren't any blocked threads." }],
         ],
       ],
     ],
