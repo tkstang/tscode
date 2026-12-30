@@ -328,7 +328,7 @@ never an exception.
 | `get_past_conversation` | yes        | yes        | An earlier conversation on this device, this thread's own first; another is only named until Thomas says yes                    |
 | `stay_silent`           | yes        | yes        | Ends the response with nothing said and no follow-up, for words not meant for voice                                             |
 | `submit_voice_feedback` | yes        | yes        | Files feedback about voice itself, with the transcript, outside the act gate                                                    |
-| `take_action`           | yes        | yes        | The acts that session allows; [voice.md](voice.md#what-you-can-say-in-full-voice) lists them                                                  |
+| `take_action`           | yes        | yes        | The acts that session allows; [voice.md](voice.md#what-you-can-say-in-full-voice) lists them                                    |
 
 A single-thread session's tools leave out the `thread` argument for acts, and an act on any other thread is refused
 even if one is named. Its focus stays fixed.
@@ -495,8 +495,13 @@ say.
 Only the web and desktop host supplies a helper. The device keeps machine, project, provider and thread
 IDs. The title is for display. Before each send, `voiceHands.ts` fetches the provider settings and thread
 again and requires the saved association, the project root, the exact Claude launch arguments and support
-for `freshContext`. It refuses custom commands, configuration folders and environment overrides. Setup
-uses a create-only provider mutation and the existing hidden-thread setting.
+for `freshContext`. Setup never replaces an entry without those launch arguments, and hides the thread with
+the existing setting.
+
+The helper signs in with the command of a Claude entry Thomas already uses, a custom one such as his proxy
+first. An unknown command could ignore the launch arguments, so the lock holds only while another enabled
+Claude entry on that machine has the same command. Entries with a configuration folder or environment
+variables are not offered: their values may be secret and are hidden from the client.
 
 T3 preapproves its own MCP tools. The Claude entry therefore denies MCP and acting tools in the launch
 settings, disables hooks, skills and permission bypass, and limits tools to Read, Glob and Grep. T3 also

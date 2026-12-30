@@ -76,20 +76,44 @@ export const handsArgs =
   JSON.stringify(lock) +
   "'";
 
-export function locked(instance: ProviderInstanceConfig | undefined) {
-  const config = instance?.config;
-  return (
-    instance?.driver === driver &&
-    instance.enabled !== false &&
-    !instance.environment?.length &&
-    typeof config === "object" &&
-    config !== null &&
-    "launchArgs" in config &&
-    config.launchArgs === handsArgs &&
-    (!("binaryPath" in config) || config.binaryPath === "claude") &&
-    (!("homePath" in config) || config.homePath === "")
-  );
+type Instances = Readonly<Record<string, ProviderInstanceConfig>>;
+const claude = "claude";
+
+/** The command of a Claude entry, unless a config folder or variables also decide how it signs in. */
+function commandOf(instance: ProviderInstanceConfig | undefined) {
+  if (instance?.driver !== driver || instance.enabled === false || instance.environment?.length)
+    return;
+  const { binaryPath = claude, homePath = "" } = (instance.config ?? {}) as {
+    readonly binaryPath?: unknown;
+    readonly homePath?: unknown;
+  };
+  return typeof binaryPath === "string" && homePath === "" ? binaryPath || claude : undefined;
 }
+
+export const hasHandsArgs = (instance: ProviderInstanceConfig | undefined) =>
+  commandOf(instance) !== undefined &&
+  (instance?.config as { readonly launchArgs?: unknown } | undefined)?.launchArgs === handsArgs;
+
+/** Ways to sign in that the helper can share, a custom command such as a proxy first. */
+export function handsCommands(instances: Instances) {
+  const labels = new Map<string, string>();
+  for (const instance of Object.values(instances)) {
+    const command = commandOf(instance);
+    if (command !== undefined && !hasHandsArgs(instance) && !labels.has(command))
+      labels.set(command, instance.displayName ?? (command === claude ? "Claude" : command));
+  }
+  const plain = labels.get(claude) ?? "Claude";
+  labels.delete(claude);
+  return [...labels, [claude, plain] as const].map(([value, label]) => ({ value, label }));
+}
+
+/** An unknown command could ignore the launch arguments, so it must be one he already runs Claude with. */
+export const locked = (instance: ProviderInstanceConfig | undefined, instances: Instances) =>
+  hasHandsArgs(instance) &&
+  handsCommands(instances).some(({ value }) => value === commandOf(instance));
+
+export const usesCommand = (instance: ProviderInstanceConfig | undefined, command: string) =>
+  hasHandsArgs(instance) && commandOf(instance) === command;
 
 const selection = (instanceId: ProviderInstanceId) => ({
   instanceId,
@@ -133,6 +157,7 @@ async function readHandsThread({ environmentId, threadId, projectId, instanceId 
 export async function setupHands(
   environmentId: EnvironmentId,
   projectId: ProjectId,
+  command: string,
 ): Promise<HandsRef | undefined> {
   if (
     !supportsFresh(environmentId) ||
@@ -145,27 +170,34 @@ export async function setupHands(
     refresh,
   );
   if (config._tag === "Failure") return;
-  const existing = config.value.providerInstances[handsId];
-  if (existing === undefined) {
+  const instances = config.value.providerInstances;
+  const existing = instances[handsId];
+  if (existing !== undefined && !hasHandsArgs(existing)) return;
+  if (!handsCommands(instances).some(({ value }) => value === command)) return;
+  if (!usesCommand(existing, command)) {
     if (!readEnvironmentScope(environmentId, AuthProvidersManageScope)) return;
     const saved = await runAtomCommand(appAtomRegistry, serverEnvironment.mutateProviderInstance, {
       environmentId,
       input: {
         patch: {},
         providerInstanceMutation: {
-          operation: "create",
+          operation: existing === undefined ? "create" : "upsert",
           instanceId: handsId,
           instance: {
             driver,
             enabled: true,
             displayName: title,
-            config: { launchArgs: handsArgs },
+            config: {
+              launchArgs: handsArgs,
+              ...(command === claude ? {} : { binaryPath: command }),
+            },
           },
         },
       },
     });
-    if (saved._tag === "Failure" || !locked(saved.value.providerInstances[handsId])) return;
-  } else if (!locked(existing)) return;
+    if (saved._tag === "Failure" || !usesCommand(saved.value.providerInstances[handsId], command))
+      return;
+  }
   const threadId = newThreadId();
   const created = await runAtomCommand(
     appAtomRegistry,
@@ -210,7 +242,7 @@ export function voiceHands(): HandsTarget | undefined {
       if (
         config._tag === "Failure" ||
         !thread ||
-        !locked(config.value.providerInstances[instanceId])
+        !locked(config.value.providerInstances[instanceId], config.value.providerInstances)
       )
         return { error: "lock" };
       const text = await buildMessage();

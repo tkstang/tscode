@@ -9,7 +9,11 @@ import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
-import type { ProviderInstanceMutation } from "@t3tools/contracts/providerInstance";
+import {
+  ProviderDriverKind,
+  ProviderInstanceId,
+  type ProviderInstanceMutation,
+} from "@t3tools/contracts/providerInstance";
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import {
   answerRpc,
@@ -22,6 +26,7 @@ import {
   PROJECT_ID,
 } from "../../../test/fakeEnvironment";
 import { openApp } from "../../../test/openApp";
+import { handsArgs, handsId, locked } from "../voiceMode/voiceHands";
 import { readVoiceModeSettings } from "../voiceMode/voiceModeSettings";
 
 // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- the app's fake environment replaces only its connection driver
@@ -163,4 +168,53 @@ it("offers the launch arguments and thread picker instead of replacing another e
     .toBeVisible();
   await expect.element(page.getByLabelText("Choose a locked thread")).toBeDisabled();
   expect(dispatchedCommands().some((command) => command.type === "thread.create")).toBe(false);
+});
+
+it("signs the helper in through his custom Claude command, and refuses one he no longer uses", async () => {
+  localStorage.clear();
+  const proxy = {
+    driver: ProviderDriverKind.make("claudeAgent"),
+    enabled: true,
+    displayName: "Claude Proxy",
+    config: { binaryPath: "/example/claude-proxy", launchArgs: "" },
+  };
+  const proxyId = ProviderInstanceId.make("claude_proxy");
+  let settings: typeof DEFAULT_SERVER_SETTINGS = {
+    ...DEFAULT_SERVER_SETTINGS,
+    providerInstances: {
+      [proxyId]: proxy,
+      // An earlier setup with Claude's own sign-in moves over instead of blocking the button.
+      [handsId]: { ...proxy, displayName: "Voice Hands", config: { launchArgs: handsArgs } },
+    },
+  };
+  using _env = installFakeEnvironment([], {
+    acceptCommands: true,
+    capabilities: { freshContext: true },
+    settings: { providerInstances: settings.providerInstances },
+  });
+  using _update = answerRpc(
+    WS_METHODS.serverUpdateSettings,
+    ({
+      providerInstanceMutation: change,
+    }: {
+      providerInstanceMutation: ProviderInstanceMutation;
+    }) => {
+      if (change.operation !== "upsert") throw new Error("Expected an update of the helper");
+      settings = {
+        ...settings,
+        providerInstances: { ...settings.providerInstances, [change.instanceId]: change.instance },
+      };
+      return Effect.succeed(settings);
+    },
+  );
+  using _config = answerRpc(WS_METHODS.serverGetSettings, () => Effect.succeed(settings));
+  await using _app = await openApp("/settings/voice-mode");
+  await expect.element(page.getByLabelText("Claude sign-in")).toHaveTextContent("Claude Proxy");
+  await page.getByRole("button", { name: "Set up Voice Hands" }).click();
+  await expect.element(page.getByRole("button", { name: "Disconnect Voice Hands" })).toBeVisible();
+  const helper = settings.providerInstances[handsId];
+  expect(helper?.config).toEqual({ binaryPath: "/example/claude-proxy", launchArgs: handsArgs });
+  expect(settings.providerInstances[proxyId]).toEqual(proxy);
+  expect(locked(helper, settings.providerInstances)).toBe(true);
+  expect(locked(helper, { [handsId]: helper! })).toBe(false);
 });
