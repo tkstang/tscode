@@ -383,6 +383,8 @@ export function buildSidebarThreadMenuItems<T extends string = never>(
     start: ReadonlyArray<ContextMenuItem<T>>;
     spaces: ContextMenuItem<T>;
     nesting: ReadonlyArray<ContextMenuItem<T>>;
+    // custom: (tkstang/captain-team)
+    team?: ReadonlyArray<ContextMenuItem<T>>;
     overview: ContextMenuItem<T>;
     hide: ContextMenuItem<T>;
   },
@@ -487,6 +489,7 @@ export function buildSidebarThreadMenuItems<T extends string = never>(
     local ? [local.spaces] : [],
     prepare(groups),
     local?.nesting ?? [],
+    local?.team ?? [],
     prepare(projects),
   ]);
   const sections = {

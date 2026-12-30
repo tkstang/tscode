@@ -9,6 +9,7 @@ import { cn } from "~/lib/utils";
 import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
 import { useQuietThreadShells } from "~/state/entities";
 import { useEnvironmentIdentities } from "~/state/environments";
+import { useHideMates } from "../sidebar/captains/useSidebarTeams";
 import { setNestingEnabled, useThreadNestingStore } from "../sidebar/nesting/threadNestingStore";
 import { compileHiddenRule, type HiddenRule } from "../sidebar/spaces/sidebarSpaces.logic";
 import { setBlockedThreadsShown, useReplyAsksStore } from "../../replyAsks/replyAsksStore";
@@ -30,6 +31,7 @@ export function SidebarSettingsPanel() {
   return (
     <SettingsPageContainer>
       <NeedsYouSection />
+      <CaptainsSection />
       <SidebarCalmSection />
       <LogoColorSection />
       <SidebarIconsSection />
@@ -55,6 +57,27 @@ function NeedsYouSection() {
         <Switch
           checked={shown}
           onCheckedChange={(checked) => setBlockedThreadsShown(checked === true)}
+        />
+      </label>
+    </SettingsSection>
+  );
+}
+
+/** Custom (tkstang/captain-team): also in the sidebar's Filters menu. Only once Switchboard keeps teams. */
+function CaptainsSection() {
+  const hideMates = useHideMates();
+  if (hideMates === null) return null;
+  return (
+    <SettingsSection
+      id="sidebar-captains"
+      title="Captains"
+      description="Leave the threads on a captain's team, and those under them, out of the sidebar's lists. What they need shows on the captain's row in Needs you. Search still finds them, and the open thread always lists. Also in the sidebar's Filters menu."
+    >
+      <label className="flex items-center justify-between gap-3 p-3 text-sm">
+        Hide captains’ mates
+        <Switch
+          checked={hideMates.hidden}
+          onCheckedChange={(checked) => hideMates.setHidden(checked === true)}
         />
       </label>
     </SettingsSection>

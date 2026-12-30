@@ -16,6 +16,7 @@ import { startReplyAskReads } from "./replyAsks/replyAsksReader";
 import { startGoneThreadChecks } from "./needsYou/goneThreads";
 import { voiceModeRunning } from "./components/voiceMode/voiceModeController";
 import { startOpenQuestionReads } from "./needsYou/openQuestions";
+import { startCaptainTeamReads } from "./needsYou/captainTeams";
 import { appAtomRegistry } from "./rpc/atomRegistry";
 
 import { ElectronBrowserHost } from "./browser/ElectronBrowserHost";
@@ -40,6 +41,8 @@ function AppNotifications({ router }: { readonly router: AppRouter }) {
       // custom: tkstang/needs-you-panel
       startOpenQuestionReads(voiceModeRunning),
       startGoneThreadChecks(appAtomRegistry),
+      // custom: tkstang/captain-team
+      startCaptainTeamReads(),
       startHostFreezeToasts(m),
       startLegacyThreadMigrationToast(m),
       startPermissionUpdateNotices(router, m),

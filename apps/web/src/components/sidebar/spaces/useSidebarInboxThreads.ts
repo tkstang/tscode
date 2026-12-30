@@ -44,6 +44,8 @@ export function useSidebarInboxThreads(input: {
   readonly spaceReveal: Pick<SpaceRouteReveal, "includes">;
   /** The project's display name as the sidebar shows it, which project rules test. */
   readonly projectNamesOf: (thread: EnvironmentThreadShell) => ReadonlyArray<string>;
+  /** Custom (tkstang/captain-team): captains' mates to leave out, also those that need the user. */
+  readonly matesToHide: (filteredKeys: ReadonlySet<string>) => ReadonlySet<string>;
 }) {
   const automationsSpaceEnabled = useSidebarSpacesStore((state) => state.automationsSpaceEnabled);
   // custom: a Space window's sidebar lists its fixed Space (tkstang/space-window)
@@ -60,17 +62,23 @@ export function useSidebarInboxThreads(input: {
   const listed = rows.filter((row) => !row.archived);
   const identity = (row: SidebarFilterThread) => row;
   // What the filters alone leave out of every Space, for the status strip and the Space badges.
-  const filteredKeys = resolveSpacelessFilteredKeys(rows, toggles);
+  const keysBesideMates = resolveSpacelessFilteredKeys(rows, toggles);
+  const hiddenMates = input.matesToHide(keysBesideMates);
+  const withMates = (keys: ReadonlySet<string>) =>
+    hiddenMates.size === 0 ? keys : new Set([...keys, ...hiddenMates]);
+  const filteredKeys = withMates(keysBesideMates);
   // The same for threads the Inbox lists as idle, though a guess says that they wait.
   const filteredIdleKeys = resolveSpacelessFilteredKeys(
     rows.map((row) => ({ ...row, needsUser: false })),
     toggles,
   );
-  const filteredInSpace = resolveHiddenInboxKeys(rows, {
+  const filteredHere = resolveHiddenInboxKeys(rows, {
     options,
     routeThreadKey: input.routeThreadKey,
     describe: identity,
   });
+  // The Automations Space lists all of them, whatever the filters say.
+  const filteredInSpace = options.automationsOnly ? filteredHere : withMates(filteredHere);
   const filtered = input.isSearching ? new Set<string>() : filteredInSpace;
   const { includes } = input.spaceReveal;
   // Rows a held Space leaves out, the open thread included: it lists on its own, outside folders.
@@ -87,6 +95,9 @@ export function useSidebarInboxThreads(input: {
   const foldersFiltered = !options.automationsOnly && !showHiddenProjects;
   const result = {
     filteredKeys,
+    /** Without the mates, for a search and for lists they already left. */
+    keysBesideMates,
+    hiddenMates,
     filteredIdleKeys,
     /** What the filters leave out of the held Space, search aside: rows from other Spaces too. */
     filteredInSpace,

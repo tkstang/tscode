@@ -1,6 +1,7 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 // Custom (tkstang/captains-list): the sidebar's list of captains, each with its latest reply and
-// the threads that reply links to. See fork/features/captains-list.md.
+// the threads that reply links to, or its team (tkstang/captain-team). See the maintainer page
+// captains-list.md.
 import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
@@ -9,11 +10,12 @@ import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useGT } from "gt-react";
 import { ChevronDownIcon } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { cn } from "~/lib/utils";
 import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
+import { useCaptainTeams } from "~/needsYou/captainTeams";
 import { useEnvironmentScope } from "~/state/session";
 import { threadEnvironment } from "~/state/threads";
 import { textDirection } from "~/textDirection";
@@ -22,7 +24,12 @@ import { useUiStateStore } from "~/uiStateStore";
 import { EnvironmentMachineIcon } from "../../EnvironmentMachineIcon";
 import { useLatestThreadReply } from "../../home/latestThreadReply";
 import { reportThreads } from "@tscode/shared/mobile-spaces/captainReport";
-import { resolveThreadLastVisitedAt, UNREAD_TITLE_CLASS_NAME } from "../../Sidebar.logic";
+import { type CaptainTeam, teamSections } from "@tscode/shared/mobile-spaces/captainTeams.logic";
+import {
+  NEEDS_INPUT_INDIGO,
+  resolveThreadLastVisitedAt,
+  UNREAD_TITLE_CLASS_NAME,
+} from "../../Sidebar.logic";
 import { InlineButton } from "../../ui/button";
 import { SharedTooltipTrigger } from "../../ui/shared-tooltip";
 import { resolveSidebarRowWait } from "../answer/sidebarAnswer.logic";
@@ -36,6 +43,8 @@ import { useSidebarSpacesStore } from "../spaces/sidebarSpacesStore";
 import { NEUTRAL_SPACE_COLOR } from "../spaces/spaceDots.logic";
 import { captainName, replyPreview } from "./captains.logic";
 import { HatIcon } from "./CaptainsHat";
+import { TeamThreads } from "./TeamThreads";
+import type { useSidebarTeams } from "./useSidebarTeams";
 
 interface SharedProps {
   /** Every loaded thread, for the links in a reply. */
@@ -43,6 +52,9 @@ interface SharedProps {
   /** Those that wait on the user in any Space, as in Needs you. */
   readonly waitingThreads: ReadonlyArray<EnvironmentThreadShell>;
   readonly context: CompactRowContext;
+  /** Custom (tkstang/captain-team): the teams Switchboard keeps, and every thread that waits or works. */
+  readonly teams: Pick<ReturnType<typeof useSidebarTeams>, "teams" | "places">;
+  readonly teamThreads: Pick<Parameters<typeof teamSections>[0], "waiting" | "working">;
 }
 
 const keyOf = (thread: Pick<EnvironmentThreadShell, "environmentId" | "id">) =>
@@ -64,6 +76,7 @@ export function SidebarCaptains({
   // A temporary Space only shows threads that stay in their own, so it never colors a hat.
   const ownSpaces = spaces.filter((space) => !space.temporary);
   const memberships = resolveSpaceMemberships(spaces, scopeGroups);
+  const staleSince = useCaptainTeams((state) => state.staleSince);
 
   if (captains.length === 0) {
     return (
@@ -72,7 +85,7 @@ export function SidebarCaptains({
       </p>
     );
   }
-  return (
+  const list = (
     <ul
       aria-label="Captains"
       data-custom="sidebar-captains"
@@ -82,18 +95,90 @@ export function SidebarCaptains({
         const key = keyOf(captain);
         const space = ownSpaces[memberships.findIndex((includes) => includes(captain))];
         const expanded = toggled.get(key) === true;
-        return (
-          <Captain
-            key={key}
-            {...shared}
-            thread={captain}
-            color={space?.color ?? NEUTRAL_SPACE_COLOR}
-            expanded={expanded}
-            onToggle={() => setToggled((current) => new Map(current).set(key, !expanded))}
-          />
+        const team = shared.teams.teams.find((candidate) => candidate.captain === key);
+        const props = {
+          ...shared,
+          thread: captain,
+          color: space?.color ?? NEUTRAL_SPACE_COLOR,
+          expanded,
+          onToggle: () => setToggled((current) => new Map(current).set(key, !expanded)),
+        };
+        return team ? (
+          <TeamCaptain key={key} {...props} team={team} />
+        ) : (
+          <ReportingCaptain key={key} {...props} />
         );
       })}
     </ul>
+  );
+  if (staleSince === null) return list;
+  return (
+    <>
+      <p role="status" className="px-2 pt-1.5 text-xs text-sidebar-muted-foreground">
+        Switchboard isn’t answering. Teams from{" "}
+        <ReportTime
+          at={new Date(staleSince).toISOString()}
+          format={shared.context.actions.timestampFormat}
+        />
+      </p>
+      {list}
+    </>
+  );
+}
+
+interface CaptainProps extends SharedProps {
+  readonly thread: EnvironmentThreadShell;
+  readonly color: string;
+  readonly expanded: boolean;
+  readonly onToggle: () => void;
+}
+
+/** Without a team: its latest reply, and the threads that links to. */
+function ReportingCaptain(props: CaptainProps) {
+  const { thread } = props;
+  const { query, reply } = useLatestThreadReply(scopeThreadRef(thread.environmentId, thread.id));
+  const preview = reply
+    ? replyPreview(reply.text)
+    : query.error
+      ? "Couldn’t load the latest reply."
+      : query.isPending
+        ? "Loading…"
+        : "No finished reply yet.";
+  return (
+    <Captain {...props} summary={preview} summaryLabel="Threads in the latest report of">
+      {reply ? (
+        <>
+          <p className="ps-9 pt-1 text-xs text-sidebar-muted-foreground">
+            Latest report:{" "}
+            <ReportTime at={reply.at} format={props.context.actions.timestampFormat} />
+          </p>
+          <LinkedThreads
+            {...props}
+            captainKey={keyOf(thread)}
+            environmentId={thread.environmentId}
+            report={reply.text}
+          />
+        </>
+      ) : query.error ? (
+        <div className="ps-9 pt-1 text-xs">
+          <InlineButton onClick={query.refresh}>Retry</InlineButton>
+        </div>
+      ) : null}
+    </Captain>
+  );
+}
+
+function TeamCaptain({ team, ...props }: CaptainProps & { readonly team: CaptainTeam }) {
+  const sections = teamSections({ ...props.teamThreads, team, places: props.teams.places });
+  return (
+    <Captain
+      {...props}
+      summary={team.mates.length === 1 ? "1 mate" : `${team.mates.length} mates`}
+      summaryLabel="The team of"
+      waitingCount={sections.waitingCount}
+    >
+      <TeamThreads sections={sections} threads={props.threads} context={props.context} />
+    </Captain>
   );
 }
 
@@ -102,19 +187,24 @@ function Captain({
   color,
   expanded,
   onToggle,
-  ...shared
-}: SharedProps & {
-  readonly thread: EnvironmentThreadShell;
-  readonly color: string;
-  readonly expanded: boolean;
-  readonly onToggle: () => void;
+  context,
+  summary,
+  summaryLabel,
+  waitingCount,
+  children,
+}: CaptainProps & {
+  readonly summary: string;
+  /** What unfolds, before the captain's name. */
+  readonly summaryLabel: string;
+  /** How many threads of its team wait on the user. */
+  readonly waitingCount?: number;
+  /** What unfolding shows. */
+  readonly children: ReactNode;
 }) {
   const gt = useGT();
-  const { context } = shared;
   const { actions, revealRef } = context;
   const threadRef = scopeThreadRef(thread.environmentId, thread.id);
   const threadKey = scopedThreadKey(threadRef);
-  const { query, reply } = useLatestThreadReply(threadRef);
   const localLastVisitedAt = useUiStateStore((state) => state.threadLastVisitedAtById[threadKey]);
   const pendingSync = useAtomValue(
     threadEnvironment.pendingSyncAtom(thread.environmentId),
@@ -136,16 +226,9 @@ function Captain({
   const name = captainName(thread.title);
   const isActive = context.routeRowThreadKey === threadKey;
   const machineLabel = context.environmentLabelById.get(thread.environmentId);
-  const preview = reply
-    ? replyPreview(reply.text)
-    : query.error
-      ? "Couldn’t load the latest reply."
-      : query.isPending
-        ? "Loading…"
-        : "No finished reply yet.";
 
   return (
-    <li className="py-1.5">
+    <li className="@container py-1.5">
       <div
         data-sidebar-row={threadKey}
         // The open thread's row scrolls into view, or counts as seen when it was just clicked.
@@ -172,6 +255,15 @@ function Captain({
             >
               {name}
             </button>
+            {waitingCount ? (
+              <span className={cn("shrink-0 text-xs whitespace-nowrap", NEEDS_INPUT_INDIGO.text)}>
+                {waitingCount}
+                {/* The narrowest sidebar keeps the room for the name. */}
+                <span className="@max-[14rem]:sr-only">
+                  {waitingCount === 1 ? " needs you" : " need you"}
+                </span>
+              </span>
+            ) : null}
             {machineLabel === undefined ? null : (
               <SharedTooltipTrigger
                 render={
@@ -211,9 +303,9 @@ function Captain({
             onClick={onToggle}
             className="mt-0.5 flex w-full cursor-pointer items-start gap-1.5 rounded-sm text-start text-xs text-sidebar-muted-foreground outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           >
-            <span className="sr-only">{`Threads in the latest report of ${name}.`}</span>
+            <span className="sr-only">{`${summaryLabel} ${name}.`}</span>
             <span className="line-clamp-2 min-w-0 flex-1" dir="auto">
-              {preview}
+              {summary}
             </span>
             <ChevronDownIcon
               aria-hidden
@@ -222,23 +314,7 @@ function Captain({
           </button>
         </div>
       </div>
-      {!expanded ? null : reply ? (
-        <>
-          <p className="ps-9 pt-1 text-xs text-sidebar-muted-foreground">
-            Latest report: <ReportTime at={reply.at} format={actions.timestampFormat} />
-          </p>
-          <LinkedThreads
-            {...shared}
-            captainKey={threadKey}
-            environmentId={thread.environmentId}
-            report={reply.text}
-          />
-        </>
-      ) : query.error ? (
-        <div className="ps-9 pt-1 text-xs">
-          <InlineButton onClick={query.refresh}>Retry</InlineButton>
-        </div>
-      ) : null}
+      {expanded ? children : null}
     </li>
   );
 }
@@ -254,14 +330,14 @@ function ReportTime(props: {
 
 /**
  * The threads a report links to: those that wait on the user first, then in its order. Nothing else
- * ties a thread to its captain.
+ * ties a thread to a captain without a team.
  */
 function LinkedThreads({
   captainKey,
   environmentId,
   report,
   ...shared
-}: SharedProps & {
+}: Pick<SharedProps, "threads" | "waitingThreads" | "context"> & {
   readonly captainKey: string;
   readonly environmentId: EnvironmentId;
   readonly report: string;

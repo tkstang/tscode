@@ -1,11 +1,11 @@
 ---
 title: "Captains"
-description: "Keep the threads that coordinate other threads in one list, with their latest report and what it links to."
+description: "Keep the threads that coordinate other threads in one list, with their teams, latest reports and what needs you."
 ---
 
 # Captains
 
-A captain is a thread that coordinates other threads. The hat at the bottom of the sidebar lists all your captains in one place, whichever [Space](spaces.md) or machine they are on, so you can read each one's latest report without hunting for it.
+A captain is a thread that coordinates other threads. The hat at the bottom of the sidebar lists all your captains in one place, whichever [Space](spaces.md) or machine they are on, so you can see which ones need you.
 
 ## Make a thread a captain
 
@@ -23,7 +23,7 @@ The hat sits beside **Home** and appears once you have a captain. Its dot tells 
 
 Point at the hat for the counts, such as "Captains · 1 needs you · 2 need approval". See [What needs you](needs-you.md) for what the kinds of waiting mean.
 
-## See what your captains report
+## See your captains
 
 Click the hat. The thread list is replaced by your captains: those waiting on you first, then the most recently active. Each one shows:
 
@@ -31,13 +31,40 @@ Click the hat. The thread list is replaced by your captains: those waiting on yo
 - its title, without that mark; click it to open the thread
 - an icon for its machine
 - its status mark, which you can click to answer a question or approval, or to mark the thread read
-- the first line or two of its latest finished reply
+- the number of mates on its team, or the first line or two of its latest finished reply if it has no team
 
 ## Open the threads in a report
 
-Click a captain's reply text to unfold it. You see when the latest report is from, and the threads it links to, with those waiting on you first. Click one to open it. The first captain starts unfolded.
+For a captain without a team, click the reply text to unfold it. You see when the latest report is from, and the threads it links to, with those waiting on you first. Click one to open it. The first captain starts unfolded.
 
 Those rows show each thread's status as it is now. Which threads are listed changes only when the captain finishes a new reply. If the reply links to none, it says "No threads in the latest report".
+
+## Give a captain a team
+
+A captain's team is the threads it looks after, its **mates**. A mate stays where it is in your list, with its group, pin and Space. Threads nested under a mate count with it. Teams need Switchboard's address and token in **Settings → TS Code → Home**, and a Switchboard that keeps teams.
+
+- **Add a thread:** hold it over the captain's row until it says **Add to …’s team**, then let go. Or right-click it and choose **Organize → Add to a captain’s team**. Both work for several selected threads.
+- **Take one off:** choose **Organize → Leave …’s team**.
+- **Choose a first mate:** right-click a mate and choose **Organize → Make first mate**. **No longer first mate** undoes it.
+
+A thread is on one team at a time, so adding it to another captain moves it. A captain can't join a team.
+
+Click the number of mates under a captain's name to see its team. Each mate appears once.
+
+- **First mate**, in a row of its own
+- **Needs you**, with what each thread needs and how long it takes
+- **Working**
+- **Quiet**, folded with a count
+
+A nested thread that needs you appears under its mate. Click its name to open it.
+
+In the captain's own thread, the questions of the whole team show [above the message box](needs-you.md#answer-the-questions-above-the-message-box). Your answer goes to the thread that asked.
+
+## Hide the mates in your thread list
+
+Turn on **Hide captains’ mates** in **Filters** or in **Settings → TS Code → Sidebar**. Mates and the threads under them leave the list. When one needs you, its captain shows in **Needs you** with the number of threads that wait, itself included, and the most urgent kind, such as **3 · Approve**.
+
+A mate still lists while you have it open, and when its captain is settled, snoozed, archived, hidden, or on a machine that isn't loaded or that you filtered out. Search finds every mate. The switch is saved on this device.
 
 ## Go back to your threads
 
@@ -51,8 +78,9 @@ The list comes back where you had scrolled to. You can also click a Space's dot 
 
 ## Good to know
 
-- Only links in the latest finished reply count. A thread the captain started but didn't link won't be listed under it.
+- For a captain without a team, only links in the latest finished reply count. A thread the captain started but didn't link won't be listed under it.
 - Settled and archived captains, and those your **Filters** hide, are left out. Snoozed ones are listed, but their questions don't count on the hat.
+- When Switchboard can't be reached, the last teams stay and Captains says when they are from.
 - The line with totals for every Space is hidden while Captains is open.
 - During a [voice](voice.md) session, Esc ends the session instead of leaving Captains.
 - A Space opened in its own window has no hat, and reloading the app goes back to the thread list.

@@ -6,6 +6,7 @@ import { setBlockedThreadsShown, useReplyAsksStore } from "~/replyAsks/replyAsks
 import { Popover, PopoverPopup, PopoverTrigger } from "../../ui/popover";
 import { SidebarEnvironmentFilter } from "../SidebarEnvironmentFilter";
 import { Checkbox } from "../../ui/checkbox";
+import { useHideMates } from "../captains/useSidebarTeams";
 import type { useInbox } from "./useInbox";
 
 export function InboxFilters({
@@ -19,6 +20,8 @@ export function InboxFilters({
   machines: Omit<ComponentProps<typeof SidebarEnvironmentFilter>, "label" | "selectedCount">;
 }) {
   const shown = useReplyAsksStore((state) => state.shown);
+  // custom: (tkstang/captain-team)
+  const hideMates = useHideMates();
   const selected = machines.environments.filter(
     (env) => !machines.excludedEnvironmentIds.has(env.environmentId),
   );
@@ -56,6 +59,15 @@ export function InboxFilters({
             />
             Show blocked in Needs you
           </label>
+          {hideMates ? (
+            <label className="flex cursor-pointer items-center gap-2">
+              <Checkbox
+                checked={hideMates.hidden}
+                onCheckedChange={(value) => hideMates.setHidden(value === true)}
+              />
+              Hide captains’ mates
+            </label>
+          ) : null}
           {shown ? (
             <label className="flex cursor-pointer items-center gap-2">
               <Checkbox

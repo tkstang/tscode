@@ -1,0 +1,342 @@
+// Custom (tkstang/captain-team): Switchboard's teams and how they appear in the lists.
+// See the maintainer page captains-list.md.
+import type { EnvironmentThreadShell, ThreadNeed } from "@t3tools/client-runtime/state/models";
+import { isThreadAwaitingUser } from "@t3tools/client-runtime/state/thread-list";
+import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
+import { resolveThreadRequest } from "@t3tools/client-runtime/state/thread-status";
+
+import { threadRoots } from "../threadRoots.ts";
+import { CAPTAIN_TITLE } from "./captains.logic.ts";
+import { quickestNeedsFirst } from "./inboxSections.ts";
+import { needUrgency } from "./replyNeeds.logic.ts";
+
+/** Threads go by their scoped key everywhere here, as in the lists. */
+export interface CaptainTeam {
+  readonly captain: string;
+  readonly firstMate: string | null;
+  /** With the first mate. */
+  readonly mates: readonly string[];
+}
+
+const PREFIX = "t3code";
+
+/** Switchboard's name for a thread, from its scoped key. */
+export function switchboardKey(key: string): string {
+  const at = key.indexOf(":");
+  return [PREFIX, key.slice(0, at), key.slice(at + 1)].map(encodeURIComponent).join("/");
+}
+
+function readKey(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const [prefix, environmentId, threadId, ...rest] = value.split("/");
+  if (prefix !== PREFIX || !environmentId || !threadId || rest.length > 0) return null;
+  try {
+    return `${decodeURIComponent(environmentId)}:${decodeURIComponent(threadId)}`;
+  } catch {
+    return null;
+  }
+}
+
+type Fields = Readonly<Record<string, unknown>>;
+const fields = (value: unknown): Fields | null =>
+  typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Fields) : null;
+const list = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : []);
+/** Switchboard's teams, checked field by field, or null when it isn't a version 1 answer. */
+export function parseCaptainTeams(body: unknown): readonly CaptainTeam[] | null {
+  const answer = fields(body);
+  if (answer?.v !== 1 || !Array.isArray(answer.teams)) return null;
+  const taken = new Set<string>();
+  return answer.teams.flatMap((value): CaptainTeam[] => {
+    const team = fields(value);
+    const captain = readKey(team?.captain);
+    if (!team || !captain) return [];
+    const mates = list(team.mates).flatMap((mate) => {
+      const key = readKey(fields(mate)?.key);
+      // A thread is on one team at most.
+      if (key === null || key === captain || taken.has(key)) return [];
+      taken.add(key);
+      return [key];
+    });
+    if (mates.length === 0) return [];
+    const firstMate = readKey(team.firstMate);
+    return [
+      {
+        captain,
+        firstMate: firstMate !== null && mates.includes(firstMate) ? firstMate : null,
+        mates,
+      },
+    ];
+  });
+}
+
+/** What the user can change: a thread's team, or a captain's first mate. */
+export type TeamChange =
+  | { readonly thread: string; readonly captain: string | null }
+  | { readonly captain: string; readonly firstMate: string | null };
+
+export const teamChangeBody = (change: TeamChange) => {
+  const captain = change.captain === null ? null : switchboardKey(change.captain);
+  if ("thread" in change) return { v: 1, thread: switchboardKey(change.thread), captain };
+  const { firstMate } = change;
+  return { v: 1, captain, firstMate: firstMate === null ? null : switchboardKey(firstMate) };
+};
+
+/** The teams as Switchboard will list them after the change. */
+export function withTeamChange(
+  teams: readonly CaptainTeam[],
+  change: TeamChange,
+): readonly CaptainTeam[] {
+  if (!("thread" in change) && change.firstMate === null)
+    return teams.map((team) =>
+      team.captain === change.captain ? { ...team, firstMate: null } : team,
+    );
+  const thread = "thread" in change ? change.thread : change.firstMate!;
+  const { captain } = change;
+  const join = (team: CaptainTeam): CaptainTeam => ({
+    ...team,
+    mates: team.mates.includes(thread) ? team.mates : [...team.mates, thread],
+    firstMate: "firstMate" in change ? thread : team.firstMate,
+  });
+  const next = teams.flatMap((team) => {
+    if (team.captain === captain) return [join(team)];
+    if (!team.mates.includes(thread)) return [team];
+    const mates = team.mates.filter((mate) => mate !== thread);
+    const firstMate = team.firstMate === thread ? null : team.firstMate;
+    return mates.length === 0 ? [] : [{ ...team, mates, firstMate }];
+  });
+  return captain === null || teams.some((team) => team.captain === captain)
+    ? next
+    : [...next, join({ captain, firstMate: null, mates: [] })];
+}
+
+export const teamOfMate = (teams: readonly CaptainTeam[], key: string) =>
+  teams.find((team) => team.mates.includes(key));
+
+export interface TeamPlace {
+  readonly captain: string;
+  /** The mate itself, or the one it is nested under. */
+  readonly mate: string;
+}
+
+/**
+ * The team each thread counts with: its own, or that of the nearest mate above it. The way up ends
+ * at a captain, whose own threads are nobody's mates. `parentOf` can lead in a circle.
+ */
+export function teamPlaces(
+  teams: readonly CaptainTeam[],
+  keys: Iterable<string>,
+  parentOf: (key: string) => string | null | undefined,
+  isCaptain: (key: string) => boolean,
+) {
+  const captainOf = new Map(
+    teams.flatMap(({ captain, mates }) => mates.map((mate) => [mate, captain] as const)),
+  );
+  const captains = new Set(teams.map(({ captain }) => captain));
+  const places = new Map<string, TeamPlace>();
+  if (teams.length === 0) return { places, unknown: new Set<string>() };
+  const { roots, unknown } = threadRoots(
+    keys,
+    (key) => (captainOf.has(key) || captains.has(key) || isCaptain(key) ? key : undefined),
+    parentOf,
+  );
+  for (const [key, mate] of roots) {
+    const captain = captainOf.get(mate);
+    if (captain !== undefined) places.set(key, { captain, mate });
+  }
+  return { places, unknown };
+}
+
+export interface TeamRow {
+  readonly key: string;
+  /** The mate and any threads under it that need the user. */
+  readonly waiting: readonly EnvironmentThreadShell[];
+}
+
+export interface TeamSections {
+  readonly firstMate: TeamRow | null;
+  readonly needs: readonly TeamRow[];
+  readonly working: readonly TeamRow[];
+  readonly quiet: readonly TeamRow[];
+  /** Threads that wait on the user, the first mate's included. */
+  readonly waitingCount: number;
+}
+
+type Shell = EnvironmentThreadShell;
+const keyOf = (thread: Pick<Shell, "environmentId" | "id">) =>
+  `${thread.environmentId}:${thread.id}`;
+
+/** Each mate lists once, with the first mate always in its own row. */
+export function teamSections(input: {
+  readonly team: CaptainTeam;
+  readonly places: ReadonlyMap<string, TeamPlace>;
+  /** Every thread that waits on the user, or works, whatever the filters leave out. */
+  readonly waiting: readonly Shell[];
+  readonly working: readonly Shell[];
+}): TeamSections {
+  const { team, places } = input;
+  const rowOf = (key: string) => {
+    const place = places.get(key);
+    return place?.captain === team.captain ? place.mate : team.mates.includes(key) ? key : null;
+  };
+  const waiting = quickestNeedsFirst(
+    input.waiting.filter((thread) => rowOf(keyOf(thread)) !== null),
+  );
+  const byMate = new Map<string, Shell[]>();
+  for (const thread of waiting) {
+    const key = keyOf(thread);
+    const mate = rowOf(key)!;
+    const group = byMate.get(mate);
+    if (!group) byMate.set(mate, [thread]);
+    else if (key === mate) group.unshift(thread);
+    else group.push(thread);
+  }
+  const row = (key: string): TeamRow => ({ key, waiting: byMate.get(key) ?? [] });
+  const working = new Set(input.working.map((thread) => rowOf(keyOf(thread))));
+  const rest = team.mates.filter((key) => key !== team.firstMate && !byMate.has(key)).map(row);
+  return {
+    firstMate: team.firstMate === null ? null : row(team.firstMate),
+    needs: [...byMate.keys()].filter((key) => key !== team.firstMate).map(row),
+    working: rest.filter(({ key }) => working.has(key)),
+    quiet: rest.filter(({ key }) => !working.has(key)),
+    waitingCount: waiting.length,
+  };
+}
+
+/**
+ * What "Hide captains' mates" leaves out: threads on the team of a captain that the lists show, so
+ * that nothing they need goes missing. Never the open thread.
+ */
+export function hiddenMates(input: {
+  readonly threads: readonly Shell[];
+  readonly places: ReadonlyMap<string, TeamPlace>;
+  /** Left out by the other filters. */
+  readonly filteredKeys: ReadonlySet<string>;
+  /** Machines the open list leaves out, or another count that shows beside it. */
+  readonly excludedEnvironmentIds: ReadonlySet<string>;
+  readonly openKey: string | null;
+  readonly now: string;
+}): ReadonlySet<string> {
+  const { places, now } = input;
+  const captains = new Set(
+    input.threads
+      .filter(
+        (thread) =>
+          CAPTAIN_TITLE.test(thread.title) &&
+          thread.archivedAt === null &&
+          thread.settledOverride !== "settled" &&
+          !effectiveSnoozed(thread, { now }) &&
+          !input.excludedEnvironmentIds.has(thread.environmentId) &&
+          !input.filteredKeys.has(keyOf(thread)),
+      )
+      .map(keyOf),
+  );
+  return new Set(
+    input.threads.flatMap((thread) => {
+      const key = keyOf(thread);
+      const captain = places.get(key)?.captain;
+      return captain !== undefined &&
+        captains.has(captain) &&
+        !input.excludedEnvironmentIds.has(thread.environmentId) &&
+        key !== input.openKey &&
+        !CAPTAIN_TITLE.test(thread.title)
+        ? [key]
+        : [];
+    }),
+  );
+}
+
+type MateNeeds = NonNullable<Shell["mateNeeds"]>;
+
+const REQUEST_KINDS = {
+  approval: "approve",
+  input: "decide",
+  request: "review",
+  action: "do",
+} as const;
+
+/** A card, an approval or a guest's message. What a reply or an open question asks is `replyNeeds`. */
+function cardOf(thread: Shell) {
+  const request = resolveThreadRequest(thread);
+  return request === "action" && thread.replyAsks ? null : request;
+}
+
+function needsOf(thread: Shell): readonly ThreadNeed[] {
+  const card = cardOf(thread);
+  return [
+    ...(card ? [{ kinds: [REQUEST_KINDS[card]], time: null, noRush: false, what: "" }] : []),
+    ...(thread.replyNeeds ?? []),
+  ];
+}
+
+function mateNeeds(mates: readonly Shell[], captain: Shell): MateNeeds {
+  // A guess from a reply's wording is no request, on the captain either.
+  const requests = mates.filter((mate) => mate.openQuestions || cardOf(mate));
+  return {
+    count: mates.length + (isThreadAwaitingUser(captain) ? 1 : 0),
+    needs: mates.flatMap(needsOf).sort((a, b) => needUrgency(a) - needUrgency(b)),
+    ...(requests.length === 0
+      ? {}
+      : {
+          asked: {
+            since: requests.map((mate) => mate.openQuestions?.since ?? mate.updatedAt).sort()[0]!,
+            version: requests
+              .map((mate) => `${keyOf(mate)}@${mate.openQuestions?.version ?? ""}`)
+              .join(),
+          },
+        }),
+  };
+}
+
+const marked = new WeakMap<Shell, { readonly said: string; readonly thread: Shell }>();
+
+/** The captain as one that waits on the user for its hidden mates too. */
+export function withMateNeeds(captain: Shell, mates: MateNeeds | undefined): Shell {
+  if (mates === undefined) return captain;
+  const said = JSON.stringify(mates);
+  const known = marked.get(captain);
+  // One copy per shell, so memoized rows and sorted lists keep their identity.
+  if (known?.said === said) return known.thread;
+  const { replyAsksInPlace, replyNeeds, ...shell } = captain;
+  const needs = [...(replyAsksInPlace ? [] : (replyNeeds ?? [])), ...mates.needs].sort(
+    (a, b) => needUrgency(a) - needUrgency(b),
+  );
+  const openQuestions = captain.openQuestions ?? mates.asked;
+  const thread: Shell = {
+    ...shell,
+    // A card of its own stays a request, which the mark for a reply would turn into Blocked.
+    ...(cardOf(captain) ? {} : { replyAsks: true }),
+    ...(needs.length === 0 ? {} : { replyNeeds: needs }),
+    ...(openQuestions === undefined ? {} : { openQuestions }),
+    mateNeeds: mates,
+  };
+  marked.set(captain, { said, thread });
+  return thread;
+}
+
+/** The threads, with what the hidden mates need on their captains. */
+export function countOnCaptains(
+  threads: readonly Shell[],
+  hidden: ReadonlySet<string>,
+  places: ReadonlyMap<string, TeamPlace>,
+  now: string,
+): readonly Shell[] {
+  if (hidden.size === 0) return threads;
+  const waiting = new Map<string, Shell[]>();
+  for (const thread of threads) {
+    const key = keyOf(thread);
+    if (
+      !hidden.has(key) ||
+      !isThreadAwaitingUser(thread) ||
+      effectiveSnoozed(thread, { now }) ||
+      (thread.settledOverride === "settled" && thread.openQuestions === undefined)
+    )
+      continue;
+    const { captain } = places.get(key)!;
+    waiting.set(captain, [...(waiting.get(captain) ?? []), thread]);
+  }
+  if (waiting.size === 0) return threads;
+  return threads.map((thread) => {
+    const mates = waiting.get(keyOf(thread));
+    return mates ? withMateNeeds(thread, mateNeeds(mates, thread)) : thread;
+  });
+}

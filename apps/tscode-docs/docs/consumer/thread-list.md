@@ -85,6 +85,8 @@ This is saved on this device, and [your other Macs can share it](spaces.md#share
 
 To see hidden threads again, turn on **Show hidden projects** or **Show hidden threads** in **Filters**. They come back dimmed. A dot on the button means a filter isn't at its default. Use **Unhide thread** or **Unhide project** to undo a hide for good.
 
+With a Switchboard that keeps captains' teams, **Filters** also has [**Hide captains’ mates**](captains.md#hide-the-mates-in-your-thread-list).
+
 ## Snooze to the same time again
 
 After you snooze a thread with **Custom…**, every snooze menu also offers **Last**, with that day and time, until it has passed. In **Custom…**, a date you pick starts at 8:00 AM. A time you typed yourself stays when you change the date.

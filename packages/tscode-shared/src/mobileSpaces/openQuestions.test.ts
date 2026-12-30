@@ -500,6 +500,52 @@ it("routes each listed question once to the asking thread as its open questions 
   expect(updated.main.map(({ question }) => question.id)).toEqual(["own", "again", "map"]);
 });
 
+it("shows a team's questions once on its captain, after the listed ones, also when nested there", () => {
+  const ask = (id: string, more: object = {}) => raw(id, { threadId: id, ...more });
+  const { byThread } = groupQuestions(
+    {
+      byThread: new Map(),
+      allByThread: new Map(),
+      list: {
+        questions: read(
+          ask("nested"),
+          ask("mate"),
+          ask("under", { time: "under a minute" }),
+          ask("listed"),
+          ask("theirs"),
+        ),
+        truncated: false,
+      },
+    },
+    () => false,
+    0,
+  );
+  const report = readListedNeeds(
+    "Needs you: Do · 1-5 minutes\n[Listed](t3-thread://v2/env/listed) please",
+    { environmentId: EnvironmentId.make("env"), threadId: ThreadId.make("capt") },
+  );
+  const team = (captain: string, ...mates: string[]) => ({
+    captain,
+    firstMate: null,
+    mates,
+  });
+  const parents: Record<string, string> = {
+    "env:nested": "env:capt",
+    "env:mate": "env:capt",
+    "env:under": "env:mate",
+    "env:theirs": "env:mate",
+  };
+  const panel = (leadKey: string) =>
+    leadQuestions(leadKey, byThread, report, new Map(), (key) => parents[key] ?? null, [
+      team("env:capt", "env:mate", "env:listed"),
+      team("env:other", "env:theirs"),
+    ]);
+  const { listed, under } = panel("env:capt");
+  expect(listed.map(({ key }) => key)).toEqual(["env:listed", "env:under", "env:mate"]);
+  // What isn't on the team keeps its fold.
+  expect(under.map(({ key }) => key)).toEqual(["env:nested", "env:theirs"]);
+});
+
 it("sends other threads while a machine is stalled and never repeats a pending pick", async () => {
   const slow = { environmentId: EnvironmentId.make("env"), threadId: ThreadId.make("slow") };
   const fast = { environmentId: EnvironmentId.make("mac"), threadId: ThreadId.make("fast") };

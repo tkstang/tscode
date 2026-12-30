@@ -1,12 +1,12 @@
 ---
 title: "Captains"
-description: "The hat in the footer that lists coordinating threads with their reports."
+description: "The hat in the footer that lists coordinating threads, with their teams and reports."
 ---
 
 # Captains
 
 It builds on Spaces, space dots, sidebar calm, sidebar answer and Home's Overview. Edits in upstream
-files are marked `custom: … (tkstang/captains-list)`. A hat in the sidebar's footer lists the
+files are marked `custom: … (tkstang/captains-list)`, and those for teams `(tkstang/captain-team)`. A hat in the sidebar's footer lists the
 threads that coordinate other threads. The phone lists them under **More**. Decisions live in the `t3-home-design`
 Meta.
 
@@ -38,25 +38,60 @@ them, and they stay in their usual places in the list (dec_j6h7p3nvhi7g).
   activity. Settled and archived ones, those the Filters hide, and machines unticked in the
   environment filter are left out. Snoozed ones are listed, but their questions don't count.
 - **Each captain** has its Space's color on the hat, its title without that mark, its machine, its
-  status mark and the first line or two of its latest finished reply, without headings, tables and
-  code. The title opens the thread. The mark answers in place or marks read, as in the list.
+  status mark and a count of its mates. Without a team it shows the first line or two of its latest finished reply instead. The title opens the thread. The mark answers in place or marks read, as in the list.
 - **Expanding one** shows when its latest report is from and lists the threads that report links to, as
-  one-line rows: those that wait on the user first, then in the report's order. The rows' marks and
+  one-line rows, unless the captain has a [team](#teams): those that wait on the user first, then in the report's order. The rows' marks and
   that order are live, but which threads list changes only with a new report, so its time shows. The first captain
   starts expanded. A reply without links says "No threads in the latest report". Nothing else is used
-  to guess which threads belong to a captain.
+  to guess which threads belong to a captain without a team.
 - **The status line with the totals of every Space hides in this view,** where it read as a wrong count
   of the list below it. Thomas found both confusing and chose these changes on 2026-12-24
   (dec_eitxcqyrscqi in `tscode`).
-- **Keep it small.** T3 is working on its own coordinator, so Captains gets small, reversible changes only,
-  and no state of its own about who works for whom (dec_tj3hjob67ubh in `tscode`).
+- **Keep it small.** T3 is working on its own coordinator, so Captains gets small, reversible changes only
+  (dec_tj3hjob67ubh in `tscode`). Its rule against any state about who works for whom gave way to teams, which
+  Switchboard keeps.
 
 Agent calls, not decided by Thomas: a captain's link to itself is left out; a linked thread that is
 archived or not loaded shows as a plain link; these rows have no Rename, drag or multi-select, as
 search results don't; a temporary Space never colors a hat.
 
+## Teams
+
+A captain can have a team of **mates**, one of them its **first mate** (dec_qnm3ri2c6tvm, dec_3wdiudckchjh,
+dec_fhdwssh2lnvk). Thomas wanted a link that is not nesting: a mate keeps its group, pin, Space and nested threads.
+Switchboard keeps the teams beside the [open questions](needs-you-panel.md), so agents, the
+Macs and the phone read one copy. A team gives no permission to act.
+
+- **A thread is on one team at most.** Threads nested under a mate count with it at any depth, by the
+  [parent the list uses](thread-nesting.md), and the nearest mate wins. The way up ends at a captain, which can't join a team.
+- **Organize → Add to a captain's team** lists the open captains, also for a selection. **Leave …'s team**, **Make first
+  mate** and **No longer first mate** are beside it.
+- **Holding a drag over a captain's row adds to its team** and no longer nests, also for a selection and for pinned threads, with
+  Undo. Nests made earlier under a captain stay. **Nest under…** can still make one.
+- **A change shows at once.** If Switchboard doesn't take it, the old team comes back and a toast says so.
+- **In the Captains view** the mate count unfolds to First mate, Needs you, Working and Quiet. Quiet starts folded with a count.
+  A mate has one row, in the first section that fits. A nested thread that waits on the user shows by name under its mate.
+- **The captain's own thread asks the whole team's questions** in the [panel](needs-you-panel.md), open.
+- **Hide captains' mates**, off by default and per device, is in the Filters menu, the Inbox's filters and Settings › TS Code ›
+  Sidebar. Mates and what is under them leave the lists and counts, even when they wait on the user. Their captain then lists in
+  Needs you with the most urgent kind and the number of waiting threads, its own wait included. A card or approval of its own stays a request. It is the one filter that hides a waiting thread
+  ([sidebar-attention.md](sidebar-attention.md)), so a mate stays listed when its captain isn't loaded or is settled, archived,
+  snoozed, filtered out, or on a machine that the list, the Inbox or the hat leaves out. The open thread always lists, and search finds every mate.
+- **When Switchboard stops answering,** the last teams stay, with their time in the Captains view. Until an address has listed its
+  teams once, none of this shows and everything works as without teams.
+
+Agent calls, not decided by Thomas: hiding ignores Spaces and the project filter, so a mate also leaves a Space that its captain isn't in, whose
+dot and the hat then show the need; pinned mates and superpins leave too; a Space's own window hides none, since it has no hat; the
+Automations Space lists them; Home and voice ignore the switch; settled and unloaded mates count as Quiet; a team's questions
+follow the listed ones, the quickest first.
+
 ## How it works
 
+- `captainTeams.ts` in `needsYou/` reads `GET <endpoint>/reader/captains` with the address and token of the open questions, at most every 15 seconds while a window
+  shows. Its own changes lie over the last list until each is answered. A read from before a change is read again.
+- `teamPlaces` decides whose team a thread counts with, for the lists and the panel alike. `hiddenMates` and `countOnCaptains` must see the same
+  threads: whatever the first leaves out, the second has to put on a captain, or a request goes missing.
+- The sidebar marks the captain's shell with `mateNeeds`. Its row reads its own live shell, so `SidebarThreadRow.tsx` puts them on again.
 - `sidebarViewStore.ts` holds the active view and where the lists were scrolled. The hat, the
   Space bar and `Sidebar.tsx` read it separately. The footer gets the hat as an element made from
   two counts, so it renders again only when a count changes.
@@ -72,6 +107,10 @@ search results don't; a temporary Space never colors a hat.
 
 ## Known gaps
 
+- The Automations Space lists automation mates while they are hidden elsewhere, but its dot and the Inbox don't count them there: their captain does.
+- A thread started under a mate lists until its launch link is read.
+- After a reload with Switchboard away there are no teams, so hidden mates list again.
+- A drop from a superpin's own card, in the Inbox or among Metas can't add to a team. The menu can.
 - On the phone, open a linked thread to answer it. Its status in the report is read-only.
 - While voice mode runs, Escape ends the voice session instead of closing Captains
   ([one-build.md](one-build.md)).
@@ -79,7 +118,7 @@ search results don't; a temporary Space never colors a hat.
 ## Updating T3
 
 Upstream files it edits: `Sidebar.tsx`,
-`SidebarChrome.tsx` (the footer's hat) and `SidebarThreadRow.tsx` (the read toggle moved to
+`SidebarChrome.tsx` (the footer's hat), `threadActionMenu.logic.ts`, `AppRoot.tsx`, `models.ts` in client-runtime and `SidebarThreadRow.tsx` (the read toggle moved to
 `calm/rowRead.ts`, which captains share).
 
 Checks after a T3 update:
@@ -87,6 +126,7 @@ Checks after a T3 update:
 - At the narrowest sidebar, every footer button shows whole, also beside an update. The hat narrows
   the row's buttons for that. Undo with an update beside it still has no room
   there, as before the hat; its shortcut works.
+- Run `captainTeam.browser.test.tsx`. Never test changes against the real Switchboard: it holds real teams.
 - Scroll the list, open Captains, open a linked thread, go back: the list is where it was.
 
 ## Ports
@@ -94,5 +134,6 @@ Checks after a T3 update:
 - On iPhone, **More › Captains** shows the same reports. Tap a preview to expand it and a title to open its chat.
   The phone uses the Inbox’s live waits and reads reports only while the list is visible and the app is in front.
   Both lists use `mobileSpaces/captainReport.ts` for the preview, links and order.
+- The phone doesn't show teams yet. The rules it needs are in `mobileSpaces/captainTeams.logic.ts`.
 
 - **6800** (2026-12-25), `SidebarChrome.tsx`: upstream lets footer buttons shrink when the row is tight. The hat and the voice button do the same, and the widths set by hand are gone.

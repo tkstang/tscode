@@ -1,0 +1,240 @@
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { expect, it } from "vite-plus/test";
+
+import {
+  countOnCaptains,
+  hiddenMates,
+  parseCaptainTeams,
+  teamChangeBody,
+  teamPlaces,
+  teamSections,
+  withTeamChange,
+} from "./captainTeams.logic.ts";
+import { countInboxRequests, inboxSections } from "./inboxSections.ts";
+
+const AT = "2026-01-01T12:00:00.000Z";
+const NOW = "2026-01-01T13:00:00.000Z";
+const mate = (id: string) => ({ key: `t3code/env/${id}`, addedAt: AT, by: "operator" });
+const teamsOf = (...teams: object[]) => parseCaptainTeams({ v: 1, teams })!;
+
+it("reads teams field by field, with encoded keys, and drops only what it can't use", () => {
+  const teams = parseCaptainTeams({
+    v: 1,
+    generatedAt: AT,
+    teams: [
+      {
+        captain: "t3code/env/capt",
+        revision: 3,
+        firstMate: "t3code/env/first",
+        mates: [mate("first"), mate("job%3Aone"), { key: "codex/env/x" }, mate("%"), mate("capt")],
+        report: { at: AT, items: [] },
+      },
+      // On a team already, and its own first mate isn't on it.
+      {
+        captain: "t3code/env/two",
+        firstMate: "t3code/env/gone",
+        mates: [mate("first"), mate("b")],
+      },
+      { captain: "nonsense", mates: [mate("c")] },
+    ],
+  })!;
+  expect(teams).toEqual([
+    { captain: "env:capt", firstMate: "env:first", mates: ["env:first", "env:job:one"] },
+    { captain: "env:two", firstMate: null, mates: ["env:b"] },
+  ]);
+  expect(teamChangeBody({ thread: "env:job:one", captain: null })).toEqual({
+    v: 1,
+    thread: "t3code/env/job%3Aone",
+    captain: null,
+  });
+  expect(parseCaptainTeams({ v: 2, teams: [] })).toBeNull();
+  expect(parseCaptainTeams({ v: 1 })).toBeNull();
+});
+
+it("a change moves a thread, and a first mate that leaves is none any more", () => {
+  const teams = teamsOf(
+    { captain: "t3code/env/one", firstMate: "t3code/env/a", mates: [mate("a"), mate("b")] },
+    { captain: "t3code/env/two", mates: [mate("c")] },
+  );
+  const moved = withTeamChange(teams, { thread: "env:a", captain: "env:two" });
+  expect(moved).toMatchObject([
+    { captain: "env:one", firstMate: null, mates: ["env:b"] },
+    { captain: "env:two", firstMate: null, mates: ["env:c", "env:a"] },
+  ]);
+  expect(withTeamChange(teams, { thread: "env:c", captain: null })).toHaveLength(1);
+  expect(withTeamChange([], { captain: "env:new", firstMate: "env:x" })).toMatchObject([
+    { captain: "env:new", firstMate: "env:x", mates: ["env:x"] },
+  ]);
+});
+
+const teams = teamsOf(
+  {
+    captain: "t3code/env/capt",
+    firstMate: "t3code/env/first",
+    mates: [mate("first"), mate("a"), mate("b"), mate("busy"), mate("quiet")],
+  },
+  { captain: "t3code/env/other", mates: [mate("theirs")] },
+);
+const parents: Record<string, string> = {
+  "env:under-a": "env:a",
+  "env:deep": "env:under-a",
+  "env:under-b": "env:b",
+  "env:theirs": "env:a",
+  "env:other": "env:a",
+  "env:under-other": "env:other",
+  "env:nested-by-hand": "env:capt",
+  "env:round": "env:about",
+  "env:about": "env:round",
+};
+const shell = (id: string, more: object = {}) =>
+  ({
+    environmentId: "env",
+    id,
+    title: id,
+    archivedAt: null,
+    settledOverride: null,
+    snoozedUntil: null,
+    updatedAt: AT,
+    ...more,
+  }) as unknown as EnvironmentThreadShell;
+const shells = [
+  shell("capt", { title: "[Capt] Chief" }),
+  shell("other", { title: "[Captain] Other" }),
+  ...["first", "a", "b", "busy", "quiet", "stranger"].map((id) => shell(id)),
+  ...Object.keys(parents)
+    .map((key) => key.slice(4))
+    .filter((id) => id !== "other")
+    .map((id) => shell(id)),
+];
+const key = ({ id }: EnvironmentThreadShell) => `env:${id}`;
+const { places } = teamPlaces(
+  teams,
+  shells.map(key),
+  (child) => parents[child] ?? null,
+  () => false,
+);
+
+it("counts threads with the nearest mate above them, never past a captain or round a circle", () => {
+  expect(Object.fromEntries([...places].map(([thread, place]) => [thread, place.mate]))).toEqual({
+    "env:first": "env:first",
+    "env:a": "env:a",
+    "env:b": "env:b",
+    "env:busy": "env:busy",
+    "env:quiet": "env:quiet",
+    "env:under-a": "env:a",
+    "env:deep": "env:a",
+    "env:under-b": "env:b",
+    "env:theirs": "env:theirs",
+  });
+  expect(places.get("env:theirs")!.captain).toBe("env:other");
+});
+
+it("lists each mate once, including the needs of nested threads and the first mate", () => {
+  const asks = (id: string) => shell(id, { hasPendingUserInput: true });
+  const sections = teamSections({
+    team: teams[0]!,
+    places,
+    waiting: [
+      asks("deep"),
+      asks("a"),
+      asks("stranger"),
+      asks("theirs"),
+      asks("capt"),
+      asks("first"),
+    ],
+    working: [shell("under-b"), shell("a"), shell("theirs")],
+  });
+  expect(sections.needs.map((row) => row.key)).toEqual(["env:a"]);
+  expect(sections.needs[0]!.waiting.map(key)).toEqual(["env:a", "env:deep"]);
+  expect(sections.working.map((row) => row.key)).toEqual(["env:b"]);
+  expect(sections.quiet.map((row) => row.key)).toEqual(["env:busy", "env:quiet"]);
+  expect(sections.firstMate?.waiting.map(key)).toEqual(["env:first"]);
+  expect(sections.waitingCount).toBe(3);
+});
+
+const hide = (
+  captain: object | null,
+  more: { openKey?: string; filtered?: string[]; machines?: string[] } = {},
+) =>
+  hiddenMates({
+    threads: shells.flatMap((thread) =>
+      thread.id !== "capt" ? [thread] : captain ? [{ ...thread, ...captain }] : [],
+    ),
+    places,
+    filteredKeys: new Set(more.filtered),
+    excludedEnvironmentIds: new Set(more.machines),
+    openKey: more.openKey ?? null,
+    now: NOW,
+  });
+
+it("hides mates only while their captain is listed, and never the open thread", () => {
+  const all = ["env:first", "env:a", "env:b", "env:busy", "env:quiet"];
+  const under = ["env:under-a", "env:deep", "env:under-b"];
+  expect([...hide({})].sort()).toEqual([...all, ...under, "env:theirs"].sort());
+  // The other captain's mate stays hidden: it has a captain that lists.
+  const theirs = new Set(["env:theirs"]);
+  expect(hide(null)).toEqual(theirs);
+  expect(hide({ settledOverride: "settled" })).toEqual(theirs);
+  expect(hide({ archivedAt: AT })).toEqual(theirs);
+  expect(hide({ snoozedAt: AT, snoozedUntil: "2099-01-01T00:00:00.000Z" })).toEqual(theirs);
+  expect(hide({ title: "Chief" })).toEqual(theirs);
+  expect(hide({}, { filtered: ["env:capt"] })).toEqual(theirs);
+  expect(hide({}, { machines: ["env"] }).size).toBe(0);
+  // Nor does a mate on a machine left out count on a captain that lists.
+  const far = (machines: string[]) =>
+    hiddenMates({
+      threads: [shells[0]!, shell("away", { environmentId: "far" })],
+      places: new Map([["far:away", { captain: "env:capt", mate: "far:away" }]]),
+      filteredKeys: new Set(),
+      excludedEnvironmentIds: new Set(machines),
+      openKey: null,
+      now: NOW,
+    }).size;
+  expect([far([]), far(["far"])]).toEqual([1, 0]);
+  const open = hide({}, { openKey: "env:a" });
+  expect(open.has("env:a")).toBe(false);
+  expect(open.has("env:deep")).toBe(true);
+});
+
+it("puts what hidden mates need on the captain, most urgent first, and leaves a snoozed one's out", () => {
+  const need = (kind: string) => ({
+    replyAsks: true,
+    replyNeeds: [{ kinds: [kind], time: null, noRush: false, what: "" }],
+  });
+  const threads = [
+    shell("capt", { title: "[Capt] Chief", ...need("decide") }),
+    shell("a", need("review")),
+    shell("under-b", { hasPendingApprovals: true }),
+    shell("b", { ...need("approve"), snoozedAt: AT, snoozedUntil: "2099-01-01T00:00:00.000Z" }),
+    shell("stranger", need("approve")),
+  ];
+  const [captain, ...rest] = countOnCaptains(
+    threads,
+    new Set(["env:a", "env:b", "env:under-b"]),
+    places,
+    NOW,
+  );
+  expect(captain!.replyNeeds!.map(({ kinds }) => kinds[0])).toEqual([
+    "approve",
+    "decide",
+    "review",
+  ]);
+  expect(captain!.mateNeeds!.count).toBe(3);
+  // An approval is a request, not a guess, so the captain lists with those too.
+  expect(captain!.openQuestions).toBeDefined();
+  expect(rest).toEqual(threads.slice(1));
+});
+
+it("a captain's own approval stays a request beside a mate that is only Blocked", () => {
+  const [captain] = countOnCaptains(
+    [
+      shell("capt", { title: "[Capt] Chief", hasPendingApprovals: true }),
+      shell("a", { replyAsks: true }),
+    ],
+    new Set(["env:a"]),
+    places,
+    NOW,
+  );
+  expect(countInboxRequests([captain!], NOW)).toBe(1);
+  expect(inboxSections([{ key: "env:capt" }], () => captain!)[0]).toMatchObject({ blocked: false });
+});

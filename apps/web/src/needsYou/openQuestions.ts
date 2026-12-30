@@ -61,7 +61,7 @@ export const threadKeyOf = (ref: ScopedThreadRef) =>
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** The saved address and token. Another object after each change, so late answers can be told. */
-interface Access {
+export interface Access {
   readonly url: string;
   readonly token: string;
 }
@@ -113,7 +113,8 @@ function update(patch: Partial<Omit<OpenQuestionsState, keyof QuestionGroups>> =
   useOpenQuestions.setState({ ...state, byThread, allByThread });
 }
 
-const request = ({ url, token }: Access, init: RequestInit = {}) =>
+/** Also for Switchboard's captains (tkstang/captain-team). */
+export const readerRequest = ({ url, token }: Access, init: RequestInit = {}) =>
   fetch(url, {
     ...init,
     headers: { ...init.headers, Authorization: `Bearer ${token}` },
@@ -146,7 +147,7 @@ async function read(own: Access): Promise<boolean> {
   const startedAt = Date.now();
   let list: QuestionList | null = null;
   try {
-    const response = await request(own);
+    const response = await readerRequest(own);
     if (response.ok) list = parseQuestions(await response.json());
   } catch {
     // The list keeps its time, which says enough.
@@ -209,7 +210,7 @@ async function sendClosings(): Promise<void> {
     due.map(async ([id, { op, revision, state, answer }]) => {
       posting.add(op);
       try {
-        const response = await request(own, {
+        const response = await readerRequest(own, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -307,7 +308,7 @@ const { currentQuestion, setQuestionSnooze, confirmations } = createQuestionSnoo
   now: () => Date.now(),
   state: useOpenQuestions.getState,
   post: async (own, body) => {
-    const response = await request(own, {
+    const response = await readerRequest(own, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -341,7 +342,7 @@ export function dismissQuestion(question: OpenQuestion, delayMs = 0): () => void
   };
 }
 
-function isAnyWindowVisible(): boolean {
+export function isAnyWindowVisible(): boolean {
   const windows = [
     window,
     ...useThreadPopoutStore.getState().popouts.map((popout) => popout.window),

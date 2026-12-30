@@ -150,6 +150,7 @@ import {
 } from "../Sidebar.snooze";
 import { needName } from "@tscode/shared/mobile-spaces/replyNeeds.logic";
 import { useThreadWithReplyAsk } from "../../replyAsks/replyAsksStore";
+import { withMateNeeds } from "@tscode/shared/mobile-spaces/captainTeams.logic";
 import { useQuietThreadShell } from "../../state/entities";
 import { ProjectFavicon, type ProjectFaviconProject } from "../ProjectFavicon";
 import { HiddenRowMarker } from "./spaces/HiddenRowMarker";
@@ -696,13 +697,17 @@ export function SortableThreadRow(
     scopeThreadRef(rowProps.thread.environmentId, rowProps.thread.id),
   );
   // A runtime on the arranged copy but not the run-less live shell is the list's launch overlay.
-  // custom: the mark lives beside the shell (tkstang/reply-asks)
-  const thread = useThreadWithReplyAsk(
-    liveThread === null
-      ? rowProps.thread
-      : rowProps.thread.runtime !== null
-        ? asLaunchingThread(liveThread)
-        : liveThread,
+  // custom: the mark lives beside the shell (tkstang/reply-asks), and so does what a captain's hidden
+  // mates need (tkstang/captain-team)
+  const thread = withMateNeeds(
+    useThreadWithReplyAsk(
+      liveThread === null
+        ? rowProps.thread
+        : rowProps.thread.runtime !== null
+          ? asLaunchingThread(liveThread)
+          : liveThread,
+    ),
+    rowProps.thread.mateNeeds,
   );
   // Keyed by variant so a card/slim switch remounts the row.
   return <SidebarThreadRow key={rowProps.variant} {...rowProps} thread={thread} sortable={bag} />;
@@ -888,12 +893,17 @@ export function resolveSidebarThreadStatus(
   // custom: the reply asks something and has no card to answer (tkstang/reply-asks)
   // custom: or says what kind of thing it needs, whose most urgent one shows (tkstang/needs-kinds)
   const need = thread.replyNeeds?.[0];
-  const topStatus =
+  const named =
     presented && status === "action" && thread.replyAsks
       ? need
         ? { ...presented, label: needName(need), icon: need.kinds[0]! }
         : { ...presented, label: gt`Blocked` }
       : presented;
+  // custom: how many threads a captain's row speaks for (tkstang/captain-team)
+  const topStatus =
+    named && thread.mateNeeds && thread.mateNeeds.count > 1
+      ? { ...named, label: `${thread.mateNeeds.count} · ${named.label}` }
+      : named;
   return { status, topStatus, isWoke, isUnread };
 }
 

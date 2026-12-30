@@ -25,6 +25,7 @@ import { Button } from "../../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../../ui/popover";
 import { SidebarSortMenu } from "../sort/SidebarSortMenu";
 import { useMetasViewStore } from "../metas/metasViewStore";
+import { useHideMates } from "../captains/useSidebarTeams";
 import { returnToThreads, useSidebarViewStore } from "../sidebarViewStore";
 import {
   ALL_SPACE_ID,
@@ -241,6 +242,8 @@ export function SidebarSpaceBar(props: {
   // custom: also in Settings and on the Needs you heading, which goes away with its last row
   // (tkstang/reply-asks)
   const blockedShown = useReplyAsksStore((state) => state.shown);
+  // custom: (tkstang/captain-team)
+  const hideMates = useHideMates();
   const filtersOn =
     store.showHiddenProjects ||
     store.showHiddenThreads ||
@@ -248,7 +251,8 @@ export function SidebarSpaceBar(props: {
     store.needsInputEverySpace ||
     store.blockedEverySpace ||
     store.workingEverySpace ||
-    !blockedShown;
+    !blockedShown ||
+    hideMates?.hidden === true;
   const filterSwitch = (filter: SidebarFilterKey, label: string, count?: number) => (
     <MenuCheckboxItem
       variant="switch"
@@ -472,6 +476,15 @@ export function SidebarSpaceBar(props: {
                 >
                   {`Show blocked in Needs you`}
                 </MenuCheckboxItem>
+                {hideMates ? (
+                  <MenuCheckboxItem
+                    variant="switch"
+                    checked={hideMates.hidden}
+                    onCheckedChange={(checked) => hideMates.setHidden(checked === true)}
+                  >
+                    {`Hide captains’ mates`}
+                  </MenuCheckboxItem>
+                ) : null}
               </MenuGroup>
               <MenuSeparator />
               {/* custom: rows from other Spaces join the held one (tkstang/every-space) */}

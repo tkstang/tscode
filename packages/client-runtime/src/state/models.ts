@@ -265,6 +265,13 @@ export interface EnvironmentThreadShell {
   readonly replyNeeds?: ReadonlyArray<ThreadNeed>;
   /** Custom (tkstang/needs-you-panel): set when `replyNeeds` are questions its agent left open. */
   readonly openQuestions?: { readonly since: string; readonly version: string };
+  /** Custom (tkstang/captain-team): what a captain's hidden mates need, already part of `replyNeeds`. */
+  readonly mateNeeds?: {
+    /** Threads that wait, with the captain itself if it does. */
+    readonly count: number;
+    readonly needs: ReadonlyArray<ThreadNeed>;
+    readonly asked?: { readonly since: string; readonly version: string };
+  };
   readonly pendingSubagentRequest?: PendingSubagentRequest | null;
   /** Guest messages waiting for the owner to send or dismiss. */
   readonly pendingGuestMessageCount?: number;

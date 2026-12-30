@@ -49,6 +49,8 @@ interface NestDropInput extends NestRules {
    */
   readonly joins: (key: string, overKey: string) => string | null;
   readonly groupName: (headingKey: string) => string | undefined;
+  /** Custom (tkstang/captain-team): held over a captain, threads join its team instead of nesting. */
+  readonly teamFor: (key: string, overKey: string, several: boolean) => NestResult | null;
 }
 
 /** Held this still over a thread, a drag means that thread and not a place between two. */
@@ -150,6 +152,8 @@ function createNestDrop() {
   const resolveParent = (key: string, over: string): NestResult | null => {
     if (input === null) return null;
     if (outlineGroupId(key) !== undefined) return input.outerFor(key, over);
+    const team = input.teamFor(key, over, several);
+    if (team !== null) return team;
     const found = resolveNest(key, over, input);
     return several && found !== null
       ? { reason: "several", markKey: null, parentKey: found.parentKey }

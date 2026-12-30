@@ -80,8 +80,8 @@ export function createQuestionReads<Access>(
   };
 }
 
-/** `<endpoint>/reader/needs-you`, or undefined when the address is not http(s). */
-export function questionsUrl(endpoint: string): string | undefined {
+/** `<endpoint>/reader/<route>`, or undefined when the address is not http(s). */
+function readerRouteUrl(endpoint: string, route: string): string | undefined {
   let url: URL;
   try {
     url = new URL(endpoint.trim());
@@ -89,11 +89,15 @@ export function questionsUrl(endpoint: string): string | undefined {
     return undefined;
   }
   if (url.protocol !== "https:" && url.protocol !== "http:") return undefined;
-  url.pathname = `${url.pathname.replace(/\/+$/, "")}/reader/needs-you`;
+  url.pathname = `${url.pathname.replace(/\/+$/, "")}/reader/${route}`;
   url.search = "";
   url.hash = "";
   return url.toString();
 }
+
+export const questionsUrl = (endpoint: string) => readerRouteUrl(endpoint, "needs-you");
+/** Custom (tkstang/captain-team): Switchboard's captains and their teams. */
+export const captainsUrl = (endpoint: string) => readerRouteUrl(endpoint, "captains");
 
 const text = (value: unknown): string | null =>
   typeof value === "string" && value.trim() !== "" ? value : null;

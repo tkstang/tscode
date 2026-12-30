@@ -84,6 +84,7 @@ Click **In your own words** to write an answer. While a field is open, that thre
 - The question leaves **Needs you** and the Inbox on your devices until that time. A reminder in a reply won't bring it back. Other questions in the same thread still show. To bring it back early, click **Undo** or open the snoozed line above the message box in the thread that asked and click **Wake**.
 - To close a question without an answer, click its ✕. The agent isn't told. **Undo** shows for a few seconds.
 - If a question changes after you picked, the panel says so and your pick is gone.
+- In a [captain's](captains.md#give-a-captain-a-team) thread, the questions of its whole team show here too, open.
 - Listed questions start open. Other questions from threads under a lead start folded under a line such as **3 more in its threads**. The count beside **Send** tells you how many folded answers it will include. Unfold the line to change them.
 - A thread with an open question stays in **Needs you**, even when you settle it.
 - When Switchboard can't be reached, the list is dimmed and shows when it was last read. Your picks wait for **Send**.

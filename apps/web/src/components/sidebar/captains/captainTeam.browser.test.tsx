@@ -1,0 +1,181 @@
+import "~/index.css";
+import type * as Context from "effect/Context";
+import { expect, it, vi } from "vite-plus/test";
+import { page, userEvent } from "vite-plus/test/browser";
+
+// The thread route loads ChatView lazily; its first transform would eat the test's timeout.
+import "~/components/ChatView";
+import {
+  dispatchedCommands,
+  ENVIRONMENT_ID,
+  type FakeDriver,
+  installFakeEnvironment,
+  threadWithHistory,
+} from "../../../../test/fakeEnvironment";
+import { centerOf, dragTo, mouse } from "../../../../test/mouseDrag";
+import { openApp } from "../../../../test/openApp";
+import { writeHomeReaderSettings } from "../../home/homeReader";
+import { startCaptainTeamReads } from "~/needsYou/captainTeams";
+import { readQuestionsNow } from "~/needsYou/openQuestions";
+import { useThreadNestingStore } from "../nesting/threadNestingStore";
+import { returnToThreads } from "../sidebarViewStore";
+
+// The socket is the only fake layer.
+// oxlint-disable-next-line t3code/no-mock-soup-in-tests -- the same fake as upstream's ChatView browser tests, which its config exempts by name
+vi.mock(
+  "../../../../../../packages/client-runtime/src/connection/driver.ts",
+  async (importOriginal) => {
+    const [actual, { fakeDriver }, Layer] = await Promise.all([
+      importOriginal<{ readonly ConnectionDriver: Context.Key<unknown, FakeDriver> }>(),
+      import("../../../../test/fakeEnvironment"),
+      import("effect/Layer"),
+    ]);
+    return { ...actual, layer: Layer.succeed(actual.ConnectionDriver, fakeDriver) };
+  },
+);
+
+const HOST = "https://switchboard.invalid";
+const AT = "2026-03-17T19:12:28.000Z";
+const wire = (id: string) => `t3code/${ENVIRONMENT_ID}/${id}`;
+const team = (captain: string, mates: readonly string[], more: object = {}) => ({
+  captain: wire(captain),
+  revision: 1,
+  mates: mates.map((id) => ({ key: wire(id), addedAt: AT, by: "operator" })),
+  ...more,
+});
+const question = (id: string, more: object = {}) => ({
+  id,
+  revision: 1,
+  environmentId: ENVIRONMENT_ID,
+  threadId: id,
+  kind: "approve",
+  time: "under a minute",
+  question: `May ${id} go live?`,
+  options: [{ name: "Go live" }, { name: "Wait" }],
+  askedAt: AT,
+  ...more,
+});
+
+/** A stand-in for Switchboard. Install it after the fake environment, whose fetch it wraps. */
+function standIn(teams: readonly object[], questions: readonly object[] = []) {
+  localStorage.clear();
+  const inner = globalThis.fetch;
+  const server = {
+    teams,
+    refuses: false,
+    posts: [] as object[],
+    async [Symbol.asyncDispose]() {
+      globalThis.fetch = inner;
+      writeHomeReaderSettings({ endpoint: "", token: "" });
+      // The app already unmounted. Let both readers drop this stand-in's address.
+      startCaptainTeamReads()();
+      await readQuestionsNow();
+      useThreadNestingStore.setState({ placed: {} });
+      returnToThreads();
+    },
+  };
+  globalThis.fetch = async (input, init) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (!url.startsWith(HOST)) return inner(input, init);
+    if (url === `${HOST}/reader/needs-you`)
+      return Response.json(init?.method === "POST" ? {} : { v: 1, questions });
+    if (url !== `${HOST}/reader/captains`) return Response.json({}, { status: 404 });
+    expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer made-up");
+    if (init?.method === "POST") {
+      const body = JSON.parse(String(init.body));
+      server.posts.push(body);
+      if (server.refuses) return Response.json({ code: "captains-store-failed" }, { status: 500 });
+      server.teams = body.captain === null ? [] : [team("capt", ["mine"])];
+    }
+    return Response.json({ v: 1, teams: server.teams });
+  };
+  writeHomeReaderSettings({ endpoint: HOST, token: "made-up" });
+  return server;
+}
+
+const rowOf = (id: string) =>
+  document.querySelector<HTMLElement>(`[data-sidebar-row="${ENVIRONMENT_ID}:${id}"]`)!;
+const captain = { ...threadWithHistory("capt", 1), title: "[Capt] Harbor" };
+
+it("a drop on a captain joins its team instead of nesting, with Undo, and a refusal puts it back", async () => {
+  using _environment = installFakeEnvironment(
+    [threadWithHistory("open", 1), captain, threadWithHistory("mine", 1)],
+    { acceptCommands: true },
+  );
+  await using server = standIn([]);
+  await page.viewport(1400, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/open`);
+  await vi.waitFor(() => expect(rowOf("mine")).not.toBeNull());
+  const drop = async () => {
+    const target = centerOf(rowOf("capt"));
+    await dragTo(centerOf(rowOf("mine")), target);
+    await expect.element(page.getByText("Add to Harbor’s team")).toBeVisible();
+    await mouse("mouseReleased", target, false);
+  };
+  await drop();
+  await expect.element(page.getByText("Added to Harbor’s team")).toBeVisible();
+  expect(server.posts).toEqual([{ v: 1, thread: wire("mine"), captain: wire("capt") }]);
+  expect(useThreadNestingStore.getState().placed).toEqual({});
+  await page.getByRole("button", { name: "Undo" }).click();
+  await vi.waitFor(() =>
+    expect(server.posts.at(-1)).toEqual({ v: 1, thread: wire("mine"), captain: null }),
+  );
+
+  server.refuses = true;
+  await drop();
+  await expect.element(page.getByText("Couldn’t change the team")).toBeVisible();
+  await userEvent.click(rowOf("mine"), { button: "right" });
+  await page.getByRole("menuitem", { name: "Organize" }).click();
+  await expect
+    .element(page.getByRole("menuitem", { name: "Add to a captain’s team" }))
+    .toBeVisible();
+  expect(page.getByRole("menuitem", { name: /^Leave/ }).elements()).toEqual([]);
+});
+
+it("a captain answers for its team in its own thread, and in Needs you once its mates are hidden", async () => {
+  using _environment = installFakeEnvironment(
+    [
+      captain,
+      { ...threadWithHistory("asks", 1), title: "Boats" },
+      { ...threadWithHistory("helper", 1), title: "Sails" },
+      { ...threadWithHistory("other", 1), title: "Paint" },
+    ],
+    { acceptCommands: true },
+  );
+  await using _server = standIn(
+    [team("capt", ["asks", "other"])],
+    [question("asks"), question("helper", { kind: "review", time: "5-15 minutes" })],
+  );
+  // The first is also nested under the captain by hand, which must not show its question again.
+  useThreadNestingStore.setState({
+    placed: {
+      [`${ENVIRONMENT_ID}:asks`]: `${ENVIRONMENT_ID}:capt`,
+      [`${ENVIRONMENT_ID}:helper`]: `${ENVIRONMENT_ID}:other`,
+    },
+  });
+  await page.viewport(1400, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/capt`);
+  const panel = page.getByRole("region", { name: "Needs you" });
+  await expect.element(panel.getByText("May asks go live?")).toBeVisible();
+  await expect.element(panel.getByText("May helper go live?")).toBeVisible();
+  expect(panel.getByText("May asks go live?").elements()).toHaveLength(1);
+
+  await vi.waitFor(() => expect(rowOf("other")).not.toBeNull());
+  await page.getByRole("button", { name: /^Filters/ }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Hide captains’ mates" }).click();
+  await userEvent.keyboard("{Escape}");
+  await vi.waitFor(() => {
+    for (const id of ["asks", "helper", "other"]) expect(rowOf(id)).toBeNull();
+  });
+  await expect.element(page.getByText("2 · Approve").first()).toBeVisible();
+  await expect.element(page.getByText("1 needs you")).toBeVisible();
+
+  await panel.getByRole("button", { name: "Go live" }).first().click();
+  await vi.waitFor(() =>
+    expect(
+      dispatchedCommands().flatMap((command) =>
+        command.type === "message.dispatch" ? [[String(command.threadId), command.text]] : [],
+      ),
+    ).toEqual([["asks", "> May asks go live?\n\nGo live"]]),
+  );
+});

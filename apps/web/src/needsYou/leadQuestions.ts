@@ -18,10 +18,12 @@ import {
 import { useThreadNestingStore } from "../components/sidebar/nesting/threadNestingStore";
 import { useQuietThreadShells } from "../state/entities";
 import { liveShellEnvironmentIdsAtom } from "../state/shell";
+import { useCaptainTeams } from "./captainTeams";
 import { useOpenQuestions } from "./openQuestions";
 
 /**
- * Listed threads come first, even when detached. Other threads under the lead keep their fold.
+ * Listed threads come first, even when detached, then a captain's team. Other threads under the lead
+ * keep their fold.
  */
 export function useLeadQuestions(leadKey: string | null) {
   const byThread = useOpenQuestions((state) => state.byThread);
@@ -42,7 +44,10 @@ export function useLeadQuestions(leadKey: string | null) {
   // Threads the server must be asked about: one in the middle can be unknown here too.
   const unread = new Set<string>();
   const parentOf = (key: string) => {
-    if (placed[key] !== undefined) return placed[key];
+    const place = placed[key];
+    // As in the lists, a place under an archived thread doesn't count.
+    if (place !== undefined && (place === leadKey || shellByKey.get(place)?.archivedAt === null))
+      return place;
     if (detached.includes(key)) return null;
     if (links[key]) return links[key];
     const shell = shellByKey.get(key);
@@ -56,7 +61,9 @@ export function useLeadQuestions(leadKey: string | null) {
       ? scopedThreadKey(scopeThreadRef(shell.environmentId, parentId))
       : null;
   };
-  const groups = leadQuestions(leadKey, byThread, report, shellByKey, parentOf);
+  // custom: a captain also shows what its team asks (tkstang/captain-team)
+  const teams = useCaptainTeams((state) => state.teams);
+  const groups = leadQuestions(leadKey, byThread, report, shellByKey, parentOf, teams);
   // Text, so the effect runs when the threads change and not on each list. The retry count asks again
   // once a failed machine's wait ends.
   // A read that must fail would hold up the sidebar's own.

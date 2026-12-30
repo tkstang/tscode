@@ -10,7 +10,14 @@ import {
   threadLinkLabelText,
   type ThreadLink,
 } from "@t3tools/shared/threadLinks";
-import { type OpenQuestion, type QuestionGroups, threadsUnder } from "./openQuestions.logic.ts";
+import { type CaptainTeam, teamPlaces } from "./captainTeams.logic.ts";
+import { CAPTAIN_TITLE } from "./captains.logic.ts";
+import {
+  orderQuestions,
+  type OpenQuestion,
+  type QuestionGroups,
+  threadsUnder,
+} from "./openQuestions.logic.ts";
 import { aroundClosingNeeds, newestWithNeeds, readClosingNeeds } from "./replyNeeds.logic.ts";
 
 /** A link in the middle of a request names another thread without handing it the answer. */
@@ -102,9 +109,28 @@ export function leadQuestions(
   report: ReturnType<typeof readListedNeeds>,
   shells: ReadonlyMap<string, { readonly title: string }>,
   parentOf: (key: string) => string | null,
+  /** Custom (tkstang/captain-team): a captain shows its whole team's, after those it lists. */
+  teams: readonly CaptainTeam[] = [],
 ) {
   const listed = report?.openThreads((key) => byThread.has(key));
-  const others = [...byThread.keys()].filter((key) => key !== leadKey && !listed?.has(key));
+  const unlisted = [...byThread.keys()].filter((key) => key !== leadKey && !listed?.has(key));
+  const { places } = teamPlaces(
+    teams.some(({ captain }) => captain === leadKey) ? teams : [],
+    unlisted,
+    parentOf,
+    (key) => CAPTAIN_TITLE.test(shells.get(key)?.title ?? ""),
+  );
+  const mates = unlisted.filter((key) => places.get(key)?.captain === leadKey);
+  const askedFirst = new Map(
+    orderQuestions(mates.map((key) => byThread.get(key)![0]!)).map((question, at) => [
+      question,
+      at,
+    ]),
+  );
+  mates.sort(
+    (a, b) => askedFirst.get(byThread.get(a)![0]!)! - askedFirst.get(byThread.get(b)![0]!)!,
+  );
+  const others = unlisted.filter((key) => !mates.includes(key));
   const group = (key: string) => {
     const ref = parseScopedThreadKey(key);
     if (!ref) return [];
@@ -118,7 +144,7 @@ export function leadQuestions(
     ];
   };
   return {
-    listed: listed ? [...listed.keys()].flatMap(group) : [],
+    listed: [...(listed?.keys() ?? []), ...mates].flatMap(group),
     under: leadKey === null ? [] : threadsUnder(leadKey, others, parentOf).flatMap(group),
   };
 }

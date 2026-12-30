@@ -352,6 +352,15 @@ import { attentionIcon } from "./sidebar/attentionIcon";
 import { HatIcon } from "./sidebar/captains/CaptainsHat";
 import { MetasIcon } from "./metas/MetasIcon";
 import { resolveCaptains } from "./sidebar/captains/captains.logic";
+// custom: threads on a captain's team (tkstang/captain-team)
+import {
+  putOnTeam,
+  refusesTeam,
+  takesMates,
+  teamActions,
+  teamDropLabel,
+} from "./sidebar/captains/teamActions";
+import { useSidebarTeams } from "./sidebar/captains/useSidebarTeams";
 import { returnToThreads, showPickedSpace, useSidebarViewStore } from "./sidebar/sidebarViewStore";
 // custom: other orders for the main list (tkstang/sidebar-sort)
 import {
@@ -766,6 +775,8 @@ function useSidebarThreads(input: {
   readonly threads: readonly EnvironmentThreadShell[];
   // custom: rows the Spaces automation filter leaves out of the sections (tkstang/spaces-poc)
   readonly inboxHiding: SidebarInboxHiding | null;
+  /** Custom (tkstang/captain-team): mates whose captain counts for them in every Space. */
+  readonly hiddenMates: ReadonlySet<string>;
   /** Custom (tkstang/metas-view): Metas in place of thread groups. */
   readonly metaGroups: MetasAsGroups | null;
   /** Custom (tkstang/list-order): one plain list, as if no thread had a group. */
@@ -882,6 +893,7 @@ function useSidebarThreads(input: {
     threads,
     delegatedUnderParent,
     clockKey: `${snoozeWakeClock}:${inboxReturnsVersion}`,
+    hiddenMates: input.hiddenMates,
   });
   // custom: rows waiting or working in other Spaces list after the held Space's (tkstang/every-space)
   const across = input.everySpaceRows;
@@ -1329,6 +1341,7 @@ function partitionEverySpace(input: {
   readonly threads: readonly EnvironmentThreadShell[];
   readonly delegatedUnderParent: ReadonlySet<string>;
   readonly clockKey: string;
+  readonly hiddenMates: ReadonlySet<string>;
 }) {
   const partition = partitionThreadList({
     threads: input.threads,
@@ -1341,11 +1354,18 @@ function partitionEverySpace(input: {
     // Settled is never read, so it is left unsorted.
     sortSettled: (settled) => settled,
   });
+  // custom: (tkstang/captain-team)
+  const listed = (threads: readonly EnvironmentThreadShell[]) =>
+    input.hiddenMates.size === 0
+      ? threads
+      : threads.filter((thread) => !input.hiddenMates.has(threadShellKey(thread)));
   return {
-    needsInputThreads: partition.needsInputThreads,
-    workingThreads: partition.workingThreads,
+    needsInputThreads: listed(partition.needsInputThreads),
+    workingThreads: listed(partition.workingThreads),
     // custom: open threads at rest that need nothing (tkstang/list-order)
-    idleThreads: [...partition.pinnedThreads, ...partition.activeThreads],
+    idleThreads: listed([...partition.pinnedThreads, ...partition.activeThreads]),
+    /** Hidden mates too, for the Captains view. */
+    withMates: { waiting: partition.needsInputThreads, working: partition.workingThreads },
     searchableThreads: partition.visibleThreads,
     // custom: what captains are picked from (tkstang/captains-list)
     openThreads: partition.visibleThreads.filter((thread) => thread.settledOverride !== "settled"),
@@ -2148,6 +2168,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   /** A row's thread as it is on the server, with its own group and pin. */
   const realThread = (thread: EnvironmentThreadShell) =>
     metaGroups?.realThread(thread) ?? groupedThreads?.get(threadShellKey(thread)) ?? thread;
+  // custom: (tkstang/captain-team)
+  const sidebarTeams = useSidebarTeams({ origins, connectedEnvironmentIds });
   // custom: Spaces, hidden rules and the Filters toggles (tkstang/spaces-poc, tkstang/sidebar-attention)
   const sidebarFilters = useSidebarInboxThreads({
     threads: listedThreads,
@@ -2160,7 +2182,22 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     ),
     // custom: one project naming for the sidebar and Home's filters (tkstang/home-hidden)
     projectNamesOf: sidebarProjectNamesOf(projectGroups, projects),
+    // custom: a Space window has no captains to count on (tkstang/captain-team)
+    matesToHide: (filteredKeys) =>
+      sidebarHost?.fixedSpace
+        ? NO_FILTERED_KEYS
+        : sidebarTeams.hidden(
+            filterVisibleThreadListThreads(listedThreads, { delegatedUnderParent }),
+            {
+              filteredKeys,
+              // Inbox and the hat beside it have machine filters of their own.
+              excludedEnvironmentIds: new Set([...excludedEnvironmentIds, ...savedExcluded]),
+              openKey: routeRowThreadKey,
+            },
+          ),
   });
+  const { hiddenMates } = sidebarFilters;
+  const countedThreads = sidebarTeams.onCaptains(listedThreads, hiddenMates);
   const inboxHiding = sidebarFilters.hiding;
   const needsInputEverySpace = useSidebarSpacesStore((state) => state.needsInputEverySpace);
   const blockedEverySpace = useSidebarSpacesStore((state) => state.blockedEverySpace);
@@ -2238,7 +2275,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     serverConfigs,
     connectedEnvironmentIds,
     optimisticDrop,
-    threads: listedThreads,
+    threads: countedThreads,
+    hiddenMates,
     inboxHiding,
     metaGroups,
     hideGroups: groupsHidden,
@@ -2276,7 +2314,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     waiting: everySpace.needsInputThreads,
     idle: everySpace.idleThreads,
     automationKeys: sidebarFilters.automationKeys,
-    filteredKeys: sidebarFilters.filteredKeys,
+    // custom: hidden mates already left these lists, and a search finds them (tkstang/captain-team)
+    filteredKeys: sidebarFilters.keysBesideMates,
     filteredIdleKeys: sidebarFilters.filteredIdleKeys,
   });
   const threadByKey = inboxOpen ? inbox.byKey : normalThreadByKey;
@@ -2284,9 +2323,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const captainSource =
     inboxOpen && savedExcluded.length
       ? partitionEverySpace({
-          threads: listedThreads.filter((thread) => !savedExcluded.includes(thread.environmentId)),
+          threads: countedThreads.filter((thread) => !savedExcluded.includes(thread.environmentId)),
           delegatedUnderParent,
           clockKey: snoozeNow,
+          hiddenMates,
         })
       : everySpace;
   const captains = resolveCaptains({
@@ -3085,6 +3125,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         : null;
     },
     groupName: (key) => groupOutlines.get(key)?.group.name,
+    // custom: its own row, or one nested under it, as any hold means the parent (tkstang/captain-team)
+    teamFor: (key, overKey, several) => {
+      const parentKey = takesMates(normalThreadByKey.get(overKey))
+        ? overKey
+        : (nesting.parentKeys.get(overKey) ?? overKey);
+      const place = nestPlaceOf(parentKey);
+      if (parentKey === key || (place !== "here" && place !== "elsewhere")) return null;
+      if (!takesMates(normalThreadByKey.get(parentKey))) return null;
+      const { selectedThreadKeys } = useThreadSelectionStore.getState();
+      const reasons = (
+        several && selectedThreadKeys.has(key) ? [...selectedThreadKeys] : [key]
+      ).map((dragged) => refusesTeam(dragged, parentKey));
+      const reason = reasons.includes(null) ? null : (reasons[0] ?? null);
+      return reason === null ? { parentKey } : { reason, markKey: null, parentKey };
+    },
     isOwnHeading: (key, headingKey) => {
       const section = sectionByThreadKey.get(key);
       if (section === "working") return headingKey === "shelf:working";
@@ -3387,11 +3442,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       const isGroup = outlineGroupId(nestTarget.draggedKey) !== undefined;
       const nestParent =
         nestTarget.parentKey ?? nestDrop.parentOf(nestTarget.draggedKey) ?? nestTarget.draggedKey;
+      // custom: (tkstang/captain-team)
+      const joinsTeam =
+        nestTarget.parentKey !== null &&
+        takesMates(threadByKeyRef.current.get(nestTarget.parentKey));
       moveThreadContextDragGhost(point, {
-        title: `${nestTarget.parentKey === null ? "Take out of" : isGroup ? "Put inside" : joinsGroup ? "Move to" : "Nest under"} ${titleOf(nestParent)}`,
+        title: joinsTeam
+          ? teamDropLabel(nestParent)
+          : `${nestTarget.parentKey === null ? "Take out of" : isGroup ? "Put inside" : joinsGroup ? "Move to" : "Nest under"} ${titleOf(nestParent)}`,
         folderMove: true,
         refs: [],
-        count: 1,
+        count: joinsTeam
+          ? contextDragThreads().filter(
+              (ref) => refusesTeam(scopedThreadKey(ref), nestParent) === null,
+            ).length
+          : 1,
       });
       return !scrollsOut;
     }
@@ -3458,7 +3523,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     // Never a place in the order instead, which the lit row said it isn't.
     if (nestTarget === "gone") return true;
     if (nestTarget !== null) {
-      applyNestDrop(nestTarget);
+      // custom: all that is dragged, as it doesn't nest (tkstang/captain-team)
+      const captainKey = "refused" in nestTarget ? null : nestTarget.parentKey;
+      if (captainKey !== null && takesMates(threadByKeyRef.current.get(captainKey))) {
+        void putOnTeam(contextDragThreads().map(scopedThreadKey), captainKey);
+        clearSelection();
+      } else applyNestDrop(nestTarget);
       return true;
     }
     const folderMove = resolveFolderMove(point);
@@ -3505,9 +3575,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     orderedThreadKeysRef.current = orderedThreadKeys;
     threadByKeyRef.current = threadByKey;
     // custom: unpinning or detaching can remove a whole selected branch (tkstang/superpin)
-    if (superpinsOpen && !searching) {
+    // custom: so can hiding mates (tkstang/captain-team)
+    if ((superpinsOpen || hiddenMates.size > 0) && !searching) {
       const selected = useThreadSelectionStore.getState().selectedThreadKeys;
-      if (selected.size) removeFromSelection([...selected].filter((key) => !threadByKey.has(key)));
+      const gone = [...selected].filter(
+        (key) => !threadByKey.has(key) && (superpinsOpen || hiddenMates.has(key)),
+      );
+      if (gone.length) removeFromSelection(gone);
     }
     settledThreadKeysRef.current = settledThreadKeys;
     snoozedThreadKeysRef.current = snoozedThreadKeys;
@@ -4936,6 +5010,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       const bulkActions = bulkThreadActions(selectedThreads);
       // custom: (tkstang/thread-nesting, tkstang/group-nesting)
       const nestsUnder = nestRequest(selectedThreads);
+      // custom: (tkstang/captain-team)
+      const onTeams = teamActions(selectedThreads, captains.threads);
       // The open thread joins a selection by itself, so it doesn't count when it is in no group or another.
       const picked = selectedThreads.filter((thread) => threadShellKey(thread) !== routeThreadKey);
       const groupId = picked[0]?.group?.id;
@@ -4974,6 +5050,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               ]
             : []),
         ],
+        onTeams.items,
       ]);
       const clicked = await settlePromise(() =>
         api.contextMenu.show(
@@ -5068,6 +5145,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         return;
       }
       if (bulkActions.handle(clicked.value)) return;
+      if (onTeams.handle(clicked.value)) {
+        clearSelection();
+        return;
+      }
       if (clicked.value === "new-subgroup" || clicked.value === "nest-under") {
         clearSelection();
         if (clicked.value === "new-subgroup") makesSubgroup?.();
@@ -5352,6 +5433,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           parentKey: nesting.parentKeys.get(threadKey),
           nestUnder: canOperateThreads([thread]) ? nestRequest([thread]) : null,
         });
+        // custom: (tkstang/captain-team)
+        const onTeam = teamActions([thread], captains.threads);
         const clicked = await settlePromise(() =>
           api.contextMenu.show(
             buildSidebarThreadMenuItems(
@@ -5402,6 +5485,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 start: [bulkActions.sendItem, ...(askActions.item ? [askActions.item] : [])],
                 spaces: spaceActions.item,
                 nesting: nestActions.items,
+                team: onTeam.items,
                 overview: overviewActions.item,
                 hide: hideActions.item,
               },
@@ -5419,6 +5503,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         }
         if (bulkActions.handle(clicked.value)) return;
         if (nestActions.handle(clicked.value)) return;
+        if (onTeam.handle(clicked.value)) return;
         if (hideActions.handle(clicked.value)) return;
         if (spaceActions.handle(clicked.value)) return;
         if (overviewActions.handle(clicked.value)) return;
@@ -6027,7 +6112,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           {showCaptains ? (
             <SidebarCaptains
               captains={captains.threads}
-              waitingThreads={everySpace.needsInputThreads}
+              waitingThreads={everySpace.withMates.waiting}
+              teams={sidebarTeams}
+              teamThreads={everySpace.withMates}
               scopeGroups={scopeGroups}
               threads={threads}
               context={compactRows}
@@ -6868,9 +6955,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             ? null
             : inboxIcon({
                 count: countInboxRequests(
-                  threads === allThreads
+                  // custom: hidden mates count on their captain (tkstang/captain-team)
+                  (threads === allThreads
                     ? everySpace.searchableThreads
-                    : filterVisibleThreadListThreads(shells, { delegatedUnderParent }),
+                    : filterVisibleThreadListThreads(
+                        sidebarTeams.onCaptains(allThreads, hiddenMates),
+                        { delegatedUnderParent },
+                      )
+                  ).filter((thread) => !hiddenMates.has(threadShellKey(thread))),
                   snoozeNow,
                 ),
                 onToggle: sidebarView.toggleInbox,
