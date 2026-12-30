@@ -95,6 +95,7 @@ follow the listed ones, the quickest first.
   shows. A validated snapshot keeps only this address’s list and time in local storage, never the token. Changing addresses drops it. Its own changes lie over the last list until each is answered. A read from before a change is read again.
 - A report can update just some threads. Read each item’s own time and change. Reject a broken item on its own. Match by scoped thread key and show findings only for loaded threads still on the crew that are neither settled nor archived. A nested thread keeps its findings with its live needs under its mate.
 - Only `rest` goes to Switchboard. Moving it posts off then on in one turn of the queue, and restores the old captain on failure. Both the panel and the list use the sidebar's automation rules and wake clock. Only that captain's own chat sorts every thread for it.
+- For `rest`, an absent key lets a helper follow its parent, including a delegated task the sidebar shows there. An explicit `false` keeps a thread and its helpers out, even under an open grandparent. Record it for archived threads and moved copies too. An independently listed open thread can still join on its own.
 - `teamPlaces` decides whose crew a thread counts with, for the lists and the panel alike. `hiddenMates` and `countOnCaptains` must see the same
   threads: whatever the first leaves out, the second has to put on a captain, or a request goes missing.
 - The sidebar marks the captain's shell with `mateNeeds`. Its row reads its own live shell, so `SidebarThreadRow.tsx` puts them on again.

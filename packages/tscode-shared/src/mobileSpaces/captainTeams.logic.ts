@@ -1,7 +1,11 @@
 // Custom (tkstang/captain-team): Switchboard's teams and how they appear in the lists.
 // See the maintainer page captains-list.md.
 import type { EnvironmentThreadShell, ThreadNeed } from "@t3tools/client-runtime/state/models";
-import { isThreadAwaitingUser } from "@t3tools/client-runtime/state/thread-list";
+import {
+  filterVisibleThreadListThreads,
+  isThreadAwaitingUser,
+} from "@t3tools/client-runtime/state/thread-list";
+import { isShownUnderParent } from "@t3tools/client-runtime/state/thread-shell";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import { resolveThreadRequest } from "@t3tools/client-runtime/state/thread-status";
 
@@ -213,6 +217,28 @@ export function withTeamChange(
 export const teamOfMate = (teams: readonly CaptainTeam[], key: string) =>
   teams.find((team) => team.mates.includes(key));
 
+export function restThreadList(
+  shells: readonly Shell[],
+  delegatedUnderParent: ReadonlySet<string>,
+) {
+  const threads = filterVisibleThreadListThreads(shells, { delegatedUnderParent });
+  const excluded: string[] = [];
+  if (threads.length !== shells.length) {
+    const listed = new Set(threads);
+    for (const shell of shells) {
+      if (listed.has(shell)) continue;
+      const ref = { environmentId: shell.environmentId, threadId: shell.id };
+      // Only helpers inherit their parent's place. Archived rows and moved copies are out.
+      if (
+        shell.archivedAt !== null ||
+        !isShownUnderParent(ref, shell.lineage, delegatedUnderParent)
+      )
+        excluded.push(keyOf(shell));
+    }
+  }
+  return { threads, excluded };
+}
+
 export interface TeamPlace {
   readonly captain: string;
   /** The mate itself, or the one it is nested under. */
@@ -260,7 +286,9 @@ export function teamPlaces(
     let above = parentOf(key);
     while (above && !seen.has(above)) {
       seen.add(above);
-      if (restCandidates.get(above)) mate = above;
+      const candidate = restCandidates.get(above);
+      if (candidate === false && mate === undefined) break;
+      if (candidate) mate = above;
       above = parentOf(above);
     }
     if (above && restCandidates.get(key)) mate = key;
@@ -348,7 +376,12 @@ export function teamSections(input: {
   const working = new Set(input.working.map((thread) => rowOf(keyOf(thread))));
   const others = team.rest
     ? [...places].flatMap(([key, place]) =>
-        place.rest && place.mate === key && input.threadByKey.has(key) ? [key] : [],
+        place.rest &&
+        place.captain === team.captain &&
+        place.mate === key &&
+        input.threadByKey.has(key)
+          ? [key]
+          : [],
       )
     : [];
   const rest = [...team.mates, ...others]

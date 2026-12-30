@@ -1,3 +1,4 @@
+import { threadKey } from "@t3tools/client-runtime/state/entities";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { expect, it } from "vite-plus/test";
 
@@ -5,6 +6,7 @@ import {
   countOnCaptains,
   hiddenMates,
   parseCaptainTeams,
+  restThreadList,
   teamChangeBody,
   teamPlaces,
   teamSections,
@@ -140,6 +142,40 @@ it("counts threads with the nearest mate above them, never past a captain or rou
   expect(places.get("env:theirs")!.captain).toBe("env:other");
 });
 
+it("keeps archived and moved copies out of the rest but lets delegated tasks follow their parent", () => {
+  const listed = (id: string, more: object = {}) =>
+    shell(id, {
+      lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: id },
+      ...more,
+    });
+  const task = listed("task");
+  const { threads, excluded } = restThreadList(
+    [
+      listed("old", { archivedAt: AT }),
+      listed("copy", { handoff: { state: "departed", environmentId: "away", threadId: "new" } }),
+      listed("new", { environmentId: "away" }),
+      task,
+    ],
+    new Set([threadKey({ environmentId: task.environmentId, threadId: task.id })]),
+  );
+  expect(excluded).toEqual(["env:old", "env:copy"]);
+  expect(threads.map((thread) => thread.id)).toEqual(["new"]);
+});
+
+it("a helper cannot join the rest through an excluded parent", () => {
+  const { places } = teamPlaces(
+    [{ ...teams[0]!, rest: true }],
+    ["helper", "excluded", "open"],
+    (key) => (key === "helper" ? "excluded" : key === "excluded" ? "open" : null),
+    () => undefined,
+    new Map([
+      ["excluded", false],
+      ["open", true],
+    ]),
+  );
+  expect(places.has("helper")).toBe(false);
+});
+
 it("threads without a crew join the rest under the highest open one, also when a settled one started them", () => {
   const main = { ...teams[0]!, rest: true };
   const all = [main, teams[1]!];
@@ -185,6 +221,7 @@ it("threads without a crew join the rest under the highest open one, also when a
   });
   expect(unknown.has("env:unknown")).toBe(true);
   expect(assigned.get("env:theirs")?.captain).toBe("env:other");
+  assigned.set("env:theirs", { captain: "env:other", mate: "env:theirs", rest: true });
   const sections = teamSections({
     threadByKey: new Map(shells.map((thread) => [key(thread), thread])),
     team: main,

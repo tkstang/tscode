@@ -73,7 +73,7 @@ Click a headline marked **Asked in text**, **Stuck**, **At risk** or **Finished*
 
 Right-click a captain and turn on **Organize → Look after threads without a captain**. Only one captain can do this. Turning it on for another moves the job. Turn it off to stop.
 
-The crew now includes every other open thread, also one that a settled thread started. A thread nested under another comes along with it. Captains, threads already in crews, automations, settled, snoozed and archived threads stay out. The count shows both parts, such as “4 mates and 23 others”. The others’ questions appear in the captain’s thread too. The others stay in your list and keep their own counts even when you hide mates.
+The crew now includes every other open thread, also one that a settled thread started. A thread nested under another comes along with it. Captains, threads already in crews, automations, settled, snoozed and archived threads stay out. After a move, only the current copy counts. A delegated task listed under its parent follows that parent and never adds to the count on its own. The count shows both parts, such as “4 mates and 23 others”. The others’ questions appear in the captain’s thread too. The others stay in your list and keep their own counts even when you hide mates.
 
 ## Hide the mates in your thread list
 

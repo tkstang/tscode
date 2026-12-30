@@ -1,4 +1,4 @@
-import { filterVisibleThreadListThreads } from "@t3tools/client-runtime/state/thread-list";
+import { restThreadList } from "@tscode/shared/mobile-spaces/captainTeams.logic";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import { useSnoozeWakeClock } from "../../Sidebar.logic";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
@@ -6,7 +6,7 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
 import { useSidebarProjectNamesOf } from "~/hooks/useSidebarProjectGroups";
-import { useQuietThreadShells } from "~/state/entities";
+import { useDelegatedUnderParent, useQuietThreadShells } from "~/state/entities";
 import { useThreadsWithReplyAsks } from "~/replyAsks/replyAsksStore";
 
 import {
@@ -199,17 +199,19 @@ export function useHomeThreadFilter(): {
 /** Custom (tkstang/captain-team): which listed threads `rest` takes, by the sidebar's automation rules. */
 export function useRestCandidates(enabled: boolean): ReadonlyMap<string, boolean> {
   const shells = useQuietThreadShells();
-  const threads = enabled ? filterVisibleThreadListThreads(shells) : [];
+  const delegatedUnderParent = useDelegatedUnderParent();
+  const { threads, excluded } = restThreadList(enabled ? shells : [], delegatedUnderParent);
   const now = new Date(useSnoozeWakeClock(threads)).toISOString();
   const projectNamesOf = useSidebarProjectNamesOf();
   const { rows } = useSidebarFilterRows({ threads, projectNamesOf });
-  return new Map(
-    rows.map(({ key, automation }, index) => {
-      const thread = threads[index]!;
-      return [
-        key,
-        !automation && thread.settledOverride !== "settled" && !effectiveSnoozed(thread, { now }),
-      ];
-    }),
-  );
+  const candidates = new Map<string, boolean>();
+  for (const key of excluded) candidates.set(key, false);
+  rows.forEach(({ key, automation }, index) => {
+    const thread = threads[index]!;
+    candidates.set(
+      key,
+      !automation && thread.settledOverride !== "settled" && !effectiveSnoozed(thread, { now }),
+    );
+  });
+  return candidates;
 }
