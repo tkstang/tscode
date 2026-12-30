@@ -32,7 +32,7 @@ conversations. T3 stays the only place where the answer is said.
   it folds. Each has the asking thread’s name. A thread listed twice or also nested appears once. Other nested threads keep their fold.
 - **A captain's thread shows its whole [crew's](captains-list.md#crews) questions** (dec_qnm3ri2c6tvm, `tkstang/captain-team`), after its own
   and the listed ones and open like those. They stay in the mate's thread too, and each shows once here. The answer goes to the thread
-  that asked.
+  that asked. This includes the other threads of a captain looking after threads without a captain.
 - **On the Mac, the last pick sends immediately for that thread alone** (Thomas, dec_gxgapag7t3xc, updated for listed questions).
   A click or keyboard pick must leave all that thread’s questions answered by options, even in the one-at-a-time view.
   An open field, empty or filled, leaves that thread for **Send**. Closing an empty field and picking counts again.

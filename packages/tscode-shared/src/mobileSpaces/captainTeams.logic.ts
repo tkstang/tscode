@@ -111,7 +111,13 @@ export function withTeamChange(
       ? next
       : [...next, { captain, firstMate: null, mates: [] }];
     return "rest" in change
-      ? listed.map((team) => (team.captain === captain ? { ...team, rest: change.rest } : team))
+      ? listed.map((team) =>
+          team.captain === captain
+            ? { ...team, rest: change.rest }
+            : change.rest && team.rest
+              ? { ...team, rest: false }
+              : team,
+        )
       : listed;
   }
   if ("firstMate" in change && change.firstMate === null)
@@ -144,6 +150,7 @@ export interface TeamPlace {
   readonly captain: string;
   /** The mate itself, or the one it is nested under. */
   readonly mate: string;
+  readonly rest?: boolean;
 }
 
 /**
@@ -155,6 +162,7 @@ export function teamPlaces(
   keys: Iterable<string>,
   parentOf: (key: string) => string | null | undefined,
   titleOf: (key: string) => string | undefined,
+  restCandidates?: ReadonlySet<string>,
 ) {
   const captainOf = new Map(
     teams.flatMap(({ captain, mates }) => mates.map((mate) => [mate, captain] as const)),
@@ -163,15 +171,21 @@ export function teamPlaces(
     if (isCaptain(key, titleOf(key), teams)) captainOf.delete(key);
   }
   const places = new Map<string, TeamPlace>();
-  if (captainOf.size === 0) return { places, unknown: new Set<string>() };
+  const main = teams.find((team) => team.rest);
+  if (!main && captainOf.size === 0) return { places, unknown: new Set<string>() };
   const { roots, unknown } = threadRoots(
     keys,
-    (key) => (captainOf.has(key) || isCaptain(key, titleOf(key), teams) ? key : undefined),
+    (key) => {
+      if (captainOf.has(key) || isCaptain(key, titleOf(key), teams)) return key;
+      return main && restCandidates?.has(key) && parentOf(key) === null ? key : undefined;
+    },
     parentOf,
   );
   for (const [key, mate] of roots) {
     const captain = captainOf.get(mate);
     if (captain !== undefined) places.set(key, { captain, mate });
+    else if (main && !isCaptain(mate, titleOf(mate), teams))
+      places.set(key, { captain: main.captain, mate, rest: true });
   }
   return { places, unknown };
 }
@@ -189,6 +203,7 @@ export interface TeamSections {
   readonly quiet: readonly TeamRow[];
   /** Threads that wait on the user, the first mate's included. */
   readonly waitingCount: number;
+  readonly others: number;
 }
 
 type Shell = EnvironmentThreadShell;
@@ -222,13 +237,21 @@ export function teamSections(input: {
   }
   const row = (key: string): TeamRow => ({ key, waiting: byMate.get(key) ?? [] });
   const working = new Set(input.working.map((thread) => rowOf(keyOf(thread))));
-  const rest = team.mates.filter((key) => key !== team.firstMate && !byMate.has(key)).map(row);
+  const others = team.rest
+    ? [...places].flatMap(([key, place]) =>
+        place.rest && place.captain === team.captain && place.mate === key ? [key] : [],
+      )
+    : [];
+  const rest = [...team.mates, ...others]
+    .filter((key) => key !== team.firstMate && !byMate.has(key))
+    .map(row);
   return {
     firstMate: team.firstMate === null ? null : row(team.firstMate),
     needs: [...byMate.keys()].filter((key) => key !== team.firstMate).map(row),
     working: rest.filter(({ key }) => working.has(key)),
     quiet: rest.filter(({ key }) => !working.has(key)),
     waitingCount: waiting.length,
+    others: others.length,
   };
 }
 
@@ -264,7 +287,8 @@ export function hiddenMates(input: {
   return new Set(
     input.threads.flatMap((thread) => {
       const key = keyOf(thread);
-      const captain = places.get(key)?.captain;
+      const place = places.get(key);
+      const captain = place?.rest ? undefined : place?.captain;
       return captain !== undefined &&
         captains.has(captain) &&
         !input.excludedEnvironmentIds.has(thread.environmentId) &&

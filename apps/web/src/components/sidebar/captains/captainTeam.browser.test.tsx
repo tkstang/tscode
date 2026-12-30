@@ -85,7 +85,10 @@ function standIn(teams: readonly object[], questions: readonly object[] = []) {
       const body = JSON.parse(String(init.body));
       server.posts.push(body);
       if (server.refuses) return Response.json({ code: "captains-store-failed" }, { status: 500 });
-      server.teams = body.captain === null ? [] : [team("capt", ["mine"])];
+      if ("rest" in body) {
+        if (body.captain === wire("next")) return Response.json({}, { status: 400 });
+        server.teams = [team("capt", [], { rest: body.rest }), team("next", [])];
+      } else server.teams = body.captain === null ? [] : [team("capt", ["mine"])];
     }
     return Response.json({ v: 1, teams: server.teams });
   };
@@ -178,4 +181,41 @@ it("a captain answers for its team in its own thread, and in Needs you once its 
       ),
     ).toEqual([["asks", "> May asks go live?\n\nGo live"]]),
   );
+});
+
+it("keeps unassigned needs visible and restores the previous captain when moving them fails", async () => {
+  using _environment = installFakeEnvironment(
+    [
+      { ...captain, title: "Harbor" },
+      { ...threadWithHistory("next", 1), title: "Dock" },
+      { ...threadWithHistory("other", 1), title: "Sails" },
+      { ...threadWithHistory("job", 1), title: "Check tides", shell: { tags: ["automation"] } },
+    ],
+    { acceptCommands: true },
+  );
+  await using server = standIn(
+    [team("capt", [], { rest: true }), team("next", [])],
+    [question("other"), question("job")],
+  );
+  localStorage.setItem("tkstang:captain-team:hide-mates", "true");
+  await page.viewport(1400, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/capt`);
+  const panel = page.getByRole("region", { name: "Needs you" });
+  await expect.element(panel.getByText("May other go live?")).toBeVisible();
+  expect(panel.getByText("May job go live?").elements()).toHaveLength(0);
+  expect(rowOf("other")).not.toBeNull();
+  await page.getByRole("button", { name: /^Captains/ }).click();
+  await expect.element(page.getByText("0 mates and 1 other")).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await vi.waitFor(() => expect(rowOf("next")).not.toBeNull());
+  await userEvent.click(rowOf("next"), { button: "right" });
+  await page.getByRole("menuitem", { name: "Organize" }).click();
+  await page.getByText("Look after threads without a captain").click();
+  await expect.element(page.getByText("Couldn’t change the crew")).toBeVisible();
+  expect(server.posts).toEqual([
+    { v: 1, captain: wire("capt"), rest: false },
+    { v: 1, captain: wire("next"), rest: true },
+    { v: 1, captain: wire("capt"), rest: true },
+  ]);
+  await expect.element(panel.getByText("May other go live?")).toBeVisible();
 });

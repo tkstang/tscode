@@ -12,6 +12,7 @@ import * as Schema from "effect/Schema";
 
 import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { useCaptainTeams } from "~/needsYou/captainTeams";
+import { useRestCandidates } from "../spaces/useSidebarInboxThreads";
 import { useThreadNestingStore } from "../nesting/threadNestingStore";
 import { type ThreadOrigins, useViewLaunchLinks } from "../viewThreads";
 
@@ -33,11 +34,13 @@ export function useSidebarTeams(input: {
   const { origins } = input;
   const teams = useCaptainTeams((state) => state.teams);
   const detached = useThreadNestingStore((state) => state.detached);
+  const rest = useRestCandidates(teams.some((team) => team.rest));
   const { places, unknown } = teamPlaces(
     teams,
     origins.threadByKey.keys(),
     originOf({ ...origins, detached: new Set(detached) }),
     (key) => origins.threadByKey.get(key)?.title,
+    rest,
   );
   useViewLaunchLinks(unknown, origins.threadByKey, input.connectedEnvironmentIds);
   const hides = useHideMates()?.hidden === true;

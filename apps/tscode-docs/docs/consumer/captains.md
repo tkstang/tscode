@@ -62,6 +62,12 @@ A nested thread that needs you appears under its mate. Click its name to open it
 
 In the captain's own thread, the questions of the whole crew show [above the message box](needs-you.md#answer-the-questions-above-the-message-box). Your answer goes to the thread that asked.
 
+## Look after threads without a captain
+
+Right-click a captain and turn on **Organize → Look after threads without a captain**. Only one captain can do this. Turning it on for another moves the job. Turn it off to stop.
+
+The crew now includes the other open top-level threads and their nested threads. Captains, threads already in crews, automations, settled, snoozed and archived threads stay out. The count shows both parts, such as “4 mates and 23 others”. The others’ questions appear in the captain’s thread too. The others stay in your list and keep their own counts even when you hide mates.
+
 ## Hide the mates in your thread list
 
 Turn on **Hide captains’ mates** in **Filters** or in **Settings → TS Code → Sidebar**. Mates and the threads under them leave the list. When one needs you, its captain shows in **Needs you** with the number of threads that wait, itself included, and the most urgent kind, such as **3 · Approve**.

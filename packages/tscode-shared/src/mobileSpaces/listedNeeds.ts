@@ -107,9 +107,10 @@ export function leadQuestions(
   byThread: QuestionGroups["byThread"],
   report: ReturnType<typeof readListedNeeds>,
   shells: ReadonlyMap<string, { readonly title: string }>,
-  parentOf: (key: string) => string | null,
+  parentOf: (key: string) => string | null | undefined,
   /** Custom (tkstang/captain-team): a captain shows its whole team's, after those it lists. */
   teams: readonly CaptainTeam[] = [],
+  restCandidates?: ReadonlySet<string>,
 ) {
   const listed = report?.openThreads((key) => byThread.has(key));
   const unlisted = [...byThread.keys()].filter((key) => key !== leadKey && !listed?.has(key));
@@ -118,6 +119,7 @@ export function leadQuestions(
     unlisted,
     parentOf,
     (key) => shells.get(key)?.title,
+    restCandidates,
   );
   const mates = unlisted.filter((key) => places.get(key)?.captain === leadKey);
   const askedFirst = new Map(
@@ -144,7 +146,10 @@ export function leadQuestions(
   };
   return {
     listed: [...(listed?.keys() ?? []), ...mates].flatMap(group),
-    under: leadKey === null ? [] : threadsUnder(leadKey, others, parentOf).flatMap(group),
+    under:
+      leadKey === null
+        ? []
+        : threadsUnder(leadKey, others, (key) => parentOf(key) ?? null).flatMap(group),
   };
 }
 

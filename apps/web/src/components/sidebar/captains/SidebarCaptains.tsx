@@ -103,7 +103,7 @@ export function SidebarCaptains({
           expanded,
           onToggle: () => setToggled((current) => new Map(current).set(key, !expanded)),
         };
-        return team?.mates.length ? (
+        return team && (team.mates.length || team.rest) ? (
           <TeamCaptain key={key} {...props} team={team} />
         ) : (
           <ReportingCaptain key={key} {...props} />
@@ -170,10 +170,12 @@ function ReportingCaptain(props: CaptainProps) {
 
 function TeamCaptain({ team, ...props }: CaptainProps & { readonly team: CaptainTeam }) {
   const sections = teamSections({ ...props.teamThreads, team, places: props.teams.places });
+  const mates = team.mates.length === 1 ? "1 mate" : `${team.mates.length} mates`;
+  const others = sections.others === 1 ? "1 other" : `${sections.others} others`;
   return (
     <Captain
       {...props}
-      summary={team.mates.length === 1 ? "1 mate" : `${team.mates.length} mates`}
+      summary={team.rest ? `${mates} and ${others}` : mates}
       summaryLabel="The crew of"
       waitingCount={sections.waitingCount}
     >

@@ -68,6 +68,7 @@ Macs and the phone read one copy. A crew gives no permission to act.
   [parent the list uses](thread-nesting.md), and the nearest mate wins. The way up ends at a captain, which can't join a crew.
 - **Organize → Promote to captain** takes a thread out of its crew. **Demote captain** dissolves the crew. Undo restores membership and the first mate. A title alone has no removal action. If both marks apply, the title still counts after removal.
 - **Organize → Add to a captain's crew** lists the open captains, also for a selection. **Leave …'s crew**, **Promote to first mate** and **Demote first mate** are beside it.
+- **Look after threads without a captain** (dec_d4rccjxuwzqf) gives one captain the other open top-level threads, including their nests. It skips captains, all named mates, scheduled threads and other [automations](sidebar-attention.md), settled, snoozed and archived threads. Captains counts these as “others”. Their questions show in the panel, but they always keep their own rows and needs when mates are hidden.
 - **Holding a drag over a captain's row adds to its crew** and no longer nests, also for a selection and for pinned threads, with
   Undo. Nests made earlier under a captain stay. **Nest under…** can still make one.
 - **A change shows at once.** If Switchboard doesn't take it, the old crew comes back and a toast says so.
@@ -91,6 +92,7 @@ follow the listed ones, the quickest first.
 
 - `captainTeams.ts` in `needsYou/` reads `GET <endpoint>/reader/captains` with the address and token of the open questions, at most every 15 seconds while a window
   shows. A validated snapshot keeps only this address’s list and time in local storage, never the token. Changing addresses drops it. Its own changes lie over the last list until each is answered. A read from before a change is read again.
+- Only `rest` goes to Switchboard. Moving it posts off then on in one turn of the queue, and restores the old captain on failure. Both the panel and the list use the sidebar's automation rules and wake clock. Unknown launch links wait for a read before a thread can count as top-level.
 - `teamPlaces` decides whose crew a thread counts with, for the lists and the panel alike. `hiddenMates` and `countOnCaptains` must see the same
   threads: whatever the first leaves out, the second has to put on a captain, or a request goes missing.
 - The sidebar marks the captain's shell with `mateNeeds`. Its row reads its own live shell, so `SidebarThreadRow.tsx` puts them on again.

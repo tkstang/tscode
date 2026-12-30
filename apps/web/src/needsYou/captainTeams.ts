@@ -118,44 +118,73 @@ async function readTeams(own: Access): Promise<void> {
   else if (listed !== null) publish(lastAnswerAt);
 }
 
-let queue: Promise<unknown> = Promise.resolve();
+interface PostResult {
+  readonly taken: boolean | "unsupported" | "restore-failed";
+  readonly answer: readonly CaptainTeam[] | null;
+}
 
-/**
- * Changes a team at once here, then at Switchboard, one after the other. False when Switchboard
- * didn't take it, which puts the old team back.
- */
-export function changeTeam(change: TeamChange): Promise<boolean | "unsupported"> {
-  const own = syncAccess();
-  if (own === null || listed === null) return Promise.resolve(false);
-  pending = [...pending, change];
-  publish();
-  const post = async () => {
-    if (syncAccess() !== own) return false;
-    let taken = false;
-    let unsupported = false;
-    let answer: readonly CaptainTeam[] | null = null;
+async function postChange(own: Access, change: TeamChange): Promise<PostResult> {
+  if (syncAccess() === own) {
     try {
       const response = await readerRequest(own, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(teamChangeBody(change)),
       });
-      unsupported = response.status === 400;
-      taken = response.ok;
-      if (taken) answer = parseCaptainTeams(await response.json().catch(() => null));
+      if (response.ok)
+        return { taken: true, answer: parseCaptainTeams(await response.json().catch(() => null)) };
+      if (response.status === 400) return { taken: "unsupported", answer: null };
     } catch {
       // Whether it arrived is for the next read to say.
     }
+  }
+  return { taken: false, answer: null };
+}
+
+let queue: Promise<unknown> = Promise.resolve();
+
+/**
+ * Changes a team at once here, then at Switchboard, one after the other. False when Switchboard
+ * didn't take it, which puts the old team back.
+ */
+export function changeTeam(change: TeamChange): Promise<PostResult["taken"]> {
+  const own = syncAccess();
+  if (own === null || listed === null) return Promise.resolve(false);
+  pending = [...pending, change];
+  publish();
+  const post = async () => {
+    if (syncAccess() !== own) return false;
+    const previous =
+      "rest" in change && change.rest
+        ? listed?.find((team) => team.rest && team.captain !== change.captain)
+        : undefined;
+    let result: PostResult;
+    if (previous) {
+      const off = await postChange(own, { captain: previous.captain, rest: false });
+      result = off.taken === true ? await postChange(own, change) : off;
+      if (off.taken === true && result.taken !== true) {
+        const restored = await postChange(own, { captain: previous.captain, rest: true });
+        result =
+          restored.taken === true
+            ? { ...restored, taken: result.taken }
+            : { taken: "restore-failed", answer: off.answer };
+      }
+    } else result = await postChange(own, change);
     if (syncAccess() !== own) return false;
     changes += 1;
     pending = pending.filter((other) => other !== change);
+    const { taken, answer } = result;
     if (answer !== null) accept(answer);
     else {
-      if (taken) listed = withTeamChange(listed ?? NO_TEAMS, change);
+      if (taken === true) listed = withTeamChange(listed ?? NO_TEAMS, change);
       publish();
-      if (!unsupported && pending.length === 0) void readTeams(own);
     }
-    return unsupported ? "unsupported" : taken;
+    if (
+      (taken === "restore-failed" || (answer === null && taken !== "unsupported")) &&
+      pending.length === 0
+    )
+      void readTeams(own);
+    return taken;
   };
   const done = queue.then(post);
   queue = done;

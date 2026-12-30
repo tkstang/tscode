@@ -15,6 +15,7 @@ import {
   requestLaunchLinks,
   useLaunchLinksStore,
 } from "../components/sidebar/nesting/launchLinks";
+import { useRestCandidates } from "../components/sidebar/spaces/useSidebarInboxThreads";
 import { useThreadNestingStore } from "../components/sidebar/nesting/threadNestingStore";
 import { useQuietThreadShells } from "../state/entities";
 import { liveShellEnvironmentIdsAtom } from "../state/shell";
@@ -59,11 +60,16 @@ export function useLeadQuestions(leadKey: string | null) {
       shell?.lineage.relationshipToParent === "subagent" ? shell.lineage.parentThreadId : null;
     return shell && parentId
       ? scopedThreadKey(scopeThreadRef(shell.environmentId, parentId))
-      : null;
+      : unread.has(key)
+        ? undefined
+        : null;
   };
   // custom: a captain also shows what its team asks (tkstang/captain-team)
   const teams = useCaptainTeams((state) => state.teams);
-  const groups = leadQuestions(leadKey, byThread, report, shellByKey, parentOf, teams);
+  const rest = useRestCandidates(
+    hasOthers && teams.some((team) => team.captain === leadKey && team.rest),
+  );
+  const groups = leadQuestions(leadKey, byThread, report, shellByKey, parentOf, teams, rest);
   // Text, so the effect runs when the threads change and not on each list. The retry count asks again
   // once a failed machine's wait ends.
   // A read that must fail would hold up the sidebar's own.

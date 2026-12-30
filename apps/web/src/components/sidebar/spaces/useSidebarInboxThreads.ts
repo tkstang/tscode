@@ -1,3 +1,6 @@
+import { filterVisibleThreadListThreads } from "@t3tools/client-runtime/state/thread-list";
+import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
+import { useSnoozeWakeClock } from "../../Sidebar.logic";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -191,4 +194,23 @@ export function useHomeThreadFilter(): {
   const projectNamesOf = useSidebarProjectNamesOf();
   const { rows, toggles } = useSidebarFilterRows({ threads, projectNamesOf });
   return { threads, filteredKeys: resolveSpacelessFilteredKeys(rows, toggles) };
+}
+
+/** Custom (tkstang/captain-team): the same automation rules in Captains and above the message box. */
+export function useRestCandidates(enabled: boolean) {
+  const shells = useQuietThreadShells();
+  const threads = enabled ? filterVisibleThreadListThreads(shells) : [];
+  const now = new Date(useSnoozeWakeClock(threads)).toISOString();
+  const projectNamesOf = useSidebarProjectNamesOf();
+  const { rows } = useSidebarFilterRows({ threads, projectNamesOf });
+  return new Set(
+    rows.flatMap(({ key, automation }, index) => {
+      const thread = threads[index]!;
+      return !automation &&
+        thread.settledOverride !== "settled" &&
+        !effectiveSnoozed(thread, { now })
+        ? [key]
+        : [];
+    }),
+  );
 }

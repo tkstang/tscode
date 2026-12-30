@@ -55,11 +55,13 @@ async function change(changes: readonly TeamChange[]) {
     toastManager.add({
       type: "error",
       title: "Couldn’t change the crew",
-      description: taken.includes("unsupported")
-        ? "This version of Switchboard doesn’t understand that change."
-        : failed === changes.length
-          ? "Switchboard didn’t take it, so the crew is as it was."
-          : `Switchboard didn’t take ${failed} of ${changes.length} changes.`,
+      description: taken.includes("restore-failed")
+        ? "Couldn’t restore the previous captain. Check which crew looks after the other threads."
+        : taken.includes("unsupported")
+          ? "This version of Switchboard doesn’t understand that change."
+          : failed === changes.length
+            ? "Switchboard didn’t take it, so the crew is as it was."
+            : `Switchboard didn’t take ${failed} of ${changes.length} changes.`,
     });
   }
   return changes.filter((_, at) => taken[at] === true);
@@ -142,6 +144,7 @@ async function setCaptain(captain: string, make: boolean) {
 }
 
 type TeamActionId =
+  | "team-rest"
   | "team-make-captain"
   | "team-end-captain"
   | `team-add:${string}`
@@ -164,13 +167,23 @@ export function teamActions(threads: readonly Thread[], captains: readonly Threa
     joinable.some((key) => !isOnTeam(key, keyOf(captain))),
   );
   const key = available && keys.length === 1 ? keys[0] : undefined;
-  const named = teams.some((team) => team.captain === key);
+  const named = teams.find((team) => team.captain === key);
+  const captain = key && isCaptain(key, threads[0]!.title, teams);
   const items: ReadonlyArray<ContextMenuItem<TeamActionId>> = [
-    ...(key && (named || !isCaptain(key, threads[0]!.title, teams))
+    ...(key && (named || !captain)
       ? [
           named
             ? { id: "team-end-captain" as const, label: "Demote captain" }
             : { id: "team-make-captain" as const, label: "Promote to captain" },
+        ]
+      : []),
+    ...(captain
+      ? [
+          {
+            id: "team-rest" as const,
+            label: "Look after threads without a captain",
+            checked: !!named?.rest,
+          },
         ]
       : []),
     ...(joinable.length > 0 && choices.length > 0
@@ -206,6 +219,7 @@ export function teamActions(threads: readonly Thread[], captains: readonly Threa
     handle(id: string | null): id is TeamActionId {
       if (key && (id === "team-end-captain" || id === "team-make-captain"))
         void setCaptain(key, id === "team-make-captain");
+      else if (key && id === "team-rest") void change([{ captain: key, rest: !named?.rest }]);
       else if (id === "team-leave") void putOnTeam(mates, null);
       else if (id === "team-first" || id === "team-not-first") {
         if (single)

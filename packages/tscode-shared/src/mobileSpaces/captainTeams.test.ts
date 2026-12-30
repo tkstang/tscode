@@ -134,6 +134,38 @@ it("counts threads with the nearest mate above them, never past a captain or rou
   expect(places.get("env:theirs")!.captain).toBe("env:other");
 });
 
+it("only top-level threads without a crew join the rest, carrying their nests but keeping their own needs", () => {
+  const main = { ...teams[0]!, rest: true };
+  const all = [main, teams[1]!];
+  const keys = [...shells.map(key), "env:below", "env:marked", "env:unknown", "env:excluded"];
+  const { places: assigned, unknown } = teamPlaces(
+    all,
+    keys,
+    (key) =>
+      key === "env:below"
+        ? "env:stranger"
+        : key === "env:unknown"
+          ? undefined
+          : (parents[key] ?? null),
+    (key) => (key === "env:marked" ? "[Capt] Title" : undefined),
+    new Set(keys.filter((key) => key !== "env:excluded")),
+  );
+  expect([...assigned].filter(([, place]) => place.rest).map(([key]) => key)).toEqual([
+    "env:stranger",
+    "env:below",
+  ]);
+  expect(unknown.has("env:unknown")).toBe(true);
+  expect(assigned.get("env:theirs")?.captain).toBe("env:other");
+  const sections = teamSections({
+    team: main,
+    places: assigned,
+    waiting: [shell("below")],
+    working: [],
+  });
+  expect(sections.others).toBe(1);
+  expect(sections.needs.map((row) => row.key)).toEqual(["env:stranger"]);
+});
+
 it("lists each mate once, including the needs of nested threads and the first mate", () => {
   const asks = (id: string) => shell(id, { hasPendingUserInput: true });
   const sections = teamSections({
