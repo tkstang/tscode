@@ -495,13 +495,14 @@ say.
 Only the web and desktop host supplies a helper. The device keeps machine, project, provider and thread
 IDs. The title is for display. Before each send, `voiceHands.ts` fetches the provider settings and thread
 again and requires the saved association, the project root, the exact Claude launch arguments and support
-for `freshContext`. Setup never replaces an entry without those launch arguments, and hides the thread with
-the existing setting.
+for `freshContext`. Setup only ever creates entries, and hides the thread with the existing setting.
 
-The helper signs in with the command of a Claude entry Thomas already uses, a custom one such as his proxy
-first. An unknown command could ignore the launch arguments, so the lock holds only while another enabled
-Claude entry on that machine has the same command. Entries with a configuration folder or environment
-variables are not offered: their values may be secret and are hidden from the client.
+The helper runs the command of a Claude entry Thomas already uses, a custom one such as his proxy first,
+without that entry's own launch arguments. An unknown command could ignore the lock, so it holds only while
+another enabled Claude entry on that machine has the same command. Each command gets its own helper entry:
+changing a shared one would send another device's questions through a sign-in nobody chose there. Entries
+with a configuration folder or environment variables are not offered: their values may be secret and are
+hidden from the client.
 
 T3 preapproves its own MCP tools. The Claude entry therefore denies MCP and acting tools in the launch
 settings, disables hooks, skills and permission bypass, and limits tools to Read, Glob and Grep. T3 also

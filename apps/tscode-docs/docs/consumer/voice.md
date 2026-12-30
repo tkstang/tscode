@@ -76,7 +76,7 @@ joins that work too, unless the agent is waiting for you or can't take one yet.
 
 On the Mac, open **Settings › TS Code › Voice mode › Voice Hands**. Choose a connected machine with Claude
 and a project whose files you want it to read. If the machine has more than one Claude entry, such as a
-proxy, also choose which **Claude sign-in** the helper uses. Click **Set up Voice Hands**. If this
+proxy, also choose which **Claude entry** the helper takes its command from. Click **Set up Voice Hands**. If this
 connection cannot add the provider, copy the launch arguments shown into a separate Claude entry on that
 machine. Create a thread with that entry in the project, then choose it here.
 
@@ -88,7 +88,7 @@ After 90 seconds it tells you how things stand. After four minutes it stops wait
 
 The hidden helper thread keeps a copy of the question, up to six recent lines of the call and the ends of
 the threads you asked about. It can read all files in the chosen project except files whose names start
-with `.env` and files in `attachments` folders. The work uses the Claude sign-in you chose,
+with `.env` and files in `attachments` folders. The work uses the Claude entry you chose,
 separately from the voice cost shown below. Each question starts fresh. Forgetting conversations in voice
 settings stops the call's lines going to the helper. What it already received stays in its thread.
 

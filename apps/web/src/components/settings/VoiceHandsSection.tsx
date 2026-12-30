@@ -11,11 +11,9 @@ import { Select, SelectTrigger, SelectItem, SelectPopup, SelectValue } from "../
 import {
   handsArgs,
   handsCommands,
-  handsId,
-  hasHandsArgs,
-  locked,
+  handsEntry,
+  handsEntryUses,
   setupHands,
-  usesCommand,
 } from "../voiceMode/voiceHands";
 import {
   type HandsRef,
@@ -77,22 +75,20 @@ export function VoiceHandsSection() {
   const canSend = useEnvironmentScope(id, AuthOrchestrationOperateScope);
   const config = host?.serverConfig;
   const instances = config?.settings.providerInstances ?? {};
-  const instance = instances[handsId];
   const commands = handsCommands(instances);
-  const signIn = commands.find((c) => c.value === command) ?? commands[0]!;
+  const signIn = commands.find((c) => c.value === command) ?? commands[0];
   const choices = projects.filter((p) => p.environmentId === id && !p.archivedAt && !p.isScratch);
   const selected =
     choices.find((p) => p.id === project) ?? (project === null ? choices[0] : undefined);
   const fallback =
-    failed ||
-    (instance !== undefined && !hasHandsArgs(instance)) ||
-    (!canAdd && !usesCommand(instance, signIn.value));
-  const threads = useVisibleThreadShells(!hands && fallback).filter(
+    failed || (signIn && !canAdd && handsEntry(instances, signIn.value) === undefined);
+  const threads = useVisibleThreadShells(!hands && !!fallback).filter(
     (t) =>
       t.environmentId === id &&
       t.projectId === selected?.id &&
       t.worktreePath === null &&
-      locked(instances[t.providerInstanceId], instances),
+      signIn &&
+      handsEntryUses(instances[t.providerInstanceId], signIn.value),
   );
   const save = (ref: HandsRef) => {
     writeVoiceModeSettings({ hands: ref });
@@ -105,7 +101,7 @@ export function VoiceHandsSection() {
       .setThreadHidden(scopedThreadKey(scopeThreadRef(ref.environmentId, ref.threadId)), true);
   };
   const setup = async () => {
-    if (!selected || busy) return;
+    if (!selected || !signIn || busy) return;
     setBusy(true);
     const ref = await setupHands(selected.environmentId, selected.id, signIn.value).catch(
       () => undefined,
@@ -162,9 +158,9 @@ export function VoiceHandsSection() {
             />
             {commands.length > 1 && (
               <Picker
-                label="Claude sign-in"
+                label="Claude entry"
                 choices={commands}
-                value={signIn.value}
+                value={signIn?.value ?? null}
                 choose={setCommand}
                 disabled={busy}
               />
@@ -175,15 +171,19 @@ export function VoiceHandsSection() {
               <p>This connection cannot send questions.</p>
             ) : !config?.environment.capabilities.freshContext ? (
               <p>Update T3 on this machine to start each question with a fresh context.</p>
+            ) : !signIn ? (
+              <p>
+                Turn on a Claude entry without a config folder or environment variables on this
+                machine first.
+              </p>
             ) : fallback ? (
               <>
                 <p>
                   {failed
                     ? "Setup could not finish. "
                     : "This connection cannot safely add the provider. "}
-                  Use a dedicated Claude entry with the same command as one you already use. Copy
-                  these launch arguments, then create a Voice Hands thread with that entry in this
-                  project.
+                  Add a separate Claude entry with the command {signIn.value} and these launch
+                  arguments. Then create a Voice Hands thread with that entry in this project.
                 </p>
                 <code className="max-w-full select-all text-xs break-all">{handsArgs}</code>
                 <Picker
@@ -206,8 +206,8 @@ export function VoiceHandsSection() {
             ) : (
               <>
                 <p>
-                  The helper signs in as {signIn.label} does. It uses Sonnet 5.6 at low effort in a
-                  hidden thread.
+                  The helper runs the same command as {signIn.label}, without that entry's launch
+                  arguments. It uses Sonnet 5.6 at low effort in a hidden thread.
                 </p>
                 <Button size="sm" disabled={busy || !selected} onClick={() => void setup()}>
                   Set up Voice Hands
