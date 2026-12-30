@@ -5,6 +5,7 @@ import { type ComponentPropsWithRef, type ReactNode, useState } from "react";
 import { cn } from "~/lib/utils";
 import { NEEDS_INPUT_INDIGO } from "../../Sidebar.logic";
 import { ThreadHoverCardTrigger } from "../../ThreadHoverCard";
+import { HiddenRowMarker } from "../spaces/HiddenRowMarker";
 import { SortableSidebarMarker } from "../SidebarListMarkers";
 import { HatIcon } from "./CaptainsHat";
 import { captainName, type CaptainTileState } from "./captains.logic";
@@ -24,7 +25,7 @@ export function CaptainsSection(props: {
       className="mx-1 mb-1.5 border-b border-sidebar-border pb-3"
     >
       <ul
-        className={cn("grid", names ? "gap-1" : "gap-0.5 [&_[data-captain-name]]:hidden")}
+        className={cn("grid", names ? "-mx-1 gap-1" : "gap-0.5 [&_[data-captain-name]]:hidden")}
         style={{
           maxWidth: names ? undefined : `${columns * 3.5}rem`,
           gridTemplateColumns: `repeat(auto-fill, minmax(max(3.25rem, calc((100% + ${gap}) / ${columns} - ${gap})), 1fr))`,
@@ -55,6 +56,8 @@ export function CaptainTile(
     readonly thread: EnvironmentThreadShell;
     readonly rowKey: string;
     readonly trigger: ComponentPropsWithRef<"div">;
+    readonly filteredHidden: boolean | undefined;
+    readonly fileDragOver: boolean;
     readonly selected: boolean;
     readonly unread: boolean;
     readonly tooltip: ReactNode;
@@ -76,7 +79,12 @@ export function CaptainTile(
   };
   const summary = `${count} ${count === 1 ? "needs" : "need"} you · ${mates} ${mates === 1 ? "mate" : "mates"}`;
   return (
-    <li data-thread-item={props.rowKey} data-sidebar-section="captains" className="flex min-w-0">
+    <li
+      data-thread-item={props.rowKey}
+      data-sidebar-section="captains"
+      data-hidden={props.filteredHidden ? "true" : undefined}
+      className={cn("flex min-w-0", props.filteredHidden && "opacity-45")}
+    >
       <ThreadHoverCardTrigger
         disabled={!!props.rename}
         sideOffset={offset}
@@ -100,13 +108,18 @@ export function CaptainTile(
             data-sidebar-row={props.rowKey}
             data-captain-tile=""
             data-captain-waiting={count > 0 ? "" : undefined}
-            aria-label={`${props.trigger["aria-label"]}, ${summary}`}
+            aria-label={`${props.trigger["aria-label"]}, ${summary}${props.filteredHidden ? ", hidden" : ""}`}
             className={cn(
               "relative flex min-w-0 flex-1 cursor-pointer flex-col items-center gap-1.75 rounded-xl px-0.5 pt-2 pb-1.5 text-sidebar-foreground hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:outline-none",
               props.trigger["aria-current"] === "page" &&
                 "bg-sidebar-row-active ring-1 ring-inset ring-sidebar-border/70",
               props.selected && "bg-sidebar-row-selected ring-1 ring-inset ring-primary/60",
-              props.tileUnavailable && "opacity-50",
+              props.fileDragOver && "ring-1 ring-inset ring-primary/70",
+              props.fileDragOver &&
+                !props.selected &&
+                !props.trigger["aria-current"] &&
+                "bg-sidebar-row-hover",
+              props.tileUnavailable && !props.filteredHidden && "opacity-50",
             )}
           />
         }
@@ -135,11 +148,15 @@ export function CaptainTile(
           <span
             data-captain-name=""
             dir="auto"
-            className="line-clamp-2 max-w-full text-center text-2xs leading-tight font-medium tracking-tight text-ellipsis wrap-normal"
+            className={cn(
+              "line-clamp-2 max-w-[calc(100%+0.25rem)] text-center leading-tight font-medium text-ellipsis wrap-normal",
+              /^\S{9,}$/u.test(name) ? "text-3xs tracking-tighter" : "text-2xs tracking-tight",
+            )}
           >
             {name}
           </span>
         )}
+        {props.filteredHidden && <HiddenRowMarker />}
       </ThreadHoverCardTrigger>
     </li>
   );

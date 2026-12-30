@@ -112,7 +112,7 @@ In **Settings → TS Code → Sidebar**, under **Sidebar environment names**, ty
 - Dragging to reorder is off unless both sorts are set to Your own order and groups show. Dragging to nest still works.
 - A pinned thread only nests once you take its pin off. Nests are one level deep.
 - Folding a nest never hides a thread that waits or works. It lists in **Needs you** or **Working**.
-- Threads nested under a captain list on their own while the captain has a tile. They follow their own status and group.
+- A captain with a tile can’t nest or take nested rows. You can still detach an existing nest. Drop a thread on the tile to add it to the crew. The [first mate](captains.md#give-a-captain-a-crew) and its branch stay off the list unless open. Other nested threads follow their own status and group.
 - A thread that waits or works shows twice while finished ones are nested under it: in **Needs you** or **Working**, and in its usual place with those under it.
 - A hidden thread still lists when it needs you, or when it failed and you haven't seen it.
 - Looks, sorting, thread folds, icons, the logo's color and nicknames are saved on this device only.

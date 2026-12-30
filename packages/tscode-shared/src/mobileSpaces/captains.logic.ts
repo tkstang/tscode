@@ -41,6 +41,8 @@ export function resolveCaptains(input: {
   /** Rows the Filters leave out of every Space. */
   readonly filteredKeys: ReadonlySet<string>;
   readonly keyOf: (thread: EnvironmentThreadShell) => string;
+  // custom: the web hat and tiles read the same crew requests (tkstang/captains-section)
+  readonly onlyApprovals?: (key: string) => boolean;
 }): Captains {
   const captains = input.listed.filter(
     (thread) =>
@@ -56,7 +58,9 @@ export function resolveCaptains(input: {
   ranked.sort((a, b) => Number(b.waiting) - Number(a.waiting) || b.at - a.at);
   const waiting = ranked.filter((entry) => entry.waiting);
   const needApproval = waiting.filter(
-    ({ thread }) => resolveThreadListRowStatus(thread) === "approval",
+    ({ thread }) =>
+      input.onlyApprovals?.(input.keyOf(thread)) ??
+      resolveThreadListRowStatus(thread) === "approval",
   ).length;
   return {
     threads: ranked.map((entry) => entry.thread),

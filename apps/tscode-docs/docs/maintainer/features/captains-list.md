@@ -29,9 +29,10 @@ Switchboard lists captains even with no mates (dec_qzamhjxvpxaq). A title starti
 
 On 2026-12-30 Thomas chose **Captains, Pinned, Needs you** so pins stay near the top. This replaces the part of dec_j6h7p3nvhi7g that left captains in their usual places. He chose pictures with names and asked to make the names optional.
 
-- A captain has one tile, even while pinned, grouped, working or waiting. A superpin keeps its extra row. Snooze and settle use the usual shelves. A thread under a captain, including a first mate, lists independently while its parent has a tile.
+- A captain has one tile, even while pinned, grouped, working or waiting. A superpin keeps its extra row. Snooze and settle use the usual shelves. Threads nested under a captain follow their own status and group, with the first mate exception below.
+- **Agent call.** The first mate and its branch leave the ordinary list while the captain has a tile here. Otherwise each former folded nest would add a separate “First mate” row. Use the crew’s nearest mate and the tiles left after Space and filter rules, including widened shelves. The open thread still lists. Its questions, approvals and unseen failures count on the tile. Search and Captains still find the first mate. The explicit **Hide captains’ mates** switch retains its wider scope.
 - The grid follows the Space and Filters, also in a Space window. Search, project folders and the other views keep their lists. The captain for threads without a captain comes first, then the others by name. A held drop adds to the crew. Tiles have no reorder slots.
-- **Names under captains** starts on in Settings → TS Code → Sidebar. A tile keeps the name in its hover card and accessible label either way. A number counts the captain and its waiting crew once each, amber for approvals alone and indigo otherwise. It takes precedence over the green unread dot. A blue ring tracks the captain’s own work.
+- **Names under captains** starts on in Settings → TS Code → Sidebar. A tile keeps the name in its hover card and accessible label either way. A number counts the captain and its waiting crew once each. Both the tile and the footer hat use the original requests for color, amber for approvals alone and indigo otherwise. The hat counts waiting captains, even when a captain speaks for hidden mates. It takes precedence over the green unread dot. A blue ring tracks the captain’s own work.
 - Arrow keys follow reading order. Selection, jump keys and reveal follow the same thread order. The grid itself is one measured item to the drag system, regardless of its width.
 
 ### Captains view
@@ -79,7 +80,7 @@ Macs and the phone read one copy. A crew gives no permission to act.
 - **Organize → Add to a captain's crew** lists the open captains, also for a selection. **Leave …'s crew**, **Promote to first mate** and **Demote first mate** are beside it.
 - **Look after threads without a captain** (dec_d4rccjxuwzqf) gives one captain every other open thread, under the highest open one above it. A settled, archived or unknown starter holds none back, or nobody would have the thread. It skips captains, all named mates, scheduled threads and other [automations](sidebar-attention.md), settled, snoozed and archived threads. Captains counts these as “others”. Their questions show in the panel, but they always keep their own rows and needs when mates are hidden.
 - **Holding a drag over a captain's tile adds to its crew** and no longer nests, also for a selection and for pinned threads, with
-  Undo. Nests made earlier under a captain stay. **Nest under…** can still make one.
+  Undo. A tile has no place for nested rows, so **Nest under…** excludes it as both parent and child. Existing nests keep **Detach**. Edge scrolling reaches tiles from Working, Needs you and sorted lists. A hold starts after scrolling stops.
 - **A change shows at once.** If Switchboard doesn't take it, the old crew comes back and a toast says so.
 - **In the Captains view** the mate count unfolds to First mate, Needs you, From the first mate, Working, Automations and Quiet. Automations starts open and Quiet folded. Each choice is local to the device and scoped to the captain.
   A mate has one row, in the first section that fits. A nested thread that waits on the user shows by name under its mate.
@@ -143,7 +144,7 @@ What usually conflicts on a nightly upgrade:
 
 - Keep the optional captain predicate in `threadList.ts` local to the web list. The phone and the all-Space partition used for totals must see the original statuses. Use the current Switchboard snapshot and title marks on the first draw. Apply the same rule to rows admitted from other Spaces.
 - In `Sidebar.tsx`, keep both the tile keys in keyboard order and the single marker above `pinned-header`. Keep the marker out of drop bounds in `Sidebar.logic.ts` and the projected order in `Sidebar.drag.ts` in sync. Hit-test the actual tile for crew drops. Keep the row’s own menu, reveal ref and hover card in `SidebarThreadRow.tsx`.
-- `captainTiles` counts from the list with hidden mates included. Read the captain’s own wait from the original shell because `mateNeeds` may already speak for those same mates.
+- `captainAttention` counts from the list with hidden mates included. Read the captain’s own wait from the original shell because `mateNeeds` may already speak for those same mates.
 
 Checks after a T3 update:
 

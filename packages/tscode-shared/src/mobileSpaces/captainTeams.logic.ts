@@ -500,7 +500,7 @@ export function hiddenMates(input: {
   readonly openKey: string | null;
   readonly now: string;
 }): ReadonlySet<string> {
-  const { places, now } = input;
+  const { now } = input;
   const captains = new Set(
     input.threads
       .filter(
@@ -514,20 +514,38 @@ export function hiddenMates(input: {
       )
       .map(keyOf),
   );
-  return new Set(
-    input.threads.flatMap((thread) => {
-      const key = keyOf(thread);
-      const place = places.get(key);
-      const captain = place?.rest ? undefined : place?.captain;
-      return captain !== undefined &&
-        captains.has(captain) &&
-        !input.excludedEnvironmentIds.has(thread.environmentId) &&
-        key !== input.openKey &&
-        !isCaptain(keyOf(thread), thread.title, input.teams)
-        ? [key]
-        : [];
-    }),
+  return hiddenMateRows(
+    input,
+    (place, thread) =>
+      captains.has(place.captain) && !input.excludedEnvironmentIds.has(thread.environmentId),
   );
+}
+
+// custom: the grid hides just the first mate's branch. Both filters keep the
+// open row and use the nearest mate chosen by teamPlaces (tkstang/captains-section).
+export function hiddenMateRows(
+  input: {
+    readonly teams: readonly CaptainTeam[];
+    readonly threads: readonly Shell[];
+    readonly places: ReadonlyMap<string, TeamPlace>;
+    readonly openKey: string | null;
+  },
+  hides: (place: TeamPlace, thread: Shell) => boolean,
+): ReadonlySet<string> {
+  const hidden = new Set<string>();
+  for (const thread of input.threads) {
+    const key = keyOf(thread);
+    const place = input.places.get(key);
+    if (
+      place &&
+      !place.rest &&
+      key !== input.openKey &&
+      hides(place, thread) &&
+      !isCaptain(key, thread.title, input.teams)
+    )
+      hidden.add(key);
+  }
+  return hidden;
 }
 
 type MateNeeds = NonNullable<Shell["mateNeeds"]>;

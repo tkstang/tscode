@@ -352,7 +352,12 @@ import { HatIcon } from "./sidebar/captains/CaptainsHat";
 import { MetasIcon } from "./metas/MetasIcon";
 // custom: one fixed section above Pinned in the ordinary list (tkstang/captains-section)
 import { CaptainsSection } from "./sidebar/captains/CaptainsSection";
-import { captainSection, captainTiles, resolveCaptains } from "./sidebar/captains/captains.logic";
+import {
+  captainAttention,
+  captainSection,
+  captainTiles,
+  resolveCaptains,
+} from "./sidebar/captains/captains.logic";
 // custom: threads on a captain's team (tkstang/captain-team)
 import {
   putOnTeam,
@@ -889,7 +894,7 @@ function useSidebarThreads(input: {
   // custom: Needs you can list the quickest first, as the Inbox does (tkstang/needs-you-panel)
   const inNeedsOrder = (rows: readonly EnvironmentThreadShell[]) =>
     sort.needs === "quickest" ? quickestNeedsFirst(rows) : rows;
-  const scopedPartition = {
+  const localRows = {
     ...partitioned,
     needsInputThreads: inNeedsOrder(partitioned.needsInputThreads),
   };
@@ -907,7 +912,7 @@ function useSidebarThreads(input: {
       ? null
       : new Set(
           [
-            ...scopedPartition.searchableThreads,
+            ...localRows.searchableThreads,
             ...(input.spaceVisitorThread ? [input.spaceVisitorThread] : []),
           ].map(threadShellKey),
         );
@@ -928,7 +933,7 @@ function useSidebarThreads(input: {
         });
   const needsInputAcross = widen(
     needsInputEnabled && (across?.needsInput === true || across?.blocked === true),
-    scopedPartition.needsInputThreads,
+    localRows.needsInputThreads,
     // custom: requests and blocked threads each have their own switch (tkstang/reply-asks)
     inNeedsOrder(everySpace.needsInputThreads).filter((thread) =>
       // An open question is a request too (tkstang/needs-you-panel).
@@ -939,24 +944,43 @@ function useSidebarThreads(input: {
   );
   const workingAcross = widen(
     workingShelfEnabled && across?.working === true,
-    scopedPartition.workingThreads,
+    localRows.workingThreads,
     everySpace.workingThreads,
   );
   // custom: only bring a captain from elsewhere when a cross-Space shelf already
   // includes it. Keep its elsewhere key for the drop rules (tkstang/captains-section).
-  const captainThreads = [...scopedPartition.captainThreads];
+  const captainThreads = [...localRows.captainThreads];
   const withoutCaptains = (shelf: typeof needsInputAcross) => {
     if (!captains || shelf.elsewhereKeys.size === 0) return shelf.rows;
     return shelf.rows.filter((thread) => {
       const key = threadShellKey(thread);
-      if (!shelf.elsewhereKeys.has(key) || !captains.includes(thread, key)) return true;
+      if (
+        !shelf.elsewhereKeys.has(key) ||
+        thread.settledOverride === "settled" ||
+        !captains.includes(thread, key)
+      )
+        return true;
       captainThreads.push(thread);
       return false;
     });
   };
-  const waitingHere = withoutCaptains(needsInputAcross);
-  const workingHere = withoutCaptains(workingAcross);
+  const waiting = withoutCaptains(needsInputAcross);
+  const working = withoutCaptains(workingAcross);
   if (captains) captainThreads.sort(captains.compare);
+  // custom: only a tile actually listed here can stand in for its first mate.
+  // The all-Space counts and the separate Captains view keep the original rows (tkstang/captains-section).
+  const firstMates =
+    captains?.hiddenFirstMates(captainThreads, everySpace.searchableThreads, routeRowThreadKey) ??
+    EMPTY_KEYS;
+  const scopedPartition = firstMates.size
+    ? hideSidebarInboxRows(
+        localRows,
+        { hiddenKeys: firstMates, automationKeys: EMPTY_KEYS },
+        threadShellKey,
+      )
+    : localRows;
+  const withoutFirstMates = (rows: readonly EnvironmentThreadShell[]) =>
+    firstMates.size ? rows.filter((thread) => !firstMates.has(threadShellKey(thread))) : rows;
   const elsewhereCount = needsInputAcross.elsewhereKeys.size + workingAcross.elsewhereKeys.size;
   // custom: started threads right after the one they list under (tkstang/thread-nesting)
   const superpinKeys = useSuperpins((state) => state.keys);
@@ -1032,8 +1056,8 @@ function useSidebarThreads(input: {
     pinnedThreads: nestedPinned,
     activeThreads: nestedActive,
     captainThreads,
-    needsInputThreads: waitingHere,
-    workingThreads: workingHere,
+    needsInputThreads: withoutFirstMates(waiting),
+    workingThreads: withoutFirstMates(working),
     // A row from another Space never takes a place or a pin in this one.
     draggableThreadKeys:
       elsewhereCount === 0
@@ -1175,6 +1199,7 @@ function useSidebarThreads(input: {
     activeRows: nestedActive.filter(isTopRow),
     workingShelfEnabled,
     everySpace,
+    firstMates,
     threads,
     searchableThreads:
       optimisticDrop === null
@@ -2308,6 +2333,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     pinnedPlaces,
     activePlaces,
     everySpace,
+    firstMates,
     nesting,
     groupNesting,
     pinnedRows,
@@ -2320,7 +2346,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     connectedEnvironmentIds,
     optimisticDrop,
     threads: countedThreads,
-    captains: view === "threads" && !searching ? captainSection(sidebarTeams.teams) : null,
+    captains:
+      view === "threads" && !searching
+        ? captainSection(sidebarTeams.teams, sidebarTeams.places)
+        : null,
     hiddenMates,
     inboxHiding,
     metaGroups,
@@ -2376,7 +2405,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           hiddenMates,
         })
       : everySpace;
+  const attention = captainAttention({
+    waiting: captainSource.withMates.waiting,
+    places: sidebarTeams.places,
+    original: origins.threadByKey,
+    firstMates,
+    now: snoozeNow,
+  });
   const captains = resolveCaptains({
+    onlyApprovals: (key) => attention.get(key)?.onlyApprovals === true,
     // custom: include captains named by Switchboard (tkstang/captain-team)
     teams: sidebarTeams.teams,
     listed: captainSource.openThreads,
@@ -2388,9 +2425,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const tiles = captainTiles(
     captainThreads,
     captains.threads,
-    everySpace.withMates.waiting,
+    attention,
     sidebarTeams.teams,
-    sidebarTeams.places,
     origins.threadByKey,
   );
   const metasList = useMetasList({
@@ -3101,7 +3137,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const scrollsUnsorted =
     projectFolders === null &&
     dragState?.contextDrag === false &&
-    (groupOutlines.has(dragState.activeKey) || groupNesting.innerKeys.has(dragState.activeKey));
+    (groupOutlines.has(dragState.activeKey) ||
+      groupNesting.innerKeys.has(dragState.activeKey) ||
+      // custom: even an unsorted thread can join an offscreen crew (tkstang/captains-section)
+      captainThreads.length > 0);
   const dragTargetSection = isContextDrag ? null : (dragState?.targetSection ?? null);
   // custom: a drag held over a thread nests under it, one out of a nest leaves it (tkstang/thread-nesting)
   const nestPlaceOf = (key: string): NestPlace | undefined => {
@@ -3483,7 +3522,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       (nestTarget !== null &&
         nestTarget !== "gone" &&
         nestTarget.parentKey === null &&
-        outlineGroupId(nestTarget.draggedKey) !== undefined);
+        (captainThreads.length > 0 || outlineGroupId(nestTarget.draggedKey) !== undefined));
     // Refused for its pin, the row goes back to its place, as a release leaves it there.
     const contextDrag =
       outsideList || refused?.holds === true || (nestTarget !== null && !scrollsOut);
@@ -3650,10 +3689,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     threadByKeyRef.current = threadByKey;
     // custom: unpinning or detaching can remove a whole selected branch (tkstang/superpin)
     // custom: so can hiding mates (tkstang/captain-team)
-    if ((superpinsOpen || hiddenMates.size > 0) && !searching) {
+    if ((superpinsOpen || hiddenMates.size > 0 || firstMates.size > 0) && !searching) {
       const selected = useThreadSelectionStore.getState().selectedThreadKeys;
       const gone = [...selected].filter(
-        (key) => !threadByKey.has(key) && (superpinsOpen || hiddenMates.has(key)),
+        (key) =>
+          !threadByKey.has(key) && (superpinsOpen || hiddenMates.has(key) || firstMates.has(key)),
       );
       if (gone.length) removeFromSelection(gone);
     }

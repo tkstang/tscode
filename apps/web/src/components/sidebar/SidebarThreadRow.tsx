@@ -2136,6 +2136,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       <CaptainTile
         thread={thread}
         rowKey={rowKey}
+        filteredHidden={props.filteredHidden}
+        fileDragOver={isFileDragOver}
         tileColor={props.tileColor}
         tileWaiting={props.tileWaiting ?? 0}
         tileOnlyApprovals={props.tileOnlyApprovals ?? false}
@@ -2147,6 +2149,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         rename={isRenaming ? titleNode : null}
         hint={jumpHintLabel && <JumpHintBadge label={jumpHintLabel} />}
         trigger={{
+          ...fileDropHandlers,
           ref: rowRef,
           "aria-label": accessibility.label,
           "aria-current": accessibility.current,

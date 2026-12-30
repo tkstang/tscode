@@ -61,6 +61,8 @@ A captain's crew is the threads it looks after, its **mates**. A mate stays wher
 - **Take one off:** choose **Organize → Leave …’s crew**.
 - **Choose a first mate:** right-click a mate and choose **Organize → Promote to first mate**. **Demote first mate** undoes it.
 
+While the captain has a tile in your list, the first mate and the threads nested under it stay out of the way. Their questions, approvals and unseen failures count on the tile. Find the first mate in search or in **Captains**. Its row appears while you have it open. When the captain has no tile in this Space, the first mate follows the usual list rules.
+
 A thread is in one crew at a time, so adding it to another captain moves it. A captain can't join a crew.
 
 Click the number of mates under a captain's name to see its crew. Each mate appears once.

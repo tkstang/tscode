@@ -1,6 +1,7 @@
 import "~/index.css";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { serverEnvironment } from "~/state/server";
+import { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import { ScheduledTaskError } from "@t3tools/contracts/scheduledTask";
 import * as DateTime from "effect/DateTime";
@@ -28,6 +29,7 @@ import { writeHomeReaderSettings } from "../../home/homeReader";
 import { startCaptainTeamReads } from "~/needsYou/captainTeams";
 import { readQuestionsNow } from "~/needsYou/openQuestions";
 import { useThreadNestingStore } from "../nesting/threadNestingStore";
+import { useSidebarSpacesStore } from "../spaces/sidebarSpacesStore";
 import { returnToThreads } from "../sidebarViewStore";
 
 // The socket is the only fake layer.
@@ -195,6 +197,110 @@ it("moves a waiting thread on promotion and demotion, and opens folded Needs you
   await expect.element(section).not.toBeInTheDocument();
   await vi.waitFor(() => expect(waiting.element().textContent).toContain("2"));
   expect(rowOf("capt").closest("li")?.dataset.sidebarSection).toBe("needsInput");
+});
+
+// custom: the Space can bring a request back without bringing a tile back (tkstang/captains-section)
+it("keeps a settled captain's open question in Needs you across Spaces", async () => {
+  using _environment = installFakeEnvironment([
+    { ...captain, shell: { settledOverride: "settled", settledAt: DateTime.makeUnsafe(AT) } },
+    threadWithHistory("here", 1),
+  ]);
+  await using _server = standIn([], [question("capt")]);
+  const previous = useSidebarSpacesStore.getState();
+  using _cleanup = {
+    [Symbol.dispose]() {
+      useSidebarSpacesStore.setState(previous);
+    },
+  };
+  useSidebarSpacesStore.setState({
+    spaces: [
+      { id: "garden", name: "Garden", projectKeys: [], threadKeys: [ENVIRONMENT_ID + ":here"] },
+    ],
+    needsInputEverySpace: true,
+  });
+  await page.viewport(1400, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/here`);
+  await expect.element(page.getByTestId("sidebar-needs-input-shelf-toggle")).toBeVisible();
+  await page.getByRole("button", { name: /^Garden/ }).click();
+  await vi.waitFor(() =>
+    expect(useSidebarSpacesStore.getState().selection?.spaceId).toBe("garden"),
+  );
+  await vi.waitFor(() =>
+    expect(rowOf("capt")?.closest("li")?.dataset.sidebarSection).toBe("needsInput"),
+  );
+  expect(page.getByTestId("sidebar-captains-section").elements()).toHaveLength(0);
+});
+
+it("hides only the first mate and its branch while its captain has a tile here", async () => {
+  using _environment = installFakeEnvironment([
+    captain,
+    ...["first", "helper", "other"].map((id) => threadWithHistory(id, 1)),
+  ]);
+  await using _server = standIn(
+    [team("capt", ["first", "other"], { firstMate: wire("first") })],
+    [question("first"), question("helper")],
+  );
+  const previous = useSidebarSpacesStore.getState();
+  using _cleanup = {
+    [Symbol.dispose]() {
+      useSidebarSpacesStore.setState(previous);
+    },
+  };
+  useSidebarSpacesStore.setState({
+    spaces: [
+      {
+        id: "garden",
+        name: "Garden",
+        projectKeys: [],
+        threadKeys: ["first", "helper", "other"].map((id) => ENVIRONMENT_ID + ":" + id),
+      },
+    ],
+    needsInputEverySpace: false,
+  });
+  useThreadNestingStore.setState({
+    placed: { [ENVIRONMENT_ID + ":helper"]: ENVIRONMENT_ID + ":first" },
+  });
+  await page.viewport(1400, 900);
+  await using app = await openApp(`/${ENVIRONMENT_ID}/other`);
+  await vi.waitFor(() =>
+    expect(rowOf("capt")?.getAttribute("aria-label")).toContain("2 need you · 2 mates"),
+  );
+  expect(rowOf("first")).toBeNull();
+  expect(rowOf("helper")).toBeNull();
+  expect(rowOf("other")).not.toBeNull();
+  await app.router.navigate({ href: `/${ENVIRONMENT_ID}/first` });
+  await vi.waitFor(() => expect(rowOf("first")?.getAttribute("aria-current")).toBe("page"));
+  expect(rowOf("helper")).toBeNull();
+  await app.router.navigate({ href: `/${ENVIRONMENT_ID}/other` });
+  await page.getByRole("button", { name: /^Garden/ }).click();
+  await vi.waitFor(() => expect(rowOf("capt")).toBeNull());
+  expect(rowOf("first")).not.toBeNull();
+  expect(rowOf("helper")).not.toBeNull();
+});
+
+it("shows a hidden mate’s approval on the tile and the footer hat", async () => {
+  using _environment = installFakeEnvironment([
+    captain,
+    {
+      ...threadWithHistory("mate", 1),
+      shell: {
+        pendingRuntimeRequest: {
+          id: RuntimeRequestId.make("approval"),
+          kind: "command",
+          createdAt: DateTime.makeUnsafe(AT),
+        },
+      },
+    },
+  ]);
+  await using _server = standIn([team("capt", ["mate"])]);
+  localStorage.setItem("tkstang:captain-team:hide-mates", "true");
+  await page.viewport(1400, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/capt`);
+  await expect
+    .element(page.getByRole("button", { name: "Captains, 1 needs approval" }))
+    .toBeVisible();
+  expect(rowOf("mate")).toBeNull();
+  expect(rowOf("capt").querySelector(".bg-warning")).not.toBeNull();
 });
 
 it("a captain answers for its team and keeps its place while it speaks for hidden mates", async () => {
