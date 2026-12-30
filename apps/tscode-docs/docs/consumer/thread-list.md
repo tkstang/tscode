@@ -37,13 +37,13 @@ Right-click a thread and choose **Pin**. It moves to **Pinned** below **Needs yo
 
 Drag pinned threads into the order you like. They stay in their group, unless you drop them on another one. Drag one down to **Active** to unpin it.
 
-Choose **Superpin** to keep a row in **Superpinned** above **Needs you**. A pin with a red cape marks it. You can still find the thread in its group, among open threads or in the section where it’s working or waiting. Threads nested under it stay with that usual row.
+Choose **Superpin** to keep a row in **Superpinned** above **Needs you**. A pin with a cape marks it. You can still find the thread in its group, among open threads or in the section where it’s working or waiting. Threads nested under it stay with that usual row.
 
 Drag superpins into order. **Pin** changes a superpin to a regular pin. You can also drag its usual row into **Pinned**. **Superpin** changes a regular pin to a superpin. **Unpin** removes either kind. For a single thread, **Undo** restores the previous pin and its place. A drop that also changes groups has no pin Undo.
 
-Click the pin with a cape at the bottom of the sidebar to see **Superpins** in this Space, each in its usual place without the extra row. You’ll also see the threads nested under them, whether an agent started them there or you put them there. A thread that you moved to another group or pinned by itself isn’t one of them. Settled ones stay out. A dot means someone needs you in any Space.
+Click the same icon at the bottom of the sidebar to see **Superpins** in this Space, each in its usual place without the extra row. You’ll also see the threads nested under them, whether an agent started them there or you put them there. A thread that you moved to another group or pinned by itself isn’t one of them. Settled ones stay out. A dot means someone needs you in any Space.
 
-Search still finds every thread. Click the pin again or press **Escape** to go back.
+Search still finds every thread. Click it again or press **Escape** to go back.
 
 ## Sort and fold
 
@@ -115,6 +115,10 @@ More has a dot when something in it does. If the sidebar gets too narrow for the
 
 In **Settings → TS Code → Sidebar**, under **Logo**, choose **Green** or **Text color**. Over header artwork the logo is always white.
 
+## Change the superpin icon
+
+In **Settings → TS Code → Sidebar**, under **Superpins**, choose **Cape**, **Crown**, **Emblem** or **Solid pin**.
+
 ## Shorten machine names
 
 In **Settings → TS Code → Sidebar**, under **Sidebar environment names**, type a nickname beside a machine. Leave it blank to use the real name. Pickers and the rest of Settings keep the real name.
@@ -127,6 +131,6 @@ In **Settings → TS Code → Sidebar**, under **Sidebar environment names**, ty
 - A captain with a tile can’t nest or take nested rows. You can still detach an existing nest. Drop a thread on the tile to add it to the crew. The [first mate](captains.md#give-a-captain-a-crew) and its branch stay off the list unless open. Other nested threads follow their own status and group.
 - A thread that waits or works shows twice while finished ones are nested under it: in **Needs you** or **Working**, and in its usual place with those under it.
 - A hidden thread still lists when it needs you, or when it failed and you haven't seen it.
-- Looks, sorting, thread folds, icons, the logo's color and nicknames are saved on this device only.
+- Looks, sorting, thread folds, icons, the logo's color, the superpin icon and nicknames are saved on this device only.
 
 How it works: [Calm sidebar](../maintainer/features/sidebar-calm.md), [Sorting and folding](../maintainer/features/sidebar-sort.md), [Nested threads](../maintainer/features/thread-nesting.md), [Hidden threads and filters](../maintainer/features/sidebar-attention.md), [Sidebar icons](../maintainer/features/sidebar-icons.md), [Snooze times](../maintainer/features/snooze-last.md)

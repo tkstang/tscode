@@ -1681,7 +1681,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     props.isPinned &&
     (pinRefused || !oneLine || props.superpinned || sortable?.isDragging) &&
     (pinRefused || !sortable?.isDragging || (props.dragOverPinned && props.dropVerb === null));
-  // custom: both copies keep their cape until the user hovers to unpin (tkstang/superpinned-section)
+  // custom: both copies keep the superpin icon until the user hovers to unpin (tkstang/superpinned-section)
   const PinMark = props.superpinned ? SuperpinIcon : PinIcon;
   const pinIndicator = showPin ? (
     pinRefused ? (
@@ -1713,18 +1713,27 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       >
         <PinMark
           aria-hidden
-          className="size-3 shrink-0 group-hover/unpin:hidden group-focus-visible/unpin:hidden"
+          className={cn(
+            "shrink-0 group-hover/unpin:hidden group-focus-visible/unpin:hidden",
+            props.superpinned ? "size-3.5" : "size-3",
+          )}
         />
         <PinOffIcon
           aria-hidden
-          className="hidden size-3 shrink-0 group-hover/unpin:block group-focus-visible/unpin:block"
+          className={cn(
+            "hidden shrink-0 group-hover/unpin:block group-focus-visible/unpin:block",
+            props.superpinned ? "size-3.5" : "size-3",
+          )}
         />
       </SharedTooltipTrigger>
     ) : (
       <PinMark
         aria-label={props.superpinned ? "Superpinned" : gt`Pinned`}
         role="img"
-        className="size-3 shrink-0 text-muted-foreground/65"
+        className={cn(
+          "shrink-0 text-muted-foreground/65",
+          props.superpinned ? "size-3.5" : "size-3",
+        )}
       />
     )
   ) : null;

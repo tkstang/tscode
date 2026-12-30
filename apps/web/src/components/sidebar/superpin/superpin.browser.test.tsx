@@ -121,10 +121,12 @@ it("converts pins in one Undo and keeps the previous pin on refusal", async () =
   );
   await page.viewport(1400, 1000);
   await using _app = await openApp(`/${ENVIRONMENT_ID}/open`);
+  const row = (id: string) =>
+    document.querySelector<HTMLElement>(`[data-sidebar-row="${key(id)}"]`);
+  const section = (id: string) => row(id)?.closest("li")?.dataset.sidebarSection;
   const choose = async (id: string, name: string) => {
-    const row = () => document.querySelector<HTMLElement>(`[data-sidebar-row="${key(id)}"]`);
-    await vi.waitFor(() => expect(row()).not.toBeNull());
-    await userEvent.click(row()!, { button: "right" });
+    await vi.waitFor(() => expect(row(id)).not.toBeNull());
+    await userEvent.click(row(id)!, { button: "right" });
     await page.getByRole("menuitem", { name, exact: true }).click();
   };
   const pins = () => useSuperpins.getState().keys;
@@ -135,6 +137,8 @@ it("converts pins in one Undo and keeps the previous pin on refusal", async () =
   expect(undoLatestThreadAction()).toBe(true);
   await expect.poll(pins).toEqual(saved);
   expect(writes().at(-1)).toMatchObject({ type: "thread.pin", orderKey: "a7" });
+  // The rows move once the server answers, and a menu opened before that can miss its row.
+  await expect.poll(() => section("regular")).toBe("pinned");
   await choose("first", "Pin");
   await expect.poll(pins).toEqual([key("next")]);
   expect(undoLatestThreadAction()).toBe(true);

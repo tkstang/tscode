@@ -432,6 +432,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("ts mark header brand color green text"), TS_CODE_LABEL],
   },
   {
+    id: "sidebar-superpin-icon",
+    title: msg("Superpins"),
+    to: "/settings/sidebar",
+    searchTerms: [msg("superpin icon cape crown emblem solid pin"), TS_CODE_LABEL],
+  },
+  {
     id: "sidebar-icons",
     title: msg("Sidebar icons"),
     to: "/settings/sidebar",

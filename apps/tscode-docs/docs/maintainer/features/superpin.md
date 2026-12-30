@@ -6,7 +6,10 @@ description: "Keep a fixed row in Superpinned while the usual row follows the wo
 # Superpins
 
 A thread with both kinds of pin could appear twice in Pinned and again in Needs you. On the web it now has
-one kind of pin at a time (dec_6ttwqaueomvp). The pin with a red cape marks a superpin.
+one kind of pin at a time (dec_6ttwqaueomvp). A pin with a cape marks a superpin.
+Thomas is trying four icons, so **Settings → TS Code → Sidebar → Superpins** offers Cape, Crown, Emblem and Solid pin, saved on
+this device. The first icon had a red cape on both sides. It blurred at 12 pixels and red read as an error. Now all use the
+text color, and rows draw them at 14 pixels, regular pins at 12.
 
 - Choose **Superpin** in a row menu or **Superpin thread** in the header menu or command palette.
   **Superpinned** counts the fixed rows in this Space and disappears when empty. It follows Captains,
@@ -27,7 +30,7 @@ Unpin during a conversion the server then refuses can show “Unpinned” while 
 
 ## Superpins view
 
-The cape in the sidebar footer opens the ordinary list with just superpins and their children. It omits the fixed section.
+The superpin icon in the sidebar footer opens the ordinary list with just superpins and their children. It omits the fixed section.
 It follows the current Space, machines and Filters. The dot counts waiting threads across Spaces. Search
 still finds every thread. Unpinning the last superpin leaves the view open until you go back.
 Starting a thread in a group or folder goes back to the full list, since this view shows no drafts.

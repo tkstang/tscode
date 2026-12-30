@@ -22,6 +22,7 @@ import { LogoColorSection } from "./LogoColorSection";
 import { SidebarCalmSection } from "./SidebarCalmSection";
 import { SettingsPageContainer, SettingsSection } from "./settingsLayout";
 import { SidebarIconsSection } from "./SidebarIconsSection";
+import { SuperpinIconSection } from "./SuperpinIconSection";
 
 const inputStyle =
   "h-8 min-w-0 rounded-md border border-input bg-background px-2.5 text-sm outline-none focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-ring";
@@ -36,6 +37,7 @@ export function SidebarSettingsPanel() {
       <CaptainsSection />
       <SidebarCalmSection />
       <LogoColorSection />
+      <SuperpinIconSection />
       <SidebarIconsSection />
       <NestingSection />
       <EverySpaceSection />
