@@ -186,9 +186,12 @@ function Panel(
     movesFocus.current = false;
     element.focus();
   };
+  /** The one the list went to when the user opened the other threads' questions, until the view changes. */
+  const openedInList = useRef<string | null>(null);
   const toggle = () => {
     stopAdvance();
     movesFocus.current = true;
+    openedInList.current = null;
     setPanelFolded(threadKey, !isFolded);
     // Both, so that a first question of its own finds the panel as the user left it.
     if (main.length === 0) setPanelFolded(underKey, !isFolded);
@@ -373,8 +376,11 @@ function Panel(
   /** The question the card's keys mean, once a pick's step to the next one is done. */
   const questionForKeys = () => {
     if (isFolded) return undefined;
-    if (!isOneAtATime)
-      return (items.find((item) => !isAnswered(item.question)) ?? items[0])?.question;
+    if (!isOneAtATime) {
+      const open = items.filter((item) => !isAnswered(item.question));
+      const opened = open.find(({ question }) => question.id === openedInList.current);
+      return (opened ?? open[0] ?? items[0])?.question;
+    }
     const shown = items[at]?.question;
     const from = advancing.current?.from;
     const next = from !== undefined && from === shown?.id ? nextUnanswered() : undefined;
@@ -544,6 +550,7 @@ function Panel(
               onClick={() => {
                 if (!isOneAtATime) goTo(firstOpen);
                 stopAdvance();
+                openedInList.current = null;
                 setOneAtATime(!prefersOne, detached);
               }}
             />
@@ -596,15 +603,29 @@ function Panel(
       </InlineButton>
     </div>
   );
+  /** Goes to the first of them: at the end of the list, or behind the arrows, they would go unseen. */
+  const toggleUnder = () => {
+    stopAdvance();
+    const first = under[0]!.questions[0]!;
+    const shownFrom = items[at]?.from ?? null;
+    openedInList.current = isUnderFolded && !isNarrow && !prefersOne ? first.id : null;
+    flushSync(() => {
+      setPanelFolded(underKey, !isUnderFolded);
+      if (isUnderFolded) setCurrent({ id: first.id, at: main.length });
+      else if (under.some((from) => from === shownFrom)) setCurrent({ id: null, at: 0 });
+    });
+    // Only the list itself: scrollIntoView would also shift a deck of cards that is still turning.
+    const row = isUnderFolded ? elementOf(first) : null;
+    const list = row?.closest('[data-slot="scroll-area-viewport"]');
+    if (row && list && panelRef.current?.contains(list))
+      list.scrollTop += row.getBoundingClientRect().top - list.getBoundingClientRect().top;
+  };
   const underToggle =
     main.length === 0 || underCount === 0 ? null : (
       <button
         type="button"
         aria-expanded={!isUnderFolded}
-        onClick={() => {
-          stopAdvance();
-          setPanelFolded(underKey, !isUnderFolded);
-        }}
+        onClick={toggleUnder}
         className="flex w-full cursor-pointer items-center gap-2.5 rounded-md py-1 text-start text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <span className="flex w-4 shrink-0 justify-center">
@@ -613,7 +634,7 @@ function Panel(
             className={cn("size-3 shrink-0", isUnderFolded && "-rotate-90")}
           />
         </span>
-        {inItsThreads}
+        {isUnderFolded ? inItsThreads : `Hide ${underCount} in its threads`}
       </button>
     );
   // Switchboard isn't answering, so this can be out of date. It can still be answered.

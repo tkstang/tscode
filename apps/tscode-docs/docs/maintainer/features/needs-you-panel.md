@@ -72,7 +72,7 @@ conversations. T3 stays the only place where the answer is said.
   all counts, including a lead's folded line and the settle warning. Archive and deletion still dismiss it.
 - **While Switchboard doesn't answer,** the last list stays, dimmed, with its time. Without an address or token nothing shows and nothing
   complains.
-- **Other related questions start folded** under “3 more in its threads” in the question list's order. This includes threads started by the lead, delegated to or nested by hand, at any depth (D9), and helpers under a Meta's threads. Detaching breaks that chain. Forks start their own. Answers go straight to the thread that asked.
+- **Other related questions start folded** under “3 more in its threads” in the question list's order. This includes threads started by the lead, delegated to or nested by hand, at any depth (D9), and helpers under a Meta's threads. Detaching breaks that chain. Forks start their own. Answers go straight to the thread that asked. Opening the line goes to the first of them, in the list and one at a time: just adding them behind the arrows looked as if nothing had opened (Thomas, 2026-12-30).
 - **A thread with an open question lists in Needs you,** with its kind and time. The Inbox orders by the quickest first, as before, and the
   section in the regular sidebar does too when the user picks that ([sidebar-sort.md](sidebar-sort.md)). A settled thread lists too, unlike with other
   requests: the question is still open. The questions take the place of the needs its last reply wrote as text, so nothing

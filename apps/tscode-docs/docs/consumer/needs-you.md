@@ -87,7 +87,7 @@ Click **In your own words** to write an answer. While a field is open, that thre
 - Need more before you decide? Click the question mark beside the clock. The agent explains that question in a reply of its own, with the background, the trade-offs and what it recommends. The question stays open, and you can answer the others meanwhile. If another thread asked, click its name above the question to read the reply.
 - To close a question without an answer, click its ✕. The agent isn't told. **Undo** shows for a few seconds.
 - If a question changes after you picked, the panel says so and your pick is gone.
-- The rest of a captain’s crew starts open. Other related questions start folded under a line such as **3 more in its threads**. The count beside **Send** tells you how many folded answers it will include. Unfold the line to change them.
+- The rest of a captain’s crew starts open. Other related questions start folded under a line such as **3 more in its threads**. The count beside **Send** tells you how many folded answers it will include. Click the line to go to the first of them, and **Hide** to fold them again.
 - A thread with an open question stays in **Needs you**, even when you settle it.
 - When Switchboard can't be reached, the list is dimmed and shows when it was last read. Your picks wait for **Send**.
 

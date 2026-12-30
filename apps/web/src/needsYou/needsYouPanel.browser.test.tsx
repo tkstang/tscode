@@ -688,9 +688,19 @@ it("a lead's thread shows what is under it, folded, and answers the thread that 
   await inPanel(/^Needs you/).click();
   await inPanel("2 more in its threads").click();
   expect(panel()!.innerText).not.toContain("Question e?");
+  // One at a time, opening them goes to the first of theirs, and hiding them back.
+  await inPanel("Hide 2 in its threads").click();
+  setOneAtATime(true);
+  using _view = { [Symbol.dispose]: () => setOneAtATime(false) };
+  await inPanel("2 more in its threads").click();
+  await expect.element(page.getByText("Question second?")).toBeVisible();
+  await inPanel("Hide 2 in its threads").click();
+  await expect.element(inPanel("Done")).toBeVisible();
+  await inPanel("2 more in its threads").click();
+  setOneAtATime(false);
   await inPanel("Near").click();
   // Only an explicit Send should take this folded answer along.
-  await inPanel("2 more in its threads").click();
+  await inPanel("Hide 2 in its threads").click();
   await expect.element(page.getByText("1 answered in its threads")).toBeVisible();
   await inPanel("Done").click();
   await expect.poll(sent).toEqual([["lead", "> Question own?\n\nDone"]]);
@@ -1206,6 +1216,46 @@ it("in Home's Inbox, a question asked since waits for its newer row, and drafts 
   await expect.poll(() => panel()?.innerText).toContain("Question two?");
   await inPanel("Blue").click();
   await expect.poll(sent).toHaveLength(2);
+});
+
+it("in Home's full list, the keys answer the question of another thread the user just opened", async () => {
+  useInboxPass.setState(EMPTY_PASS, true);
+  useThreadNestingStore.setState({
+    placed: { [`${ENVIRONMENT_ID}:guest`]: `${ENVIRONMENT_ID}:host` },
+  });
+  using _nesting = { [Symbol.dispose]: () => useThreadNestingStore.setState({ placed: {} }) };
+  using _environment = installFakeEnvironment(
+    [threadWithHistory("host", 1), threadWithHistory("guest", 1)],
+    { acceptCommands: true },
+  );
+  const days = {
+    askedAt: "2026-04-01T10:00:00.000Z",
+    options: [{ name: "Friday" }, { name: "Monday" }],
+  };
+  await using _server = standIn([
+    ...["one", "two", "three", "four", "five"].map((id) => question(id, "host", days)),
+    question("theirs", "guest", { ...days, time: "30+ minutes" }),
+  ]);
+  await page.viewport(1300, 700);
+  setOneAtATime(false, true);
+  using _view = { [Symbol.dispose]: () => setOneAtATime(true, true) };
+  await using _app = await openApp("/home/inbox");
+  await expect.poll(() => panel()?.innerText).toContain("Question one?");
+  const shownQuestion = () =>
+    document.activeElement?.closest<HTMLElement>("[data-question]")?.dataset.question;
+  await inPanel("1 more in its threads").click();
+  await expect.element(page.getByText("Question theirs?")).toBeInViewport();
+  // Opened in the other view, the list starts at its top, and the keys mean the first again.
+  await inPanel("Hide 1 in its threads").click();
+  await inPanel("Show one at a time").click();
+  await inPanel("1 more in its threads").click();
+  await inPanel("Show the full list").click();
+  await userEvent.keyboard("{Escape}1");
+  await expect.poll(() => shownQuestion()).toBe("one");
+  await inPanel("Hide 1 in its threads").click();
+  await inPanel("1 more in its threads").click();
+  await userEvent.keyboard("{Escape}1{Enter}");
+  await expect.poll(sent).toEqual([["guest", "> Question theirs?\n\nFriday"]]);
 });
 
 it("in Home's Inbox, cards turn by swipe and by answer, and send the options picked on them", async () => {
