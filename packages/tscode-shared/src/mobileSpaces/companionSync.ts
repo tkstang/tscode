@@ -13,7 +13,7 @@ export interface CompanionPlatform {
 /** Read a document beside Spaces independently, so its failure never holds up the other reads. */
 export function createCompanionSync<T extends object>(
   platform: CompanionPlatform,
-  name: "groups" | "superpins",
+  name: "groups" | "superpins" | "nests",
   parse: (value: unknown) => T | null,
   none: T,
 ) {

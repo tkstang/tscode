@@ -122,9 +122,9 @@ its ID, share with a guest or change auto-settle behavior.
 ## See just your superpins and their children
 
 Open **More › Superpins**. You’ll see your superpinned threads and the open threads their agents started
-or delegated, including those threads’ children. Nesting or detaching a thread by hand on your Mac
-leaves this list unchanged. The Space and filters are the ones you chose in Chats. Search still finds
-other threads in that Space. Tap **Chats** to return to the full list.
+or delegated, including those threads’ children. While your Mac shares its Spaces, threads you nest or
+detach there by hand move in or out here too, the next time you open the app. The Space and filters are
+the ones you chose in Chats. Search still finds other threads in that Space. Tap **Chats** to return to the full list.
 
 ## Choose what the list shows
 

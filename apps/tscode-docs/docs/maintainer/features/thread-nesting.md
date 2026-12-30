@@ -186,7 +186,7 @@ Checks after a T3 update:
 ## Ports
 
 The iPhone shares the launch-link reads for [Metas](metas-view.md#ports) and keeps its own cache.
-It doesn’t nest the Chats list.
+It doesn’t nest the Chats list. Its Superpins and Metas pages read the shared choices.
 
 ## Key files
 

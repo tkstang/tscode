@@ -97,7 +97,7 @@ small sheet explaining why its thread can’t open. The phone has no Details or 
 
 The two thread lists follow Chats, including its Space and filters. Needs you has its own Inbox on the phone.
 **By group** shows nested groups as in Chats. **By Meta** keeps descendants in the outermost group to leave
-room for their titles. The phone uses recorded launch links because the Mac’s hand-made nests stay on that Mac. Search looks beyond Metas in the same Space.
+room for their titles. The phone follows the Mac’s shared hand-made nests as well as the recorded launch links. Search looks beyond Metas in the same Space.
 
 For a private release, run `node fork/phone-metas-icon.mjs <source-dir>` on an unpacked source copy before
 building. It refuses Git checkouts. Skip it to keep the boxes.

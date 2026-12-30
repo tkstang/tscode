@@ -35,8 +35,8 @@ its usual rows. Only the open view requests missing links, and never for a settl
 
 On iPhone, **More › Superpins** uses the Chats list. As with [Metas](metas-view.md), More remembers the
 page and its icon, without a waiting dot. The two pages share the launch reader and filter both the
-current Space and **Working from all Spaces**. The current phone counts recorded launches and delegations.
-Macs also share hand-made nests and **Detach** through [thread nesting](thread-nesting.md). Search looks beyond the family in the current Space.
+current Space and **Working from all Spaces**. Threads nested or detached by hand on a Mac count here too: the phone
+reads the shared [nests](thread-nesting.md) and can't change them. Search looks beyond the family in the current Space.
 A draft opened from a group or folder returns to Chats.
 
 ## Why the second row is separate

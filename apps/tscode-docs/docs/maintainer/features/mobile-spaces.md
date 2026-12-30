@@ -25,7 +25,7 @@ removed, or by Undo after making the only permanent Space from a temporary one. 
 [Superpins](superpin.md) travel separately in display order at `/superpins`, so existing readers of `/spaces` keep working.
 
 Macs share [thread nests](thread-nesting.md) separately at `/nests`. Older clients replace whole documents
-and reject unknown fields. The current phone keeps using the three routes above.
+and reject unknown fields. The phone only reads this one. A 404 from an older service means no nests there.
 
 ## Changes from the phone
 
@@ -62,7 +62,7 @@ assignment and group returns so an editor can adopt the result without writing i
   Keep the snapshot parser compatible with installed readers and the running service. See [Phone builds](../phone-builds.md)
   before changing the format or merging a new nightly into the phone branch.
 
-An older service omits CORS headers on unknown routes. Check for `Spaces-Nests: 1` on
+An older service omits CORS headers on unknown routes. In a web client, check for `Spaces-Nests: 1` on
 `GET /spaces` before requesting nests.
 
 ## Versions and older copies
