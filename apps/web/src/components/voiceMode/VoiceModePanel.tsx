@@ -19,7 +19,7 @@ const LABELS: Record<VoiceStateView["state"], string> = {
   listening: "Listening",
   thinking: "Thinking",
   speaking: "Speaking",
-  unavailable: "Voice unavailable",
+  unavailable: "Unavailable",
 };
 
 const ACT_STATES: Record<ActView["state"], string> = {
@@ -178,11 +178,6 @@ export function VoiceModePanel() {
         <span className="min-w-0 truncate font-medium" role="status">
           {state.muted && active ? "Muted" : LABELS[state.state]}
         </span>
-        {meta ? (
-          <span className="shrink-0 whitespace-nowrap text-muted-foreground text-xs tabular-nums">
-            {meta}
-          </span>
-        ) : null}
         <span className="ml-auto flex shrink-0 items-center gap-0.5">
           {state.state === "unavailable" ? (
             <>
@@ -242,12 +237,16 @@ export function VoiceModePanel() {
         </span>
       </div>
 
-      {voiceMode.canSwitch ? (
+      {/* Apart from the status and buttons, which fill a line at the side panel's width. */}
+      {voiceMode.canSwitch || meta ? (
         <div className="flex shrink-0 items-center gap-2">
-          <span className="mr-auto font-medium text-xs">
-            {voiceOnly ? "Voice only" : "Full voice"}
+          <span className="mr-auto flex min-w-0 flex-wrap gap-x-2 text-xs">
+            {voiceMode.canSwitch ? (
+              <span className="font-medium">{voiceOnly ? "Voice only" : "Full voice"}</span>
+            ) : null}
+            {meta ? <span className="text-muted-foreground tabular-nums">{meta}</span> : null}
           </span>
-          {active ? (
+          {voiceMode.canSwitch && active ? (
             <Button size="compact" variant="ghost" onClick={voiceMode.switchMode}>
               {voiceOnly ? "Switch to full voice" : "Switch to voice only"}
             </Button>
@@ -284,11 +283,17 @@ export function VoiceModePanel() {
           {captions.length > 0 || state.coverage !== undefined ? (
             // A reversed scroller keeps the newest caption in view as captions grow; the inner list
             // keeps reading order. It shrinks first, so the card below always fits.
-            <div className="-mx-1 flex min-h-12 flex-1 flex-col-reverse overflow-y-auto px-1">
-              <div className="flex flex-col gap-1.5" aria-label="Voice captions" aria-live="polite">
+            // The top fade covers only the padding until a caption is scrolled partway.
+            <div className="-mx-1 flex min-h-14 flex-1 flex-col-reverse overflow-y-auto mask-linear-180 mask-linear-from-transparent mask-linear-to-black mask-linear-to-2 px-1">
+              <div
+                className="flex flex-col gap-1.5 pt-2"
+                aria-label="Voice captions"
+                aria-live="polite"
+              >
                 {captions.map((caption) => (
                   <div key={caption.id} className="flex gap-2">
-                    <span className="w-9 shrink-0 text-muted-foreground text-xs leading-5">
+                    {/* Stays in view while its caption is scrolled partway. */}
+                    <span className="sticky top-2 w-9 shrink-0 self-start text-muted-foreground text-xs leading-5">
                       {caption.role === "user" ? "You" : "Voice"}
                     </span>
                     <span className={cn("min-w-0 break-words", !caption.final && "opacity-70")}>

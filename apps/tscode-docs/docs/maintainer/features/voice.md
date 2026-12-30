@@ -190,6 +190,8 @@ Full voice needs a fresh spoken request before it can act.
 - Each act shows whether it is on its way, sent, refused or unknown. The latest shows what it sends, up to four lines;
   an answer shows only its summary.
 - The panel sits above dialogs, so End and Mute stay in reach.
+- Time and cost stand beside the mode, not the status: at the side panel's width they squeezed "Ended" down to
+  part of its first letter (Thomas, 2026-12-30).
 - The transcript (the last 40 captions) stays after End, until the panel closes or a session starts.
 
 ## What counts as talking to it
