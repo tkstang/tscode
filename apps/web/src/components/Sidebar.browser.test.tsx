@@ -1078,6 +1078,40 @@ describe("sidebar settled placement", () => {
       .toBe(1);
   });
 
+  // custom: a changed No project icon must not displace the hat (tkstang/captains-section)
+  it("uses the captain hat once in the No project slot and keeps real project icons", async () => {
+    const icon = { kind: "monogram", text: "N", color: "blue" } as const;
+    const scratch = { ...project("scratch"), isScratch: true as const, projectIcon: icon };
+    const web = { ...project("web"), projectIcon: icon };
+    vi.mocked(useProjects).mockReturnValue([scratch, web]);
+    vi.mocked(useQuietThreadShells).mockReturnValue(
+      [scratch, web, scratch].map((owner, index) => ({
+        ...threadShell(owner.id, index),
+        title: index === 2 ? "Ordinary" : `[Capt] Lead ${index}`,
+        settledOverride: "settled" as const,
+        settledAt: "2026-01-01T00:00:00.000Z",
+      })),
+    );
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+    const shelf = screen.getByTestId("sidebar-settled-shelf-toggle");
+    if (shelf.element().getAttribute("aria-expanded") === "false") await shelf.click();
+    const row = (id: number) =>
+      screen.container.querySelector(`[data-sidebar-row="local:thread-${id}"]`)!;
+    await vi.waitFor(() => expect(row(0)).not.toBeNull());
+    const hat = '[aria-label="Captain"]';
+    const projectIcon = '[data-slot="project-monogram"]';
+    expect(row(0).querySelectorAll(hat)).toHaveLength(1);
+    expect(row(0).querySelector(projectIcon)).toBeNull();
+    expect(row(1).querySelectorAll(hat)).toHaveLength(1);
+    expect(row(1).querySelector(projectIcon)).not.toBeNull();
+    expect(row(2).querySelector(hat)).toBeNull();
+    expect(row(2).querySelector(projectIcon)).not.toBeNull();
+  });
+
   // regression: #61399 Settled rows drew the project icon after the layout hid it
   it("hides the project icon on a settled row when the layout hides it", async () => {
     const previousSettings = getClientSettings();

@@ -232,6 +232,8 @@ export const UNREAD_TITLE_CLASS_NAME = "font-semibold text-sidebar-foreground";
 const SIDEBAR_MARKER_PREFIX = "sidebar-marker-";
 
 export type SidebarListMarker =
+  // custom: no order slots inside the block (tkstang/captains-section)
+  | "captains"
   | "needs-input-header"
   | "pinned-header"
   | "active-placeholder"
@@ -296,6 +298,20 @@ function firstSidebarSection(items: readonly SidebarListItem[]): SidebarSection 
     : "pinned";
 }
 
+// custom: one non-droppable region between the last pin and Active. Other views
+// can still show these rows above Pinned (tkstang/captains-section).
+export function requestsAfterPins(items: readonly SidebarListItem[]) {
+  const pinned = items.findIndex(
+    (item) => item.kind === "marker" && item.marker === "pinned-header",
+  );
+  return items.findIndex(
+    (item, index) =>
+      index > pinned &&
+      item.kind === "marker" &&
+      (item.marker === "needs-input-header" || item.marker === "space-visitor"),
+  );
+}
+
 function sectionAtSidebarSlot(
   items: readonly SidebarListItem[],
   index: number,
@@ -305,7 +321,9 @@ function sectionAtSidebarSlot(
   for (let i = 0; i < index && i < items.length; i += 1) {
     const item = items[i]!;
     if (item.kind !== "marker") continue;
-    if (item.marker === "pinned-header") section = "pinned";
+    if (item.marker === "needs-input-header" || item.marker === "space-visitor")
+      section = "needsInput";
+    else if (item.marker === "pinned-header") section = "pinned";
     else if (item.marker === "pinned-divider") section = "active";
     else if (item.marker === "working-header") section = "working";
     else if (item.marker === "snoozed-header") section = "snoozed";
@@ -361,7 +379,8 @@ export function resolveSidebarDropTarget(
   // the dragged block can land above the heading, where the moved list no longer opens with it.
   if (
     over.kind === "marker" &&
-    (over.marker === "needs-input-header" ||
+    (over.marker === "captains" ||
+      over.marker === "needs-input-header" ||
       over.marker === "space-visitor" ||
       over.marker === "needs-input-elsewhere" ||
       over.marker === "working-elsewhere")
@@ -374,6 +393,12 @@ export function resolveSidebarDropTarget(
   const rest = [...items.slice(0, activeIndex), ...items.slice(end)];
   const down = overIndex > activeIndex;
   let at = down ? Math.max(activeIndex, overIndex - block.length + 1) : overIndex;
+  // custom: on the way up the divider means the last pin, before any intervening
+  // requests or visitor. On the way down it still means first Active (tkstang/captains-section).
+  if (!down && over.kind === "marker" && over.marker === "pinned-divider") {
+    const endPin = requestsAfterPins(rest);
+    if (endPin >= 0) at = endPin;
+  }
   const prior = rest[at - 1];
   if (active.kind === "group") {
     const host = prior?.kind === "marker" ? undefined : prior?.group;
@@ -393,7 +418,7 @@ export function resolveSidebarDropTarget(
   }
   const moved = [...rest.slice(0, at), ...block, ...rest.slice(at)];
   const section = sectionAtSidebarSlot(moved, at, first);
-  if (section === "needsInput" || section === "working" || section === "snoozed") return null;
+  if (section !== "active" && section !== "pinned" && section !== "settled") return null;
   if (active.kind === "group" && (section !== active.section || section === "settled")) return null;
   const pinnedOrder: string[] = [];
   const activeOrder: string[] = [];
@@ -403,7 +428,9 @@ export function resolveSidebarDropTarget(
   let currentSection: SidebarSection = first;
   for (const item of moved) {
     if (item.kind === "marker") {
-      if (item.marker === "pinned-header") currentSection = "pinned";
+      if (item.marker === "needs-input-header" || item.marker === "space-visitor")
+        currentSection = "needsInput";
+      else if (item.marker === "pinned-header") currentSection = "pinned";
       else if (item.marker === "pinned-divider") currentSection = "active";
       else if (
         item.marker === "working-header" ||
@@ -534,7 +561,14 @@ export function resolveSidebarDropVerb(
   from: SidebarSection,
   to: SidebarSection | null,
 ): SidebarDropVerb | null {
-  if (to === null || to === from || to === "needsInput" || to === "working" || to === "snoozed")
+  if (
+    to === null ||
+    to === from ||
+    to === "captains" ||
+    to === "needsInput" ||
+    to === "working" ||
+    to === "snoozed"
+  )
     return null;
   if (to === "pinned") return "pin";
   if (to === "settled") return "settle";
@@ -728,7 +762,12 @@ export function planSidebarThreadDrop(input: {
   // An unpinned member of a pinned group has a section other than its row's. Without this, a
   // drop back on its own place would pin it.
   // Working and Needs Input rows only drag out as chat context; they return to their place.
-  if (activeSection === "working" || activeSection === "needsInput" || target.stays)
+  if (
+    activeSection === "working" ||
+    activeSection === "needsInput" ||
+    activeSection === "captains" ||
+    target.stays
+  )
     return { kind: "none" };
   if (input.supportsSettlement === false && (target.section === "settled" || activeSettled)) {
     return { kind: "none" };

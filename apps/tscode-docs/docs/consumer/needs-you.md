@@ -5,7 +5,7 @@ description: "Find the threads that wait on you, answer them from the sidebar, a
 
 # What needs you
 
-Threads that can't go on without you list in **Needs you**, at the very top of the sidebar. The section shows only while something waits. **Working** lists what is still running, if you have that section turned on.
+Threads that can't go on without you list in **Needs you**, below **Pinned**. [Captains](captains.md#open-a-captain-from-the-thread-list) stay on their tiles above **Pinned**. The section shows only while it has threads to list. **Working** lists what is still running, if you have that section turned on.
 
 ## Focus on your Inbox
 
@@ -117,9 +117,9 @@ To stop listing blocked threads, right-click or ⌘-click the **Needs you** head
 
 ## Follow what is working
 
-Every working thread moves to **Working**, newest message first, including pinned threads and members of a group. Pinned and grouped threads go back to the place they left. Click the heading to open the section; it starts closed.
+Working threads other than captains move to **Working**, newest message first, including pinned threads and members of a group. Pinned and grouped threads go back to the place they left. Click the heading to open the section; it starts closed.
 
-The line under the Space's name, such as "3 working · 1 needs you", counts every [Space](spaces.md), not only the open one.
+The line under the Space's name, such as "3 working · 1 needs you", counts every [Space](spaces.md), captains included. Click **1 needs you** to jump to **Needs you** and unfold it. If only a captain here needs you, the count takes you to its tile. The heading counts just the threads in the section.
 
 ## Bring in threads from other Spaces
 

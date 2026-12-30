@@ -76,6 +76,37 @@ function thread(id: string, input: Partial<Thread> = {}): Thread {
 
 const pinnedAt = "2026-06-01T12:00:00.000Z";
 
+// custom: (tkstang/captains-section)
+it("keeps open captains out of the waiting, working and ordered rows only when requested", () => {
+  const captain = thread("lead", { pinnedAt, group: { id: "fleet", name: "Fleet" } });
+  const working = thread("running");
+  const snoozed = thread("later", { snoozedAt: NOW, snoozedUntil: "2026-06-03T00:00:00.000Z" });
+  const settled = thread("done", { settledOverride: "settled" });
+  const waiting = thread("asks");
+  const input = {
+    threads: [captain, working, snoozed, settled, waiting],
+    now: NOW,
+    needsInputEnabled: true,
+    workingShelfEnabled: true,
+    workingIncludesPinnedAndGrouped: true,
+    isWorking: (row: Thread) => row === working,
+    isAwaitingUser: (row: Thread) => row === captain || row === waiting,
+  };
+  const list = partitionThreadList({ ...input, isCaptain: (row) => row !== waiting });
+  expect(list.captainThreads).toEqual([captain, working]);
+  expect(list.needsInputThreads).toEqual([waiting]);
+  expect(list.workingThreads).toEqual([]);
+  expect(list.pinnedPlaces).toEqual([]);
+  expect(list.activePlaces).toEqual([waiting]);
+  expect(list.snoozedThreads).toEqual([snoozed]);
+  expect(list.settledThreads).toEqual([settled]);
+  expect(list.searchableThreads).toEqual([waiting, captain, working, snoozed, settled]);
+
+  const ordinary = partitionThreadList(input);
+  expect(ordinary.needsInputThreads).toContain(captain);
+  expect(ordinary.workingThreads).toEqual([working]);
+});
+
 function partition(threads: readonly Thread[], working: readonly string[]) {
   const result = partitionThreadList({
     threads,

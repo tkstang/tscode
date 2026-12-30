@@ -38,6 +38,8 @@ export const THREAD_LIST_SETTLED_PAGE_COUNT = 25;
 
 export type ThreadListSection =
   | "needsInput"
+  // custom: only the ordinary web list opts in (tkstang/captains-section)
+  | "captains"
   | "pinned"
   | "active"
   | "working"
@@ -250,10 +252,12 @@ export interface PartitionThreadListInput<T extends PartitionableThread> {
   /** Pinned lists pinned threads only. Without it, one pinned member brings its whole group. */
   readonly pinnedThreadsOnly?: boolean | undefined;
   /**
-   * Threads waiting on the user list in a Needs Input section above Pinned. Each keeps its place in
+   * Threads waiting on the user list in a Needs Input section. Each keeps its place in
    * Pinned, its group or Active while it waits, so it returns to that exact place.
    */
   readonly needsInputEnabled?: boolean | undefined;
+  // custom: open captains keep one place while they wait or work (tkstang/captains-section)
+  readonly isCaptain?: ((thread: T, key: string) => boolean) | undefined;
   readonly isAwaitingUser?: ((thread: T) => boolean) | undefined;
   /** Boring mode: sort active threads by user's latest message instead of order key. */
   readonly sortActiveBySend?: boolean | undefined;
@@ -272,6 +276,7 @@ export interface PartitionThreadListInput<T extends PartitionableThread> {
 export interface ThreadListPartition<T> {
   readonly visibleThreads: readonly T[];
   readonly needsInputThreads: readonly T[];
+  readonly captainThreads: readonly T[];
   readonly pinnedThreads: readonly T[];
   readonly activeThreads: readonly T[];
   readonly workingThreads: readonly T[];
@@ -303,6 +308,7 @@ export function partitionThreadList<T extends PartitionableThread>(
   const checkAwaiting = input.isAwaitingUser ?? isThreadAwaitingUser;
   const queuedThreadKeys = input.queuedThreadKeys?.size ? input.queuedThreadKeys : undefined;
   const needsInput: T[] = [];
+  const captainThreads: T[] = [];
   const pinned: T[] = [];
   const active: T[] = [];
   const working: T[] = [];
@@ -312,11 +318,18 @@ export function partitionThreadList<T extends PartitionableThread>(
   for (const thread of visibleThreads) {
     const key = scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
     const overridden = input.overrideThread?.(thread, key) ?? null;
+    // custom: a parked captain follows the usual wake and settlement rules, including a
+    // pending drop back into the list (tkstang/captains-section)
     if (overridden !== null) {
       pushToSection(
-        overridden.section,
+        overridden.section !== "settled" &&
+          overridden.section !== "snoozed" &&
+          input.isCaptain?.(overridden.thread, key)
+          ? "captains"
+          : overridden.section,
         overridden.thread,
         needsInput,
+        captainThreads,
         pinned,
         active,
         working,
@@ -327,6 +340,10 @@ export function partitionThreadList<T extends PartitionableThread>(
     }
     const isSnoozed = effectiveSnoozed(thread, { now: input.now });
     const isSettled = thread.settledOverride === "settled" && queuedThreadKeys?.has(key) !== true;
+    if (!isSnoozed && !isSettled && input.isCaptain?.(thread, key)) {
+      captainThreads.push(thread);
+      continue;
+    }
     const isPinned = thread.pinnedAt != null;
     // custom: T3 can settle a thread while a question is open (tkstang/needs-you-panel)
     const isAwaiting =
@@ -352,7 +369,17 @@ export function partitionThreadList<T extends PartitionableThread>(
       working: isWorking,
       needsInput: isAwaiting,
     });
-    pushToSection(section, thread, needsInput, pinned, active, working, snoozed, settled);
+    pushToSection(
+      section,
+      thread,
+      needsInput,
+      captainThreads,
+      pinned,
+      active,
+      working,
+      snoozed,
+      settled,
+    );
   }
 
   // A working or waiting thread keeps its place: it holds its pinned group in Pinned, and it is
@@ -413,6 +440,7 @@ export function partitionThreadList<T extends PartitionableThread>(
   return {
     visibleThreads,
     needsInputThreads,
+    captainThreads,
     pinnedThreads,
     activeThreads,
     workingThreads,
@@ -420,6 +448,7 @@ export function partitionThreadList<T extends PartitionableThread>(
     settledThreads,
     searchableThreads: [
       ...needsInputThreads,
+      ...captainThreads,
       ...pinnedThreads,
       ...activeThreads,
       ...workingThreads,
@@ -436,6 +465,7 @@ function pushToSection<T>(
   section: ThreadListSection,
   thread: T,
   needsInput: T[],
+  captains: T[],
   pinned: T[],
   active: T[],
   working: T[],
@@ -445,6 +475,9 @@ function pushToSection<T>(
   switch (section) {
     case "needsInput":
       needsInput.push(thread);
+      break;
+    case "captains":
+      captains.push(thread);
       break;
     case "pinned":
       pinned.push(thread);

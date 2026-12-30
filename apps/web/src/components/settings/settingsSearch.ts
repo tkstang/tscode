@@ -412,6 +412,13 @@ const SETTINGS_SEARCH_ITEMS = [
       TS_CODE_LABEL,
     ],
   },
+  // custom: the captain grid's settings (tkstang/captains-section)
+  {
+    id: "sidebar-captains",
+    title: msg("Captains"),
+    to: "/settings/sidebar",
+    searchTerms: [msg("names under captains tiles hide mates crew"), TS_CODE_LABEL],
+  },
   {
     id: "sidebar-calm",
     title: msg("Calm mode"),

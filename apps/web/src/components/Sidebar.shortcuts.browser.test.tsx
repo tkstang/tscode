@@ -1,3 +1,4 @@
+import * as DateTime from "effect/DateTime";
 import type * as Context from "effect/Context";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -72,4 +73,29 @@ it("keeps custom thread shortcuts working after the composer takes focus", async
   input.focus();
   await userEvent.keyboard("{Meta>}1{/Meta}");
   expect(app.router.history.location.pathname).toBe(path(second.id));
+});
+
+// custom: the grid is one measured drag item, but each tile takes a shortcut (tkstang/captains-section)
+it("jumps to the first captain and traverses the tiles before the pins", async () => {
+  const pin = {
+    ...threadWithHistory("pin", 1),
+    shell: { pinnedAt: DateTime.makeUnsafe("2026-01-01T00:00:00.000Z"), pinOrderKey: "a5" },
+  };
+  const first = { ...threadWithHistory("first", 1), title: "[Capt] Alpha" };
+  const last = { ...threadWithHistory("last", 1), title: "[Captain] Zebra" };
+  using _environment = installFakeEnvironment([pin, last, first]);
+  using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+  await page.viewport(1400, 900);
+  const path = (id: string) => `/${ENVIRONMENT_ID}/${id}`;
+  await using app = await openApp(path(pin.id));
+  await expect.element(page.getByTestId("sidebar-captains-section")).toBeVisible();
+  for (const [shortcut, thread] of [
+    ["{Meta>}1{/Meta}", first],
+    ["{Control>}e{/Control}", last],
+    ["{Control>}e{/Control}", pin],
+  ] as const) {
+    await userEvent.click(page.getByTestId("composer-editor"));
+    await userEvent.keyboard(shortcut);
+    await vi.waitFor(() => expect(app.router.history.location.pathname).toBe(path(thread.id)));
+  }
 });

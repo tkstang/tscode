@@ -9,7 +9,7 @@ import { cn } from "~/lib/utils";
 import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
 import { useQuietThreadShells } from "~/state/entities";
 import { useEnvironmentIdentities } from "~/state/environments";
-import { useHideMates } from "../sidebar/captains/useSidebarTeams";
+import { useCaptainNames, useHideMates } from "../sidebar/captains/useSidebarTeams";
 import { setNestingEnabled, useThreadNestingStore } from "../sidebar/nesting/threadNestingStore";
 import { compileHiddenRule, type HiddenRule } from "../sidebar/spaces/sidebarSpaces.logic";
 import { setBlockedThreadsShown, useReplyAsksStore } from "../../replyAsks/replyAsksStore";
@@ -63,23 +63,35 @@ function NeedsYouSection() {
   );
 }
 
-/** Custom (tkstang/captain-team): also in the sidebar's Filters menu. Only once Switchboard keeps teams. */
+/** Custom (tkstang/captain-team): the Filters menu shares the switch for hiding mates. */
 function CaptainsSection() {
   const hideMates = useHideMates();
-  if (hideMates === null) return null;
+  // custom: title-marked captains also have tiles without Switchboard (tkstang/captains-section)
+  const [names, setNames] = useCaptainNames();
   return (
     <SettingsSection
       id="sidebar-captains"
       title="Captains"
-      description="Leave the threads in a captain's crew, and those under them, out of the sidebar's lists. What they need shows on the captain's row in Needs you. Search still finds them, and the open thread always lists. Also in the sidebar's Filters menu."
+      description="A captain’s tile shows how many threads in the crew need you. Hover over it to see the name and details."
     >
       <label className="flex items-center justify-between gap-3 p-3 text-sm">
-        Hide captains’ mates
-        <Switch
-          checked={hideMates.hidden}
-          onCheckedChange={(checked) => hideMates.setHidden(checked === true)}
-        />
+        Names under captains
+        <Switch checked={names} onCheckedChange={setNames} />
       </label>
+      {hideMates && (
+        <label className="flex items-center justify-between gap-3 p-3 text-sm">
+          <span>
+            Hide captains’ mates
+            <span className="block text-xs text-muted-foreground">
+              Search still finds them, and the open thread stays visible.
+            </span>
+          </span>
+          <Switch
+            checked={hideMates.hidden}
+            onCheckedChange={(checked) => hideMates.setHidden(checked === true)}
+          />
+        </label>
+      )}
     </SettingsSection>
   );
 }

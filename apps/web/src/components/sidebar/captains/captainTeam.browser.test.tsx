@@ -3,6 +3,7 @@ import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { serverEnvironment } from "~/state/server";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import { ScheduledTaskError } from "@t3tools/contracts/scheduledTask";
+import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
@@ -94,7 +95,9 @@ function standIn(teams: readonly object[], questions: readonly object[] = []) {
       const body = JSON.parse(String(init.body));
       server.posts.push(body);
       if (server.refuses) return Response.json({ code: "captains-store-failed" }, { status: 500 });
-      if ("rest" in body) {
+      if ("isCaptain" in body) {
+        server.teams = body.isCaptain ? [team("capt", [])] : [];
+      } else if ("rest" in body) {
         if (body.captain === wire("next")) return Response.json({}, { status: 400 });
         server.teams = [team("capt", [], { rest: body.rest }), team("next", [])];
       } else server.teams = body.captain === null ? [] : [team("capt", ["mine"])];
@@ -144,7 +147,57 @@ it("a drop on a captain joins its team instead of nesting, with Undo, and a refu
   expect(page.getByRole("menuitem", { name: /^Leave/ }).elements()).toEqual([]);
 });
 
-it("a captain answers for its team in its own thread, and in Needs you once its mates are hidden", async () => {
+// custom: the global count must survive a live move out of Needs you (tkstang/captains-section)
+it("moves a waiting thread on promotion and demotion, and opens folded Needs you from the status line", async () => {
+  using _environment = installFakeEnvironment(
+    [
+      { ...captain, title: "Harbor" },
+      threadWithHistory("asks", 1),
+      {
+        ...threadWithHistory("pin", 1),
+        shell: { pinnedAt: DateTime.makeUnsafe(AT), pinOrderKey: "a5" },
+      },
+    ],
+    { acceptCommands: true },
+  );
+  await using _server = standIn([], [question("capt"), question("asks")]);
+  await page.viewport(1400, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/capt`);
+  const waiting = page.getByTestId("sidebar-needs-input-shelf-toggle");
+  const section = page.getByTestId("sidebar-captains-section");
+  const organize = async (action: string) => {
+    await userEvent.click(rowOf("capt"), { button: "right" });
+    await page.getByRole("menuitem", { name: "Organize" }).click();
+    await page.getByRole("menuitem", { name: action }).click();
+  };
+  await vi.waitFor(() => expect(waiting.element().textContent).toContain("2"));
+  await organize("Promote to captain");
+  await vi.waitFor(() => expect(waiting.element().textContent).toContain("1"));
+  await expect.element(section.getByText("Harbor")).toBeVisible();
+  rowOf("capt").focus();
+  await userEvent.keyboard("{ArrowDown}");
+  expect(document.activeElement).toBe(rowOf("pin"));
+  await userEvent.keyboard("{ArrowDown}");
+  await expect.element(waiting).toHaveFocus();
+  await waiting.click();
+  await expect.element(waiting).toHaveAttribute("aria-expanded", "false");
+  const status = page.getByRole("button", { name: "2 need you", exact: true });
+  (status.element() as HTMLElement).focus();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(waiting).toHaveAttribute("aria-expanded", "true");
+  await expect.element(waiting).toHaveFocus();
+  expect(rowOf("capt").getAttribute("aria-current")).toBe("page");
+  expect(rowOf("capt").closest("li")?.dataset.sidebarSection).toBe("captains");
+  expect(document.querySelector('[data-custom="sidebar-status-strip"]')?.textContent).toContain(
+    "2 need you",
+  );
+  await organize("Demote captain");
+  await expect.element(section).not.toBeInTheDocument();
+  await vi.waitFor(() => expect(waiting.element().textContent).toContain("2"));
+  expect(rowOf("capt").closest("li")?.dataset.sidebarSection).toBe("needsInput");
+});
+
+it("a captain answers for its team and keeps its place while it speaks for hidden mates", async () => {
   using _environment = installFakeEnvironment(
     [
       { ...captain, title: "Harbor" },
@@ -172,6 +225,9 @@ it("a captain answers for its team in its own thread, and in Needs you once its 
   await expect.element(panel.getByText("May helper go live?")).toBeVisible();
   expect(panel.getByText("May asks go live?").elements()).toHaveLength(1);
 
+  const heading = page.getByTestId("sidebar-needs-input-shelf-toggle");
+  await expect.element(heading).toBeVisible();
+  expect(rowOf("asks").closest("li")?.dataset.sidebarSection).toBe("needsInput");
   await vi.waitFor(() => expect(rowOf("other")).not.toBeNull());
   await page.getByRole("button", { name: /^Filters/ }).click();
   await page.getByRole("menuitemcheckbox", { name: "Hide captains’ mates" }).click();
@@ -179,8 +235,13 @@ it("a captain answers for its team in its own thread, and in Needs you once its 
   await vi.waitFor(() => {
     for (const id of ["asks", "helper", "other"]) expect(rowOf(id)).toBeNull();
   });
-  await expect.element(page.getByText("2 · Approve").first()).toBeVisible();
+  await vi.waitFor(() =>
+    expect(rowOf("capt").getAttribute("aria-label")).toContain("2 need you · 2 mates"),
+  );
   await expect.element(page.getByText("1 needs you")).toBeVisible();
+  const section = page.getByTestId("sidebar-captains-section");
+  await expect.element(section.getByText("Harbor", { exact: true })).toBeVisible();
+  await expect.element(heading).not.toBeInTheDocument();
 
   await panel.getByRole("button", { name: "Go live" }).first().click();
   await vi.waitFor(() =>
@@ -213,6 +274,19 @@ it("keeps unassigned needs visible and restores the previous captain when moving
   await expect.element(panel.getByText("May other go live?")).toBeVisible();
   expect(panel.getByText("May job go live?").elements()).toHaveLength(0);
   expect(rowOf("other")).not.toBeNull();
+  const section = page.getByTestId("sidebar-captains-section");
+  const listed = () =>
+    Array.from(section.element().querySelectorAll("[data-thread-item]"), (item) =>
+      item.getAttribute("data-thread-item"),
+    );
+  await vi.waitFor(() =>
+    expect(listed()).toEqual([`${ENVIRONMENT_ID}:capt`, `${ENVIRONMENT_ID}:next`]),
+  );
+  rowOf("capt").focus();
+  await userEvent.keyboard("{ArrowRight}");
+  expect(document.activeElement).toBe(rowOf("next"));
+  await userEvent.keyboard("{ArrowUp}");
+  expect(document.activeElement).toBe(rowOf("capt"));
   await page.getByRole("button", { name: /^Captains/ }).click();
   await expect.element(page.getByText("0 mates and 1 other")).toBeVisible();
   await userEvent.keyboard("{Escape}");

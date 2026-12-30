@@ -354,6 +354,26 @@ describe("sidebar drag projection", () => {
     thread("s1", "settled"),
   ];
 
+  // custom: a block above pins and a fixed shelf below (tkstang/captains-section)
+  it("moves requests with the end of Pinned while the captain tiles stay put", () => {
+    const items = [
+      marker("captains"),
+      ...pinned.slice(0, 3),
+      marker("needs-input-header"),
+      thread("needs", "needsInput"),
+      ...pinned.slice(3),
+    ];
+    const result = preview(
+      { items, settledOrder: [], settledExpanded: true },
+      "p1",
+      sidebarMarkerId("pinned-divider"),
+    );
+    expect(result.get(sidebarMarkerId("captains"))).toEqual(stationary);
+    expect(result.get(sidebarMarkerId("needs-input-header"))?.y).toBe(-83);
+    expect(result.get("needs")?.y).toBe(-83);
+    expect(result.get("a1")).toEqual(stationary);
+  });
+
   it("keeps the pinned header above the gap when a lower pin moves to the top", () => {
     const result = preview(
       { items: pinned, settledOrder: [], settledExpanded: true },

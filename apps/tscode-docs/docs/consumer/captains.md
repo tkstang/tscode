@@ -9,11 +9,23 @@ A captain is a thread that coordinates other threads. The hat at the bottom of t
 
 ## Make a thread a captain
 
-Right-click the thread and choose **Organize → Promote to captain**. This needs [Switchboard](#give-a-captain-a-crew). The thread leaves any crew it was in and gets a hat beside its name. It stays in its usual place in the list.
+Right-click the thread and choose **Organize → Promote to captain**. This needs [Switchboard](#give-a-captain-a-crew). The thread leaves any crew it was in and gets a tile at the top of your thread list.
 
 **Organize → Demote captain** releases its whole crew. The threads stay where they are. Choose **Undo** in the notice to bring the crew, its first mate and its care for the other threads back.
 
 A title starting with `[Capt]` or `[Captain]` also makes a captain, even without Switchboard. Letter case doesn't matter. Double-click the title to remove the mark. If Switchboard also lists the captain, remove it there with **Demote captain** too.
+
+## Open a captain from the thread list
+
+Your [Space](spaces.md) shows its captains above **Pinned**. The one looking after threads without a captain comes first, then the others by name. They stay there while they work or wait. Snooze or settle one and it moves to that shelf. A superpin keeps a row in **Pinned** too.
+
+- A number counts the threads that need you, including the captain and its crew. Amber means only approvals are waiting. Indigo means someone needs another kind of answer.
+- A green dot means an unread reply. The number takes its place when someone needs you.
+- A blue ring means the captain is working.
+
+Click a tile to open the thread, or right-click for the thread menu. With a tile focused, the arrow keys move one thread at a time. To show just the pictures, turn off **Names under captains** in **Settings → TS Code → Sidebar**. Point at a tile or focus it to see the name and crew counts.
+
+In search and other lists, the hat takes the place of the **No project** icon. A captain with a project keeps its project icon and wears the hat beside its name.
 
 ## Read the hat
 
@@ -45,7 +57,7 @@ Those rows show each thread's status as it is now. Which threads are listed chan
 
 A captain's crew is the threads it looks after, its **mates**. A mate stays where it is in your list, with its group, pin and Space. Threads nested under a mate belong to the crew with it. Crews need Switchboard's address and token in **Settings → TS Code → Home**, and a Switchboard that keeps crews.
 
-- **Add a thread:** hold it over the captain's row until it says **Add to …’s crew**, then let go. Or right-click it and choose **Organize → Add to a captain’s crew**. Both work for several selected threads.
+- **Add a thread:** hold it over the captain's tile until it says **Add to …’s crew**, then let go. Or right-click it and choose **Organize → Add to a captain’s crew**. Both work for several selected threads.
 - **Take one off:** choose **Organize → Leave …’s crew**.
 - **Choose a first mate:** right-click a mate and choose **Organize → Promote to first mate**. **Demote first mate** undoes it.
 
@@ -90,7 +102,7 @@ The crew now includes every other open thread, also one that a settled thread st
 
 ## Hide the mates in your thread list
 
-Turn on **Hide captains’ mates** in **Filters** or in **Settings → TS Code → Sidebar**. Mates and the threads under them leave the list. When one needs you, its captain shows in **Needs you** with the number of threads that wait, itself included, and the most urgent kind, such as **3 · Approve**.
+Turn on **Hide captains’ mates** in **Filters** or in **Settings → TS Code → Sidebar**. Mates and the threads under them leave the list. Their requests still count on the captain’s tile. Open the captain to answer them.
 
 A mate still lists while you have it open, and when its captain is settled, snoozed, archived, hidden, or on a machine that isn't loaded or that you filtered out. Search finds every mate. The switch is saved on this device.
 
@@ -111,6 +123,6 @@ The list comes back where you had scrolled to. You can also click a Space's dot 
 - When Switchboard can't be reached, the last crews and first mate reports stay on this device across reloads and Captains says when they are from. Changing the Switchboard address clears them.
 - The line with totals for every Space is hidden while Captains is open.
 - During a [voice](voice.md) session, Esc ends the session instead of leaving Captains.
-- A Space opened in its own window has no hat, and reloading the app goes back to the thread list.
+- A Space opened in its own window shows its tiles without the hat button, and reloading the app goes back to the thread list.
 
 How it works: [Captains](../maintainer/features/captains-list.md)

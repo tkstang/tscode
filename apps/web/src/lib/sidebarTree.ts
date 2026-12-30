@@ -109,7 +109,15 @@ export function installSidebarTree(root: HTMLElement) {
     const index = rows.indexOf(row);
     if (index < 0) return;
     let target: HTMLElement | undefined;
-    switch (event.key) {
+    // custom: all four arrows follow reading order through captain tiles (tkstang/captains-section)
+    const tile = row.hasAttribute("data-captain-tile");
+    switch (
+      tile && event.key === "ArrowRight"
+        ? "ArrowDown"
+        : tile && event.key === "ArrowLeft"
+          ? "ArrowUp"
+          : event.key
+    ) {
       case "ArrowDown":
         target = rows[Math.min(index + 1, rows.length - 1)];
         break;

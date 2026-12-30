@@ -350,7 +350,9 @@ import { SidebarAnswerPopover } from "./sidebar/answer/SidebarAnswerPopover";
 import { attentionIcon } from "./sidebar/attentionIcon";
 import { HatIcon } from "./sidebar/captains/CaptainsHat";
 import { MetasIcon } from "./metas/MetasIcon";
-import { resolveCaptains } from "./sidebar/captains/captains.logic";
+// custom: one fixed section above Pinned in the ordinary list (tkstang/captains-section)
+import { CaptainsSection } from "./sidebar/captains/CaptainsSection";
+import { captainSection, captainTiles, resolveCaptains } from "./sidebar/captains/captains.logic";
 // custom: threads on a captain's team (tkstang/captain-team)
 import {
   putOnTeam,
@@ -594,7 +596,7 @@ const SETTLED_SHELF_EXPANDED_KEY = "t3code:sidebar:settled-expanded";
 const SNOOZED_SHELF_EXPANDED_KEY = "t3code:sidebar:snoozed-expanded";
 const WORKING_SHELF_EXPANDED_KEY = "t3code:sidebar:working-expanded";
 const NEEDS_INPUT_EXPANDED_KEY = "t3code:sidebar:needs-input-expanded";
-// Threads waiting on the user list in a Needs Input section at the very top, keeping their place.
+// Threads waiting on the user list in a Needs Input section below Pinned, keeping their place.
 const NEEDS_INPUT_SECTION_ENABLED = true;
 
 // Fork: every working thread waits in Working, pinned and grouped ones too, then returns to the
@@ -629,6 +631,7 @@ interface SidebarThreadPartitionInput {
   readonly optimisticDrop: SidebarOptimisticDrop | null;
   readonly workingShelfEnabled: boolean;
   readonly needsInputEnabled: boolean;
+  readonly isCaptain: ReturnType<typeof captainSection>["includes"] | undefined;
   /** Boring mode: folders list active threads by the user's latest message. */
   readonly sortActiveBySend: boolean;
   // Snooze wakes and the Working shelf's exit grace depend on the clock, so the
@@ -776,6 +779,7 @@ function useSidebarThreads(input: {
   readonly inboxHiding: SidebarInboxHiding | null;
   /** Custom (tkstang/captain-team): mates whose captain counts for them in every Space. */
   readonly hiddenMates: ReadonlySet<string>;
+  readonly captains: ReturnType<typeof captainSection> | null;
   /** Custom (tkstang/metas-view): Metas in place of thread groups. */
   readonly metaGroups: MetasAsGroups | null;
   /** Custom (tkstang/list-order): one plain list, as if no thread had a group. */
@@ -859,6 +863,7 @@ function useSidebarThreads(input: {
       : THREAD_LIST_SETTLED_INITIAL_COUNT;
 
   // custom: hidden rows leave after partitioning, so observation and counts see them (tkstang/spaces-poc)
+  const captains = folderGroups === null ? input.captains : null;
   const partitioned = hideSidebarInboxRows(
     partitionSidebarThreads({
       // custom: only the sections see the stand-in groups (tkstang/metas-view)
@@ -874,6 +879,7 @@ function useSidebarThreads(input: {
       optimisticDrop,
       workingShelfEnabled,
       needsInputEnabled,
+      isCaptain: captains?.includes,
       sortActiveBySend: folderGroups !== null,
       clockKey: `${snoozeWakeClock}:${inboxReturnsVersion}`,
     }),
@@ -936,6 +942,21 @@ function useSidebarThreads(input: {
     scopedPartition.workingThreads,
     everySpace.workingThreads,
   );
+  // custom: only bring a captain from elsewhere when a cross-Space shelf already
+  // includes it. Keep its elsewhere key for the drop rules (tkstang/captains-section).
+  const captainThreads = [...scopedPartition.captainThreads];
+  const withoutCaptains = (shelf: typeof needsInputAcross) => {
+    if (!captains || shelf.elsewhereKeys.size === 0) return shelf.rows;
+    return shelf.rows.filter((thread) => {
+      const key = threadShellKey(thread);
+      if (!shelf.elsewhereKeys.has(key) || !captains.includes(thread, key)) return true;
+      captainThreads.push(thread);
+      return false;
+    });
+  };
+  const waitingHere = withoutCaptains(needsInputAcross);
+  const workingHere = withoutCaptains(workingAcross);
+  if (captains) captainThreads.sort(captains.compare);
   const elsewhereCount = needsInputAcross.elsewhereKeys.size + workingAcross.elsewhereKeys.size;
   // custom: started threads right after the one they list under (tkstang/thread-nesting)
   const superpinKeys = useSuperpins((state) => state.keys);
@@ -1010,8 +1031,9 @@ function useSidebarThreads(input: {
     ...scopedPartition,
     pinnedThreads: nestedPinned,
     activeThreads: nestedActive,
-    needsInputThreads: needsInputAcross.rows,
-    workingThreads: workingAcross.rows,
+    captainThreads,
+    needsInputThreads: waitingHere,
+    workingThreads: workingHere,
     // A row from another Space never takes a place or a pin in this one.
     draggableThreadKeys:
       elsewhereCount === 0
@@ -1110,22 +1132,32 @@ function useSidebarThreads(input: {
   );
   const shownNeedsInput = withBusy(visibleNeedsInputThreads);
   const shownWorking = withBusy(visibleWorkingThreads);
-  const listedInPlace = [
+  // custom: keep shortcut and range order in step with the drawn list (tkstang/captains-section)
+  const pinnedFirst = captains !== null;
+  const pins = [...captainThreads, ...superpinThreads, ...withCarried(pinnedThreads)];
+  const beforeNeeds = pinnedFirst ? pins : [];
+  const afterNeeds = [
     ...(input.spaceVisitorThread ? [input.spaceVisitorThread] : []),
-    ...superpinThreads,
-    ...withCarried(pinnedThreads),
+    ...(pinnedFirst ? [] : pins),
     ...(projectFolders === null
       ? activeThreads
       : projectFolders.flatMap((folder) => folder.threads)),
   ];
   const listedAside = [...visibleSnoozedThreads, ...renderedSettledThreads];
-  const orderedThreads = [...shownNeedsInput, ...listedInPlace, ...shownWorking, ...listedAside];
+  const orderedThreads = [
+    ...beforeNeeds,
+    ...shownNeedsInput,
+    ...afterNeeds,
+    ...shownWorking,
+    ...listedAside,
+  ];
   const sectionByThreadKey = new Map<string, SidebarSection>();
   for (const [list, section] of [
     [withCarried(superpins.hosts), "pinned"],
     [withCarried(pinnedThreads), "pinned"],
     [activeThreads, "active"],
     // After those: a thread with a row in both counts as away.
+    [captainThreads, "captains"],
     [needsInputThreads, "needsInput"],
     [workingThreads, "working"],
     [snoozedThreads, "snoozed"],
@@ -1150,6 +1182,7 @@ function useSidebarThreads(input: {
         : [
             ...new Set([
               ...needsInputThreads,
+              ...captainThreads,
               ...withCarried(superpins.hosts),
               ...withCarried(pinnedThreads),
               ...activeThreads,
@@ -1174,6 +1207,7 @@ function useSidebarThreads(input: {
     toggleSnoozedShelf: () => setSnoozedShelfExpanded((value) => !value),
     workingShelfExpanded,
     toggleWorkingShelf: () => setWorkingShelfExpanded((value) => !value),
+    pinnedFirst,
     needsInputExpanded,
     toggleNeedsInput: () => setNeedsInputExpanded((value) => !value),
     visibleNeedsInputThreads,
@@ -1196,8 +1230,9 @@ function useSidebarThreads(input: {
     /** Each thread once, though it can have two rows. */
     orderedThreadKeys: [...new Set(orderedThreads.map(threadShellKey))],
     orderedRowIds: [
+      ...beforeNeeds.map(threadShellKey),
       ...awayRowIds(shownNeedsInput, nesting.keptKeys),
-      ...listedInPlace.map(threadShellKey),
+      ...afterNeeds.map(threadShellKey),
       ...awayRowIds(shownWorking, nesting.keptKeys),
       ...listedAside.map(threadShellKey),
     ],
@@ -1239,6 +1274,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     // custom: (tkstang/pinned-only)
     pinnedThreadsOnly: true,
     needsInputEnabled,
+    isCaptain: input.isCaptain,
     sortActiveBySend,
     isWorking: inboxObservation.isWorking,
     inboxReturnAt: inboxObservation.returnedAt,
@@ -1318,6 +1354,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     // custom: with the threads away in Needs you or Working (tkstang/thread-nesting)
     pinnedInOrder: adjacentGroupMembers(heldInOrder(partition.pinnedPlaces, "pinned")),
     activeInOrder: heldInOrder(partition.activePlaces, "active"),
+    captainThreads: partition.captainThreads,
     needsInputThreads: partition.needsInputThreads,
     workingThreads: partition.workingThreads,
     snoozedThreads: partition.snoozedThreads,
@@ -1556,6 +1593,12 @@ const SIDEBAR_DRAG_DISTANCE = 6;
 
 // dnd-kit's 20% edge zone at full speed runs the list away while the pointer rests near the bottom.
 const SIDEBAR_AUTO_SCROLL: AutoScrollOptions = { threshold: { x: 0, y: 0.05 }, acceleration: 3 };
+// custom: pickup grows labels below the tiles. Compensating the scroll would move
+// the drop targets out from under the pointer (tkstang/captains-section).
+const GRID_AUTO_SCROLL: AutoScrollOptions = {
+  ...SIDEBAR_AUTO_SCROLL,
+  layoutShiftCompensation: false,
+};
 
 const SIDEBAR_DRAG_LABEL_HEIGHT = 24;
 // custom: a Space window's sidebar does not drag (tkstang/space-window)
@@ -2217,6 +2260,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const {
     needsInputThreads,
     visibleNeedsInputThreads,
+    captainThreads,
+    pinnedFirst,
     needsInputElsewhereKeys,
     workingElsewhereKeys,
     needsInputExpanded,
@@ -2275,6 +2320,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     connectedEnvironmentIds,
     optimisticDrop,
     threads: countedThreads,
+    captains: view === "threads" && !searching ? captainSection(sidebarTeams.teams) : null,
     hiddenMates,
     inboxHiding,
     metaGroups,
@@ -2338,6 +2384,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     filteredKeys: sidebarFilters.filteredKeys,
     keyOf: threadShellKey,
   });
+  // custom: tile data crosses the memoized row boundary as primitives (tkstang/captains-section)
+  const tiles = captainTiles(
+    captainThreads,
+    captains.threads,
+    everySpace.withMates.waiting,
+    sidebarTeams.teams,
+    sidebarTeams.places,
+    origins.threadByKey,
+  );
   const metasList = useMetasList({
     view: metasView,
     open: metasOpen,
@@ -2574,13 +2629,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     spaceReveal.includes,
   );
   const draftIds = filteredList ? EMPTY_DRAFT_IDS : listableDraftIds;
-  // Draft rows sit above the threads, so jumps and traversal reach them first.
+  // custom: drafts still precede ordinary rows, below the captain tiles (tkstang/captains-section)
   // Search hides them, so they drop out while it is open.
   const listedDraftIds = showThreadList ? draftIds : EMPTY_DRAFT_IDS;
   const draftIdByRowKey = new Map<string, DraftId>(listedDraftIds.map((id) => [`draft:${id}`, id]));
   // custom: Captains and Metas cover these rows, so keys must not reach them (tkstang/captains-list)
   const orderedRowKeys =
-    showCaptains || showMetas ? [] : [...draftIdByRowKey.keys(), ...orderedThreadKeys];
+    showCaptains || showMetas
+      ? []
+      : !draftIdByRowKey.size
+        ? orderedThreadKeys
+        : [
+            ...orderedThreadKeys.slice(0, captainThreads.length),
+            ...draftIdByRowKey.keys(),
+            ...orderedThreadKeys.slice(captainThreads.length),
+          ];
   const routeDraftRowKey = `draft:${routeDraftIdForRows}`;
   const routeRowKey = draftIdByRowKey.has(routeDraftRowKey) ? routeDraftRowKey : routeRowThreadKey;
 
@@ -3025,6 +3088,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     !reordersRows ||
     section === "working" ||
     section === "needsInput" ||
+    section === "captains" ||
     // custom: a nested row has no place to give another (tkstang/thread-nesting, tkstang/group-nesting)
     nesting.parentKeys.has(key) ||
     groupNesting.outerIds.has(key) ||
@@ -3048,7 +3112,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const nestsHere = (key: string) => nestPlaceOf(key) === "here";
   const nestRules = {
     off: projectFolders !== null ? "folders" : nesting.enabled ? null : "off",
-    placeOf: nestPlaceOf,
+    // custom: the block takes crew drops, not nests or reorder slots (tkstang/captains-section)
+    placeOf: (key: string) =>
+      sectionByThreadKey.get(key) === "captains" ? undefined : nestPlaceOf(key),
     // An ungrouped superpin lists on its own whatever it is put under, also once it left its group.
     isPinned: (key: string, parentKey: string) =>
       normalThreadByKey.get(key)?.pinnedAt != null ||
@@ -3231,7 +3297,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   /** What the menu's Nest under… opens with, or null where these can't nest at all. */
   const nestRequest = (nested: readonly EnvironmentThreadShell[]) => {
     const keys = nested.map(threadShellKey);
-    if (metaGroups || nestRules.off !== null || !keys.every(nestsHere)) return null;
+    if (
+      metaGroups ||
+      nestRules.off !== null ||
+      !keys.every((key) => nestRules.placeOf(key) === "here")
+    )
+      return null;
     const holds = (parentKey: string) =>
       keys.every((key) => {
         const found = resolveNest(key, parentKey, nestRules);
@@ -3777,7 +3848,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ? {
             viewport,
             top: viewport.scrollTop,
-            labelHeight: activeSection === "pinned" ? pinnedGrowth : labelGrowth,
+            labelHeight: captainThreads.length
+              ? 0
+              : activeSection === "pinned"
+                ? pinnedGrowth
+                : labelGrowth,
             outside: false,
           }
         : null;
@@ -3794,7 +3869,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ? '[data-testid="sidebar-pinned-divider"]'
         : '[data-testid="sidebar-pinned-header"]',
     );
-    // Needs Input sits above Pinned and only drags out as context, so nothing clamps its row.
+    // Needs Input only drags out as context, so nothing clamps its row.
     if (list && header && activeSection !== "needsInput") {
       const listRect = list.getBoundingClientRect();
       const scale = list.offsetWidth > 0 ? listRect.width / list.offsetWidth : 1;
@@ -3886,6 +3961,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     !hasProjectFolders &&
     spaceVisitorKey === null &&
     needsInputThreads.length +
+      captainThreads.length +
       superpins.rows.length +
       pinnedThreads.length +
       activeThreads.length +
@@ -3991,6 +4067,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       !checkOlder &&
       spaceVisitorKey === null &&
       needsInputThreads.length +
+        captainThreads.length +
         superpins.rows.length +
         pinnedThreads.length +
         activeThreads.length +
@@ -4002,7 +4079,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       return [];
     }
     const items: SidebarListItem[] = [];
-    // Needs Input opens the list, above Pinned, whenever a thread waits on the user.
+    // custom: the ordinary list keeps Captains and Pinned above requests (tkstang/captains-section)
+    const pins: SidebarListItem[] = [
+      { kind: "marker", marker: "pinned-header" },
+      ...rowsOf(pinnedThreads, "pinned"),
+    ];
+    if (captainThreads.length > 0) items.push({ kind: "marker", marker: "captains" });
+    if (pinnedFirst) items.push(...pins);
     if (needsInputThreads.length > 0) {
       items.push({ kind: "marker", marker: "needs-input-header" });
       items.push(
@@ -4014,15 +4097,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ),
       );
     }
-    // custom: the open thread the Space leaves out, ungrouped, between Needs Input and Pinned.
+    // custom: the open thread the Space leaves out, ungrouped, after Needs Input.
     // It takes no drops; the drop logic counts it with Needs Input (tkstang/space-visitor).
     if (spaceVisitorKey !== null) {
       items.push({ kind: "marker", marker: "space-visitor" });
       items.push({ kind: "thread", key: spaceVisitorKey, section: "needsInput" });
     }
-    items.push({ kind: "marker", marker: "pinned-header" });
-    const pinnedRows = rowsOf(pinnedThreads, "pinned");
-    items.push(...pinnedRows);
+    if (!pinnedFirst) items.push(...pins);
     items.push({ kind: "marker", marker: "pinned-divider" });
     const activeRows = rowsOf(activeThreads, "active");
     items.push({ kind: "marker", marker: "active-placeholder" });
@@ -4101,6 +4182,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // Only order, section, or draft changes need layout reads and motion.
   const listMotionLayoutKey = [
     sidebarListItemsKey,
+    captainThreads.map(threadShellKey).join("\n"),
     superpins.rows
       .map((thread) => {
         const key = threadShellKey(thread);
@@ -4928,6 +5010,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         // custom: each once, with the rows they carry from another section (tkstang/thread-nesting)
         ...new Set([
           ...needsInputThreads.filter((t) => !needsInputElsewhereKeys.has(threadShellKey(t))),
+          ...captainThreads.filter((t) => nestsHere(threadShellKey(t))),
           ...nesting.withCarried(superpins.hosts),
           ...nesting.withCarried(pinnedThreads),
           ...activeThreads,
@@ -6028,6 +6111,24 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   }).length
                 }
                 needsInputCount={everySpace.needsInputThreads.length}
+                onShowNeeds={
+                  pinnedFirst &&
+                  (needsInputThreads.length ||
+                    [...tiles.values()].some((tile) => tile.tileWaiting > 0))
+                    ? () => {
+                        if (needsInputThreads.length && !needsInputExpanded) toggleNeedsInput();
+                        ownerWindow.requestAnimationFrame(() => {
+                          const heading = threadListRef.current?.querySelector<HTMLElement>(
+                            needsInputThreads.length
+                              ? '[data-sidebar-row="shelf:needs-input"]'
+                              : "[data-captain-waiting]",
+                          );
+                          heading?.focus({ preventScroll: true });
+                          heading?.scrollIntoView({ block: "start" });
+                        });
+                      }
+                    : undefined
+                }
               />
             )}
           </SidebarGroup>
@@ -6197,7 +6298,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           {showThreadList || showInbox ? (
             <DndContext
               sensors={dndSensors}
-              autoScroll={isContextDrag && !scrollsUnsorted ? false : SIDEBAR_AUTO_SCROLL}
+              autoScroll={
+                isContextDrag && !scrollsUnsorted
+                  ? false
+                  : captainThreads.length
+                    ? GRID_AUTO_SCROLL
+                    : SIDEBAR_AUTO_SCROLL
+              }
               collisionDetection={dndCollisionDetection}
               modifiers={dndModifiers}
               onDragStart={handleThreadDragStart}
@@ -6262,6 +6369,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       );
                       const isCard =
                         section === "needsInput" ||
+                        section === "captains" ||
                         section === "active" ||
                         section === "pinned" ||
                         section === "working";
@@ -6295,6 +6403,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       return (
                         <MemoSortableThreadRow
                           key={superpin ? threadKey : rowId}
+                          {...(section === "captains" ? tiles.get(threadKey) : undefined)}
                           sortableId={superpin ? threadKey : rowId}
                           superpin={superpin}
                           away={away}
@@ -6303,6 +6412,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           inboxRow={showInbox}
                           sortableDisabled={
                             showInbox ||
+                            section === "captains" ||
                             renamingThreadKey === threadKey ||
                             (superpin
                               ? !!sidebarHost || superpins.rows.length < 2
@@ -6733,6 +6843,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             />,
                           );
                           break;
+                        case "captains":
+                          items.unshift(
+                            <CaptainsSection
+                              key="captains"
+                              captains={captainThreads}
+                              row={(thread) => renderThreadRow(thread, "captains")}
+                            />,
+                          );
+                          break;
                         case "pinned-header":
                           items.push(
                             <SidebarDragBoundary
@@ -6744,7 +6863,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               count={labelsAtRest.pinned ? pinnedCount : undefined}
                               isDropTarget={dragTargetSection === "pinned"}
                               closesNeedsInput={
-                                needsInputThreads.length > 0 && spaceVisitorKey === null
+                                !pinnedFirst &&
+                                needsInputThreads.length > 0 &&
+                                spaceVisitorKey === null
                               }
                             />,
                           );
@@ -6790,6 +6911,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               visible={from !== null}
                               count={labelsAtRest.active ? activeThreads.length : undefined}
                               isDropTarget={dragTargetSection === "active"}
+                              closesNeedsInput={
+                                pinnedFirst &&
+                                needsInputThreads.length > 0 &&
+                                spaceVisitorKey === null
+                              }
                             />,
                           );
                           break;

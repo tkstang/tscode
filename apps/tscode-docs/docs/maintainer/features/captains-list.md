@@ -23,9 +23,18 @@ dec_fxlgnlow7v3j). A strip of captains in every Space was not taken either.
 
 ## Behavior
 
-Switchboard lists captains even with no mates (dec_qzamhjxvpxaq). A title starting with `[Capt]` or `[Captain]`, in any letter case, also counts. A hat beside the name marks both, even when Meta icons are off. Captains have their own
-sidebar view, opened from the hat (dec_uiz2cztxn3hv). There is no Captains Space and no section for
-them, and they stay in their usual places in the list (dec_j6h7p3nvhi7g).
+Switchboard lists captains even with no mates (dec_qzamhjxvpxaq). A title starting with `[Capt]` or `[Captain]`, in any letter case, also counts. In ordinary rows, a hat replaces the No project icon, including a custom one. For a real project the hat sits beside the name. The separate Captains view still opens from the hat (dec_uiz2cztxn3hv). There is no Captains Space.
+
+### Tiles in the ordinary list
+
+On 2026-12-30 Thomas chose **Captains, Pinned, Needs you** so pins stay near the top. This replaces the part of dec_j6h7p3nvhi7g that left captains in their usual places. He chose pictures with names and asked to make the names optional.
+
+- A captain has one tile, even while pinned, grouped, working or waiting. A superpin keeps its extra row. Snooze and settle use the usual shelves. A thread under a captain, including a first mate, lists independently while its parent has a tile.
+- The grid follows the Space and Filters, also in a Space window. Search, project folders and the other views keep their lists. The captain for threads without a captain comes first, then the others by name. A held drop adds to the crew. Tiles have no reorder slots.
+- **Names under captains** starts on in Settings → TS Code → Sidebar. A tile keeps the name in its hover card and accessible label either way. A number counts the captain and its waiting crew once each, amber for approvals alone and indigo otherwise. It takes precedence over the green unread dot. A blue ring tracks the captain’s own work.
+- Arrow keys follow reading order. Selection, jump keys and reveal follow the same thread order. The grid itself is one measured item to the drag system, regardless of its width.
+
+### Captains view
 
 - **The hat** sits after [Automations](automations-page.md), before the [Metas](metas-view.md) button, unless you [arranged the icons](sidebar-icons.md), and says how many captains need you and how many need approval. Its
   mark is indigo when one has a question or is Blocked on a reply, amber when approvals are all that
@@ -69,7 +78,7 @@ Macs and the phone read one copy. A crew gives no permission to act.
 - **Organize → Promote to captain** takes a thread out of its crew. **Demote captain** dissolves the crew. Undo restores membership, the first mate and `rest`. A title alone has no removal action. If both marks apply, the title still counts after removal.
 - **Organize → Add to a captain's crew** lists the open captains, also for a selection. **Leave …'s crew**, **Promote to first mate** and **Demote first mate** are beside it.
 - **Look after threads without a captain** (dec_d4rccjxuwzqf) gives one captain every other open thread, under the highest open one above it. A settled, archived or unknown starter holds none back, or nobody would have the thread. It skips captains, all named mates, scheduled threads and other [automations](sidebar-attention.md), settled, snoozed and archived threads. Captains counts these as “others”. Their questions show in the panel, but they always keep their own rows and needs when mates are hidden.
-- **Holding a drag over a captain's row adds to its crew** and no longer nests, also for a selection and for pinned threads, with
+- **Holding a drag over a captain's tile adds to its crew** and no longer nests, also for a selection and for pinned threads, with
   Undo. Nests made earlier under a captain stay. **Nest under…** can still make one.
 - **A change shows at once.** If Switchboard doesn't take it, the old crew comes back and a toast says so.
 - **In the Captains view** the mate count unfolds to First mate, Needs you, From the first mate, Working, Automations and Quiet. Automations starts open and Quiet folded. Each choice is local to the device and scoped to the captain.
@@ -78,8 +87,7 @@ Macs and the phone read one copy. A crew gives no permission to act.
 - **Automations** shows only tasks the captain or its current first mate created (Thomas, dec_4dyen3zaavew). Other mates' own loops stay out, even for the captain with `rest`. Group by destination after assigning the creator. Attach the line to an existing crew or report row first. Only remaining destinations go under Automations, ahead of Quiet. The count includes every schedule in that section, even those without a thread.
 - **The captain's own thread asks the whole crew's questions** in the [panel](needs-you-panel.md), open.
 - **Hide captains' mates**, off by default and per device, is in the Filters menu, the Inbox's filters and Settings › TS Code ›
-  Sidebar. Mates and what is under them leave the lists and counts, even when they wait on the user. Their captain then lists in
-  Needs you with the most urgent kind and the number of waiting threads, its own wait included. A card or approval of its own stays a request. It is the one filter that hides a waiting thread
+  Sidebar. Mates and what is under them leave the lists and counts, even when they wait on the user. Their requests count on the captain’s tile. The captain’s ordinary row elsewhere carries the most urgent kind and the number of waiting threads, its own wait included. A card or approval of its own stays a request. It is the one filter that hides a waiting thread
   ([sidebar-attention.md](sidebar-attention.md)), so a mate stays listed when its captain isn't loaded or is settled, archived,
   snoozed, filtered out, or on a machine that the list, the Inbox or the hat leaves out. The open thread always lists, and search finds every mate.
 - **When Switchboard stops answering,** the last crews stay on this device across reloads, with their time in the Captains view. Until an address has listed its
@@ -112,7 +120,7 @@ follow the listed ones, the quickest first.
   a reader is on screen: once per captain, and again when that captain's latest run changes.
 - Escape goes through `shortcuts/dispatcher.ts`, which hears it before the open chat. With a
   listener of its own, Escape stopped the open thread's run instead of leaving the view.
-- The jump and next/previous thread keys do nothing here: the rows they follow are covered.
+- The jump and next/previous thread keys do nothing in the Captains view: the rows they follow are covered.
 - Opening a row here counts as having seen it in the sidebar. Without that, going back would scroll
   to the thread, or widen the project filter to show it.
 
@@ -131,7 +139,15 @@ Upstream files it edits: `Sidebar.tsx`,
 `SidebarChrome.tsx` (the footer's hat), `threadActionMenu.logic.ts`, `AppRoot.tsx`, `models.ts` in client-runtime and `SidebarThreadRow.tsx` (the read toggle moved to
 `calm/rowRead.ts`, which captains share).
 
+What usually conflicts on a nightly upgrade:
+
+- Keep the optional captain predicate in `threadList.ts` local to the web list. The phone and the all-Space partition used for totals must see the original statuses. Use the current Switchboard snapshot and title marks on the first draw. Apply the same rule to rows admitted from other Spaces.
+- In `Sidebar.tsx`, keep both the tile keys in keyboard order and the single marker above `pinned-header`. Keep the marker out of drop bounds in `Sidebar.logic.ts` and the projected order in `Sidebar.drag.ts` in sync. Hit-test the actual tile for crew drops. Keep the row’s own menu, reveal ref and hover card in `SidebarThreadRow.tsx`.
+- `captainTiles` counts from the list with hidden mates included. Read the captain’s own wait from the original shell because `mateNeeds` may already speak for those same mates.
+
 Checks after a T3 update:
+
+- Promote and demote a waiting thread. Check its tile, the global count and the count under [Needs you](needs-input.md). With names off, focus a tile and drag a thread onto it.
 
 - At the narrowest sidebar, every footer button shows whole, also beside an update. The hat narrows
   the row's buttons for that. Undo with an update beside it still has no room

@@ -186,6 +186,8 @@ function createNestDrop() {
     const sorted =
       !hit?.secondRow &&
       input.sorts(draggedKey) &&
+      // custom: the pointer picks a captain inside the block (tkstang/captains-section)
+      section !== "captains" &&
       section !== "needsInput" &&
       section !== "working" &&
       (at === null || input.joins(draggedKey, at) === null)

@@ -2,6 +2,9 @@ import { formatModelSlugName } from "@t3tools/shared/model";
 import { useSharedThreadPullRequestBadge } from "~/state/pullRequests";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { asLaunchingThread } from "@t3tools/client-runtime/state/thread-inbox";
+// custom: keep the row's selection, menu, keyboard, hover and reveal on tiles (tkstang/captains-section)
+import { CaptainTile } from "./captains/CaptainsSection";
+import type { CaptainTileState } from "./captains/captains.logic";
 import { ThreadHoverCard, ThreadHoverCardTrigger } from "../ThreadHoverCard";
 import { ThreadTerminalStatusButton } from "../ThreadStatusIndicators";
 import { discardComposerDraft } from "../../lib/discardComposerDraft";
@@ -189,7 +192,14 @@ import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { visibleClock } from "~/lib/visibleClock";
 import { useThreadHasUnsentDraft } from "../../composerDraftStore";
-import { BesideKindIcon, CardKindIcon, KindTitleText, useKindTitle } from "./metas/MetaKindMark";
+// custom: the hat can replace the project icon (tkstang/captains-section)
+import {
+  BesideKindIcon,
+  CardKindIcon,
+  KindTitleText,
+  ThreadRowIcon,
+  useKindTitle,
+} from "./metas/MetaKindMark";
 import { ThreadNestArrow } from "./nesting/ThreadNestArrow";
 import { awayRowId } from "./superpin/superpinRows.logic";
 import { useIsPinRefused } from "./nesting/nestRefusal";
@@ -938,7 +948,7 @@ export function ThreadTopStatusLabel(props: {
   );
 }
 
-type SidebarThreadRowProps = {
+type SidebarThreadRowProps = Partial<CaptainTileState> & {
   thread: SidebarThreadSummary;
   // "folder" is a one-line row inside a boring sidebar project folder;
   // "folder-multiline" adds the card's top and bottom line items under it.
@@ -1480,7 +1490,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     ) : null;
 
   // custom: the kind of Meta it leads, beside the name (tkstang/meta-kind-icons)
-  const kindTitle = useKindTitle(threadKey, thread.title);
+  const shows = (id: SidebarRowItemId) => !props.layout.hidden.some((token) => token.id === id);
+  const kindTitle = useKindTitle(
+    threadKey,
+    thread.title,
+    variant === "folder" || variant === "folder-multiline" || !shows("projectIcon")
+      ? null
+      : props.project,
+  );
   const accessibility = resolveSidebarRowAccessibility({
     title: kindTitle.spoken,
     statusLabel: pendingSync ? gt`Pending` : (topStatus?.label ?? null),
@@ -1717,7 +1734,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   // Components are created here rather than in itemNode, where the compiler cannot cache them:
   // a fresh element would re-render each one whenever the row does.
   const projectFavicon = props.project ? (
-    <ProjectFavicon
+    <ThreadRowIcon
+      hat={kindTitle.hatAsIcon}
       project={props.project}
       fallbackProjects={projectIconFallbacks}
       className={cn(
@@ -2097,7 +2115,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     titleLine,
     reservesWrappedTitle: titleWraps && !titleGrows,
   })}rem`;
-  const shows = (id: SidebarRowItemId) => !props.layout.hidden.some((token) => token.id === id);
 
   // custom: aria-label replaces the row contents, so describe the line separately (tkstang/automations-page)
   const lineId = useId();
@@ -2114,6 +2131,36 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       {props.threadLine}
     </div>
   ) : null;
+  if (props.tileColor !== undefined) {
+    return (
+      <CaptainTile
+        thread={thread}
+        rowKey={rowKey}
+        tileColor={props.tileColor}
+        tileWaiting={props.tileWaiting ?? 0}
+        tileOnlyApprovals={props.tileOnlyApprovals ?? false}
+        tileMates={props.tileMates ?? 0}
+        tileUnavailable={props.tileUnavailable ?? false}
+        selected={isSelected}
+        unread={isUnread}
+        tooltip={detailsTooltip}
+        rename={isRenaming ? titleNode : null}
+        hint={jumpHintLabel && <JumpHintBadge label={jumpHintLabel} />}
+        trigger={{
+          ref: rowRef,
+          "aria-label": accessibility.label,
+          "aria-current": accessibility.current,
+          onClick: handleClick,
+          onPointerEnter: intentPrefetch.onPointerEnter,
+          onPointerLeave: intentPrefetch.onPointerLeave,
+          onPointerDown: intentPrefetch.onPointerDown,
+          onDoubleClick: handleDoubleClick,
+          onKeyDown: handleKeyDown,
+          onContextMenu: handleContextMenu,
+        }}
+      />
+    );
+  }
   if (variant !== "card") {
     const outline = variant === "outline";
     const multiline = variant === "folder-multiline" || outline;
@@ -2247,7 +2294,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 )}
               >
                 {props.project ? (
-                  <ProjectFavicon
+                  <ThreadRowIcon
+                    hat={kindTitle.hatAsIcon}
                     project={props.project}
                     fallbackProjects={projectIconFallbacks}
                     className="size-4"
@@ -2690,7 +2738,7 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
     props.thread;
   const threadRef = scopeThreadRef(thread.environmentId, thread.id);
   // custom: as in the list (tkstang/meta-kind-icons)
-  const kindTitle = useKindTitle(scopedThreadKey(threadRef), thread.title);
+  const kindTitle = useKindTitle(scopedThreadKey(threadRef), thread.title, props.project);
   const accessibility = resolveSidebarRowAccessibility({
     title: kindTitle.spoken,
     statusLabel: null,
@@ -2831,7 +2879,8 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
         }
       >
         {props.project ? (
-          <ProjectFavicon
+          <ThreadRowIcon
+            hat={kindTitle.hatAsIcon}
             project={props.project}
             fallbackProjects={projectIconFallbacks}
             className={cn(

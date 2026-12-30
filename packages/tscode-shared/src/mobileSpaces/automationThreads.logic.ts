@@ -323,8 +323,9 @@ interface SidebarSections<T> {
   readonly workingThreads: ReadonlyArray<T>;
   readonly snoozedThreads: ReadonlyArray<T>;
   readonly settledThreads: ReadonlyArray<T>;
-  /** A fork section above Pinned (tkstang/needs-input-6042), when that branch is merged. */
+  // custom: filter both web sections with the other rows (tkstang/captains-section)
   readonly needsInputThreads?: ReadonlyArray<T>;
+  readonly captainThreads?: ReadonlyArray<T>;
   /** Every listable row search reads; hidden rows leave it too, as they leave the sections. */
   readonly searchableThreads?: ReadonlyArray<T>;
 }
@@ -365,6 +366,9 @@ export function hideSidebarInboxRows<T, P extends SidebarSections<T>>(
     ...(partition.needsInputThreads === undefined
       ? {}
       : { needsInputThreads: keep(partition.needsInputThreads) }),
+    ...(partition.captainThreads === undefined
+      ? {}
+      : { captainThreads: keep(partition.captainThreads) }),
     ...(partition.searchableThreads === undefined
       ? {}
       : {

@@ -17,6 +17,11 @@ import { useRestCandidates } from "../spaces/useSidebarInboxThreads";
 import { useThreadNestingStore } from "../nesting/threadNestingStore";
 import { type ThreadOrigins, useViewLaunchLinks } from "../viewThreads";
 
+// custom: the tile names are a per-device preference (tkstang/captains-section)
+export function useCaptainNames() {
+  return useLocalStorage("tkstang:captains:names", true, Schema.Boolean);
+}
+
 /** Also in the Filters menus and in Settings. Null without teams, when nothing shows it. */
 export function useHideMates() {
   const available = useCaptainTeams((state) => state.available);

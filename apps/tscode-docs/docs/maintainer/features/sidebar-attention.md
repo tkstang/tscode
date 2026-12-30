@@ -39,11 +39,16 @@ Rules still apply. Nicknames and view toggles stay local.
 
 It changes code from both [Spaces](spaces.md) and [Needs Input](needs-input.md).
 
+What usually conflicts on a nightly upgrade:
+
+- On 2026-12-30 Thomas put [captain tiles](captains-list.md#tiles-in-the-ordinary-list) and Pinned above Needs you. Preserve the global count from `partitionEverySpace` when merging the local partition. The Needs you heading counts its rows alone.
+- In the ordinary list, keep the status count a keyboard-accessible button when it can take you to requests. It unfolds and focuses the heading, or goes to a waiting tile if the section is absent. Keep the hairline on the boundary below the requests when the Active label is hidden.
+
 Checks after a T3 update:
 
 - A nickname shows in sidebar rows, groups and the sidebar's environment filter, while
   pickers and Settings keep the real environment name. A blank nickname shows the real name.
-- A thread waiting on you appears in Needs you with a bold title, indigo for a
+- A waiting thread without a captain tile appears in Needs you with a bold title, indigo for a
   question and amber for an approval, and a hairline below the section.
 - Working is a flat list without group headings.
 - A thread with an unseen completion has a bold title and the green check.
@@ -90,8 +95,7 @@ Checks after a T3 update:
 | Home (`tkstang/home-hidden`) lists only what these filters list across every Space, through `useHomeThreadFilter`, as voice does ([voice.md](voice.md)): the same rules, toggles and project naming (`sidebarProjectNamesOf`) as the sidebar's `filteredKeys`, computed over its own read of the quiet thread shells.                                                                                                                                                                                                                                 | Home should agree with the sidebar about what is hidden.                                                                                                                                                                                             | dec_qu453jktf3jz                                                |
 | The scheduled-task lookup that identifies automations now always runs, once per connected environment with rows.                                                                                                                                                                                                                                                                                                                                                                                                                                      | The Automations Space and the counts need it even when automations are shown.                                                                                                                                                                        | agent call                                                      |
 
-**Hide captains' mates** is the one filter that also takes out threads waiting on Thomas, because their captain's row lists in their
-place ([captains-list.md](captains-list.md#crews)). It shows once Switchboard has listed its crews, even without any. Threads counted as “others” by a captain stay in the list with their own needs.
+**Hide captains' mates** is the one filter that also takes out threads waiting on Thomas, because their captain’s tile counts their requests ([captains-list.md](captains-list.md#crews)). It shows once Switchboard has listed its crews, even without any. Threads counted as “others” by a captain stay in the list with their own needs.
 
 Rows leave after partitioning, so the Working observer and the older-Settled counts still see them.
 

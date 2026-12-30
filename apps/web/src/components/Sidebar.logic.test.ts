@@ -604,13 +604,23 @@ describe("Working shelf (beta)", () => {
       expect(resolveSidebarDropVerb("active", "working")).toBeNull();
     });
 
-    it("never drops into Needs Input above Pinned, and keeps its rows out of the pinned order", () => {
+    it("keeps requests below the last pin, outside both drop zones", () => {
       const waiting: readonly SidebarListItem[] = [
+        // custom: the block takes crew drops only (tkstang/captains-section)
+        marker("captains"),
+        ...items.slice(0, 2),
         marker("needs-input-header"),
         row("n1", "needsInput"),
-        ...items,
+        ...items.slice(2),
       ];
       expect(resolveSidebarDropTarget(waiting, "a1", "n1")).toBeNull();
+      expect(
+        resolveSidebarDropTarget(waiting, "a1", sidebarMarkerId("pinned-header")),
+      ).toMatchObject({
+        section: "pinned",
+        pinnedOrder: ["a1", "p1"],
+      });
+      expect(resolveSidebarDropTarget(waiting, "a1", sidebarMarkerId("captains"))).toBeNull();
       expect(
         resolveSidebarDropTarget(waiting, "a1", sidebarMarkerId("needs-input-header")),
       ).toBeNull();
@@ -618,6 +628,20 @@ describe("Working shelf (beta)", () => {
         section: "pinned",
         pinnedOrder: ["a2", "p1"],
         activeOrder: ["a1"],
+      });
+      expect(
+        resolveSidebarDropTarget(waiting, "a2", sidebarMarkerId("pinned-divider")),
+      ).toMatchObject({
+        section: "pinned",
+        pinnedOrder: ["p1", "a2"],
+        activeOrder: ["a1"],
+      });
+      expect(
+        resolveSidebarDropTarget(waiting, "p1", sidebarMarkerId("pinned-divider")),
+      ).toMatchObject({
+        section: "active",
+        pinnedOrder: [],
+        activeOrder: ["p1", "a1", "a2"],
       });
       expect(resolveSidebarDropVerb("active", "needsInput")).toBeNull();
     });

@@ -1,6 +1,7 @@
 import { closestCenter, type CollisionDetection, type Modifier } from "@dnd-kit/core";
 import type { SortingStrategy } from "@dnd-kit/sortable";
 import {
+  requestsAfterPins,
   resolveSidebarDropTarget,
   sidebarListItemId,
   sidebarMarkerId,
@@ -35,7 +36,11 @@ const isCardSection = (section: SidebarSection) =>
   section === "needsInput" || section === "pinned" || section === "active" || section === "working";
 
 const endsSection = (item: SidebarListItem) =>
-  item.kind === "marker" && (item.marker === "pinned-divider" || isShelfHeader(item));
+  item.kind === "marker" &&
+  (item.marker === "pinned-divider" ||
+    item.marker === "needs-input-header" ||
+    item.marker === "space-visitor" ||
+    isShelfHeader(item));
 
 /**
  * The row a dragged group is over. A heading and its member rows move as one block, which can be
@@ -116,6 +121,8 @@ export function createSidebarCollisionDetection(
   const validity = new Map<string, boolean>();
   const { items, activationY } = options;
   const dividerId = sidebarMarkerId("pinned-divider");
+  // custom: requests sit between the two drop zones only in the ordinary list (tkstang/captains-section)
+  const gap = items?.[requestsAfterPins(items)];
   const divider = items?.findIndex((item) => sidebarListItemId(item) === dividerId) ?? -1;
   const shelf = items?.findIndex(isShelfHeader) ?? -1;
   const shelfId = items && shelf >= 0 ? sidebarListItemId(items[shelf]!) : null;
@@ -148,12 +155,29 @@ export function createSidebarCollisionDetection(
       section ??= source.section === "pinned" ? "pinned" : "active";
       // Scroll moves the pointer through the list too. Opening a gap moves only the label.
       const top = rects.get(sidebarMarkerId("pinned-header"))?.top ?? 0;
+      // The card is clamped below the grid, but a hold uses the real pointer. A quick
+      // release there must not pin the dragged thread (tkstang/captains-section).
+      if (pointer.y < top && rects.has(sidebarMarkerId("captains"))) return [{ id: active.id }];
       const delta = pointer.y - (previousY ?? pointer.y) - (top - (previousTop ?? top));
       previousY = pointer.y;
       previousTop = top;
       if (delta < 0 && pointer.y <= boundary.bottom) section = "pinned";
       else if (delta > 0 && pointer.y >= boundary.top) section = "active";
 
+      if (gap) {
+        const start = rects.get(sidebarListItemId(gap))?.top;
+        const end = rects.get(dividerId)?.top;
+        if (start !== undefined && end !== undefined) {
+          if (pointer.y >= start && pointer.y < end) return [{ id: active.id }];
+          section = pointer.y < start ? "pinned" : "active";
+          if (
+            source.section !== "pinned" &&
+            pointer.y < start &&
+            pointer.y >= start - collisionRect.height / 2
+          )
+            return [{ id: valid(dividerId) ? dividerId : active.id }];
+        }
+      }
       const shelfTop = shelfId === null ? undefined : liveTop(shelfId);
       // The divider itself is a slot on the far side of the source.
       const firstActive = divider + (source.section === "pinned" ? 0 : 1);
@@ -224,6 +248,7 @@ export function createSidebarSortingStrategy(input: {
     }
     const groups: Record<SidebarSection, Row[]> = {
       needsInput: [],
+      captains: [],
       pinned: [],
       active: [],
       working: [],
@@ -319,13 +344,17 @@ export function createSidebarSortingStrategy(input: {
       if (groups[name].length > 0) projected.push(...groups[name]);
       else marker(`${name}-placeholder`);
     };
-    // Needs Input lists above Pinned and takes no drops, so its rows only keep their place.
-    if (items.some((item) => item.kind === "marker" && item.marker === "needs-input-header")) {
-      marker("needs-input-header");
-      projected.push(...withElsewhere(groups.needsInput, "needs-input-elsewhere"));
-    }
+    // custom: everything above Pinned stays put, including the whole Captains block
+    // and the Space visitor (tkstang/captains-section).
+    const pinned = items.findIndex(
+      (item) => item.kind === "marker" && item.marker === "pinned-header",
+    );
+    if (pinned > 0) projected.push(...items.slice(0, pinned));
     marker("pinned-header");
     projected.push(...groups.pinned);
+    const gap = requestsAfterPins(items);
+    if (gap >= 0)
+      projected.push(...items.slice(gap, indices.get(sidebarMarkerId("pinned-divider"))));
     marker("pinned-divider");
     section("active");
     if (items.some((item) => item.kind === "marker" && item.marker === "working-header")) {
@@ -351,6 +380,11 @@ export function createSidebarSortingStrategy(input: {
           : slimHeight;
       const moved =
         item.kind === "thread" && item.key === active.key && active.section !== item.section;
+      // A draft can sit between the grid and Pinned. Include it and the grid's bottom margin.
+      if (item.kind === "marker" && item.marker === "captains" && rect && index !== undefined) {
+        const next = rects[index + 1];
+        if (next) return next.top - rect.top - 1;
+      }
       if (
         item.kind === "marker" &&
         (item.marker === "pinned-header" || item.marker === "pinned-divider")

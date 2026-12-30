@@ -7,6 +7,8 @@ description: "Make the sidebar's thread list calmer, sort and nest it, hide thre
 
 Change how rows in the sidebar look, their order, which threads sit under others, and what stays hidden.
 
+[Captains](captains.md#open-a-captain-from-the-thread-list) have tiles at the top. **Pinned** comes next, then **[Needs you](needs-you.md)**. Click the count in the line above the list, such as **3 need you**, to open that section and jump to it. The line counts waiting threads across Spaces, including captains. The heading counts the threads in the section.
+
 ## Make rows quieter
 
 Click the moon button beside search to step through three looks:
@@ -21,7 +23,7 @@ A green check means finished and unread; click it to mark the thread read. An em
 
 ## Pin threads
 
-Right-click a thread and choose **Pin**. It moves to **Pinned** at the top of the list. The other threads of its group stay under **Active**. Pin several from one group and they sit together under the group's name. **Pin group**, in a group's menu, pins the threads listed under it. One that joins later starts under **Active**.
+Right-click a thread and choose **Pin**. It moves to **Pinned** below the captain tiles. A captain keeps its tile when you pin it. The other threads of its group stay under **Active**. Pin several from one group and they sit together under the group's name. **Pin group**, in a group's menu, pins the threads listed under it. One that joins later starts under **Active**.
 
 Drag pinned threads into the order you like. They stay in their group, unless you drop them on another one. Drag one down to **Active** to unpin it.
 
@@ -41,7 +43,7 @@ The **Sort and fold** button, beside **Filters**, has:
 - **Show groups**: turn it off for one plain list, with no group headings. The threads stay in their groups, and the headings come back when you turn it on.
 - **Collapse all groups** and **Expand all groups**.
 
-Your own order is the default for threads and groups, and they apply to the main list only. Working, Pinned, Snoozed and Settled keep an order of their own.
+Your own order is the default for threads and groups, and they apply to the main list only. Captains, Pinned, Needs you, Working, Snoozed and Settled keep an order of their own.
 
 ## Nest threads
 
@@ -110,6 +112,7 @@ In **Settings → TS Code → Sidebar**, under **Sidebar environment names**, ty
 - Dragging to reorder is off unless both sorts are set to Your own order and groups show. Dragging to nest still works.
 - A pinned thread only nests once you take its pin off. Nests are one level deep.
 - Folding a nest never hides a thread that waits or works. It lists in **Needs you** or **Working**.
+- Threads nested under a captain list on their own while the captain has a tile. They follow their own status and group.
 - A thread that waits or works shows twice while finished ones are nested under it: in **Needs you** or **Working**, and in its usual place with those under it.
 - A hidden thread still lists when it needs you, or when it failed and you haven't seen it.
 - Looks, sorting, thread folds, icons, the logo's color and nicknames are saved on this device only.

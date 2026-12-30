@@ -10,7 +10,9 @@ import {
   titleWithoutKind,
 } from "@tscode/shared/metas-view";
 import { InfinityIcon, LayersIcon, type LucideIcon, RocketIcon, TargetIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
+import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
+import { ProjectFavicon } from "../../ProjectFavicon";
 import { useStore } from "zustand";
 
 import { cn } from "~/lib/utils";
@@ -54,22 +56,49 @@ function useLeadMetaKind(threadKey: string): MetaKind | undefined {
 }
 
 /** A row's title with the kind of Meta its thread leads. The thread's own title stays as it is. */
-export function useKindTitle(threadKey: string, title: string) {
+export function useKindTitle(
+  threadKey: string,
+  title: string,
+  iconProject: EnvironmentProject | null,
+) {
   const captain = useCaptainTeams(({ teams }) => isCaptain(threadKey, title, teams));
+  // custom: the hat takes the No project slot, even with a custom project icon.
+  // When the slot is hidden, keep it by the title (tkstang/captains-section).
+  const hatAsIcon = captain && iconProject?.isScratch === true;
+  const hatByTitle = captain && !hatAsIcon;
   const leads = useLeadMetaKind(threadKey);
   const label = useMetasViewStore((state) => state.kindLabel);
   const kind = label === "none" ? undefined : leads;
   const text = kind ? titleWithoutKind(title, kind) : title;
   return {
-    captain,
+    hatAsIcon,
+    hatByTitle,
     kind,
     text,
     /** For a screen reader, which hears the row's label in place of what is in it. */
     spoken: [text, kind && KIND_NAMES[kind], captain && "Captain"].filter(Boolean).join(", "),
-    hasIcon: captain || (kind !== undefined && label === "icon"),
+    hasIcon: hatByTitle || (kind !== undefined && label === "icon"),
   };
 }
 type KindTitle = ReturnType<typeof useKindTitle>;
+
+function CaptainMark({ className }: { readonly className: string | undefined }) {
+  return (
+    <HatIcon
+      role="img"
+      aria-hidden={false}
+      aria-label="Captain"
+      className={cn("shrink-0 text-icon-muted", className)}
+    />
+  );
+}
+
+export function ThreadRowIcon({
+  hat,
+  ...props
+}: ComponentProps<typeof ProjectFavicon> & { readonly hat: boolean }) {
+  return hat ? <CaptainMark className={props.className} /> : <ProjectFavicon {...props} />;
+}
 
 export const KindTitleText = ({ title: { kind, text } }: { readonly title: KindTitle }) =>
   kind === undefined ? (
@@ -89,21 +118,14 @@ export function BesideKindIcon(props: {
   readonly className: string | undefined;
   readonly children: ReactNode;
 }) {
-  const { kind, hasIcon, text, captain } = props.title;
+  const { kind, hasIcon, text, hatByTitle } = props.title;
   if (!hasIcon) return props.children;
   return (
     <span
       dir={textDirection(text)}
       className={cn("flex min-w-0 items-center gap-1.5", props.className)}
     >
-      {captain ? (
-        <HatIcon
-          role="img"
-          aria-hidden={false}
-          aria-label="Captain"
-          className="size-3.5 shrink-0 text-icon-muted"
-        />
-      ) : null}
+      {hatByTitle ? <CaptainMark className="size-3.5" /> : null}
       {kind && <KindIcon kind={kind} at="before" />}
       {props.children}
       {kind && <KindIcon kind={kind} at="after" />}
