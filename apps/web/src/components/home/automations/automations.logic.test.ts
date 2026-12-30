@@ -7,6 +7,7 @@ import {
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ScheduledTask } from "@t3tools/contracts/scheduledTask";
 import { expect, it } from "vite-plus/test";
+import { unbindDraftFromThread } from "../../settings/scheduledTasksSettings.logic";
 import {
   automationInput,
   configurationChanged,
@@ -87,6 +88,44 @@ it("a name edit round-trips hidden launch settings and keeps server-only webhook
     false,
   );
   expect(configurationChanged(task, { ...task, sendMode: "queue" })).toBe(true);
+});
+
+it("copying a paused task starts enabled with its complete multi-repository workspace", () => {
+  const source: ScheduledTask = {
+    ...task,
+    enabled: false,
+    workspaceStrategy: {
+      type: "worktree",
+      branch: "updates",
+      baseRef: "release",
+      repositories: [{ path: "tools" }, { path: "client" }],
+      discoveredOptional: true,
+    },
+  };
+  const copy = { ...editAutomation(source), editingId: null, savedThreadId: "" };
+  const input = automationInput(copy, null, options);
+  expect(input).toMatchObject({ enabled: true, workspaceStrategy: source.workspaceStrategy });
+  expect(input).not.toHaveProperty("id");
+});
+
+it("returning to a bound thread restores its root checkout after choosing a new thread", () => {
+  const source: ScheduledTask = { ...task, workspaceStrategy: { type: "root", branch: "stable" } };
+  const draft = editAutomation(source);
+  const unbound = { ...draft, ...unbindDraftFromThread(draft), threadMode: "new_thread" as const };
+  expect(automationInput(unbound, source, options)?.workspaceStrategy.type).toBe("worktree");
+  const rebound = { ...unbound, threadMode: "continue" as const, threadId: draft.threadId };
+  expect(automationInput(rebound, source, options)?.workspaceStrategy).toEqual(
+    source.workspaceStrategy,
+  );
+});
+
+it("saving an open draft keeps a newer pause or resume without a conflict", () => {
+  for (const enabled of [true, false]) {
+    const original = { ...task, enabled: !enabled };
+    const live = { ...task, enabled };
+    expect(automationInput(editAutomation(original), live, options)?.enabled).toBe(enabled);
+    expect(configurationChanged(original, live)).toBe(false);
+  }
 });
 
 it("only strips an exact generated first line and preserves the rest byte for byte", () => {

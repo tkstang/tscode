@@ -239,17 +239,25 @@ interface CalendarDay {
   index: number;
 }
 
+// custom: next-run labels share one calendar formatter per machine time zone (tkstang/automations-page)
+const calendarFormatters = new Map<string, Intl.DateTimeFormat>();
+
 function calendarDay(date: Date, timeZone: string | undefined): CalendarDay {
   if (!timeZone) {
     const year = date.getFullYear();
     return { year, index: Date.UTC(year, date.getMonth(), date.getDate()) / 86_400_000 };
   }
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    year: "numeric",
-    month: "numeric",
-    day: "numeric",
-  }).formatToParts(date);
+  let formatter = calendarFormatters.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+    });
+    calendarFormatters.set(timeZone, formatter);
+  }
+  const parts = formatter.formatToParts(date);
   const part = (type: Intl.DateTimeFormatPartTypes) =>
     Number(parts.find((entry) => entry.type === type)?.value);
   const year = part("year");

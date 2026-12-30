@@ -1545,6 +1545,7 @@ function useScheduledTaskThreadTitle(
 
 // custom: shared with Home (tkstang/automations-page)
 export function ScheduledTaskDestination({
+  unloadedThreadLabel,
   environmentId,
   projectId,
   threadId,
@@ -1553,6 +1554,7 @@ export function ScheduledTaskDestination({
   onSelect,
   onThreadModeChange,
 }: {
+  readonly unloadedThreadLabel?: string;
   readonly environmentId: EnvironmentId;
   readonly projectId: string;
   readonly threadId: ThreadId | null;
@@ -1570,7 +1572,7 @@ export function ScheduledTaskDestination({
   const threadTitle = useScheduledTaskThreadTitle(environmentId, threadId);
   const currentLabel =
     ref !== null
-      ? threadTitle || gt`Thread ${{ id: ref.threadId }}`
+      ? threadTitle || unloadedThreadLabel || gt`Thread ${{ id: ref.threadId }}`
       : threadMode === "new_thread"
         ? gt`New thread each run`
         : gt`Started by the first run`;

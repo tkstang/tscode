@@ -71,12 +71,15 @@ export function automationRows(
       const key = automationKey({ ...host, task });
       const destination = task.threadId ? `${host.environmentId}:${task.threadId}` : "";
       const thread =
-        threads.get(destination)?.title.replace(/^\[SCHED\]\s*/i, "") ?? task.threadId ?? "";
+        threads.get(destination)?.title.replace(/^\[SCHED\]\s*/i, "") ??
+        (task.threadId ? "Thread not loaded" : "");
       const project = projectTitle(host.environmentId, task.projectId) ?? "No project";
       const owner =
         owners.get(key) ??
         (captains.has(destination) ? destination : places.get(destination)?.captain);
-      const captain = owner ? captainName(threads.get(owner)?.title ?? owner) : "No captain";
+      const captain = owner
+        ? captainName(threads.get(owner)?.title ?? "Captain not loaded")
+        : "No captain";
       const name = names.get(task.title)! > 1 ? `${task.title} · ${thread || project}` : task.title;
       const kind =
         task.schedule.type === "webhook"
@@ -139,6 +142,8 @@ function sortValue(row: AutomationRow, column: Order["sort"]) {
   }
 }
 
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
 export function listAutomations(rows: readonly AutomationRow[], filter: Filters, order: Order) {
   const query = filter.query.trim().toLowerCase();
   const counts = { Active: 0, Paused: 0, Problems: 0, All: rows.length };
@@ -159,7 +164,6 @@ export function listAutomations(rows: readonly AutomationRow[], filter: Filters,
       row.search.includes(query)
     );
   });
-  const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
   matches.sort((a, b) => {
     const x = sortValue(a, order.sort),
       y = sortValue(b, order.sort);

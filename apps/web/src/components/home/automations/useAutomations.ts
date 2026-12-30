@@ -1,5 +1,5 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
-import { useAtomValue } from "@effect/atom-react";
+import { useAtom, useAtomValue } from "@effect/atom-react";
 import {
   atomCommandFailureMessage,
   isAtomCommandInterrupted,
@@ -9,7 +9,6 @@ import type { CaptainAutomation } from "@tscode/shared/mobile-spaces/captainTeam
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { useMessages } from "gt-react";
-import { useState } from "react";
 import { environmentAtomList, environmentIdsKey } from "~/state/environmentAtomList";
 import { useConnectedEnvironmentIds } from "~/state/environments";
 import { serverEnvironment } from "~/state/server";
@@ -51,10 +50,12 @@ export function useAutomationProblemCount() {
 
 type Toggle = { readonly enabled: boolean; readonly confirmedAt?: string };
 
+const changesAtom = Atom.make<ReadonlyMap<string, Toggle>>(new Map()).pipe(Atom.keepAlive);
+
 export function useAutomationSwitches() {
   const messages = useMessages();
   const setEnabled = useAtomCommand(serverEnvironment.setScheduledTaskEnabled);
-  const [changes, setChanges] = useState<ReadonlyMap<string, Toggle>>(new Map());
+  const [changes, setChanges] = useAtom(changesAtom);
   const toggle = async (row: CaptainAutomation, enabled: boolean) => {
     const { environmentId, task } = row;
     if (!row.canOperate || !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope))
@@ -95,7 +96,11 @@ export function useAutomationSwitches() {
         ? change.enabled
         : task.enabled;
 
-    return { enabled, pending };
+    const updatedAt =
+      change?.confirmedAt && change.confirmedAt > task.updatedAt
+        ? change.confirmedAt
+        : task.updatedAt;
+    return { enabled, pending, updatedAt };
   }
   return { state, toggle };
 }

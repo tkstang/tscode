@@ -150,34 +150,34 @@ function useHomeData() {
       }),
     })),
   );
-  const taskCoverage = summarizeFeedCoverage(
-    enabled.map((environment) => {
-      const index = automationHosts.findIndex(
-        (host) => host.environmentId === environment.environmentId,
-      );
-      const query = index < 0 ? undefined : automationHosts[index]?.query;
-      const state = taskFeedState({
-        phase: environment.connection.phase,
-        result:
-          query === undefined
-            ? index < 0
-              ? null
-              : "initial"
-            : query._tag === "Success"
-              ? "success"
-              : query._tag === "Failure"
-                ? "failure"
-                : "initial",
-      });
-      const reason =
-        query?._tag === "Failure"
-          ? formatEnvironmentQueryError(query.cause, messages)
-          : index < 0 && state === "unavailable"
-            ? connectionStatusTitle(environment.connection, messages)
-            : null;
-      return { label: reason ? `${environment.label} (${reason})` : environment.label, state };
-    }),
-  );
+  // custom: keep machine names and reasons even when none replied (tkstang/automations-page)
+  const taskFeeds = enabled.map((environment) => {
+    const index = automationHosts.findIndex(
+      (host) => host.environmentId === environment.environmentId,
+    );
+    const query = index < 0 ? undefined : automationHosts[index]?.query;
+    const state = taskFeedState({
+      phase: environment.connection.phase,
+      result:
+        query === undefined
+          ? index < 0
+            ? null
+            : "initial"
+          : query._tag === "Success"
+            ? "success"
+            : query._tag === "Failure"
+              ? "failure"
+              : "initial",
+    });
+    const reason =
+      query?._tag === "Failure"
+        ? formatEnvironmentQueryError(query.cause, messages)
+        : index < 0 && state === "unavailable"
+          ? connectionStatusTitle(environment.connection, messages)
+          : null;
+    return { label: reason ? `${environment.label} (${reason})` : environment.label, state };
+  });
+  const taskCoverage = summarizeFeedCoverage(taskFeeds);
 
   const waiting = deriveWaitingForYou(threads, { now });
   const pullRequests = deriveOpenPullRequests(threads);
@@ -204,6 +204,7 @@ function useHomeData() {
     tasksByEnvironment,
     threadCoverage,
     taskCoverage,
+    taskFeeds,
     waiting,
     pullRequests,
     pullRequestGroups,

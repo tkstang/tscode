@@ -45,11 +45,18 @@ export function writeCheck(hours: Hours | null, check: string) {
 
 export interface AutomationDraft extends DraftState {
   readonly hours: Hours | null;
+  readonly sourceWorkspace?: ScheduledTask["workspaceStrategy"] | undefined;
+  readonly interval?: { readonly amount: string; readonly unit: "hours" | "minutes" };
 }
 
 export function editAutomation(task: ScheduledTask): AutomationDraft {
   const { hours, check } = readCheck(task.gateScript);
-  return { ...taskToDraft(task), hours, gateScript: check };
+  return {
+    ...taskToDraft(task),
+    hours,
+    gateScript: check,
+    sourceWorkspace: task.workspaceStrategy,
+  };
 }
 
 export function startsLabel(draft: AutomationDraft) {
@@ -67,7 +74,7 @@ export function startsLabel(draft: AutomationDraft) {
 
 export function automationInput(
   draft: AutomationDraft,
-  saved: ScheduledTask | null,
+  live: ScheduledTask | null,
   options: {
     readonly model: ModelSelection | null;
     readonly baseRef: string;
@@ -78,6 +85,7 @@ export function automationInput(
 ): ScheduledTaskUpsertInput | null {
   const modelSelection = draft.modelSelection ?? options.model;
   if (
+    (draft.editingId && !live) ||
     !draft.title.trim() ||
     !draft.prompt.trim() ||
     !draft.projectId ||
@@ -93,9 +101,11 @@ export function automationInput(
         schedule.everyMs < MIN_SCHEDULED_TASK_INTERVAL_MS))
   )
     return null;
+  // Unbinding a root thread defaults to a worktree. Rebinding brings back its full workspace.
+  const source = draft.sourceWorkspace;
   const workspaceStrategy =
-    saved?.workspaceStrategy.type === draft.workspaceMode
-      ? saved.workspaceStrategy
+    source && (draft.threadId || source.type === draft.workspaceMode)
+      ? source
       : draft.workspaceMode === "root"
         ? { type: "root" as const }
         : draft.workspaceMode === "existing_worktree"
@@ -110,7 +120,7 @@ export function automationInput(
     ...(draft.editingId ? { id: draft.editingId as ScheduledTaskId, requireExisting: true } : {}),
     title: draft.title.trim(),
     prompt: draft.prompt.trim(),
-    enabled: draft.enabled,
+    enabled: live?.enabled ?? true,
     schedule,
     projectId: draft.projectId as ProjectId,
     threadId: draft.threadId ? (draft.threadId as ThreadId) : null,
@@ -122,7 +132,7 @@ export function automationInput(
     runtimeMode: draft.runtimeMode,
     interactionMode: draft.interactionMode,
     ...(options.gates ? { gateScript: gate.trim() ? gate : null } : {}),
-    creationSource: saved?.creationSource ?? "web",
+    creationSource: live?.creationSource ?? "web",
   };
 }
 
@@ -132,7 +142,6 @@ export function configurationChanged(original: ScheduledTask, live: ScheduledTas
     JSON.stringify([
       task.title,
       task.prompt,
-      task.enabled,
       task.schedule,
       task.projectId,
       task.threadId,

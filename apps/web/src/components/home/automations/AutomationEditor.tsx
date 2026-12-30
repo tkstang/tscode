@@ -62,6 +62,8 @@ interface EditorProps {
   machines: readonly Machine[];
   dirty: boolean;
   canOperate: boolean;
+  switching: boolean;
+  deleted: boolean;
   onChange: (draft: AutomationDraft) => void;
   onMove: (environmentId: EnvironmentId, draft: AutomationDraft) => void;
   onClose: () => void;
@@ -86,6 +88,8 @@ export function AutomationEditor(props: EditorProps) {
   const messages = useMessages();
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
+  const editor = useRef<HTMLElement>(null);
+  const [checkOpen, setCheckOpen] = useState(!!draft.gateScript);
   const [error, setError] = useState("");
   const save = useAtomCommand(serverEnvironment.upsertScheduledTask);
   const run = useAtomCommand(serverEnvironment.runScheduledTaskNow);
@@ -114,7 +118,8 @@ export function AutomationEditor(props: EditorProps) {
     draft.threadId ? scopeThreadRef(environmentId, draft.threadId as ThreadId) : null,
   );
   const shown = draft.threadId ? bound : model;
-  const automatic = draft.workspaceMode === "worktree" && !draft.baseRef && !!project;
+  const automatic =
+    !draft.threadId && draft.workspaceMode === "worktree" && !draft.baseRef && !!project;
   const branches = usePaginatedBranches({
     environmentId,
     cwd: automatic ? project.workspaceRoot : null,
@@ -129,7 +134,7 @@ export function AutomationEditor(props: EditorProps) {
           runtimeMode:
             clampManagedRuntimeMode(managedPolicy, draft.runtimeMode) ?? draft.runtimeMode,
         },
-    original,
+    row?.task ?? null,
     {
       model,
       baseRef: scheduledTaskWorktreeBaseRef(draft.baseRef, branches.refs),
@@ -141,15 +146,23 @@ export function AutomationEditor(props: EditorProps) {
   const stale = original && row && configurationChanged(original, row.task);
   const webhook = draft.scheduleMode === "webhook";
   const disabled = !canOperate || busy;
+  const unsupportedOnce =
+    draft.scheduleMode === "once" && !caps?.oneTimeSchedules && original?.schedule.type !== "once";
+  const canSave =
+    !disabled &&
+    !props.switching &&
+    !stale &&
+    !webhook &&
+    !unsupportedOnce &&
+    !loading &&
+    !!project;
   const problem =
-    draft.scheduleMode === "interval" && Number(draft.intervalMinutes) < 1
+    draft.scheduleMode === "interval" && !(Number(draft.intervalMinutes) >= 1)
       ? "Enter an interval of at least one minute."
       : scheduleDraftErrors(draft, messages)[0]?.description;
   const legacy =
     original?.schedule.type === "interval" &&
     original.schedule.everyMs < MIN_SCHEDULED_TASK_INTERVAL_MS;
-  const unsupportedOnce =
-    draft.scheduleMode === "once" && !caps?.oneTimeSchedules && original?.schedule.type !== "once";
   const change = (patch: Partial<AutomationDraft>) => {
     if (disabled) return;
     setError("");
@@ -162,8 +175,7 @@ export function AutomationEditor(props: EditorProps) {
       !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)
     )
       return;
-    if (action === "save" && (!input || stale || webhook || unsupportedOnce || loading || !project))
-      return;
+    if (action === "save" && (!input || !canSave)) return;
     lock.current = true;
     setBusy(true);
     const result =
@@ -173,7 +185,19 @@ export function AutomationEditor(props: EditorProps) {
     setBusy(false);
     if (result._tag === "Failure") {
       lock.current = false;
-      if (!isAtomCommandInterrupted(result)) setError(atomCommandFailureMessage(result, messages));
+      if (!isAtomCommandInterrupted(result)) {
+        const description = atomCommandFailureMessage(result, messages);
+        if (editor.current) setError(description);
+        else
+          toastManager.add(
+            stackedThreadToast({
+              type: "error",
+              title:
+                action === "save" ? `Couldn’t save ${draft.title}` : `Couldn’t run ${draft.title}`,
+              description,
+            }),
+          );
+      }
       return;
     }
     if (action === "save") {
@@ -190,7 +214,7 @@ export function AutomationEditor(props: EditorProps) {
   };
   return (
     <>
-      <header className="flex items-center gap-2 border-b p-3">
+      <header ref={editor} className="flex items-center gap-2 border-b p-3">
         <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">
           {row?.name ?? original?.title ?? "New automation"}
         </h2>
@@ -246,8 +270,14 @@ export function AutomationEditor(props: EditorProps) {
           </Button>
         </div>
       )}
-      {!canOperate && (
-        <p className="p-3 text-sm text-muted-foreground">Read only on this machine.</p>
+      {props.deleted ? (
+        <p role="alert" className="p-3 text-sm text-warning-foreground">
+          This automation was deleted elsewhere. You can still copy your draft.
+        </p>
+      ) : (
+        !canOperate && (
+          <p className="p-3 text-sm text-muted-foreground">Read only on this machine.</p>
+        )
       )}
       {row && (row.task.blockedByPolicy || row.task.lastRunError) && (
         <p className="border-b p-3 text-sm wrap-anywhere text-destructive">
@@ -281,6 +311,7 @@ export function AutomationEditor(props: EditorProps) {
               <AutomationWhen
                 draft={draft}
                 change={change}
+                disabled={disabled}
                 offersOnce={caps?.oneTimeSchedules === true || original?.schedule.type === "once"}
                 offersHours={offersHours}
                 timeZone={
@@ -331,6 +362,7 @@ export function AutomationEditor(props: EditorProps) {
                             modelSelection: null,
                             baseRef: "",
                             workspaceMode: "worktree",
+                            sourceWorkspace: undefined,
                             threadMode: "new_thread",
                           });
                       }}
@@ -358,6 +390,7 @@ export function AutomationEditor(props: EditorProps) {
                             threadId: "",
                             baseRef: "",
                             workspaceMode: "worktree",
+                            sourceWorkspace: undefined,
                             modelSelection: null,
                           });
                       }}
@@ -377,11 +410,12 @@ export function AutomationEditor(props: EditorProps) {
                 </div>
               ) : (
                 <p className="text-muted-foreground">
-                  {env?.label} · {project?.title ?? draft.projectId}
+                  {env?.label} · {project?.title ?? "Project not loaded"}
                   {row?.owner && ` · ${row.captain}`}
                 </p>
               )}
               <ScheduledTaskDestination
+                unloadedThreadLabel="Thread not loaded"
                 environmentId={environmentId}
                 projectId={draft.projectId}
                 threadId={draft.threadId ? (draft.threadId as ThreadId) : null}
@@ -430,7 +464,11 @@ export function AutomationEditor(props: EditorProps) {
               </div>
             </div>
             {gates && (
-              <details className="space-y-2 p-4" open={!!draft.gateScript || undefined}>
+              <details
+                className="space-y-2 p-4"
+                open={checkOpen}
+                onToggle={(event) => setCheckOpen(event.currentTarget.open)}
+              >
                 <summary className="cursor-pointer font-medium">
                   Check first, before a model starts
                 </summary>
@@ -478,11 +516,7 @@ export function AutomationEditor(props: EditorProps) {
           <Button size="sm" variant="outline" onClick={cancel} disabled={busy}>
             Cancel
           </Button>
-          <Button
-            size="sm"
-            disabled={disabled || !!stale || !input || !project || loading || unsupportedOnce}
-            onClick={() => void act("save")}
-          >
+          <Button size="sm" disabled={!canSave || !input} onClick={() => void act("save")}>
             {original ? "Save" : "Create"}
           </Button>
         </footer>

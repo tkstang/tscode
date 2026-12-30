@@ -1,5 +1,4 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
-import { useState } from "react";
 import { useClientSettings } from "~/hooks/useSettings";
 import { formatTimeOfDay } from "~/timestampFormat";
 import { Input } from "../../ui/input";
@@ -11,10 +10,12 @@ import { startsLabel, type AutomationDraft } from "./automationDraft.logic";
 
 function Hour({
   label,
+  disabled,
   value,
   onChange,
 }: {
   label: string;
+  disabled: boolean;
   value: number;
   onChange: (value: number) => void;
 }) {
@@ -22,6 +23,7 @@ function Hour({
   const title = (hour: number) => formatTimeOfDay(`${hour}:00`, format);
   return (
     <Select
+      disabled={disabled}
       value={value}
       onValueChange={(hour) => {
         if (hour !== null) onChange(hour);
@@ -44,24 +46,37 @@ function Hour({
 export function AutomationWhen({
   draft,
   change,
+  disabled,
   offersOnce,
   offersHours,
   timeZone,
 }: {
   draft: AutomationDraft;
   change: (next: Partial<AutomationDraft>) => void;
+  disabled: boolean;
   offersOnce: boolean;
   offersHours: boolean;
   timeZone: string | undefined;
 }) {
   const { scheduleMode, hours } = draft;
-  const [unit, setUnit] = useState(Number(draft.intervalMinutes) % 60 === 0 ? "hours" : "minutes");
-  const factor = unit === "hours" ? 60 : 1;
-  const interval = draft.intervalMinutes ? String(Number(draft.intervalMinutes) / factor) : "";
+  const minutes = Number(draft.intervalMinutes);
+  const { unit, amount } =
+    draft.interval ??
+    (minutes > 0 && minutes % 60 === 0
+      ? { unit: "hours", amount: String(minutes / 60) }
+      : { unit: "minutes", amount: draft.intervalMinutes });
+  const setIntervalField = (value: string, nextUnit: "minutes" | "hours") => {
+    if (!/^\d*\.?\d*$/.test(value)) return;
+    change({
+      interval: { amount: value, unit: nextUnit },
+      intervalMinutes: nextUnit === "hours" && value ? String(Number(value) * 60) : value,
+    });
+  };
   return (
     <div className="space-y-2">
       <h3 className="text-xs font-medium text-muted-foreground">When</h3>
       <ToggleGroup
+        disabled={disabled}
         aria-label="When"
         value={[scheduleMode]}
         onValueChange={(values) => {
@@ -79,32 +94,20 @@ export function AutomationWhen({
           <div className="w-24">
             <Input
               size="sm"
-              type="number"
+              inputMode="decimal"
+              disabled={disabled}
               nativeInput
-              min={1 / factor}
-              step="any"
               aria-label="Every"
-              value={interval}
-              onChange={(event) =>
-                change({
-                  intervalMinutes: event.target.value
-                    ? String(Number(event.target.value) * factor)
-                    : "",
-                })
-              }
+              value={amount}
+              onChange={(event) => setIntervalField(event.target.value, unit)}
             />
           </div>
           <div>
             <Select
+              disabled={disabled}
               value={unit}
               onValueChange={(next) => {
-                if (!next) return;
-                setUnit(next);
-                change({
-                  intervalMinutes: interval
-                    ? String(Number(interval) * (next === "hours" ? 60 : 1))
-                    : "",
-                });
+                if (next === "minutes" || next === "hours") setIntervalField(amount, next);
               }}
             >
               <SelectTrigger size="sm" aria-label="Interval unit">
@@ -125,6 +128,7 @@ export function AutomationWhen({
                 type="time"
                 size="sm"
                 aria-label="Run at"
+                disabled={disabled}
                 nativeInput
                 value={draft.timeOfDay}
                 onChange={(event) => change({ timeOfDay: event.target.value })}
@@ -133,6 +137,7 @@ export function AutomationWhen({
             {timeZone}
           </div>
           <ToggleGroup
+            disabled={disabled}
             multiple
             variant="outline"
             size="compact"
@@ -154,6 +159,7 @@ export function AutomationWhen({
           <Input
             type="datetime-local"
             size="sm"
+            disabled={disabled}
             nativeInput
             aria-label="Run once"
             value={draft.runAt}
@@ -167,6 +173,7 @@ export function AutomationWhen({
           <label className="flex items-center gap-2">
             <Switch
               size="sm"
+              disabled={disabled}
               checked={!!hours}
               onCheckedChange={(on) => change({ hours: on ? { from: 7, until: 22 } : null })}
             />
@@ -177,12 +184,14 @@ export function AutomationWhen({
               <span className="flex flex-wrap items-center">
                 from{" "}
                 <Hour
+                  disabled={disabled}
                   label="From"
                   value={hours.from}
                   onChange={(from) => change({ hours: { ...hours, from } })}
                 />{" "}
                 until{" "}
                 <Hour
+                  disabled={disabled}
                   label="Until"
                   value={hours.until}
                   onChange={(until) => change({ hours: { ...hours, until } })}

@@ -42,7 +42,8 @@ import {
   type Filters,
 } from "./automations.logic";
 import { readCheck } from "./automationDraft.logic";
-import { useAutomationSwitches } from "./useAutomations";
+import type { useAutomationSwitches } from "./useAutomations";
+import { stackedThreadToast, toastManager } from "../../ui/toast";
 
 function Choices({
   label,
@@ -59,7 +60,7 @@ function Choices({
     <Menu>
       <MenuTrigger render={<Button size="compact" variant={value ? "secondary" : "outline"} />}>
         <span className="max-w-40 truncate">
-          {value ? `${label} · ${items.get(value) ?? value}` : label}
+          {value ? `${label} · ${items.get(value) ?? "Unavailable"}` : label}
         </span>
         <ChevronDownIcon />
       </MenuTrigger>
@@ -97,6 +98,8 @@ export function AutomationList({
   rows,
   active,
   editing,
+  switches,
+  answered,
   now,
   deleting,
   onDelete,
@@ -104,7 +107,9 @@ export function AutomationList({
 }: {
   rows: readonly AutomationRow[];
   active: string;
-  editing: ReadonlyMap<string, unknown>;
+  editing: ReadonlySet<string>;
+  answered: boolean;
+  switches: ReturnType<typeof useAutomationSwitches>;
   now: number;
   deleting: boolean;
   onDelete: (rows: readonly AutomationRow[]) => void;
@@ -117,14 +122,16 @@ export function AutomationList({
   const [filters, setFilters] = useState(initialFilters);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
-  const [undo, setUndo] = useState<{ keys: readonly string[]; enabled: boolean } | null>(null);
-  const switches = useAutomationSwitches();
+  const [undo, setUndo] = useState<{
+    versions: ReadonlyMap<string, string>;
+    enabled: boolean;
+  } | null>(null);
   const effective = rows.map((row) => {
-    const { enabled, pending } = switches.state(row);
+    const { enabled, pending, updatedAt } = switches.state(row);
     return {
       ...row,
       canOperate: row.canOperate && !pending && !deleting,
-      task: { ...row.task, enabled },
+      task: { ...row.task, enabled, updatedAt },
     };
   });
   const { counts, pausedLoops, matches, buckets } = listAutomations(effective, filters, order);
@@ -144,12 +151,34 @@ export function AutomationList({
     const results = await Promise.all(
       targets
         .filter((row) => row.canOperate && row.task.enabled !== enabled)
-        .map(async (row) => ((await switches.toggle(row, enabled)) ? row.key : null)),
+        .map(async (row) => {
+          const changed = await switches.toggle(row, enabled);
+          return changed ? ([row.key, changed.updatedAt] as const) : null;
+        }),
     );
-    const keys = results.filter((key) => key !== null);
-    if (keys.length && !undoing) setUndo({ keys, enabled });
+    const versions = new Map(results.filter((item) => item !== null));
+    if (versions.size && !undoing) setUndo({ versions, enabled });
     const attempted = new Set(targets.map((row) => row.key));
     setSelected((current) => new Set([...current].filter((key) => !attempted.has(key))));
+  };
+  const undoChanges = () => {
+    if (!undo) return;
+    const unchanged = effective.filter(
+      (row) =>
+        row.canOperate &&
+        row.task.enabled === undo.enabled &&
+        undo.versions.get(row.key) === row.task.updatedAt,
+    );
+    const skipped = undo.versions.size - unchanged.length;
+    if (skipped)
+      toastManager.add(
+        stackedThreadToast({
+          type: "warning",
+          title: `Undo skipped ${skipped} ${skipped === 1 ? "automation" : "automations"}`,
+          description: "They changed or are no longer available.",
+        }),
+      );
+    void changeEnabled(unchanged, !undo.enabled, true);
   };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- register the page search shortcut with the app dispatcher
   useEffect(
@@ -179,6 +208,11 @@ export function AutomationList({
     <button
       key={column}
       type="button"
+      aria-label={
+        order.sort === column
+          ? `${column}, sorted ${order.descending ? "descending" : "ascending"}`
+          : column
+      }
       className={cn(
         "cursor-pointer truncate text-left hover:text-foreground",
         columnClasses[column],
@@ -220,7 +254,10 @@ export function AutomationList({
             value={filters.query}
             onChange={(event) => filter({ query: event.target.value })}
             onKeyDown={(event) => {
-              if (event.key === "Escape") filter({ query: "" });
+              if (event.key === "Escape") {
+                event.stopPropagation();
+                if (filters.query) filter({ query: "" });
+              }
             }}
           />
           {!filters.query && (
@@ -313,7 +350,7 @@ export function AutomationList({
         {sortHeading("On")}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {!matches.length && (
+        {answered && !matches.length && (
           <div className="p-8 text-center text-sm text-muted-foreground">
             No matching automations.
             <div>
@@ -395,6 +432,7 @@ export function AutomationList({
                         <button
                           type="button"
                           className={cn(columnsClass, "cursor-pointer py-2 text-left")}
+                          aria-current={active === key ? "true" : undefined}
                           onClick={() => onOpen(row)}
                         />
                       }
@@ -504,18 +542,8 @@ export function AutomationList({
             className="flex items-center justify-center gap-3 border-t bg-card p-2 text-xs"
             role="status"
           >
-            {undo.enabled ? "Resumed" : "Paused"} {undo.keys.length}
-            <Button
-              size="compact"
-              variant="outline"
-              onClick={() =>
-                void changeEnabled(
-                  effective.filter((row) => undo.keys.includes(row.key)),
-                  !undo.enabled,
-                  true,
-                )
-              }
-            >
+            {undo.enabled ? "Resumed" : "Paused"} {undo.versions.size}
+            <Button size="compact" variant="outline" onClick={undoChanges}>
               Undo
             </Button>
             <Button

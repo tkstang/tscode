@@ -19,13 +19,13 @@ Choose **New automation** or open a row. Choose an interval, a time on particula
 
 - **Limit hours** restricts an interval to part of the day on the machine that runs it. From 10 PM until 7 AM includes midnight and stops at 7 AM. The next scheduled check can still fall outside those hours.
 - **Check first** runs a command before starting the model. A nonzero exit skips that run. The command has one minute. **Run now** uses the saved instructions and skips both the check and hours.
-- Under **Where it runs**, choose the machine and project for a new automation. A thread you select uses its own model.
-- **Save** applies changes. You can look at another row and come back to your draft. **Cancel** discards it. Leaving Set up or reloading loses drafts. If another device changed the task, **Load latest** discards your edits and opens the current settings.
+- Under **Where it runs**, choose the machine and project for a new automation. A thread you select uses its own model. A duplicate starts enabled, even when you copy a paused automation.
+- **Save** applies changes. Close the editor with **Escape** or visit another page and come back to your draft. **Cancel** discards it. Reloading or closing the app clears all drafts. If another device changed the task, **Load latest** discards your edits and opens the current settings.
 - For a webhook, use **Edit in Settings**. If you only have read access on a machine, you can inspect its tasks here.
 
 ## Pause or delete
 
-Use a switch, or select several rows and choose **Pause** or **Resume**. **Undo** reverses the changes that succeeded. Outside Active, **Select loops** selects paused loops you can change. Look over the selection before deleting. **Delete** is permanent. The threads and their history stay.
+Use a switch, or select several rows and choose **Pause** or **Resume**. **Undo** reverses changes that succeeded, skipping automations that have changed again since then. Outside Active, **Select loops** selects paused loops you can change. Look over the selection before deleting. **Delete** is permanent. The threads and their history stay.
 
 ## Check a run
 
