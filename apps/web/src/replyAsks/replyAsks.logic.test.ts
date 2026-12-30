@@ -10,6 +10,8 @@ import { describe, expect, it, vi } from "vite-plus/test";
 
 import { makeThreadFixture } from "../test-fixtures";
 import {
+  markThread,
+  remainingReports,
   markReplyAsk,
   replyAskFromProjection,
   replyAsksUser,
@@ -251,14 +253,54 @@ it("requires the current run's finished reply and gives its proposed plan preced
     ["desk:proof"],
     ["desk:maps%3Anorth", "desk:maps:north"],
   ]);
+  const mixed = read({ messages: [{ ...message, text: link + "\n\n" + approve }] })!;
+  const lead = makeThreadFixture({
+    environmentId: EnvironmentId.make("desk"),
+    id: ThreadId.make("report"),
+    runtime: null,
+    latestRun: {
+      runId,
+      status: "completed",
+      startedAt: null,
+      requestedAt: "2026-01-01T00:00:00.000Z",
+      completedAt: "2026-01-01T00:01:00.000Z",
+      assistantMessageId: null,
+    },
+  });
+  const held = { ...lead, id: ThreadId.make("proof"), needsHeld: true as const };
+  const labels = (ready: boolean, report = mixed) =>
+    markThread(
+      lead,
+      report,
+      false,
+      undefined,
+      false,
+      remainingReports(
+        [lead, held],
+        {},
+        { byThread: new Map(), allByThread: new Map() },
+        undefined,
+        undefined,
+        ready,
+      ),
+    ).replyNeeds?.map((n) => n.kinds);
+  expect(labels(true)).toEqual([["do"]]);
+  expect(labels(false)).toEqual([["do"]]);
+  // An older record can't say which need belongs to the held thread, so it keeps them all.
+  const { paired: _, ...older } = mixed;
+  expect(labels(true, older)).toHaveLength(2);
+  const ownTask = "Needs you: Do · under a minute\nCheck the binding";
+  const ownReport = read({ messages: [{ ...message, text: ownTask + "\n\n" + approve }] })!;
+  expect(labels(false, ownReport)).toEqual([["do"]]);
   for (const earlier of [approve, "Needs you: Do · under a minute\nCheck the binding"])
     expect.soft(listed(`### Quick\n\n${earlier}\n\n### Longer\n\n${link}`)).toBeUndefined();
   expect.soft(listed(`${link}\n${proof}`)).toBeUndefined();
+  expect(ownReport.listed).toEqual([["desk:proof"], []]);
+  const onPage = "Needs you: answer on the page with Send: [Proof](https://example.com/proof)";
+  expect(listed(link + "\n\n" + onPage)).toContainEqual([]);
   for (const own of [
-    "Needs you: Do · under a minute\nCheck the binding",
     "Needs you: Please confirm the printer",
     "Needs you:\nPlease approve my plan",
-    "Needs you: answer on the page with Send: [Proof](https://example.com/proof)",
     "Also, which printer do you want me to use?",
     "**Needs your input:** pick the printer",
   ])

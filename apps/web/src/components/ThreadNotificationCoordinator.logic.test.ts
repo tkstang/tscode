@@ -56,6 +56,21 @@ describe("createThreadNotificationGate", () => {
     expect(notify.mock.calls).toEqual([["thread", "input"]]);
   });
 
+  // custom: a Space is quieter than a thread snooze (tkstang/snooze-needs)
+  it("does not replay requests or results after a Space wakes", () => {
+    const { notify, observe } = harness();
+    const held = { ...visible, needsHeld: true };
+    const request = { ...working, attention: "approval:a", requestId: "a" };
+    observe(working);
+    observe(request, held);
+    observe(request);
+    observe(completed(1), held);
+    observe(completed(1));
+    expect(notify).not.toHaveBeenCalled();
+    observe({ ...request, attention: "approval:b", requestId: "b" });
+    expect(notify.mock.calls).toEqual([["thread", "input"]]);
+  });
+
   it("notifies a completion immediately and only once", () => {
     const { notify, observe } = harness();
     observe(working);

@@ -6,6 +6,7 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
 import { useSidebarProjectNamesOf } from "~/hooks/useSidebarProjectGroups";
 import { useDelegatedUnderParent, useQuietThreadShells } from "~/state/entities";
+import { useHeldNeeds } from "./heldNeeds";
 import { useThreadsWithReplyAsks } from "~/replyAsks/replyAsksStore";
 
 import {
@@ -189,7 +190,7 @@ export function useHomeThreadFilter(): {
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
   readonly filteredKeys: ReadonlySet<string>;
 } {
-  const threads = useThreadsWithReplyAsks(useQuietThreadShells());
+  const threads = useThreadsWithReplyAsks(useQuietThreadShells(), useHeldNeeds());
   const projectNamesOf = useSidebarProjectNamesOf();
   const { rows, toggles } = useSidebarFilterRows({ threads, projectNamesOf });
   return { threads, filteredKeys: resolveSpacelessFilteredKeys(rows, toggles) };

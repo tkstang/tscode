@@ -266,6 +266,7 @@ export function HomeInboxPreview(props: {
         <>
           {/* custom: what its agent asked with needs_you, as in the thread (tkstang/home-needs-you) */}
           <NeedsYouPanel
+            heldKeys={home.heldKeys}
             detached
             threadRef={ref}
             // What it asked since belongs to its newer row, or an answer would finish this one.

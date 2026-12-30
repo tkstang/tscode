@@ -4,6 +4,7 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
 import * as NodePath from "node:path";
+import { parseNeedSnoozes } from "../../packages/tscode-shared/src/mobileSpaces/needSnoozes.ts";
 import { parseGroupLinks } from "../../packages/tscode-shared/src/mobileSpaces/groupLinks.ts";
 import { parseSpaceSnapshot } from "../../packages/tscode-shared/src/mobileSpaces/snapshot.ts";
 import { parseSuperpins } from "../../packages/tscode-shared/src/mobileSpaces/superpins.ts";
@@ -210,6 +211,7 @@ export function createSpaceServer(env: NodeJS.ProcessEnv) {
   const documents = new Map([
     ["/spaces", open(file, parseSpaceSnapshot)],
     ["/superpins", open(beside(file, ".superpins.json"), parseSuperpins)],
+    ["/need-snoozes", open(beside(file, ".need-snoozes.json"), parseNeedSnoozes)],
     ["/thread-icons", open(beside(file, ".thread-icons.json"), parseThreadIcons)],
     ["/nests", open(beside(file, ".nests.json"), parseThreadNests)],
     ["/groups", open(beside(file, ".groups.json"), parseGroupLinks)],
@@ -251,7 +253,7 @@ export function createSpaceServer(env: NodeJS.ProcessEnv) {
     }
     res.setHeader(
       "Access-Control-Expose-Headers",
-      "ETag, Spaces-Accepted, Spaces-Versions, Spaces-Nests, Spaces-Thread-Icons",
+      "ETag, Spaces-Accepted, Spaces-Versions, Spaces-Nests, Spaces-Thread-Icons, Spaces-Need-Snoozes",
     );
     if (req.method === "OPTIONS") {
       res.setHeader("Access-Control-Allow-Methods", "GET, PUT");
@@ -275,6 +277,7 @@ export function createSpaceServer(env: NodeJS.ProcessEnv) {
         if (req.url === "/spaces") {
           res.setHeader("Spaces-Nests", "1");
           res.setHeader("Spaces-Thread-Icons", "1");
+          res.setHeader("Spaces-Need-Snoozes", "1");
         }
         res.setHeader("Spaces-Versions", versionsRequired() ? "required" : "optional");
         const current = document.read();

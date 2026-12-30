@@ -1,3 +1,6 @@
+// custom: delayed notifications after Wake (tkstang/snooze-needs)
+import { useSidebarSpacesStore } from "./sidebar/spaces/sidebarSpacesStore";
+import { useNeedSnoozes } from "./sidebar/spaces/needSnoozeStore";
 import type { AnyRouter } from "@tanstack/react-router";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as DateTime from "effect/DateTime";
@@ -446,6 +449,44 @@ it.each(["hasPendingApprovals", "hasPendingUserInput"] as const)(
     ]);
   },
 );
+
+it("doesn’t replay requests and completions from an expired Space snooze on reconnect", async () => {
+  await using app = setup();
+  const { spaces } = useSidebarSpacesStore.getState();
+  const before = useNeedSnoozes.getState();
+  try {
+    useSidebarSpacesStore.setState({
+      spaces: [
+        {
+          id: "garden",
+          name: "Garden",
+          projectKeys: [],
+          threadKeys: ["one:ask", "one:early", "one:late"],
+        },
+      ],
+    });
+    state.shells.set("one", shell({ id: "ask" }, { id: "early" }, { id: "late" }));
+    app.start();
+    state.shells.set("one", { ...shell(), status: "cached" });
+    useNeedSnoozes.setState({ active: new Map([["garden", Date.parse("2026-09-13T07:10:00Z")]]) });
+    useNeedSnoozes.setState({ active: new Map() });
+    const done = (id: string, completedAt: string) => ({
+      id,
+      latestTurn: { turnId: id, state: "completed", completedAt },
+    });
+    const missed = [
+      { id: "ask", hasPendingUserInput: true },
+      done("early", "2026-09-13T07:05:00Z"),
+    ];
+    state.shells.set("one", shell(...missed, { id: "late" }));
+    state.shells.set("one", shell(...missed, done("late", "2026-09-13T07:11:00Z")));
+    await vi.waitFor(() => expect(TestNotification.sent.length).toBeGreaterThan(0));
+    expect(TestNotification.sent.map((n) => n.title)).toEqual(["Thread completed"]);
+  } finally {
+    useNeedSnoozes.setState(before);
+    useSidebarSpacesStore.setState({ spaces });
+  }
+});
 
 it("closes a completion notification once the thread is read on another client", async () => {
   await using app = setup();

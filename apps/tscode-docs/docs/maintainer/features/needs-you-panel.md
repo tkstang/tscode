@@ -19,6 +19,8 @@ conversations. T3 stays the only place where the answer is said.
 
 ## Behavior
 
+A [Space snooze](snooze-space.md) leaves this panel intact in chat. Home’s detached copy omits held questions, including those linked from a captain.
+
 - **Joined to the top of the message box, as T3's own question is** (dec_xwfosgnisjns). Thomas found the first version, a card of its own, too busy. He
   wanted all of its information kept and a clearer order: one line with **Needs you**, the kind and the time, then the question in bold, its background, and
   the options as a list. The reason for a recommendation stands with its option. The indigo line shows that it isn't T3's question.

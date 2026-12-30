@@ -36,6 +36,7 @@ import { resolveSpaceRowMembership, spaceListsThread } from "../sidebar/spaces/s
 import { useSidebarSpacesStore } from "../sidebar/spaces/sidebarSpacesStore";
 import { keyOf } from "../sidebar/viewThreads";
 import { openThreadIcon } from "../threadIcons/dialog";
+import { useNeedSnoozes } from "../sidebar/spaces/needSnoozeStore";
 import { useThreadIcons } from "../threadIcons/store";
 import { Button } from "../ui/button";
 import {
@@ -436,6 +437,7 @@ function CaptainsSection() {
   // custom: title-marked captains also have tiles without Switchboard (tkstang/captains-section)
   const iconsLocal = useThreadIcons((state) => state.localOnly);
   const [everywhere, setEverywhere] = useCaptainsEverywhere();
+  const snoozesLocal = useNeedSnoozes((state) => state.localOnly);
   const [names, setNames] = useCaptainNames();
   return (
     <SettingsSection
@@ -466,9 +468,14 @@ function CaptainsSection() {
         Names under captains
         <Switch checked={names} onCheckedChange={setNames} />
       </label>
-      {iconsLocal && (
+      {(iconsLocal || snoozesLocal) && (
         <p className="p-3 text-xs text-muted-foreground">
-          Thread icons stay on this device until the sync service supports them.
+          {iconsLocal && snoozesLocal
+            ? "Thread icons and Space snoozes"
+            : iconsLocal
+              ? "Thread icons"
+              : "Space snoozes"}{" "}
+          stay on this device until the sync service supports them.
         </p>
       )}
       {hideMates && (

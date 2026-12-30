@@ -71,6 +71,8 @@ import { setOneAtATime, usePanelView } from "./panelView";
 import { QuestionBody, QuestionMeta, QuestionWords, useChangeSnooze } from "./QuestionItem";
 
 interface PanelProps {
+  // custom: only Home hides held questions, including a captain’s reports (tkstang/snooze-needs)
+  readonly heldKeys?: ReadonlySet<string>;
   readonly threadRef: ScopedThreadRef | null;
   /** Null where the user can't write to this thread. */
   readonly reply: NeedsReply | null;
@@ -102,8 +104,11 @@ export function NeedsYouPanel(props: PanelProps) {
   const threadKey = props.threadRef && threadKeyOf(props.threadRef);
   const own = useThreadQuestions(threadKey);
   const all = useAllThreadQuestions(threadKey);
-  const { listed, under } = useLeadQuestions(threadKey);
-  if (threadKey === null || props.reply === null) return null;
+  const groups = useLeadQuestions(threadKey);
+  const held = props.heldKeys;
+  if (threadKey === null || props.reply === null || held?.has(threadKey)) return null;
+  const listed = held?.size ? groups.listed.filter((from) => !held.has(from.key)) : groups.listed;
+  const under = held?.size ? groups.under.filter((from) => !held.has(from.key)) : groups.under;
   if (all.length === 0 && listed.length === 0 && under.length === 0) return null;
   const snoozed = snoozedQuestions(all);
   return (

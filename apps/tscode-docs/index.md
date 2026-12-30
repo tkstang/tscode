@@ -43,10 +43,11 @@
     - [Follow your other Macs](docs/maintainer/features/follow-spaces.md) — How a desktop only shows the shared Spaces, and why it can't edit them.
     - [Edit Spaces on each Mac](docs/maintainer/features/edit-spaces.md) — How several Macs change the same Spaces, also offline, and why no edit is lost without asking.
     - [Pinned](docs/maintainer/features/pinned-only.md) — Pinned has a heading and lists only pinned threads. The rest of their groups stay in the main list.
-    - [Superpins](docs/maintainer/features/superpin.md) — Keep a thread at the top of Pinned while its usual row follows the work.
+    - [Superpins](docs/maintainer/features/superpin.md) — Keep a fixed row in Superpinned while the usual row follows the work.
     - [Groups inside groups](docs/maintainer/features/group-nesting.md) — Two levels of thread groups: how they list, fold and move, and where the link is kept.
     - [Proposed Spaces in chat](docs/maintainer/features/space-proposals.md) — A box in a chat message that lists Space changes an agent suggests, with Apply and Undo.
     - [Space dots](docs/maintainer/features/space-dots.md) — The Space drop-down and dots: switching, styling, ordering and temporary Spaces.
+    - [Snooze Space](docs/maintainer/features/snooze-space.md) — Quiet a permanent Space across Macs and still see what needs an answer inside it.
     - [Space windows](docs/maintainer/features/space-window.md) — Opening one Space in a window of its own, with its own list and chat.
     - [New-thread picker](docs/maintainer/features/new-thread-picker.md) — Choosing a new thread's group first, and seeing which Spaces it will list in.
     - [Calm sidebar](docs/maintainer/features/sidebar-calm.md) — Calm and Zen rows, and status marks that can be clicked.

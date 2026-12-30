@@ -302,9 +302,12 @@ import { threadOverviewActions } from "./home/HomeOverviewMenu";
 import { projectHideActions, threadHideActions } from "./sidebar/spaces/hideMenuActions";
 import {
   openNeedsYouMenu,
+  readReplyAsks,
   replyAskActions,
   useSidebarThreadsWithReplyAsks,
 } from "../replyAsks/replyAsksStore";
+import { useHeldNeeds } from "./sidebar/spaces/heldNeeds";
+import { SpaceSnoozeLine } from "./sidebar/spaces/SpaceSnooze";
 import { SidebarSpaceBar } from "./sidebar/spaces/SidebarSpaceBar";
 import { SidebarStatusStrip } from "./sidebar/SidebarStatusStrip";
 import { hideSidebarInboxRows } from "./sidebar/spaces/automationThreads.logic";
@@ -323,6 +326,7 @@ import {
 import {
   appendEverySpaceRows,
   resolveEnvironmentNickname,
+  resolveActiveSpaceId,
   resolveHeldSelection,
   resolveSpaceMemberships,
   resolveSpaceVisitor,
@@ -1923,7 +1927,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const showInbox = inboxOpen && !searching;
   // Inbox and the hat use independent machine filters on the same partition.
   const shells = useQuietThreadShells(isSearchingThreads);
-  const allThreads = useSidebarThreadsWithReplyAsks(shells);
+  // custom: only the local Space sees through its snooze (tkstang/snooze-needs)
+  const activeSpaceId = useSidebarSpacesStore((state) =>
+    resolveActiveSpaceId(state, persistedProjectScopeKeys),
+  );
+  const inside = sidebarHost?.fixedSpace?.selection.spaceId ?? activeSpaceId ?? undefined;
+  const allThreads = useSidebarThreadsWithReplyAsks(shells, useHeldNeeds(inside));
   const threads =
     inboxOpen || excludedEnvironmentIds.size === 0
       ? allThreads
@@ -5018,8 +5027,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // custom: what a group menu acts on (tkstang/bulk-send). The sections, not `searchableThreads`,
   // which keeps the rows a Space or the filters leave out.
   const bulkGroupActions: BulkGroupActions = {
-    threadsOf: (groupIds) =>
-      [
+    threadsOf: (groupIds) => {
+      const members = [
         // custom: each once, with the rows they carry from another section (tkstang/thread-nesting)
         ...new Set([
           ...needsInputThreads.filter((t) => !needsInputElsewhereKeys.has(threadShellKey(t))),
@@ -5030,7 +5039,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ...snoozedThreads,
           ...settledThreads,
         ]),
-      ].filter((t) => t.group && groupIds.has(t.group.id)),
+      ].filter((t) => t.group && groupIds.has(t.group.id));
+      // custom: a hold can hide a need on an awake lead or captain too (tkstang/snooze-needs).
+      const underlying = sidebarTeams.onCaptains(
+        readReplyAsks(shells, true).marked,
+        new Set([...hiddenMates, ...firstMates]),
+      );
+      const original = new Map(underlying.map((t) => [threadShellKey(t), t]));
+      return members.map((t) => original.get(threadShellKey(t)) ?? t);
+    },
     openAsSplit: openThreadsAsSplit,
     settle: (members) => {
       if (!checkThreadOperations(members, true, messages)) return;
@@ -6139,6 +6156,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 }
               />
             )}
+            {/* custom: also in a fixed Space window (tkstang/snooze-needs) */}
+            {inside && <SpaceSnoozeLine id={inside} />}
             {/* custom: global attention counts (tkstang/sidebar-attention). Over the captains they
                 would read as a count of that list (tkstang/captains-list). */}
             {showCaptains || inboxOpen || superpinsOpen ? null : metasOpen ? (

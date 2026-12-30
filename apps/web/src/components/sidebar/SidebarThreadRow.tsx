@@ -540,11 +540,14 @@ function SidebarThreadTooltip({
 export function SnoozeMenuButton(props: {
   label?: string;
   trigger?: Parameters<typeof MenuTrigger>[0];
+  // custom: the Space menu has a named row (tkstang/snooze-needs)
+  triggerContent?: ReactNode;
+  failureTitle?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSnooze: (preset: Pick<SnoozePreset, "snoozedUntil">) => void;
   timestampFormat: TimestampFormat;
-  environmentId: EnvironmentId;
+  environmentId: EnvironmentId | null;
   /** Set while the thread shows Woke: the button turns into the Woke alarm and the menu leads with Dismiss. */
   onDismissWoke: (() => void) | null;
 }) {
@@ -579,13 +582,14 @@ export function SnoozeMenuButton(props: {
         }
         label={props.label ?? (onDismissWoke ? gt`Woke from snooze` : <T>Snooze thread</T>)}
       >
-        {onDismissWoke ? (
-          <AlarmClockFilledIcon className="size-3" />
-        ) : (
-          <ClockIcon className="size-3" />
-        )}
+        {props.triggerContent ??
+          (onDismissWoke ? (
+            <AlarmClockFilledIcon className="size-3" />
+          ) : (
+            <ClockIcon className="size-3" />
+          ))}
       </SharedTooltipTrigger>
-      <MenuPopup side="bottom" align="end">
+      <MenuPopup side={props.triggerContent ? "right" : "bottom"} align="end">
         {onDismissWoke ? (
           <>
             <MenuItem
@@ -612,6 +616,7 @@ export function SnoozeMenuButton(props: {
                   timestampFormat,
                   environmentId,
                   messages,
+                  props.failureTitle,
                 );
                 if (picked) onSnooze(picked);
               }}
@@ -715,16 +720,19 @@ export function SortableThreadRow(
   // A runtime on the arranged copy but not the run-less live shell is the list's launch overlay.
   // custom: the mark lives beside the shell (tkstang/reply-asks), and so does what a captain's hidden
   // mates need (tkstang/captain-team)
-  const thread = withMateNeeds(
-    useThreadWithReplyAsk(
-      liveThread === null
-        ? rowProps.thread
-        : rowProps.thread.runtime !== null
-          ? asLaunchingThread(liveThread)
-          : liveThread,
-    ),
-    rowProps.thread.mateNeeds,
+  // custom: retain this window’s hold across live row updates (tkstang/snooze-needs)
+  const marked = useThreadWithReplyAsk(
+    liveThread === null
+      ? rowProps.thread
+      : rowProps.thread.runtime !== null
+        ? asLaunchingThread(liveThread)
+        : liveThread,
+    { arranged: rowProps.thread },
   );
+  const thread =
+    rowProps.thread.needsHeld || rowProps.thread === marked
+      ? rowProps.thread
+      : withMateNeeds(marked, rowProps.thread.mateNeeds);
   // Keyed by variant so a card/slim switch remounts the row.
   return <SidebarThreadRow key={rowProps.variant} {...rowProps} thread={thread} sortable={bag} />;
 }
@@ -880,7 +888,8 @@ export function resolveSidebarThreadStatus(
   wokeAt: string | null,
   gt: ReturnType<typeof useGT>,
 ) {
-  const isUnread = hasUnseenCompletion({ ...thread, lastVisitedAt });
+  // custom: presentation never changes the read receipt (tkstang/snooze-needs)
+  const isUnread = !thread.needsHeld && hasUnseenCompletion({ ...thread, lastVisitedAt });
   const status = resolveThreadListRowStatus({ ...thread, lastVisitedAt });
   const wokeAtDate = wokeAt === null ? null : parseTimestampDate(wokeAt);
   const lastVisitedDate = lastVisitedAt === undefined ? null : parseTimestampDate(lastVisitedAt);

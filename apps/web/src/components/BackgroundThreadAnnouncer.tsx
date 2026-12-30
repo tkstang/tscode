@@ -1,3 +1,5 @@
+// custom: keep the silent baseline through a Space snooze (tkstang/snooze-needs)
+import { readHeldNeeds } from "./sidebar/spaces/heldNeeds";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import { isListedThreadLineage } from "@t3tools/contracts/orchestrationV2";
@@ -45,6 +47,7 @@ export function startBackgroundThreadAnnouncements(
     const liveEnvironmentIds = registry.get(liveShellEnvironmentIdsAtom);
     const now = new Date().toISOString();
     const snapshots: BackgroundThreadSnapshot[] = [];
+    const held = readHeldNeeds(registry);
     for (const thread of threads) {
       // Subagents and side chats have no row of their own; their requests surface on the parent.
       if (thread.archivedAt !== null || !isListedThreadLineage(thread.lineage)) continue;
@@ -56,7 +59,7 @@ export function startBackgroundThreadAnnouncements(
         runId: thread.latestRun?.runId ?? null,
         runStatus: resolveBackgroundThreadRunStatus(thread),
         activeRunId: thread.runtime?.activeRunId ?? null,
-        snoozed: effectiveSnoozed(thread, { now }),
+        snoozed: held?.(thread) || effectiveSnoozed(thread, { now }),
       });
     }
     const next = nextBackgroundThreadAnnouncement(memory, snapshots, openThreadKey, m);

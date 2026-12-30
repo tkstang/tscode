@@ -207,8 +207,15 @@ const missingFrom = (listed: ReadonlyArray<InboxRow>, held: ReadonlyArray<InboxR
   return listed.filter((row) => !ids.has(row.id));
 };
 
-export function viewPass(pass: InboxPass, live: LiveInbox): PassView {
-  const all = passRows(pass.rows, live.work, pass, live);
+export function viewPass(pass: InboxPass, live: LiveInbox, keepCursor?: string): PassView {
+  // A Space can be snoozed elsewhere while its card is open. Hide it without turning
+  // the card (which could send picks), and keep its place for Wake.
+  const visible = live.heldKeys?.size
+    ? pass.rows.filter(
+        (row) => row.id === keepCursor || row.kind !== "thread" || !live.heldKeys?.has(row.key),
+      )
+    : pass.rows;
+  const all = passRows(visible, live.work, pass, live);
   const isDone = ({ row, outcome }: PassRow) => outcome !== null && pass.folded.has(row.id);
   const here = { needs: 0, stopped: 0, results: 0, apps: 0 };
   for (const { row, outcome } of all) if (outcome === null) here[row.group as WorkGroup] += 1;
@@ -569,12 +576,15 @@ export function syncPass(
       else rows.splice(before, 0, app);
     }
     next = { ...next, apps: input.apps, rows };
+  }
+  if (next.selected !== null && (input.apps !== pass.apps || live.heldKeys?.size)) {
     const view = viewPass(next, live);
-    if (next.selected !== null && selectedRow(next, view) === null)
-      next = {
-        ...next,
-        selected: rowAfter(next, view, next.selected, input.matches?.(next))?.row.id ?? null,
-      };
+    if (selectedRow(next, view) === null) {
+      // A held card still anchors the next step in its own group.
+      const before = live.heldKeys?.size ? viewPass(next, live, next.selected) : view;
+      const selected = rowAfter(next, before, next.selected, input.matches?.(next))?.row.id ?? null;
+      next = selectedRow(next, before) ? reveal(next, view, selected) : { ...next, selected };
+    }
   }
   const answered = input.sources.some((source) => !pass.heard.has(source));
   if (answered) next = { ...next, heard: new Set([...pass.heard, ...input.sources]) };
@@ -603,7 +613,19 @@ export function syncPass(
       : { ...row, needs: now.needs, questions: now.questions };
   };
   const rowsNow = next.rows.map(asksNow);
-  if (rowsNow.some((row, index) => row !== next.rows[index])) next = { ...next, rows: rowsNow };
+  if (rowsNow.some((row, index) => row !== next.rows[index])) {
+    // custom: a line can name a need that a Space snooze has just hidden (tkstang/snooze-needs)
+    const lines = { ...next.lines };
+    for (const [index, row] of rowsNow.entries()) {
+      const before = next.rows[index]!;
+      if (row.kind !== "thread" || before.kind !== "thread" || !lines[row.id]) continue;
+      if ((row.needs?.length ?? 0) >= (before.needs?.length ?? 0)) continue;
+      const line = input.lineOf?.(row);
+      if (line) lines[row.id] = line;
+      else delete lines[row.id];
+    }
+    next = { ...next, rows: rowsNow, lines };
+  }
 
   if (next.kind !== null && next.selected !== null) {
     // A thread that turns out to need nothing leaves its kind, and the reader goes on without it.

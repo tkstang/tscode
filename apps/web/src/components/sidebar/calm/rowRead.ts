@@ -4,13 +4,18 @@ import {
   threadRuntimeCanArchive,
   type EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/models";
+import { hasUnseenCompletion } from "@t3tools/client-runtime/state/thread-status";
 import { canMarkLatestRunUnread } from "../../threadActionMenu.logic";
 
 /** Null when the mark only shows the status. `icon` is the status shown, null for a read thread. */
 export function resolveReadToggle(
-  thread: Pick<EnvironmentThreadShell, "latestRun" | "source" | "runtime">,
+  thread: Pick<
+    EnvironmentThreadShell,
+    "latestRun" | "source" | "runtime" | "needsHeld" | "lastVisitedAt"
+  >,
   icon: string | null,
 ): "read" | "unread" | null {
+  if (thread.needsHeld && hasUnseenCompletion(thread)) return null;
   if (icon === "done") return "read";
   // A newer server can rewind a quiet check to its preserved report.
   const preserved =

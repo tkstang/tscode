@@ -84,11 +84,18 @@ export function createThreadNotificationGate<Key>(
       key: Key,
       prior: ThreadNotificationObservation | undefined,
       next: ThreadNotificationObservation,
-      options: { readonly archived: boolean; readonly quiet: boolean; readonly snoozed: boolean },
+      options: {
+        readonly archived: boolean;
+        readonly quiet: boolean;
+        readonly snoozed: boolean;
+        readonly needsHeld?: boolean;
+      },
     ): void {
       // The grace survives updates that keep the wake's completion; anything else cancels it.
       const pending = releases.get(key);
-      const silenced = options.archived || options.quiet || options.snoozed;
+      // custom: a Space also silences requests. Remember them so Wake never replays them. (tkstang/snooze-needs)
+      const silent = options.archived || options.needsHeld;
+      const silenced = silent || options.quiet || options.snoozed;
       if (pending?.at === next.completedAt && !silenced) {
         if (pending.timer === undefined) release(key, pending.at);
         return;
@@ -97,7 +104,7 @@ export function createThreadNotificationGate<Key>(
       // The first sighting, archived or snoozed threads, and stopped or silent runs never notify completion.
       if (!prior || silenced) skip(key, next.completedAt);
       const fresh = attend(key, prior, next);
-      if (!prior || options.archived) return;
+      if (!prior || silent) return;
       if (fresh) {
         notify(key, "input");
         return;

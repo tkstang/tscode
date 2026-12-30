@@ -177,6 +177,14 @@ describe("a subagent's request", () => {
       machine: () => "Studio",
     });
 
+  it("keeps a held request quiet but lets a watch know it stopped", () => {
+    expect(items(asking("proof", "user_input", { needsHeld: true }))[0]).toMatchObject({
+      kind: "quiet",
+      needsHeld: true,
+      heldStop: true,
+    });
+  });
+
   it("is carried by the thread it works for, through a nested subagent", () => {
     const [parent, reviewer, helper] = items(
       asking("parent", undefined, { pendingSubagentRequest: "approval" }),

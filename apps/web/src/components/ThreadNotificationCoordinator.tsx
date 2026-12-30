@@ -1,3 +1,8 @@
+// custom: snoozes cover sounds, the dock and banners already on screen (tkstang/snooze-needs)
+import { useNeedSnoozes } from "./sidebar/spaces/needSnoozeStore";
+import { useSidebarSpacesStore } from "./sidebar/spaces/sidebarSpacesStore";
+import { heldNeeds } from "./sidebar/spaces/sidebarSpaces.logic";
+import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
 import { getMessages, msg, mSource } from "gt-react";
 import type { MessageResolver } from "../i18n/messages";
 import {
@@ -85,6 +90,8 @@ const isAtRest = (thread: OrchestrationV2ThreadShell) =>
 interface WatchedEnvironment {
   unsubscribe: () => void;
   previous: Map<ThreadId, NotificationState>;
+  /** Custom (tkstang/snooze-needs): held when a snooze ended, and not seen since. */
+  readonly wasHeld: Set<ThreadId>;
   reconnecting: boolean;
   readonly gate: ReturnType<typeof createThreadNotificationGate<ThreadId>>;
 }
@@ -111,6 +118,7 @@ export function startThreadNotifications(
   const watched = new Map<EnvironmentId, WatchedEnvironment>();
   let notificationSequence = 0;
   let scopedProjectKeys: ReadonlySet<string> | null = null;
+  let held: ReturnType<typeof heldNeeds> = null;
   const inProjectScope = (environmentId: EnvironmentId, thread: EnvironmentThreadShell) =>
     scopedProjectKeys === null || scopedProjectKeys.has(`${environmentId}:${thread.projectId}`);
 
@@ -236,6 +244,7 @@ export function startThreadNotifications(
       const ref = parseThreadKey(key);
       const state = watched.get(ref.environmentId)?.previous.get(ref.threadId);
       return (
+        (state && held?.(state.thread)) ||
         hidden.has(key) ||
         (live !== null && !live.has(key)) ||
         (scopedProjectKeys !== null && (!state || !inProjectScope(ref.environmentId, state.thread)))
@@ -273,6 +282,7 @@ export function startThreadNotifications(
         return;
     }
     if (
+      held?.(thread) ||
       !inProjectScope(environmentId, thread) ||
       registry
         .get(environmentThreadShells.hiddenThreadKeysAtom)
@@ -460,25 +470,32 @@ export function startThreadNotifications(
       changed.push([prior, state]);
       closeVisitedPending(environmentId, thread);
     }
+    // custom: a snooze can end while the connection is down. What it held then stays silent
+    // the first time it is seen again (tkstang/snooze-needs).
+    const reconnected = entry.reconnecting;
     entry.reconnecting = false;
     entry.previous = next;
+    if (held && (pending.size || openToasts.size)) closeHiddenPending();
     entry.gate.retain(new Set(next.keys()));
     const now = Date.now();
     for (const [prior, state] of changed) {
       entry.gate.observe(state.thread.id, prior, state, {
         archived: state.thread.archivedAt !== null,
+        needsHeld: !!held?.(state.thread) || (reconnected && entry.wasHeld.has(state.thread.id)),
         quiet:
           state.raw.latestRunStopRequested === true ||
           state.raw.latestRunQuiet === true ||
           !inProjectScope(environmentId, state.thread),
         snoozed: isSnoozedForNotification(state.thread, state.completedAt, now),
       });
+      entry.wasHeld.delete(state.thread.id);
     }
   };
 
   const watchEnvironment = (environmentId: EnvironmentId): WatchedEnvironment => {
     const entry: WatchedEnvironment = {
       previous: new Map(),
+      wasHeld: new Set(),
       reconnecting: false,
       unsubscribe: () => {},
       gate: createThreadNotificationGate<ThreadId>((threadId, kind) => {
@@ -487,7 +504,11 @@ export function startThreadNotifications(
         void getMessages().then((m) => {
           if (watched.get(environmentId) !== entry) return;
           const current = entry.previous.get(threadId);
-          if (current && visitedAtMs(current.thread) <= visitedAtMs(state.thread)) {
+          if (
+            current &&
+            !held?.(current.thread) &&
+            visitedAtMs(current.thread) <= visitedAtMs(state.thread)
+          ) {
             present(environmentId, state, kind, m);
           }
         });
@@ -608,6 +629,14 @@ export function startThreadNotifications(
       keys: useUiStateStore.getState().sidebarProjectScopeKeys,
       settings,
     });
+    if (held)
+      for (const entry of watched.values())
+        for (const [id, state] of entry.previous) if (held(state.thread)) entry.wasHeld.add(id);
+    held = heldNeeds(
+      useSidebarSpacesStore.getState().spaces,
+      pickableProjectGroups(groups),
+      useNeedSnoozes.getState().active,
+    );
     scopedProjectKeys = scope.scopedProjectKeys;
     closeHiddenPending();
   };
@@ -615,6 +644,12 @@ export function startThreadNotifications(
     if (state.sidebarProjectScopeKeys !== previous.sidebarProjectScopeKeys) syncProjectScope();
   });
   const unsubscribeProjects = [
+    useNeedSnoozes.subscribe((state, prior) => {
+      if (state.active !== prior.active) syncProjectScope();
+    }),
+    useSidebarSpacesStore.subscribe((state, prior) => {
+      if (state.spaces !== prior.spaces) syncProjectScope();
+    }),
     registry.subscribe(environmentProjects.projectsAtom, syncProjectScope),
     registry.subscribe(primaryEnvironmentIdAtom, syncProjectScope),
   ];

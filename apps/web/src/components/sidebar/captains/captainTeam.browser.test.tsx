@@ -332,6 +332,58 @@ it("keeps guests above an empty Space without counting them or repeating the ope
   ).toBeTruthy();
 });
 
+// custom: borrowing a captain's tile never gives its crew another membership (tkstang/snooze-needs)
+it("keeps a guest captain’s tile and counts its crew from the open Space", async () => {
+  using _environment = installFakeEnvironment([
+    captain,
+    threadWithHistory("first", 1),
+    threadWithHistory("other", 1),
+  ]);
+  await using _server = standIn(
+    [team("capt", ["first"], { rest: true, firstMate: wire("first") })],
+    [question("capt"), question("first")],
+  );
+  using _cleanup = restoreSpacesAfterTest();
+  useSidebarSpacesStore.setState({
+    spaces: [
+      {
+        id: "garden",
+        name: "Garden",
+        projectKeys: [],
+        threadKeys: [ENVIRONMENT_ID + ":capt", ENVIRONMENT_ID + ":first"],
+      },
+      { id: "studio", name: "Studio", projectKeys: [], threadKeys: [ENVIRONMENT_ID + ":other"] },
+    ],
+    needsInputEverySpace: true,
+  });
+  await page.viewport(1400, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/other`, () => {
+    __setClientSettingsForTests({ ...getClientSettings(), timestampFormat: "24-hour" });
+  });
+  const tile = (count: number) =>
+    vi.waitFor(() =>
+      expect(rowOf("capt")?.getAttribute("aria-label")).toContain(count + " need you"),
+    );
+  await page.getByRole("button", { name: /^Studio/ }).click();
+  await tile(2);
+  const garden = page.getByRole("button", { name: /^Garden/ });
+  await userEvent.click(garden, { button: "right" });
+  await page.getByText("Snooze Space", { exact: true }).click();
+  await page.getByRole("menuitem", { name: /Tomorrow/ }).click();
+  await tile(0);
+  expect(garden.element().getAttribute("aria-label")).toContain("09:00");
+  await userEvent.click(garden, { button: "right" });
+  page.getByRole("button", { name: "More icons…" }).element().focus();
+  await userEvent.keyboard("{ArrowDown}");
+  expect(document.activeElement?.textContent).toBe("Wake");
+  await userEvent.keyboard("{Escape}");
+  await garden.click();
+  await tile(2);
+  await page.getByRole("button", { name: "Wake", exact: true }).first().click();
+  await page.getByRole("button", { name: /^Studio/ }).click();
+  await tile(2);
+});
+
 it("keeps a first mate and its branch with their captain even outside its Space", async () => {
   using _environment = installFakeEnvironment([
     captain,

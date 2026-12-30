@@ -103,7 +103,7 @@ With a Switchboard that keeps captains' crews, **Filters** also has [**Hide capt
 
 ## Snooze to the same time again
 
-After you snooze a thread with **Custom…**, every snooze menu also offers **Last**, with that day and time, until it has passed. In **Custom…**, a date you pick starts at 8:00 AM. A time you typed yourself stays when you change the date.
+After you snooze a thread or [a Space](spaces.md#snooze-a-space) with **Custom…**, every snooze menu also offers **Last**, with that day and time, until it has passed. In **Custom…**, a date you pick starts at 8:00 AM. A time you typed yourself stays when you change the date.
 
 ## Arrange the icons at the bottom
 

@@ -23,6 +23,8 @@ Pick a [Space](spaces.md) from the name beside **Inbox** or the dots below. Inbo
 list share it, so you stay in the same Space when you switch. Search looks through the whole Space,
 even threads that need no answer. The tray counts real requests across all Spaces and machines, so it can show a number even in an empty Space.
 
+[Snooze a Space](spaces.md#snooze-a-space) to put its requests aside, even with **Needs you from all Spaces** on. Open that Space to see them in both the thread list and the sidebar Inbox. You can always answer in the thread.
+
 In **All**, a blocked thread appears when its reply says what it needs, or when it is a captain. The others are
 guesses from the wording: open **Inbox filters** to include them, or to choose machines. Turning off blocked threads also takes them out
 of **Needs you** in the regular list, where they keep their usual place and icon.

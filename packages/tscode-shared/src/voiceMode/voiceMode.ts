@@ -285,12 +285,12 @@ export function createVoiceMode(platform: VoiceModePlatform) {
     skillWatches = skillWatches.filter((watch) => {
       if (watch.reading === true || !connected(watch.environmentId)) return true;
       const key = threadItemKey(watch.environmentId, watch.threadId);
-      const step = skillWatchStep(
-        watch,
-        items.find((item) => item.key === key),
-      );
+      const observed = items.find((item) => item.key === key);
+      if (observed?.heldStop) return false;
+      const step = skillWatchStep(watch, observed);
       if (step.step === "wait") return true;
       if (step.step === "note") {
+        if (observed?.needsHeld) return false;
         // Mostly a request; naming a failed run here only makes voice ask before it sends.
         sessionHandles?.asked.add(key);
         session.note(step.note);
@@ -313,7 +313,11 @@ export function createVoiceMode(platform: VoiceModePlatform) {
             return;
           }
           skillWatches = skillWatches.filter((each) => each !== watch);
-          session.note(skillResultNote(watch, step.item, state));
+          if (
+            !step.item.needsHeld &&
+            !voiceModeReads.reachable().find((each) => each.key === key)?.needsHeld
+          )
+            session.note(skillResultNote(watch, step.item, state));
           checkWatches();
         });
       return true;

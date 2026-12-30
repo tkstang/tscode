@@ -72,10 +72,29 @@ function setup(title = "Retry webhooks") {
     watches.check();
     for (let turn = 0; turn < 12; turn += 1) await Promise.resolve();
   };
-  return { watches, notes, show, connect, reads: () => reads };
+  return {
+    watches,
+    notes,
+    show,
+    connect,
+    reads: () => reads,
+    hold: () => {
+      item = { ...item, needsHeld: true };
+    },
+  };
 }
 
 describe("telling Thomas when work is done", () => {
+  it("consumes a failure when a Space is snoozed during the read", async () => {
+    const h = setup();
+    await h.show("working", [run(1, "running")]);
+    h.watches.add({ ...THREAD, ordinal: 1 });
+    const ending = h.show("failed", [run(1, "failed")]);
+    h.hold();
+    await ending;
+    expect(h.watches.size).toBe(0);
+    expect(h.notes).toEqual([]);
+  });
   it("waits for the message's own run, not the turn it was queued behind", async () => {
     const h = setup();
     await h.show("working", [run(1, "running"), run(2, "queued", "mine")]);

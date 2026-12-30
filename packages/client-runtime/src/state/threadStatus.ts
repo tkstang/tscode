@@ -27,6 +27,8 @@ export type ThreadListStatusInput = Pick<
   | "connectionPhase"
   | "remoteWorking"
   | "replyAsks"
+  | "needsHeld"
+  | "mateNeeds"
   | "replyAsksInPlace"
 > & {
   readonly pendingBackgroundTasks?: EnvironmentThreadShell["pendingBackgroundTasks"] | undefined;
@@ -73,6 +75,8 @@ export function waitsOnlyOnUserAction(
 }
 
 export function resolveThreadRequest(thread: ThreadListStatusInput) {
+  // custom: keep the real request for thread actions and individual snoozes (tkstang/snooze-needs)
+  if (thread.needsHeld) return thread.mateNeeds ? "action" : null;
   if (thread.hasPendingApprovals || thread.pendingSubagentRequest === "approval") {
     return "approval";
   }
@@ -109,7 +113,7 @@ export function resolveThreadListStatus(thread: ThreadListStatusInput): ThreadLi
     return "waiting";
   }
   if (thread.remoteWorking) return "working";
-  if (thread.runtime?.status === "failed") {
+  if (!thread.needsHeld && thread.runtime?.status === "failed") {
     return thread.runtime.lastErrorClass === "usage_limit" ? "limited" : "failed";
   }
   return "ready";

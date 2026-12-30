@@ -29,6 +29,8 @@ import {
   threadWithHistory,
 } from "../../test/fakeEnvironment";
 import { openApp } from "../../test/openApp";
+import { useNeedSnoozes } from "../components/sidebar/spaces/needSnoozeStore";
+import { useSidebarSpacesStore } from "../components/sidebar/spaces/sidebarSpacesStore";
 import { useThreadNestingStore } from "../components/sidebar/nesting/threadNestingStore";
 import { setSidebarSort } from "../components/sidebar/sort/sidebarSortStore";
 import { useInboxPass } from "../components/home/homeInboxPass";
@@ -530,6 +532,56 @@ it("leaves unrelated requests on the card as the lead's Meta arrives without los
   await readQuestionsNow();
   await expect.poll(() => panel()?.innerText).toContain("Question own?");
   expect(card()!.innerText).toContain("check the title");
+});
+
+it("keeps a lead out of Settle finished when its only listed question belongs to a sleeping Space", async () => {
+  await page.viewport(1400, 1000);
+  const lead = { ...threadWithHistory("guidebook", 1), group: { id: "press", name: "Press" } };
+  const child = ENVIRONMENT_ID + ":proof";
+  const owner = ENVIRONMENT_ID + ":guidebook";
+  using _environment = installFakeEnvironment(
+    [lead, threadWithHistory("proof", 1), { ...threadWithHistory("cover", 1), group: lead.group }],
+    { settings: { threadGroupsEnabled: true } },
+  );
+  await using _server = standIn([question("print", "proof")]);
+  const spaces = useSidebarSpacesStore.getState();
+  const snoozes = useNeedSnoozes.getState();
+  const nesting = useThreadNestingStore.getState();
+  using _restore = {
+    [Symbol.dispose]() {
+      useSidebarSpacesStore.setState(spaces);
+      useNeedSnoozes.setState(snoozes);
+      useThreadNestingStore.setState(nesting);
+    },
+  };
+  useSidebarSpacesStore.setState({
+    spaces: [{ id: "books", name: "Books", projectKeys: [], threadKeys: [child] }],
+  });
+  useThreadNestingStore.setState({ placed: { [child]: owner } });
+  recordReplyRead(owner, {
+    runId: lead.runs[0]!.id,
+    asks: true,
+    needs: [{ kinds: ["do"], time: null, noRush: false, what: "Check proof" }],
+    listed: [[child]],
+  });
+  await using _app = await openApp("/" + ENVIRONMENT_ID + "/cover");
+  await readQuestionsNow();
+  const blocked = () =>
+    document.querySelector(
+      'li[data-sidebar-section="needsInput"][data-thread-item="' + owner + '"]',
+    );
+  await expect.poll(blocked).not.toBeNull();
+  useNeedSnoozes.setState({ active: new Map([["books", Date.parse("2099-01-01T09:00:00Z")]]) });
+  await expect.poll(blocked).toBeNull();
+  await expect.element(page.getByRole("button", { name: "Press 2" })).toBeVisible();
+  const trigger = page
+    .getByRole("button", { name: "Group actions for Press" })
+    .element() as HTMLButtonElement;
+  trigger.focus();
+  await userEvent.keyboard("{Enter}");
+  await expect
+    .element(page.getByRole("menuitem", { name: "Settle 1 finished thread" }))
+    .toBeVisible();
 });
 
 it("clears a saved report after reading who launched its settled thread", async () => {

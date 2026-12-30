@@ -99,6 +99,12 @@ function useHomeData() {
   // Home lists what the sidebar's Filters list, across every Space (Thomas, 2026-12-14).
   // custom: keep Home still through streaming ticks (tkstang/home-start)
   const { filteredKeys, threads: shells } = useHomeThreadFilter();
+  // custom: a held question can stop bypassing Filters while its card is open (tkstang/snooze-needs)
+  const heldKeys = new Set(
+    shells
+      .filter((thread) => thread.needsHeld)
+      .map((thread) => thread.environmentId + ":" + thread.id),
+  );
   const threads = listedBySidebarFilters(shells, filteredKeys);
   const projects = useProjects();
   const { environments } = useEnvironments();
@@ -171,6 +177,7 @@ function useHomeData() {
     now,
     nowMs,
     filteredKeys,
+    heldKeys,
     threads,
     // custom: the Inbox lists a machine's work once it first answers (tkstang/inbox-list)
     liveEnvironmentIds: enabledIds.filter((_, index) => shellStatuses[index] === "live"),

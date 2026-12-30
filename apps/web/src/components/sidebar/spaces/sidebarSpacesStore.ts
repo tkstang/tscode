@@ -1,3 +1,4 @@
+import { setSpaceSnooze, useNeedSnoozes } from "./needSnoozeStore";
 import { randomUUID } from "~/lib/utils";
 import { useUiStateStore } from "~/uiStateStore";
 import * as Equal from "effect/Equal";
@@ -249,7 +250,20 @@ const refusingFollowedEdits =
           const next = typeof edit === "function" ? edit(state) : edit;
           const own = !editsFollowed(state, next);
           if (own && (next.spaces === undefined || next.spaces === state.spaces)) return next;
-          return refuseFollowedEdit(own) ? state : next;
+          if (refuseFollowedEdit(own)) return state;
+          // Only a local removal proves intent. A companion can arrive before its Space.
+          if (!own && next.spaces) {
+            const { active, document } = useNeedSnoozes.getState();
+            for (const { id, temporary } of state.spaces) {
+              if (
+                !temporary &&
+                active.has(id) &&
+                !next.spaces.some((s) => s.id === id && !s.temporary)
+              )
+                setSpaceSnooze(id, null, document.entries["space:" + id]);
+            }
+          }
+          return next;
         }),
       get,
       api,

@@ -143,6 +143,7 @@ export function interruptedThreads(
   return threads.filter(
     (thread) =>
       isLive(thread) &&
+      !thread.needsHeld &&
       hasUnseenInterruption(thread) &&
       !isSettled(thread) &&
       !effectiveSnoozed(thread, options) &&
@@ -323,6 +324,7 @@ function isKept(thread: InboxThread): boolean {
 }
 
 export interface LiveInbox {
+  readonly heldKeys?: ReadonlySet<string> | undefined;
   readonly work: ReadonlyArray<InboxRow>;
   readonly sides: Readonly<Record<SideId, ReadonlyArray<ThreadInboxRow>>>;
   readonly threads: ReadonlyMap<string, InboxThread>;
@@ -334,6 +336,7 @@ export interface LiveInbox {
  * kept by hand; without that, a result of a thread another agent started doesn't list as kept.
  */
 export function deriveLiveInbox(input: {
+  readonly heldKeys?: ReadonlySet<string> | undefined;
   readonly threads: ReadonlyArray<InboxThread>;
   readonly waiting: ReadonlyArray<WaitingItem>;
   readonly apps: ReadonlyArray<ReaderRow>;
@@ -408,6 +411,7 @@ export function deriveLiveInbox(input: {
   }
   const newestFirst = (a: InboxRow, b: InboxRow) => (b.at ?? "").localeCompare(a.at ?? "");
   return {
+    heldKeys: input.heldKeys,
     work: work.sort(compareInboxRows),
     sides: {
       working: working.sort(newestFirst),

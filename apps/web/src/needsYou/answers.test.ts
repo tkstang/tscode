@@ -164,7 +164,7 @@ it("clears a saved report only with fresh questions and a later user message in 
   });
   const other = { ...asks, id: ThreadId.make("other") };
   const need = { kinds: ["do"], time: null, noRush: false, what: "Choose" };
-  const record = { runId: "report-run", asks: true, needs: [need, need] };
+  const record = { runId: "report-run", asks: true, needs: [need, need], paired: true };
   stored.set(
     "tkstang:reply-asks:v3",
     JSON.stringify({

@@ -524,7 +524,9 @@ export function resolveProjectFolderDot(
     if (status === "approval" || status === "request" || status === "limited") return "attention";
     if (status === "input" || status === "action") hasInput = true;
     else if (status === "failed") hasFailed = true;
-    else if (status === "ready" && hasUnseenCompletion(thread)) hasUnread = true;
+    // custom: held completions keep their read receipts (tkstang/snooze-needs)
+    else if (!thread.needsHeld && status === "ready" && hasUnseenCompletion(thread))
+      hasUnread = true;
     else if (status === "working" || status === "preparing" || status === "waiting")
       hasWorking = true;
   }
@@ -1119,7 +1121,8 @@ function threadTimeLabelTimestamp(
   if (cached?.variant === variant && cached.snoozed === snoozed) return cached.timestamp;
   const timestamp =
     variant !== "slim" &&
-    (resolveThreadListRowStatus(thread) !== "ready" || hasUnseenCompletion(thread))
+    (resolveThreadListRowStatus(thread) !== "ready" ||
+      (!thread.needsHeld && hasUnseenCompletion(thread)))
       ? null
       : Date.parse(
           (variant === "slim" && !snoozed ? resolveSettledThreadTimestamp(thread) : null) ??

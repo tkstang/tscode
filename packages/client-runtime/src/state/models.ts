@@ -257,6 +257,8 @@ export interface EnvironmentThreadShell {
   readonly hasPendingApprovals: boolean;
   readonly hasPendingUserInput: boolean;
   readonly pendingUserInputAt?: string | null;
+  // custom: presentation only, never persisted on the thread (tkstang/snooze-needs)
+  readonly needsHeld?: true;
   /** Custom (tkstang/reply-asks): the last reply asks the user something in prose. Set by the web client. */
   readonly replyAsks?: true;
   /** Custom (tkstang/reply-asks): set with it to keep the thread out of Needs you; its row still says so. */

@@ -3,6 +3,8 @@ import { createVoiceReads } from "@tscode/shared/voice-mode/reads";
 import type { VoiceMachine } from "@tscode/shared/voice-mode/voiceReads.logic";
 
 import { connectionAtomRuntime } from "../../connection/runtime";
+import { markHeldNeeds } from "../sidebar/spaces/heldNeeds.logic";
+import { readHeldNeeds } from "../sidebar/spaces/heldNeeds";
 import { readReplyAsks } from "../../replyAsks/replyAsksStore";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { readProjects, readVisibleThreadShells } from "../../state/entities";
@@ -43,12 +45,14 @@ export function onVoiceThreadsChanged(listener: () => void): () => void {
   return () => stops.forEach((stop) => stop());
 }
 
+const voiceShells = () => markHeldNeeds(readVisibleThreadShells(), readHeldNeeds(appAtomRegistry));
+
 export const { read: readVoiceThread, scoped: scopedVoiceReads } = createVoiceReads({
   registry: appAtomRegistry,
   runtime: connectionAtomRuntime,
   threadSearch: orchestrationEnvironment.threadSearch,
   machines,
   projects: readProjects,
-  shells: readVisibleThreadShells,
-  replies: () => readReplyAsks(readVisibleThreadShells()),
+  shells: voiceShells,
+  replies: () => readReplyAsks(voiceShells()),
 });

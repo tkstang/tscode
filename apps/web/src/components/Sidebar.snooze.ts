@@ -22,7 +22,7 @@ export { snoozeWakeLabel, type SnoozePreset };
 export function resolveSnoozePresets(
   now: Date,
   timestampFormat: TimestampFormat,
-  environmentId: EnvironmentId,
+  environmentId: EnvironmentId | null,
   resolve: MessageResolver = mSource,
 ): ReadonlyArray<SnoozePreset> {
   const options = snoozeOptions(timestampFormat, environmentId);
@@ -37,8 +37,10 @@ export function pickSnoozePreset(
   shown: ReadonlyArray<SnoozePreset>,
   id: string,
   timestampFormat: TimestampFormat,
-  environmentId: EnvironmentId,
+  environmentId: EnvironmentId | null,
   resolve: MessageResolver = mSource,
+  // custom: a Space shares the preset picker (tkstang/snooze-needs)
+  failureTitle?: string,
 ): SnoozePreset | undefined {
   const picked = pickSharedSnoozePreset({
     shown,
@@ -50,18 +52,19 @@ export function pickSnoozePreset(
   if (!picked) {
     toastManager.add({
       type: "warning",
-      title: resolve(msg("Could not snooze thread")),
+      title: failureTitle ?? resolve(msg("Could not snooze thread")),
       description: resolve(msg("That snooze time has passed. Choose another time.")),
     });
   }
   return picked;
 }
 
-function snoozeOptions(timestampFormat: TimestampFormat, environmentId: EnvironmentId) {
+function snoozeOptions(timestampFormat: TimestampFormat, environmentId: EnvironmentId | null) {
   const locale = getFormattingLocale();
-  const presets = appAtomRegistry.get(
-    serverEnvironment.settingsValueAtom(environmentId),
-  )?.snoozePresets;
+  // custom: a Space uses defaults before a primary environment connects (tkstang/snooze-needs)
+  const presets =
+    environmentId &&
+    appAtomRegistry.get(serverEnvironment.settingsValueAtom(environmentId))?.snoozePresets;
   return {
     ...(presets ? { presets } : {}),
     formatTime: (date: Date) => formatShortTimestamp(date.toISOString(), timestampFormat, locale),

@@ -59,6 +59,7 @@ NodeTest.test(
       "Spaces-Versions",
       "Spaces-Nests",
       "Spaces-Thread-Icons",
+      "Spaces-Need-Snoozes",
     ];
     const preflight = await fetch(url, {
       method: "OPTIONS",
@@ -111,6 +112,7 @@ NodeTest.test(
 
     NodeAssert.equal((await get()).headers.get("Spaces-Nests"), "1");
     NodeAssert.equal((await get()).headers.get("Spaces-Thread-Icons"), "1");
+    NodeAssert.equal((await get()).headers.get("Spaces-Need-Snoozes"), "1");
     const iconsUrl = url.replace("/spaces", "/thread-icons");
     const putIcons = (entries: object, token = write, extra = {}) =>
       fetch(iconsUrl, {

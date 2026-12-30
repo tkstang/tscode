@@ -1349,3 +1349,80 @@ it("sets damaged icon data aside and resumes editing with the shared choices", a
   await two.sync();
   expect((await served("thread-icons")).content.entries["e:salad"].choice).toEqual(leaf);
 });
+
+it("follows an empty snooze document without losing the local copy", async () => {
+  const [mac] = await pair();
+  const app = mac.use();
+  await app.stopSpaceEditing();
+  const id = mac.idOf("Garden");
+  app.setSpaceSnooze(id, Date.parse("2099-05-01T09:00:00Z"), undefined);
+  expect(await app.followSpaces({ endpoint, token: readToken })).toBeNull();
+  await app.refreshFollowedSpaces();
+  await app.pendingNestSync();
+  expect(app.useNeedSnoozes.getState().active.has(id)).toBe(false);
+  await app.stopFollowing();
+  expect(app.useNeedSnoozes.getState().active.has(id)).toBe(true);
+});
+
+it("keeps Space snoozes local until supported and merges a Wake without overwriting another Space", async () => {
+  const options = { olderService: true };
+  const [one, two] = await pair(newDevice(options));
+  const garden = one.idOf("Garden");
+  const studio = two.idOf("Studio");
+  const until = Date.parse("2099-05-01T09:00:00Z");
+  expect(one.use().useNeedSnoozes.getState().localOnly).toBe(true);
+  const before = one.use().setSpaceSnooze(garden, until, undefined);
+  await one.sync();
+  two.use().setSpaceSnooze(studio, until, undefined);
+  await two.sync();
+  expect(two.use().useNeedSnoozes.getState().active.has(garden)).toBe(false);
+  options.olderService = false;
+  await one.sync();
+  await two.sync();
+  expect(two.use().useNeedSnoozes.getState().active.get(garden)).toBe(until);
+  vi.stubGlobal("document", { visibilityState: "hidden" });
+  two.network("offline");
+  two.use().setSpaceSnooze(garden, null, before);
+  await two.sync();
+  expect((await served("need-snoozes")).content.entries["space:" + garden].choice).toBe(until);
+  two.network("ok");
+  vi.stubGlobal("document", { visibilityState: "visible" });
+  two.focus();
+  await two.use().pendingNestSync();
+  await one.sync();
+  expect([...one.use().useNeedSnoozes.getState().active.keys()]).toEqual([studio]);
+  expect(one.use().setSpaceSnooze(garden, until, before)).toBeUndefined();
+  expect((await served("need-snoozes")).content.entries["space:" + garden].choice).toBeNull();
+
+  const app = one.use();
+  await app.stopSpaceEditing();
+  const shared = app.useNeedSnoozes.getState().document.entries["space:" + studio];
+  app.setSpaceSnooze(studio, null, shared);
+  expect(await app.followSpaces({ endpoint, token: readToken })).toBeNull();
+  await app.refreshFollowedSpaces();
+  await app.pendingNestSync();
+  expect(app.useNeedSnoozes.getState().active.get(studio)).toBe(until);
+  expect(app.setSpaceSnooze(studio, null, shared)).toBeUndefined();
+  await app.stopFollowing();
+  expect(app.useNeedSnoozes.getState().active.size).toBe(0);
+});
+
+it("wakes offline and clears a removed Space before its ID can be reused", async () => {
+  const mac = newDevice();
+  mac.network("offline");
+  await mac.open();
+  const app = mac.use();
+  const spaces = app.useSidebarSpacesStore.getState();
+  spaces.addSpace("Garden", ["garden"]);
+  const id = mac.idOf("Garden");
+  const now = Date.parse("2027-04-04T13:00:00Z");
+  using clock = vi.spyOn(Date, "now").mockReturnValue(now);
+  const first = app.setSpaceSnooze(id, now + 1000, undefined);
+  expect(app.useNeedSnoozes.getState().active.has(id)).toBe(true);
+  clock.mockReturnValue(now + 1000);
+  vi.advanceTimersByTime(1000);
+  expect(app.useNeedSnoozes.getState().active.has(id)).toBe(false);
+  app.setSpaceSnooze(id, now + 5000, first);
+  spaces.removeSpace(id);
+  expect(app.useNeedSnoozes.getState().document.entries["space:" + id]?.choice).toBeNull();
+});

@@ -25,6 +25,9 @@ import { readPagePanelRef } from "../../state/pagePanel";
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { registerCommands } from "../../shortcuts/dispatcher";
+// custom: the switcher also reads the badge aloud (tkstang/snooze-needs)
+import { holdNeeds } from "../sidebar/spaces/heldNeeds.logic";
+import { useHeldNeeds } from "../sidebar/spaces/heldNeeds";
 import { useThreadWithReplyAsk } from "../../replyAsks/replyAsksStore";
 import { useQuietThreadShell } from "../../state/entities";
 import { useEnvironmentIdentities, useEnvironmentMachines } from "../../state/environments";
@@ -276,6 +279,7 @@ function RecentThreadList(props: {
   readonly dispatch: Dispatch;
 }) {
   const { open } = props.view;
+  const held = useHeldNeeds();
   const headingId = useId();
   const projectLookups = useProjectLookups();
   const providerEntriesByEnvironment = useAtomValue(sidebarProviderEntriesAtom);
@@ -310,6 +314,7 @@ function RecentThreadList(props: {
           >
             {open.order.map((key, index) => (
               <RecentThreadRow
+                held={held}
                 key={key}
                 threadKey={key}
                 index={index}
@@ -346,6 +351,7 @@ function RecentThreadList(props: {
 }
 
 function RecentThreadRow(props: {
+  readonly held: ReturnType<typeof useHeldNeeds>;
   readonly threadKey: string;
   readonly index: number;
   readonly view: SwitcherView;
@@ -361,7 +367,9 @@ function RecentThreadRow(props: {
 }) {
   const { threadKey, index, view, dispatch } = props;
   // custom: the same status as the sidebar row (tkstang/reply-asks)
-  const thread = useThreadWithReplyAsk(useQuietThreadShell(parseScopedThreadKey(threadKey)));
+  const shell = useQuietThreadShell(parseScopedThreadKey(threadKey));
+  const marked = useThreadWithReplyAsk(shell, { held: props.held });
+  const thread = shell && props.held?.(shell) ? holdNeeds(shell) : marked;
   const gt = useGT();
   const localLastVisitedAt = useUiStateStore((state) => state.threadLastVisitedAtById[threadKey]);
   if (thread === null || thread.archivedAt !== null) return null;

@@ -96,7 +96,7 @@ Tick **Open on start** in Home's options button, or turn on **Open Home when T3 
 
 ## Good to know
 
-- Home covers every Space. Thread lists follow the sidebar's filters. Automations shows schedules even when their threads are hidden. A hidden thread still lists when it needs you.
+- Home covers every Space. Thread lists follow the sidebar's filters. Automations shows schedules even when their threads are hidden. A hidden thread still lists when it needs you. A [snoozed Space](spaces.md#snooze-a-space) keeps its requests and unread results out of Home, even if a card is already open. No answer is sent when the card goes away.
 - If a send can't be confirmed, ⏎ won't repeat it. Check the thread, then use **Send again**.
 - A note at the top of a list names any machine Home couldn't reach, so an empty list there may not mean all clear.
 - The chosen report, Open on start and the Home keys are saved per device.

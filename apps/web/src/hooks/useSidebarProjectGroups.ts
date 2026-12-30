@@ -186,7 +186,8 @@ export function useSidebarProjectGroups(
   return sortLogicalProjectsByRanks(unsortedGroups, ranks);
 }
 
-function useSidebarProjectSnapshots(options: {
+// custom: membership ignores machine filters and project sort order (tkstang/snooze-needs)
+export function useSidebarProjectSnapshots(options: {
   readonly environmentNicknames?: boolean;
   readonly excludedEnvironmentIds?: ReadonlySet<EnvironmentId>;
 }) {

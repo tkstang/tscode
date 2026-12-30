@@ -12,6 +12,8 @@ previews, unread results and other sections. The regular sidebar keeps [Needs yo
 
 ## What counts
 
+The list and tray see through the open Space’s [snooze](snooze-space.md). Elsewhere its held requests stay out of both, including in All.
+
 - **Needs you** is called **Needs input** on the phone. It includes questions, approvals, subagent
   requests and guest messages. **Blocked** holds [requests inferred from a reply](reply-asks.md)
   (dec_ivd3v4sgkddl). Neither section folds. Each follows the last user message or creation time,

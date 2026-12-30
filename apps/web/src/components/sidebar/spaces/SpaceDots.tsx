@@ -27,6 +27,9 @@ import type { SidebarSpace } from "./sidebarSpaces.logic";
 import { useSidebarSpacesStore } from "./sidebarSpacesStore";
 import { createSpace } from "./spaceActions";
 import type { SpaceDotSettings } from "./spaceDots.logic";
+import { spaceSnoozeLabel } from "./SpaceSnooze";
+import { useClientSettings } from "~/hooks/useSettings";
+import { useNeedSnoozes } from "./needSnoozeStore";
 import { SpaceFace } from "./SpaceFace";
 import { groupsLabel, threadGroupChoices } from "./spaceNarrowing.logic";
 
@@ -177,17 +180,23 @@ function SpaceDot(props: {
   const [dragging, setDragging] = useState(false);
   // The click that ends a drag must not open the Space.
   const dragged = useRef(false);
-  const waiting = item.needsInput > 0 ? needsInputLabel(item.needsInput) : null;
-  const face = dragging || (open && props.openDot === "icon");
+  const until = useNeedSnoozes((state) =>
+    item.space && !item.space.temporary ? state.active.get(item.id) : undefined,
+  );
+  const waiting = !until && item.needsInput > 0 ? needsInputLabel(item.needsInput) : null;
+  const format = useClientSettings((s) => s.timestampFormat);
+  const detail = until ? spaceSnoozeLabel(until, format) : waiting;
+  const face = dragging || (!until && open && props.openDot === "icon");
   return (
     <SharedTooltipTrigger
-      label={waiting === null ? item.name : `${item.name} · ${waiting}`}
+      label={detail === null ? item.name : `${item.name} · ${detail}`}
       side="top"
       render={
         <button
           type="button"
           aria-pressed={open}
-          aria-label={waiting === null ? item.name : `${item.name}, ${waiting}`}
+          aria-label={detail === null ? item.name : `${item.name}, ${detail}`}
+          data-snoozed={until ? "" : undefined}
           data-needs-input={waiting === null ? undefined : ""}
           data-space-id={item.id}
           data-space-kind={
@@ -230,12 +239,14 @@ function SpaceDot(props: {
               aria-hidden
               className={cn(
                 "rounded-full group-hover/space-dot:hidden group-focus-visible/space-dot:hidden",
-                open
-                  ? "size-[7px] bg-muted-foreground dark:bg-sidebar-foreground"
-                  : cn(
-                      "size-[5px]",
-                      waiting === null ? "bg-sidebar-foreground/38" : NEEDS_INPUT_INDIGO.dot,
-                    ),
+                until
+                  ? "size-[7px] bg-muted-foreground"
+                  : open
+                    ? "size-[7px] bg-muted-foreground dark:bg-sidebar-foreground"
+                    : cn(
+                        "size-[5px]",
+                        waiting === null ? "bg-sidebar-foreground/38" : NEEDS_INPUT_INDIGO.dot,
+                      ),
               )}
             />
           )}

@@ -83,6 +83,7 @@ export function HomeInboxPage() {
 
   const live = deriveLiveInbox({
     threads: home.threads,
+    heldKeys: home.heldKeys,
     waiting: home.waiting,
     apps,
     keptKeys,

@@ -77,7 +77,10 @@ export function parseService({ endpoint, token }: SpaceService): SpaceService | 
 }
 
 /** The service keeps group links apart: iPhone builds reject a snapshot with fields they don't know. */
-export function documentUrl(endpoint: string, name: SpaceDocument | "nests" | "thread-icons") {
+export function documentUrl(
+  endpoint: string,
+  name: SpaceDocument | "nests" | "thread-icons" | "need-snoozes",
+) {
   return new URL(`/${name}`, endpoint).href;
 }
 
@@ -86,7 +89,7 @@ export const MAX_DOCUMENT_BYTES = 1024 * 1024;
 /** Null without an answer. The service may have taken the document all the same. */
 export function putDocument(
   profile: SpaceService,
-  name: SpaceDocument | "nests" | "thread-icons",
+  name: SpaceDocument | "nests" | "thread-icons" | "need-snoozes",
   body: string,
   signal: AbortSignal,
   headers: Readonly<Record<string, string>> = {},

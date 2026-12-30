@@ -27,6 +27,8 @@ removed, or by Undo after making the only permanent Space from a temporary one. 
 Macs share [thread nests](thread-nesting.md) separately at `/nests`. Older clients replace whole documents
 and reject unknown fields. The phone only reads this one. A 404 from an older service means no nests there. [Thread icons](thread-icons.md) use a separate document too. The phone does not display them yet.
 
+[Space snoozes](snooze-space.md) travel separately between Macs at `/need-snoozes`. The phone leaves that document alone.
+
 ## Changes from the phone
 
 Keep the single device-only keychain entry compatible with earlier installs. Before replacing it, read and

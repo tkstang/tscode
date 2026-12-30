@@ -45,6 +45,9 @@ export interface VoiceThreadItem {
   /** The environment's sidebar name. */
   readonly machine: string;
   readonly kind: VoiceThreadKind;
+  readonly needsHeld?: true;
+  /** An otherwise quiet or working item can still end a watch. */
+  readonly heldStop?: true;
   /** When the current wait began, for a waiting thread. */
   readonly since?: string;
   readonly createdAt: string;
@@ -347,6 +350,13 @@ export function voiceThreadItems(
           : "quiet");
       const project = context.projectTitle(shell.environmentId, shell.projectId);
       const completed = isoOrUndefined(shell.latestRun?.completedAt);
+      const heldStop =
+        shell.needsHeld &&
+        (shell.runtime?.status === "failed" ||
+          shell.hasPendingUserInput ||
+          shell.hasPendingApprovals ||
+          shell.pendingSubagentRequest != null ||
+          (shell.pendingGuestMessageCount ?? 0) > 0);
       return {
         key,
         environmentId: shell.environmentId,
@@ -358,6 +368,8 @@ export function voiceThreadItems(
         ...(wait?.since == null ? {} : { since: wait.since }),
         createdAt: shell.createdAt,
         updatedAt: shell.updatedAt,
+        ...(shell.needsHeld ? { needsHeld: true as const } : {}),
+        ...(heldStop ? { heldStop: true as const } : {}),
         ...(completed === undefined ? {} : { latestRunCompletedAt: completed }),
         ...(ways.has(key) ? { inside: true as const } : {}),
         ...(askedBy === undefined ? {} : { askedBy }),

@@ -134,7 +134,8 @@ export function resolveHeadingStatus(
     );
     const row = { ...thread, lastVisitedAt };
     const status = resolveThreadListRowStatus(row);
-    const unread = status === "ready" && hasUnseenCompletion(row);
+    // custom: keep unread results quiet too (tkstang/snooze-needs)
+    const unread = !thread.needsHeld && status === "ready" && hasUnseenCompletion(row);
     const rank =
       status === "ready" ? (unread ? UNREAD_DONE_RANK : undefined) : HEADING_STATUS_RANK[status];
     if (rank !== undefined && (best === null || rank < best.rank)) {

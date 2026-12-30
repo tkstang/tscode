@@ -43,6 +43,7 @@ export function readListedNeeds(message: string, owner: ScopedThreadRef) {
   const closing = readClosingNeeds(message, () => [], startsWithThreadLink);
   if (!closing) return null;
   const links: { keys: string[]; label: string; detail: string }[] = [];
+  const targets: string[][] = [];
   const details = new Set<string>();
   const own = new Set<string>();
   for (const need of closing.needs) {
@@ -54,9 +55,11 @@ export function readListedNeeds(message: string, owner: ScopedThreadRef) {
         ? threadLinkCandidates(link, owner.environmentId).map(scopedThreadKey)
         : [];
     if (!first || !keys.length || keys.includes(scopedThreadKey(owner))) {
+      targets.push([]);
       own.add(need.detail);
       continue;
     }
+    targets.push(keys);
     links.push({ keys, detail: need.detail, label: threadLinkLabelText(first.label ?? "").trim() });
     details.add(need.detail);
   }
@@ -81,6 +84,7 @@ export function readListedNeeds(message: string, owner: ScopedThreadRef) {
     all: own.size === 0,
     others,
     links,
+    targets,
     after,
     hasListedContinuation,
   };

@@ -459,6 +459,7 @@ export function teamSections(input: {
         item.thread !== team.firstMate &&
         rowOf(item.thread) !== null &&
         thread?.archivedAt === null &&
+        !thread.needsHeld &&
         thread.settledOverride !== "settled"
       );
     })

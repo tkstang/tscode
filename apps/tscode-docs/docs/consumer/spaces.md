@@ -31,6 +31,21 @@ You can also [change membership on your phone](phone.md#add-or-remove-a-project-
 - Swipe sideways with two fingers over the sidebar.
 - Press ⌃⌥← or ⌃⌥→ to step. ⌃⌥0 opens **All**, and ⌃⌥1 to ⌃⌥9 open the dots after it.
 
+## Snooze a Space
+
+Right-click its dot or click **⋯** beside its name in the list. Choose **Snooze Space** and a time.
+**Last** repeats the last custom time while it’s still ahead. Pick **Custom…** to set another one.
+You can snooze any permanent Space, including **Unspaced**.
+
+Its dot turns gray. Open the Space to see what [needs you](needs-you.md), including anything new,
+and answer as usual. The time appears above the list. Choose **Wake** there or in the menu to end
+the break early. You can undo either choice. The Space wakes on time even offline.
+
+Elsewhere, those requests and unread results stay out of your way, including in **All**, Home,
+voice and notifications. Threads keep their places in your groups, pins and other lists. A thread
+in another permanent Space that’s awake still gets your attention. Temporary Spaces don’t count.
+Questions and threads you snoozed separately keep their own times.
+
 ## Style and order them
 
 Right-click a dot for its options: name, icon, color, **Move left** and **Move right**. The color shows when there is no icon. You can also drag a dot. **Dots**, in the drop-down, sets how the open Space's dot looks and turns off **Swipe to switch Spaces**.
@@ -78,8 +93,8 @@ or as soon as you go back to the window. Your phone gets them too.
 
 For [threads nested or detached by hand](thread-list.md#nest-threads), **Edit** combines both Macs’ choices.
 The latest change to each thread wins automatically. **Follow** shows the shared nests and keeps yours
-for when you switch back. [Thread icons](thread-list.md#give-a-thread-its-own-icon) work the same way.
-An older service keeps unsupported choices on this device. When it supports icons, **Edit** shares them automatically. **Follow** only reads them. The phone doesn’t show thread icons yet.
+for when you switch back. [Thread icons](thread-list.md#give-a-thread-its-own-icon) and Space snoozes work the same way.
+An older service keeps unsupported choices on this device. Once the service supports them, **Edit** shares them automatically and **Follow** only reads them. The phone ignores thread icons and Space snoozes.
 
 **Follow** replaces this Mac's own Spaces. If they aren't the same as the shared ones, it asks first and names what differs.
 Choose **Keep this Mac's** if you still need them. A Mac that never had Spaces takes over the shared ones without a question,
@@ -88,7 +103,7 @@ with **Edit** too.
 With **Edit**, if this Mac and another device changed something apart, this Mac says **Your Spaces also changed on another device**
 and names what differs. When you turn it on and this Mac's Spaces aren't the shared ones, it asks the same way. **Keep the shared
 one** or **Use mine** counts for everything named, not only for your last change. The two copies aren't combined, so redo by hand
-what you want from the other one. Until you choose, both copies stay and thread nests and icons can still go out. If you kept the other one, **Use
+what you want from the other one. Until you choose, both copies stay and thread nests, icons and Space snoozes can still go out. If you kept the other one, **Use
 it after all** in Settings puts yours back whole, until the next time you have to choose. It does nothing if your Spaces changed
 since you last saw them.
 
@@ -99,7 +114,7 @@ If a change to your Spaces, hidden items, groups or superpins couldn't be saved 
 the window then: that brings back the last saved copy. Change the same thing once more instead. A project grouping that
 couldn't be saved isn't reported. After a restart you see the older one again.
 
-**Off**, **Follow** and **Forget token** wait for changes to Spaces, groups and superpins to go out. Thread nests and icons sync separately. If you switch right after an edit, that change may stay on this Mac until you choose **Edit** again.
+**Off**, **Follow** and **Forget token** wait for changes to Spaces, groups and superpins to go out. Thread nests, icons and Space snoozes sync separately. If you switch right after an edit, that change may stay on this Mac until you choose **Edit** again.
 
 If you published your Spaces from this Mac before, it starts as **Off** with its token saved. Choose **Edit** to share them again.
 

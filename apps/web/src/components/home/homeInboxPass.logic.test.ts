@@ -435,3 +435,37 @@ describe("as cards", () => {
     expect(tallyPass(end, viewPass(end, working))).toMatchObject({ open: 1, unread: 0 });
   });
 });
+
+it("removes a remotely held question from the open pass and restores its place on Wake", () => {
+  const second = row("second", "needs");
+  const pass = used(inbox([question, failed]));
+  const cards = {
+    ...used(inbox([question, failed, fresh, older])),
+    selected: fresh.id,
+    full: true,
+  };
+  const remaining = { ...inbox([question, failed, older]), heldKeys: new Set([fresh.key]) };
+  expect(syncPass(cards, remaining, SOURCES).selected).toBe(older.id);
+  const middle = { ...used(inbox([question, second, failed])), selected: second.id, full: true };
+  expect(
+    syncPass(middle, { ...inbox([question, failed]), heldKeys: new Set([second.key]) }, SOURCES)
+      .selected,
+  ).toBe(failed.id);
+  // A saved line must not go on naming a need that a snooze took out of a report.
+  const need = (what: string) => ({ kinds: ["do" as const], time: null, noRush: false, what });
+  const report = (...needs: string[]) => ({ ...question, needs: needs.map(need) });
+  const lineOf = (from: InboxRow) => ({
+    text: (from.kind === "thread" && from.needs?.[0]?.what) || "",
+    recap: false,
+  });
+  const told = withLines(used(inbox([report("Pick colors", "Check binding")])), lineOf);
+  const cut = syncPass(told, inbox([report("Check binding")]), { ...SOURCES, lineOf });
+  expect(cut.lines[question.id]?.text).toBe("Check binding");
+
+  const quiet = { ...inbox([failed]), heldKeys: new Set([question.key]) };
+  const moved = syncPass(pass, quiet, SOURCES);
+  expect(moved.selected).toBe(failed.id);
+  expect(shown(pass, quiet)).toEqual([failed.id]);
+  expect(total(moved, quiet)).toEqual([1, 0]);
+  expect(shown(moved, inbox([question, failed]))).toEqual([question.id, failed.id]);
+});

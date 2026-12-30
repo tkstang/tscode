@@ -7,6 +7,7 @@ import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { teamSections, type ReportItem } from "@tscode/shared/mobile-spaces/captainTeams.logic";
 import { ArrowRightIcon, ArrowUpRightIcon } from "lucide-react";
 import { useCaptainTeams } from "~/needsYou/captainTeams";
+import { useHeldNeeds } from "../sidebar/spaces/heldNeeds";
 import { useSidebarThreadsWithReplyAsks } from "~/replyAsks/replyAsksStore";
 import { useDelegatedUnderParent, useQuietThreadShells } from "~/state/entities";
 import { useEnvironmentScope } from "~/state/session";
@@ -35,7 +36,7 @@ import { ReportButton } from "./ReportButton";
 
 function useCaptains() {
   const { filteredKeys, now } = useHome();
-  const shells = useSidebarThreadsWithReplyAsks(useQuietThreadShells());
+  const shells = useSidebarThreadsWithReplyAsks(useQuietThreadShells(), useHeldNeeds());
   const origins = useThreadOrigins(shells);
   // The sidebar already requests launch links. Here we only read what it has learned.
   const crews = useSidebarTeams({ origins, connectedEnvironmentIds: [] });

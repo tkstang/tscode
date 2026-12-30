@@ -137,9 +137,14 @@ finds no reply is tried three times, 30 seconds apart, and again after a reconne
 `replyAsks.logic.ts` holds the wording rules. It is plain pattern matching on the device: no model reads the
 reply.
 
-For a report made entirely of links, the v3 record also keeps the candidate thread keys for each need.
-The web app includes those targets in its batched launch-link reads, since a settled thread may have no visible row or question.
-Older records keep their verdict until the next reply. `answeredLists` looks up the shells by key and compares
+For a report with links, the v3 record pairs each need with its candidate thread keys before
+sorting by urgency. An empty group belongs to the lead and keeps the report open. Older records
+can have their links in another order, so with several needs they keep all of them until the
+lead's next reply. Dropping them to read again made a waiting lead look finished meanwhile. [Snooze Space](snooze-space.md) hides only the held targets' lines,
+even with an incomplete question list.
+
+The web app includes linked targets in its batched launch-link reads, since a settled thread
+may have no visible row or question. `remainingReports` looks up the shells by key and compares
 `latestUserAuthoredMessageAt` with the report's run completion time. Wakes and other agents' messages don't count.
 
 The mark is `replyAsks` on the client's thread shell, set through `markThread` where the sidebar, its row, the

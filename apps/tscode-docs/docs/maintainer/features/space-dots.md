@@ -54,6 +54,8 @@ Shift+F10) opens its options. All and Automations have none, so they open the li
 a dot with its clock icon, which replaces its icon pill (dec_gnliojio45ax). Swipes and Ctrl+Alt keys
 follow the dots shown, so a temporary Space without a dot is skipped.
 
+A [snoozed Space](snooze-space.md) keeps a gray dot even when open. Its tooltip and accessible name include the deadline. Both ways into its options offer Snooze Space or Wake.
+
 **Reordering** (dec_22nt4j76kxcl). Drag a dot to move its Space; Escape puts it back.
 Permanent and temporary Spaces keep to their own part of the row, and All and Automations stay put.
 Move left and Move right in a Space's options do the same from the keyboard.

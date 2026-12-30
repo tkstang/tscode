@@ -107,7 +107,8 @@ export function CustomSnoozeDialog() {
               <T>Custom snooze</T>
             </DialogTitle>
             <DialogDescription>
-              <T>Choose when snoozed threads return to your inbox.</T>
+              {/* custom: Spaces and questions share this dialog (tkstang/snooze-needs) */}
+              <T>Choose when this snooze ends.</T>
             </DialogDescription>
           </DialogHeader>
           <DialogPanel>

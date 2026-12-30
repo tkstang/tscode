@@ -1,3 +1,5 @@
+import { emptyNeedSnoozes, parseNeedSnoozes } from "@tscode/shared/mobile-spaces/needSnoozes";
+import { mergeStoredSnoozes, showFollowedSnoozes, useNeedSnoozes } from "../spaces/needSnoozeStore";
 import { readVersion } from "@tscode/shared/mobile-spaces/spaceEditing";
 import { fetchDocument } from "@tscode/shared/mobile-spaces/spaceSync";
 import { emptyNests, parseThreadNests } from "@tscode/shared/mobile-spaces/threadNests";
@@ -22,6 +24,7 @@ export const pendingNestSync = () => running;
 
 export function startNestSync(signal: AbortSignal, following: string | null) {
   let supported: boolean | undefined;
+  let snoozesSupported: boolean | undefined;
   let iconsSupported: boolean | undefined;
   let timer: ReturnType<typeof setTimeout>;
   const current = () =>
@@ -50,16 +53,20 @@ export function startNestSync(signal: AbortSignal, following: string | null) {
       if (!response || (!response.ok && response.status !== 404)) return;
       supported = response.headers.get("Spaces-Nests") === "1";
       iconsSupported = response.headers.get("Spaces-Thread-Icons") === "1";
+      snoozesSupported = response.headers.get("Spaces-Need-Snoozes") === "1";
+      const snoozesLocal = !snoozesSupported;
+      if (current() && snoozesLocal !== useNeedSnoozes.getState().localOnly)
+        showFollowedSnoozes(null, snoozesLocal);
       const localOnly = !iconsSupported;
       if (current() && localOnly !== useThreadIcons.getState().localOnly)
         showFollowedIcons(null, localOnly);
       if (current() && following && !supported) showFollowedNests(null, true);
     }
     let retryProbe: Promise<void> | undefined;
-    if (supported !== true || iconsSupported !== true) await probe();
+    if (supported !== true || iconsSupported !== true || snoozesSupported !== true) await probe();
     if (!current()) return;
     async function sync<T extends object>(
-      name: "nests" | "thread-icons",
+      name: "nests" | "thread-icons" | "need-snoozes",
       empty: T,
       parse: (json: unknown) => T | null,
       follow: (doc: T | null) => void,
@@ -87,6 +94,7 @@ export function startNestSync(signal: AbortSignal, following: string | null) {
           (typeof read !== "string" && read.missing && !read.headers.has("Spaces-Versions"))
         ) {
           if (name === "nests") supported = undefined;
+          else if (name === "need-snoozes") snoozesSupported = undefined;
           else iconsSupported = undefined;
           if (following) await (retryProbe ??= probe());
           return;
@@ -95,7 +103,7 @@ export function startNestSync(signal: AbortSignal, following: string | null) {
         const shared = parse(read.json);
         if (!shared) return;
         if (following) {
-          follow(read.missing ? null : shared);
+          follow(read.missing && name !== "need-snoozes" ? null : shared);
           return;
         }
         const record = readEditingRecord();
@@ -126,6 +134,15 @@ export function startNestSync(signal: AbortSignal, following: string | null) {
       supported !== false &&
         sync("nests", emptyNests, parseThreadNests, showFollowedNests, mergeStoredNests, (next) =>
           JSON.stringify(next),
+        ),
+      snoozesSupported &&
+        sync(
+          "need-snoozes",
+          emptyNeedSnoozes,
+          parseNeedSnoozes,
+          showFollowedSnoozes,
+          mergeStoredSnoozes,
+          (next) => JSON.stringify(next),
         ),
       iconsSupported &&
         sync<ThreadIcons>(
@@ -168,7 +185,16 @@ export function startNestSync(signal: AbortSignal, following: string | null) {
         clearTimeout(timer);
         timer = setTimeout(refresh, 500);
       });
+  const unsubscribeSnoozes = following
+    ? undefined
+    : useNeedSnoozes.subscribe((state, before) => {
+        if (state.document === before.document) return;
+        clearTimeout(timer);
+        timer = setTimeout(refresh, 500);
+      });
   signal.addEventListener("abort", () => {
+    unsubscribeSnoozes?.();
+    showFollowedSnoozes(null);
     unsubscribeIcons?.();
     showFollowedIcons(null);
     unsubscribe?.();

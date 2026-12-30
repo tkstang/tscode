@@ -53,6 +53,8 @@ type AwaitingUserInput = Pick<
   | "pendingGuestMessageCount"
   | "pendingSubagentRequest"
   | "replyAsks"
+  | "needsHeld"
+  | "mateNeeds"
   | "replyAsksInPlace"
 >;
 
@@ -62,6 +64,8 @@ type AwaitingUserInput = Pick<
  * abandoned plans would pile up here. Its row still says Plan Ready in its own place.
  */
 export function isThreadAwaitingUser(thread: AwaitingUserInput): boolean {
+  // custom: an awake mate can still need attention (tkstang/snooze-needs)
+  if (thread.needsHeld) return !!thread.mateNeeds;
   if (thread.hasPendingApprovals || thread.hasPendingUserInput) return true;
   if (thread.pendingSubagentRequest != null) return true;
   if (thread.replyAsks && !thread.replyAsksInPlace) return true;

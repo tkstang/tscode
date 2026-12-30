@@ -7,6 +7,7 @@ import { cn } from "~/lib/utils";
 import { useSidebarProjectGroups } from "~/hooks/useSidebarProjectGroups";
 import { useQuietThreadShells } from "~/state/entities";
 import { threadIdOfKey } from "../sidebar/spaces/sidebarSpaces.logic";
+import { useNeedSnoozes } from "../sidebar/spaces/needSnoozeStore";
 import { useSidebarSpacesStore } from "../sidebar/spaces/sidebarSpacesStore";
 import { moveSpaceBy } from "../sidebar/spaces/spaceDots.logic";
 import type { SpaceService } from "../sidebar/spaces/spacePublisher.logic";
@@ -435,6 +436,7 @@ interface Attempt {
 
 /** Custom (tkstang/spaces-modes): Off, Follow or Edit, with one saved token for all of them. */
 function SpaceSharingSection() {
+  const localSnoozes = useNeedSnoozes((state) => state.localOnly);
   const following = useSpaceFollow((state) => state.following);
   const editing = useSpaceEditing((state) => state.on);
   const saved = useSavedToken((state) => state.endpoint);
@@ -517,14 +519,19 @@ function SpaceSharingSection() {
             ),
           )}
         </RadioGroup>
+        {localSnoozes && (
+          <p className="px-2.5 py-1 text-muted-foreground">
+            Space snoozes stay on this device until the sync service supports them.
+          </p>
+        )}
         <details className="px-2.5 py-1 text-muted-foreground">
           <summary className="cursor-pointer">What is shared</summary>
           <p className="pt-1">
             Your Spaces, project grouping, hidden items and rules, the Automations Space setting,
             groups inside groups and superpins. Temporary Spaces, the open Space and the other
             options on this page stay this Mac’s. A Mac that never had Spaces takes over the shared
-            ones when you choose Edit. Thread nests and icons merge separately when the service
-            supports them.
+            ones when you choose Edit. Thread nests, icons and Space snoozes merge separately when
+            the service supports them.
           </p>
         </details>
         <div className="border-t px-2.5 pt-3 pb-1.5">

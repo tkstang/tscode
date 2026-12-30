@@ -29,7 +29,7 @@ Your [Space](spaces.md) shows its captain tiles above **Superpinned**, **Needs y
 
 In **Settings → TS Code → Captains → How they show**, set **Show captains** to **Only in their Space** (the default) or **In every Space**. This choice stays on this device. It also applies when you narrow the list or open a Space in its own window. Filters and machine choices still apply.
 
-Showing a tile in another Space leaves membership and counts alone. Dragging a thread onto the tile adds it to the crew and leaves both threads in their Spaces.
+Showing a tile in another Space leaves membership and counts alone. [Snoozing a Space](spaces.md#snooze-a-space) keeps the tile visible. Outside that Space, the number leaves out anyone whose Spaces are all snoozed. Dragging a thread onto the tile adds it to the crew and leaves both threads in their Spaces.
 
 - A number counts the threads that need you, including the captain and its crew. Amber means only approvals are waiting. Indigo means someone needs another kind of answer.
 - A green dot means an unread reply from the captain itself. The number takes its place when someone needs you.

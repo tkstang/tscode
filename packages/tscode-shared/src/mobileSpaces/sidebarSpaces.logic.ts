@@ -762,3 +762,26 @@ export function resolveFixedSpaceScope(
   const scopeKeys = spaceSelectionKeys(space, spaces, pickableKeys);
   return { space, selection: { spaceId: space.id, appliedKeys: scopeKeys }, scopeKeys };
 }
+
+// custom: only permanent memberships count, including Unspaced (tkstang/snooze-needs)
+export function heldNeeds(
+  spaces: readonly SidebarSpace[],
+  groups: Parameters<typeof resolveSpaceMemberships>[1],
+  active: ReadonlyMap<string, number>,
+  inside?: string,
+) {
+  if (!active.size) return null;
+  const permanent = spaces.filter((space) => !space.temporary);
+  const holds = permanent.map(({ id }) => id !== inside && active.has(id));
+  if (!holds.includes(true)) return null;
+  const members = resolveSpaceMemberships(permanent, groups);
+  return (row: SpaceRow) => {
+    let held = false;
+    for (const [i, includes] of members.entries()) {
+      if (!includes(row)) continue;
+      if (!holds[i]) return false;
+      held = true;
+    }
+    return held;
+  };
+}

@@ -404,6 +404,7 @@ it("keeps the original report selected across the first quiet check", () => {
 it("allows Mark unread for a kept report but not an empty check", () => {
   const quiet = (lastResultAt: DateTime.Utc | null) =>
     thread("watch", { ...run(NOW), source: { latestRunQuiet: true, lastResultAt } });
+  expect(resolveReadToggle(thread("lead", { ...run(NOW), needsHeld: true }), null)).toBeNull();
   expect(resolveReadToggle(quiet(null), null)).toBeNull();
   expect(resolveReadToggle(quiet(DateTime.makeUnsafe("2026-12-09T11:00:00.000Z")), null)).toBe(
     "unread",

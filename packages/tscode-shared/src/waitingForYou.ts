@@ -23,6 +23,7 @@ export type HomeThread = Pick<
   | "hasPendingApprovals"
   | "hasPendingUserInput"
   | "pendingUserInputAt"
+  | "needsHeld"
   | "replyAsks"
   | "openQuestions"
   | "pendingSubagentRequest"
@@ -148,7 +149,7 @@ export function deriveWaitingForYou(
 ): WaitingItem[] {
   const items: WaitingItem[] = [];
   for (const thread of threads) {
-    if (!isLive(thread)) continue;
+    if (thread.needsHeld || !isLive(thread)) continue;
     const reason = waitingReason(thread, resolveThreadListRowStatus(thread));
     if (reason === null) continue;
     if (reason === "finished" && options.includeFinished === false) continue;

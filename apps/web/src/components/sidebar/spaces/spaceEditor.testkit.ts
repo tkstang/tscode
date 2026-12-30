@@ -87,7 +87,7 @@ export function fakeTimers() {
 const direct = globalThis.fetch;
 
 export const served = async (
-  name: "spaces" | "groups" | "superpins" | "nests" | "thread-icons" = "spaces",
+  name: "spaces" | "groups" | "superpins" | "nests" | "thread-icons" | "need-snoozes" = "spaces",
 ) => {
   const response = await direct(new URL(`/${name}`, endpoint), {
     headers: { Authorization: `Bearer ${readToken}` },
@@ -113,6 +113,7 @@ async function modules() {
     ...(await import("../nesting/threadNestingStore")),
     ...(await import("../nesting/threadNestSync")),
     ...(await import("../../threadIcons/store")),
+    ...(await import("./needSnoozeStore")),
     ...(await import("@t3tools/client-runtime/state/deleted-threads")),
     ...editor,
     ...spaces,
@@ -159,9 +160,14 @@ export function newDevice(options: { olderService?: boolean; withoutIcons?: bool
   /** Runs once, while the app waits for an answer. */
   let meanwhile: (() => unknown) | undefined;
   let afterNestRead: (() => unknown) | undefined;
+  let events = new EventTarget();
   const page = {
-    addEventListener: () => {},
-    removeEventListener: () => {},
+    addEventListener(...args: Parameters<EventTarget["addEventListener"]>) {
+      if (args[0] === "focus") events.addEventListener(...args);
+    },
+    removeEventListener(...args: Parameters<EventTarget["removeEventListener"]>) {
+      if (args[0] === "focus") events.removeEventListener(...args);
+    },
     isSecureContext: true,
     localStorage: {
       ...disk,
@@ -195,7 +201,7 @@ export function newDevice(options: { olderService?: boolean; withoutIcons?: bool
     vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
       const path = new URL(url).pathname;
       if (
-        (options.olderService && path === "/nests") ||
+        (options.olderService && (path === "/nests" || path === "/need-snoozes")) ||
         ((options.olderService || options.withoutIcons) && path === "/thread-icons")
       )
         throw new TypeError("no CORS");
@@ -213,7 +219,7 @@ export function newDevice(options: { olderService?: boolean; withoutIcons?: bool
         throw error;
       });
       const name = path.slice(1);
-      if (name === "thread-icons") return response;
+      if (name === "thread-icons" || name === "need-snoozes") return response;
       if (name === "nests") {
         if (read) {
           const run = afterNestRead;
@@ -226,6 +232,7 @@ export function newDevice(options: { olderService?: boolean; withoutIcons?: bool
         if (!options.olderService && !options.withoutIcons) return response;
         const headers = new Headers(response.headers);
         if (options.olderService) headers.delete("Spaces-Nests");
+        if (options.olderService) headers.delete("Spaces-Need-Snoozes");
         headers.delete("Spaces-Thread-Icons");
         return new Response(response.body, { status: response.status, headers });
       }
@@ -244,6 +251,7 @@ export function newDevice(options: { olderService?: boolean; withoutIcons?: bool
     use,
     /** Opens the app, as after a stop: only what was saved is still there. */
     async open() {
+      events = new EventTarget();
       vi.clearAllTimers();
       fails = () => false;
       use();
@@ -269,6 +277,10 @@ export function newDevice(options: { olderService?: boolean; withoutIcons?: bool
     },
     afterNestRead(action: () => unknown) {
       afterNestRead = action;
+    },
+    focus() {
+      use();
+      events.dispatchEvent(new Event("focus"));
     },
     network(next: typeof network) {
       network = next;

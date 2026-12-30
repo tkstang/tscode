@@ -189,6 +189,13 @@ export function needsOfRun(
   projection: Pick<OrchestrationV2ThreadProjection, "messages">,
   runId: string,
 ): readonly ThreadNeed[] {
+  return needsInReportOrder(projection, runId).sort((a, b) => needUrgency(a) - needUrgency(b));
+}
+
+export function needsInReportOrder(
+  projection: Pick<OrchestrationV2ThreadProjection, "messages">,
+  runId: string,
+): ThreadNeed[] {
   const messages = projection.messages.filter(
     (message) => message.role === "assistant" && message.runId === runId && !message.streaming,
   );
@@ -196,15 +203,13 @@ export function needsOfRun(
   const words = needWords(needs, () =>
     messages.slice(0, -1).flatMap((message) => readSaidNeeds(message.text)),
   );
-  return needs
-    .map(({ kinds, time, noRush, label }, index) => ({
-      kinds,
-      time,
-      noRush,
-      what: words[index]!,
-      ...(label === null ? {} : { label: label.toUpperCase() }),
-    }))
-    .sort((a, b) => needUrgency(a) - needUrgency(b));
+  return needs.map(({ kinds, time, noRush, label }, index) => ({
+    kinds,
+    time,
+    noRush,
+    what: words[index]!,
+    ...(label === null ? {} : { label: label.toUpperCase() }),
+  }));
 }
 
 /** What each need asks for, from the ones before where it doesn't say. */

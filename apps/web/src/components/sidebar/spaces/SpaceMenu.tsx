@@ -8,7 +8,12 @@ import {
   PlusIcon,
   XIcon,
 } from "lucide-react";
-import type { ComponentProps, KeyboardEvent, ReactNode } from "react";
+import { useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
+import { useClientSettings } from "~/hooks/useSettings";
+import { usePrimaryEnvironmentId } from "~/state/environments";
+import { SnoozeMenuButton } from "../SidebarThreadRow";
+import { SpaceSnoozeLine, changeSpaceSnooze } from "./SpaceSnooze";
+import { useNeedSnoozes } from "./needSnoozeStore";
 
 import { cn } from "~/lib/utils";
 import { openSpaceInWindow } from "~/spaceWindowActions";
@@ -338,6 +343,7 @@ export function SpaceOptionsPage(props: {
           <Row onClick={() => makeSpacePermanent(space.id)}>Make permanent</Row>
         </>
       ) : null}
+      {space.temporary ? null : <SnoozeSpace space={space} onClose={onClose} />}
       {/* custom: desktop only, like thread pop-outs (tkstang/space-window) */}
       {threadPopoutsSupported ? (
         <Row
@@ -364,5 +370,36 @@ export function SpaceOptionsPage(props: {
         Remove Space…
       </Row>
     </SpaceMenuPageFrame>
+  );
+}
+
+function SnoozeSpace({ space, onClose }: { space: SidebarSpace; onClose: () => void }) {
+  const [open, setOpen] = useState(false);
+  const primary = usePrimaryEnvironmentId();
+  const format = useClientSettings((s) => s.timestampFormat);
+  const until = useNeedSnoozes((state) => state.active.get(space.id));
+  const entry = useNeedSnoozes((state) => state.document.entries["space:" + space.id]);
+  if (until) return <SpaceSnoozeLine id={space.id} onClose={onClose} />;
+  return (
+    <SnoozeMenuButton
+      label="Snooze Space"
+      failureTitle="Could not snooze Space"
+      trigger={{ render: <Row /> }}
+      triggerContent={
+        <>
+          <span className="flex-1">Snooze Space</span>
+          <ChevronRightIcon />
+        </>
+      }
+      open={open}
+      onOpenChange={setOpen}
+      onDismissWoke={null}
+      environmentId={primary}
+      timestampFormat={format}
+      onSnooze={({ snoozedUntil }) => {
+        onClose();
+        changeSpaceSnooze(space.id, Date.parse(snoozedUntil), entry);
+      }}
+    />
   );
 }
