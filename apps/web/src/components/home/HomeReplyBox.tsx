@@ -18,7 +18,7 @@ import {
 } from "./homeReplyDraft";
 
 export function HomeReplyBox(props: {
-  readonly row: ThreadInboxRow;
+  readonly row: Pick<ThreadInboxRow, "id" | "environmentId" | "threadId">;
   readonly placeholder: string;
   readonly canReply: boolean;
   /** Read right before sending: false once the thread has moved past what is shown. */

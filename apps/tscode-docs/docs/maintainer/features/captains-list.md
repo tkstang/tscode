@@ -5,7 +5,7 @@ description: "The hat in the footer that lists coordinating threads, with their 
 
 # Captains
 
-It builds on Spaces, space dots, sidebar calm, sidebar answer and Home's Overview. Edits in upstream
+It builds on Spaces, space dots, sidebar calm, sidebar answer and Home’s report reader. Edits in upstream
 files are marked `custom: … (tkstang/captains-list)`, and those for crews `(tkstang/captain-team)`. A hat in the sidebar's footer lists the
 threads that coordinate other threads. The phone lists them under **More**. Decisions live in the `t3-home-design`
 Meta.
@@ -67,7 +67,7 @@ search results don't; a temporary Space never colors a hat.
 
 ## Crews
 
-The code and Switchboard's address say *team*. Thomas found **crew** the better word (dec_r25kd7ndxqyp).
+The code and Switchboard's address say _team_. Thomas found **crew** the better word (dec_r25kd7ndxqyp).
 
 A captain can have a crew of **mates**, one of them its **first mate** (dec_qnm3ri2c6tvm, dec_3wdiudckchjh,
 dec_fhdwssh2lnvk). Thomas wanted a link that is not nesting: a mate keeps its group, pin, Space and nested threads.
@@ -117,7 +117,7 @@ follow the listed ones, the quickest first.
   two counts, so it renders again only when a count changes.
 - Captains and their waits come from the sidebar's own sections across every Space
   (`partitionEverySpace`), so the hat agrees with Needs you and adds no subscriptions.
-- `mobileSpaces/latestThreadReply.ts` in `@tscode/shared` holds the request Overview already made. It runs only while
+- `mobileSpaces/latestThreadReply.ts` in `@tscode/shared` holds the request shared with Start. It runs only while
   a reader is on screen: once per captain, and again when that captain's latest run changes.
 - Escape goes through `shortcuts/dispatcher.ts`, which hears it before the open chat. With a
   listener of its own, Escape stopped the open thread's run instead of leaving the view.

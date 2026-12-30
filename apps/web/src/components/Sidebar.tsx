@@ -294,7 +294,7 @@ import { markThreads } from "./sidebar/bulk/bulkRead";
 import type { BulkGroupActions } from "./sidebar/bulk/BulkGroupItems";
 import { openAsSplit, sectionSplitMenu } from "./sidebar/bulk/openAsSplit";
 import { SPLIT_COPY } from "../splitPanes/copy";
-// custom: the thread menu chooses Home Overview's thread (tkstang/home-inbox)
+// custom: the thread menu chooses a report on Start (tkstang/home-start)
 import { threadOverviewActions } from "./home/HomeOverviewMenu";
 import { projectHideActions, threadHideActions } from "./sidebar/spaces/hideMenuActions";
 import {
@@ -5543,7 +5543,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         const hideActions = threadHideActions({ key: threadKey, title: thread.title });
         // custom: Add to Space (tkstang/space-threads)
         const spaceActions = threadSpaceActions(threadKey, !sidebarHost?.fixedSpace);
-        // custom: Show in Catch up (tkstang/home-inbox)
+        // custom: pick a report on Start (tkstang/home-start)
         const overviewActions = threadOverviewActions({
           environmentId: thread.environmentId,
           threadId: thread.id,

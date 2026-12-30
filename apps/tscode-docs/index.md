@@ -8,7 +8,7 @@
   - [What needs you](docs/consumer/needs-you.md) — Find the threads that wait on you, answer them from the sidebar, and follow what is still working.
   - [Spaces](docs/consumer/spaces.md) — Split the sidebar into Spaces, switch between them, and choose where new threads land.
   - [The thread list](docs/consumer/thread-list.md) — Make the sidebar's thread list calmer, sort and nest it, hide threads, arrange the icons at the bottom, and shorten machine names.
-  - [Home](docs/consumer/home.md) — See one thread's report, everything waiting on you, your pull requests and your automations.
+  - [Home](docs/consumer/home.md) — See captain reports, everything waiting on you, your pull requests and your automations.
   - [Automations](docs/consumer/automations.md) — Find scheduled tasks across machines, change their hours and pause several together.
   - [Split panes](docs/consumer/split-panes.md) — Open up to six threads side by side, arrange and resize them, and get back to one thread.
   - [Acting on many threads](docs/consumer/many-threads.md) — Select several threads or groups, send them all one message, and settle or mark them together.
@@ -67,12 +67,13 @@
     - [Voice mode](docs/maintainer/features/voice.md) — Asking what is waiting, hearing a thread, and answering or starting one by speaking.
     - [Voice mode: how it works inside](docs/maintainer/features/voice-internals.md) — Voice's session, audio, tools, timings, cost and data use, where to improve it, and what a port to another client must keep.
     - [Voice on the phone](docs/maintainer/features/mobile-voice.md) — How live voice runs in the iPhone app, the rules it adds to the desktop's, and what only a real phone can prove.
-    - [Home Inbox](docs/maintainer/features/home-inbox.md) — Home's tabs: a chosen thread's report, threads to act on, pull requests and automations.
+    - [Home Start](docs/maintainer/features/home-start.md) — Where Catch up went and how Start shares the Inbox, captain reports, automations and pull request filters.
+    - [Home Inbox](docs/maintainer/features/home-inbox.md) — Home's tabs and the list of threads to act on.
     - [Home cards](docs/maintainer/features/home-cards.md) — The Inbox one thread at a time: cards that turn by swipe, key or answer, with or without the list.
     - [Home recaps](docs/maintainer/features/home-recaps.md) — Switchboard's short summaries of threads in Home's Inbox, and what a blocked thread needs in words.
     - [Home pull requests](docs/maintainer/features/home-pull-requests.md) — Home's Pull requests page: groups by who has the next step, and one new thread for several pull requests.
     - [Automations in Home](docs/maintainer/features/automations-page.md) — Why Set up shares T3's scheduler, how hours survive a save and what counts as a problem.
-    - [Overview Send](docs/maintainer/features/overview-send.md) — Answering the report on Overview, or messaging any thread it mentions.
+    - [Overview Send](docs/maintainer/features/overview-send.md) — Answering a report on Start, or messaging any thread it mentions.
     - [Home Reader](docs/maintainer/features/home-reader.md) — Waiting sessions from other coding apps in Home's Inbox.
     - [Metas panels](docs/maintainer/features/metas-panels.md) — Read a thread’s Meta, follow related work and browse its files beside the chat.
     - [Home](docs/maintainer/features/home.md) — What Home may list, opening it at startup, and its history.

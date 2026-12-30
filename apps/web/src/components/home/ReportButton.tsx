@@ -1,6 +1,4 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
-// Custom (tkstang/home-inbox): Home's first page shows the latest reply of one thread Thomas
-// picks, his chief-of-staff captain, as the bird's-eye view (Thomas, 2026-12-19, C1/C2).
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 
@@ -8,33 +6,43 @@ import { useQuietThreadShell } from "../../state/entities";
 import ChatMarkdown from "../ChatMarkdown";
 import { Button } from "../ui/button";
 import { useHome } from "./HomePage";
-import { OverviewChangeMenu, useOverviewChoices } from "./HomeOverviewMenu";
+import { Dialog, DialogPopup, DialogTitle, DialogTrigger } from "../ui/dialog";
 import { formatAgo } from "./homePage.logic";
-import { setOverviewThread, useOverviewThread } from "./homePreferences";
-import { replyKey, useLatestThreadReply } from "./latestThreadReply";
+import type { OverviewThread } from "./homePreferences";
+import { useLatestThreadReply } from "./latestThreadReply";
 import { OverviewCaptainBox } from "./OverviewCaptainBox";
 import { OverviewSendSurface } from "./OverviewSendSurface";
 
-export function HomeOverviewPage() {
-  const source = useOverviewThread((state) => state.thread);
+export function ReportButton({
+  thread,
+  title,
+  picked = false,
+}: {
+  thread: OverviewThread;
+  title: string;
+  picked?: boolean;
+}) {
   return (
-    <div className="min-h-0 flex-1 scroll-pb-36 overflow-y-auto scrollbar-gutter-both">
-      <div className="mx-auto flex min-h-full max-w-6xl flex-col gap-3 p-4">
-        {source ? (
-          <OverviewReply
-            key={replyKey(source.environmentId, source.threadId)}
-            environmentId={source.environmentId}
-            threadId={source.threadId}
-          />
-        ) : (
-          <OverviewPicker />
-        )}
-      </div>
-    </div>
+    <Dialog>
+      <DialogTrigger
+        render={<Button size="compact" variant={picked ? "outline" : "ghost"} />}
+        aria-label={`Latest reply from ${title}`}
+      >
+        {picked ? <span className="max-w-48 truncate">{title}</span> : "Latest reply"}
+      </DialogTrigger>
+      <DialogPopup className="max-w-6xl">
+        <div className="flex min-h-0 flex-col gap-3 overflow-y-auto scroll-pb-36 p-4">
+          <DialogTitle>
+            <span className="block truncate pe-10">{title}</span>
+          </DialogTitle>
+          <ReportReply {...thread} />
+        </div>
+      </DialogPopup>
+    </Dialog>
   );
 }
 
-function OverviewReply({
+function ReportReply({
   environmentId,
   threadId,
 }: {
@@ -57,8 +65,7 @@ function OverviewReply({
       <section className="min-w-0" data-custom="home-overview">
         <header className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-b pb-2">
           <p className="mr-auto min-w-0 truncate text-xs text-muted-foreground">
-            From <span className="font-medium text-foreground">{title}</span>
-            {label ? ` · ${label}` : ""}
+            {label ?? "Latest reply"}
             {reply ? (
               <>
                 {" · "}
@@ -70,7 +77,6 @@ function OverviewReply({
             {waiting ? " · Waiting for you" : updating ? " · Updating…" : ""}
             {reply ? " · ⌘-click a choice to answer it" : ""}
           </p>
-          <OverviewChangeMenu environmentLabel={home.environmentLabel} />
           <Button
             variant="outline"
             size="compact"
@@ -121,48 +127,6 @@ function OverviewReply({
       </section>
       {reply ? <OverviewCaptainBox captain={{ ref, title }} report={reply.text} /> : null}
     </>
-  );
-}
-
-/** Overview's empty state: how to choose a thread, and the pinned threads on every Mac. */
-function OverviewPicker() {
-  const home = useHome();
-  const { choices } = useOverviewChoices();
-  return (
-    <section className="flex flex-col gap-2 py-6" data-custom="home-overview-empty">
-      <h2 className="text-sm font-medium">Pick the thread Catch up shows</h2>
-      <p className="text-xs text-muted-foreground">
-        Catch up shows that thread’s latest finished reply. Right-click any thread in the sidebar
-        and choose Show in Catch up{choices.length > 0 ? ", or pick a pinned thread here" : ""}.
-      </p>
-      {choices.length > 0 ? (
-        <ul className="flex flex-col gap-1">
-          {choices.map((choice) => {
-            const label = home.environmentLabel(choice.environmentId);
-            return (
-              <li key={replyKey(choice.environmentId, choice.threadId)}>
-                <Button
-                  variant="ghost"
-                  size="compact"
-                  className="max-w-full justify-start"
-                  onClick={() =>
-                    setOverviewThread({
-                      environmentId: choice.environmentId,
-                      threadId: choice.threadId,
-                    })
-                  }
-                >
-                  <span className="truncate">
-                    {choice.title}
-                    {label ? <span className="text-muted-foreground"> · {label}</span> : null}
-                  </span>
-                </Button>
-              </li>
-            );
-          })}
-        </ul>
-      ) : null}
-    </section>
   );
 }
 

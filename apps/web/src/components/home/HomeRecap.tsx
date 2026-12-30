@@ -135,7 +135,7 @@ function Suggestion({ decision: { suggestion } }: { readonly decision: RecapDeci
 
 /** Puts a suggested reply in the box and never sends it. What Thomas typed goes only if he says so. */
 export function RecapSteps(props: {
-  readonly row: ThreadInboxRow;
+  readonly row: Pick<ThreadInboxRow, "id">;
   readonly steps: ReadonlyArray<string>;
   readonly onPlaced: () => void;
 }) {

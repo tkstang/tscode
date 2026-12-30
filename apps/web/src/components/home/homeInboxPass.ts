@@ -2,7 +2,13 @@
 // thread or another Home page and coming back finds it as it was.
 import { create } from "zustand";
 
-import type { InboxRow, LiveInbox, SideId, WorkGroup } from "./homeInbox.logic";
+import {
+  needsAnswer,
+  type InboxRow,
+  type LiveInbox,
+  type SideId,
+  type WorkGroup,
+} from "./homeInbox.logic";
 import * as Pass from "./homeInboxPass.logic";
 
 const DONE_UNFOLDED_KEY = "tkstang:home:done-unfolded";
@@ -148,3 +154,28 @@ export const toggleInboxDone = () =>
 
 export const toggleInboxOld = () =>
   change((pass) => ({ ...pass, showOld: !pass.showOld, touched: true }));
+
+// Start can open the Inbox before its first visit. Wait for its live rows and filters to mount.
+let requestedCards: (Pick<Pass.InboxFilter, "kind"> & { readonly key?: string }) | null = null;
+
+export function requestInboxCards(kind: Pass.InboxFilter["kind"], key?: string) {
+  requestedCards = { kind, ...(key ? { key } : {}) };
+}
+
+export function openRequestedCards() {
+  if (!requestedCards) return;
+  const { kind, key } = requestedCards;
+  requestedCards = null;
+  admitInboxArrivals();
+  filterInbox({ query: "", kind });
+  change((pass, now) => {
+    const matches = matching(pass, now);
+    const rows = Pass.viewPass(pass, now.live).rows;
+    const open = rows.filter(
+      ({ row, outcome }) => outcome === null && matches(row) && needsAnswer(row),
+    );
+    const first = open.find(({ row }) => row.key === key) ?? open[0];
+    return { ...pass, ended: null, selected: first?.row.id ?? null };
+  });
+  showInboxCards(true);
+}

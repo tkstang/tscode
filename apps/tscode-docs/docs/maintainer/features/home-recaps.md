@@ -50,7 +50,7 @@ A row gets at most one line of text, on up to two lines, from one source.
 - A recap shows only for the request or run its row stands for: by request ID when both sides know it, otherwise by T3's
   own time. While Switchboard doesn't answer, the last ones stay, dimmed, with their time.
 
-Catch up has none. Its report is already a summary, by the captain itself.
+Start leaves the captain’s own summary intact.
 
 ## One kind of need, and the order
 

@@ -27,6 +27,7 @@ import { HomeInboxEnd } from "./HomeInboxEnd";
 import { HomeInboxList } from "./HomeInboxList";
 import {
   enterInbox,
+  openRequestedCards,
   filterInbox,
   finishInboxRow,
   showInboxCards,
@@ -149,7 +150,10 @@ export function HomeInboxPage() {
     });
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mounting the page is what makes a visit; it folds what was finished before
-  useLayoutEffect(() => enterInbox(), []);
+  useLayoutEffect(() => {
+    enterInbox();
+    openRequestedCards();
+  }, []);
 
   const connected = home.liveEnvironmentIds.join(" ");
   const releaseKeeps = useEffectEvent(() =>

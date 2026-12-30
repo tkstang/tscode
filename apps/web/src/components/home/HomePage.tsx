@@ -7,8 +7,7 @@ import { createContext, type ReactNode, useContext, useEffect, useState } from "
 
 import { isElectron } from "../../env";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
-import { useThreadsWithReplyAsks } from "../../replyAsks/replyAsksStore";
-import { useProjects, useVisibleThreadShells } from "../../state/entities";
+import { useProjects } from "../../state/entities";
 import { environmentAtomList, environmentIdsKey } from "../../state/environmentAtomList";
 import { useEnvironments } from "../../state/environments";
 import { formatEnvironmentQueryError } from "../../state/query";
@@ -106,7 +105,7 @@ export const THREAD_COVERAGE_NOTES: CoverageNotes = {
 };
 
 // The Scheduled tasks settings page's own summaries.
-const TASK_COVERAGE_NOTES: CoverageNotes = {
+export const TASK_COVERAGE_NOTES: CoverageNotes = {
   loading: (environments) => msg`Loading scheduled tasks on ${{ environments }}`,
   stale: (environments) => msg`Not connected: ${{ environments }}`,
   unavailable: (environments) => msg`Could not load scheduled tasks: ${{ environments }}`,
@@ -119,12 +118,9 @@ function useHomeData() {
   const now = useMinuteClock();
   const nowMs = Date.parse(now);
   // Home lists what the sidebar's Filters list, across every Space (Thomas, 2026-12-14).
-  // The keys come from quiet shells, as in the sidebar; the panels read live ones.
-  const { filteredKeys: sidebarFilteredKeys } = useHomeThreadFilter();
-  const threads = listedBySidebarFilters(
-    useThreadsWithReplyAsks(useVisibleThreadShells()),
-    sidebarFilteredKeys,
-  );
+  // custom: keep Home still through streaming ticks (tkstang/home-start)
+  const { filteredKeys, threads: shells } = useHomeThreadFilter();
+  const threads = listedBySidebarFilters(shells, filteredKeys);
   const projects = useProjects();
   const { environments } = useEnvironments();
 
@@ -197,6 +193,7 @@ function useHomeData() {
   return {
     now,
     nowMs,
+    filteredKeys,
     threads,
     // custom: the Inbox lists a machine's work once it first answers (tkstang/inbox-list)
     liveEnvironmentIds: enabledIds.filter((_, index) => shellStatuses[index] === "live"),
@@ -298,7 +295,7 @@ export function HomePage() {
         >
           {/* custom: English only, like the page itself */}
           {/* oxlint-disable-next-line t3code/no-untranslated-copy -- English-only fork */}
-          <HomeTab to="/home" exact label="Catch up" />
+          <HomeTab to="/home" exact label="Start" />
           <HomeTab
             to="/home/inbox"
             count={needsCount}

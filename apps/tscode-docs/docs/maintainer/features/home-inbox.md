@@ -1,12 +1,12 @@
 ---
 title: "Home Inbox"
-description: "Home's tabs: a chosen thread's report, threads to act on, pull requests and automations."
+description: "Home's tabs and the list of threads to act on."
 ---
 
 # Home Inbox
 
 Code is marked `tkstang/home-inbox`. It turns Home (see [home.md](home.md)) into several pages. The first,
-Overview, shows one picked thread's latest reply. The Inbox is a list to work through beside a reader you can act from.
+[Start](home-start.md), includes the chosen report. The Inbox is a list to work through beside a reader you can act from.
 Decisions live in the `tscode` Meta; read them with `metas orient tscode --part decisions`.
 
 **Why.** On 2026-12-19 (UTC) Thomas picked the list with a preview because it is what the Switchboard
@@ -20,19 +20,19 @@ last message is a bird's-eye view, and it should be the first thing they see whe
 
 ## Behavior
 
-| Behavior                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Decision                                                                 |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Home has tabs in its header: **Catch up** (`/home`; Overview until December 25, and still in the code and on these pages), **Inbox** (`/home/inbox`), **Pull requests** (`/home/pull-requests`) and **Automations** (`/home/automations`), each its own URL so Back works. The last three show a count when something needs attention: the Inbox's waiting and stopped rows, pull requests that [need you](home-pull-requests.md), active automations with a problem. | dec_mv3sqvpkwkof, dec_kya3uj5brwbg, dec_bqdvve2mvwji in `t3-home-design` |
-| `[` and `]` step between the pages. Open on start and the shortcut hints are in Home's options button, which replaced the ⋯ menu ([home-reader.md](home-reader.md)).                                                                                                                                                                                                                                                                                            | agent call                                                               |
-| The panels became pages, not removed: Pull requests is the old Open pull requests panel, [Automations](automations-page.md) keeps the old scheduled-task runs panel under Runs.                                                                                                                                                                                                                                                                                                                         | dec_zmqcms3or2n3                                                         |
-| Home's Pull requests page stays beside T3's own: it lists only the pull requests your threads link, [in groups](home-pull-requests.md), most urgent first. It has [a filter](home-pull-requests.md#filter) but no sorting. Thomas's complaint was that T3's page listed upstream's pull requests, so that page now lists the fork's (a setting on the project's checkout, not code here).                                                                       | dec_77u3uyfq2a73, dec_tuggnelfpd2p                                       |
-| **Overview** shows the latest reply of one thread Thomas picks, their chief-of-staff captain. The choice is per device. The scheduled briefing left Home, one-line strip included (dec_bg6stipzkji4), since the captain covers it; its schedules are left alone. Answering the report from Overview is [overview-send.md](overview-send.md).                                                                                                                    | dec_kya3uj5brwbg                                                         |
-| Any thread's right-click menu offers **Show in Catch up** (**Remove from Catch up** on the chosen one). Overview's **Change** menu and empty page list pinned threads on every Mac, whatever the sidebar's Filters hide. The first picker sat in the ⋯ menu and listed only what the Filters let through; Thomas couldn't find it, and their captain wasn't in it.                                                                                              | dec_f6kcf7yvjlqy                                                         |
-| Overview shows the last assistant reply of the latest **completed** run, so a mid-run note or a failed or interrupted run never replaces the report; "Updating…" shows while a run works and "Waiting for you" while it waits on an answer. It reads a bounded window of the thread without subscribing or marking it read, and keeps the last reply in memory if a long run pushes it out of that window.                                                      | agent call                                                               |
-| When a stop hook makes the agent go on after its report, Overview shows the report and what came after. A message sent mid-run starts over, as a new run would. T3 marks the earlier message `final_answer` on its turn item, so the request asks for those too. Before, one added line replaced the captain's whole report. Captains share the reply.                                                                                                          | Thomas, 2026-12-23 (bug report); agent call                              |
-| The rows follow the sidebar's Filters, in every Space. A thread waiting on you always lists.                                                                                                                                                                                                                                                                                                                                                                    | dec_qu453jktf3jz, dec_qaklr4zcd3ht                                       |
-| Overview, Pull requests and Automations → Runs are up to 72rem wide, and a long reply in the preview uses all the height there is before it scrolls. Narrow and cut-off text on a large window bothered Thomas.                                                                                                                                                                                                                                                        | Thomas, 2026-12-22                                                       |
-| Status colors are the sidebar's: a question or Blocked is indigo, an approval or usage limit amber, a guest request in the guest color, a failure red, an unread result green, running work blue and work that waits gray. The Inbox tab's count is indigo once anything asks a question, amber otherwise, as on the Captains hat. Rows and the bar use the sidebar's marks, not dots. The question card, which the sidebar shares, is indigo too.              | dec_wmrp3fb5rna7, dec_xqezbnh3wijx                                       |
+| Behavior                                                                                                                                                                                                                                                                                                                                                                                                                                           | Decision                                                                                               |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Home has tabs in its header: **Start** (`/home`), **Inbox** (`/home/inbox`), **Pull requests** (`/home/pull-requests`) and **Automations** (`/home/automations`), each its own URL so Back works. The last three show a count when something needs attention: the Inbox's waiting and stopped rows, pull requests that [need you](home-pull-requests.md), active automations with a problem.                                                       | dec_zare34ttpmbv in `tscode`, dec_mv3sqvpkwkof, dec_kya3uj5brwbg, dec_bqdvve2mvwji in `t3-home-design` |
+| `[` and `]` step between the pages. Open on start and the shortcut hints are in Home's options button, which replaced the ⋯ menu ([home-reader.md](home-reader.md)).                                                                                                                                                                                                                                                                               | agent call                                                                                             |
+| The panels became pages, not removed: Pull requests is the old Open pull requests panel, [Automations](automations-page.md) keeps the old scheduled-task runs panel under Runs.                                                                                                                                                                                                                                                                    | dec_zmqcms3or2n3                                                                                       |
+| Home's Pull requests page stays beside T3's own: it lists only the pull requests your threads link, [in groups](home-pull-requests.md), most urgent first. It has [a filter](home-pull-requests.md#filter) but no sorting. Thomas's complaint was that T3's page listed upstream's pull requests, so that page now lists the fork's (a setting on the project's checkout, not code here).                                                          | dec_77u3uyfq2a73, dec_tuggnelfpd2p                                                                     |
+| **Start** keeps a shortcut to one chosen thread’s latest reply. The choice is per device. The scheduled briefing left Home, one-line strip included (dec_bg6stipzkji4), since the captain covers it; its schedules are left alone. Answering the report from Start is [overview-send.md](overview-send.md).                                                                                                                                        | dec_kya3uj5brwbg                                                                                       |
+| Any thread's right-click menu offers **Show report on Start** (**Remove report from Start** on the chosen one). Start’s **Pick report** or **Change report** menu lists pinned threads on every Mac, whatever the sidebar's Filters hide. The old picker was hard to find in the ⋯ menu and omitted pinned threads hidden by filters.                                                                                                              | dec_f6kcf7yvjlqy                                                                                       |
+| The report shows the last assistant reply of the latest **completed** run, so a mid-run note or a failed or interrupted run never replaces the report; "Updating…" shows while a run works and "Waiting for you" while it waits on an answer. It reads a bounded window of the thread without subscribing or marking it read, and keeps the last reply in memory if a long run pushes it out of that window.                                       | agent call                                                                                             |
+| When a stop hook makes the agent continue, Start shows the original report and what came after. A message sent mid-run starts over, as a new run would. T3 marks the earlier message `final_answer` on its turn item, so the request asks for those too. Before, one added line replaced the captain's whole report. Captains share the reply.                                                                                                     | Thomas, 2026-12-23 (bug report); agent call                                                            |
+| The rows follow the sidebar's Filters, in every Space. A thread waiting on you always lists.                                                                                                                                                                                                                                                                                                                                                       | dec_qu453jktf3jz, dec_qaklr4zcd3ht                                                                     |
+| The report, Pull requests and Automations → Runs are up to 72rem wide, and a long reply in the preview uses all the height there is before it scrolls. That keeps long replies readable on large screens.                                                                                                                                                                                                                                          | Thomas, 2026-12-22                                                                                     |
+| Status colors are the sidebar's: a question or Blocked is indigo, an approval or usage limit amber, a guest request in the guest color, a failure red, an unread result green, running work blue and work that waits gray. The Inbox tab's count is indigo once anything asks a question, amber otherwise, as on the Captains hat. Rows and the bar use the sidebar's marks, not dots. The question card, which the sidebar shares, is indigo too. | dec_wmrp3fb5rna7, dec_xqezbnh3wijx                                                                     |
 
 ## The Inbox: a list to work through
 
@@ -115,23 +115,10 @@ panel, the half of the height and the split of the keys; the rest are agent call
   closes that. Everywhere else the keys are the Inbox's. **A** goes to the first answer, R still to the reply box.
 - A thread still at work shows the last thing its agent wrote, since the question can come before a reply.
 
-## Overview and captains
-
-A captain is a thread that coordinates other threads. Overview and the hat in the sidebar's footer
-([captains-list.md](captains-list.md)) both show captains' latest finished replies, from the same
-request, but pick them differently:
-
-- **Overview** shows one thread, picked by hand on each device. Thomas chose picking over matching the
-  title (2026-12-19), so any thread works, with or without `[Capt]` in its title.
-- **The hat** lists [captains](captains-list.md) named by Switchboard or their titles, from every Space and machine. Picking
-  a thread for Overview doesn't add it there, and renaming a captain doesn't change Overview.
-
-Use Overview to read one report in full and answer it, and the hat to see which captain needs you.
-
 ## How it works
 
 `HomePage.tsx` is the `/home` layout: it computes Home's data once (`useHomeData`), shares it
-through `useHome()`, and renders the tabs and an `<Outlet />`. `HomeOverview.tsx` is the index page, its request is in `latestThreadReply.ts` (shared with [Captains](captains-list.md)), and `HomeOverviewMenu.tsx` its Change menu and the sidebar thread menu's item. `HomeInbox.tsx` is
+through `useHome()`, and renders the tabs and an `<Outlet />`. `HomeStart.tsx` is the index page, the report request is in `latestThreadReply.ts` (shared with [Captains](captains-list.md)), and `HomeOverviewMenu.tsx` the report picker and the sidebar thread menu's item. `HomeInbox.tsx` is
 the `/home/inbox` page. `homeInbox.logic.ts` derives what could be listed now, `homeInboxPass.logic.ts` holds the
 list against it, and `homeInboxPass.ts` keeps that pass for the window, so it ends on reload. A pass also ends when
 its last row is finished and new work is taken in. `HomeInboxPreview.tsx` subscribes only the selected thread, and
@@ -149,23 +136,23 @@ with the sidebar ([sidebar-answer.md](sidebar-answer.md)).
   T3 only compacted it since, so T3 may refuse; the thread then lists again.
 - "Kept by hand" and "Not blocked on me" are remembered per device.
 - A request without an ID of its own, such as a subagent's, a secret card or a guest's message, opens the thread.
-- Overview's Change menu lists pinned threads only (plus the current choice); any other thread is chosen from its right-click menu.
+- Start's report menu lists pinned threads only (plus the current choice); any other thread is chosen from its right-click menu.
 
 ## Key files
 
-- `apps/web/src/components/home/HomePage.tsx`, `HomeOverview.tsx`, `HomeOverviewMenu.tsx`,
-  `latestThreadReply.ts`, `homePreferences.ts` (the Overview choice),
+- `apps/web/src/components/home/HomePage.tsx`, `HomeStart.tsx`, `HomeOverviewMenu.tsx`,
+  `latestThreadReply.ts`, `homePreferences.ts` (the chosen report),
   `RequestCards.tsx`, `useBoundRequest.ts`, `homeKeys.ts`; `latestReply` in `homePage.logic.ts`.
 - The Inbox, beside them: `homeInbox.logic.ts`, `homeInboxPass.logic.ts` and `homeInboxPass.ts` (the list),
   `HomeInbox.tsx`, `HomeInboxBar.tsx`, `HomeInboxList.tsx`, `HomeInboxPreview.tsx`, `HomeInboxActions.tsx`,
   `HomeInboxEmpty.tsx` and `homeInboxStatus.tsx` (the page), `homeKept.ts` (Keep), `homeReplyDraft.ts` and
   `HomeReplyBox.tsx` (replies). Tests: `homeInbox.logic.test.ts`, `homeInboxPass.logic.test.ts`,
   `homeReplyDraft.test.ts` and `HomeInbox.browser.test.tsx`.
-- `apps/web/src/components/Sidebar.tsx`: the thread menu's Show in Catch up item (`threadOverviewActions`).
-- Routes: `_chat.home.tsx` (layout), `_chat.home.index.tsx` (Overview), `_chat.home.inbox.tsx`,
+- `apps/web/src/components/Sidebar.tsx`: the thread menu's Show report on Start item (`threadOverviewActions`).
+- Routes: `_chat.home.tsx` (layout), `_chat.home.index.tsx` (Start), `_chat.home.inbox.tsx`,
   `_chat.home.pull-requests.tsx`, `_chat.home.automations.tsx`. Regenerate `routeTree.gen.ts` rather than hand-merge.
 
-Storage: the Overview thread is `localStorage["tkstang:home:overview-thread"]`
+Storage: the chosen report is `localStorage["tkstang:home:overview-thread"]`
 (`{environmentId, threadId}`), finished rows left unfolded `localStorage["tkstang:home:done-unfolded"]` (`"true"` or
 absent), and threads kept by hand `localStorage["tkstang:home:kept"]` (thread key to `{off}`, true when Keep turned
 automatic settling off), all per device.

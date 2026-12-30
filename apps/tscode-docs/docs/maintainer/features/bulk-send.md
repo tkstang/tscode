@@ -105,7 +105,7 @@ restart. Resume message marks interrupted sends unconfirmed. Never replay them o
 - `bulkSendStore.ts` runs the send outside React. Its `sending` flag is set in the same tick as the
   send starts, which is what stops a second Enter. Within a draft, each thread keeps its delivery
   history by message text so a partial rewrite can't erase an earlier delivery.
-- It sends one attempt with `resendAfterSocketLoss: false`, unlike Overview. A lost connection is
+- It sends one attempt with `resendAfterSocketLoss: false`, unlike the Home report. A lost connection is
   then "unknown" at once. With resends, a second drop could report a delivered message as failed,
   and Retry would send it twice. It also skips `startComposerTurn`, which subscribes to each
   thread's full detail.

@@ -185,7 +185,7 @@ function versionOf(thread: InboxThread, reason: InboxReason, requestId: string |
 }
 
 /** By how long the most urgent need takes, then whether anything waits on it. No time goes last. */
-const quickness = (need: ThreadNeed | undefined): number =>
+export const quickness = (need: ThreadNeed | undefined): number =>
   1 +
   2 * (need?.time == null ? NEED_TIMES.length : NEED_TIMES.indexOf(need.time)) +
   Number(need?.noRush === true);
@@ -436,6 +436,9 @@ export function matchesInboxFilter(
   const haystack = `${row.title} ${project ?? ""}`.toLowerCase();
   return words.every((word) => haystack.includes(word));
 }
+
+export const needsAnswer = (row: InboxRow): boolean =>
+  row.group === "needs" || (row.kind === "app" && row.reader.needsYou);
 
 /** Whether a blocked thread needs this kind of thing, among others or not. */
 export const needsKind = (row: InboxRow, kind: NeedKind): boolean =>

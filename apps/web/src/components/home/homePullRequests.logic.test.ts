@@ -8,6 +8,7 @@ import {
   groupPullRequestRows,
   type LaunchedThread,
   placesOf,
+  readyToMerge,
   stillLaunched,
   toggleSelected,
 } from "./homePullRequests.logic";
@@ -110,6 +111,17 @@ describe("groups", () => {
       progress: [12, 5, 8, 9, 10],
       unknown: [11],
     });
+  });
+
+  it("shows only current merge candidates on Start even with held rows and hidden work", () => {
+    const passing = { checksState: "passing" };
+    const failing = { checksState: "failing" };
+    const before = rowsOf([thread("a", [link(1, passing), link(2, failing)])]);
+    const held = placesOf(groupPullRequestRows(before, null));
+    const after = rowsOf([thread("a", [link(1, failing), link(2, passing), link(3, passing)])], {
+      unlisted: [thread("hidden", [link(3, passing)], "working")],
+    });
+    expect(readyToMerge(groupPullRequestRows(after, held)).map((item) => item.number)).toEqual([2]);
   });
 
   it("counts a run that goes on beside a guest's message", () => {

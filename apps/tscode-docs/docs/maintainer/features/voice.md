@@ -32,7 +32,7 @@ too, from their live tests. The rest carries over from Switchboard or is an agen
   nothing while a terminal or preview has the focus, a dialog is open, or T3 binds them to something.
 - **About one thread:** the waveform beside the composer's mic (V7). The panel says "About <title>".
 - **End:** the End button, the same waveform, ⌘⇧Space or Esc. While a session
-  runs, voice takes Esc before T3's own "stop the run"; an open dialog, menu or list, or Overview's
+  runs, voice takes Esc before T3's own "stop the run"; an open dialog, menu or list, or a Home report's
   answer box, keeps it (dec_f5p464jrlz4w).
 - **Voice speaks first** (Thomas, 2026-12-27): one short sentence as it connects, so he knows it is there. It uses no
   tools, and if he speaks before it starts he is answered instead.

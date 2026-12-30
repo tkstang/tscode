@@ -113,7 +113,7 @@ After a start, the focus goes to the first started row, or the nearest one left.
 **Keys:** J and K move, X selects, Shift+X selects a range, C goes to the message. Escape closes the skill list,
 then leaves the box, then clears the selection. In the message, Enter starts and Shift+Enter adds a line.
 
-Left out, since none was decided: merging from a row, and `$` skills in Overview's box.
+Left out, since none was decided: merging from a row, and `$` skills in the report box on Start.
 
 ## How it works
 

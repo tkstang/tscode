@@ -1,6 +1,6 @@
 ---
 title: "Home"
-description: "See one thread's report, everything waiting on you, your pull requests and your automations."
+description: "See captain reports, everything waiting on you, your pull requests and your automations."
 ---
 
 # Home
@@ -9,19 +9,23 @@ Home shows what needs you across every connected machine. Opening it never start
 
 ## Open Home
 
-Click the house icon at the bottom of the sidebar, or press ⌘⇧0. Home has four pages: **Catch up**, **Inbox**, **Pull requests** and **Automations**. Press `[` or `]` to step through them. A number on a tab counts what needs attention there.
+Click the house icon at the bottom of the sidebar, or press ⌘⇧0. The four tabs open **Start**, **Inbox**, **Pull requests** and **Automations**. Press `[` or `]` to step through them. A number on a tab counts what needs attention there.
 
-## Choose the thread Catch up shows
+## Start
 
-Catch up shows the latest finished reply of one thread you pick. It suits a thread that reports on others, such as a [captain](captains.md).
+**Needs you** lists threads by how long an answer will take. Choose a kind to narrow the list, then **Go through them** to open those [Inbox cards](#go-through-it-as-cards). Click a row to start with that thread. The question itself appears on the card.
 
-Right-click any thread in the sidebar and choose **Show in Catch up**. To switch later, use **Change** on that page, which lists your pinned threads.
+**Captains** shows how many threads need you, what each first mate reported and when. Click a name to open its thread or use the box to message that captain directly. Click the heading to see the [crews](captains.md).
 
-## Answer a report from Catch up
+**Now and next** shows how long work has been running, the next automations and anything that stopped or couldn't start. **Ready to merge** shows pull requests waiting only for you. It shares the filter on **Pull requests**. A thread still working on one keeps it off Start.
 
-- **Pick a choice.** ⌘-click a list item that starts with a bold choice, such as **A (recommended):**, or a bold question number, such as **D3**. A small box opens with the answer started. Press ⏎ to send it. The box says who gets it: the thread linked in that item, or in the item it is indented under, or else the thread on Catch up. Check the name before you press ⏎.
+## Read and answer a report
+
+Click **Latest reply** on a captain to read its most recent finished reply. If you chose a thread in Catch up, click its name beside **Change report**. To choose another, pick a pinned thread there or right-click any thread in the sidebar and choose **Show report on Start**. Choose **None** to clear it.
+
+- **Pick a choice.** ⌘-click a list item that starts with a bold choice, such as **A (recommended):**, or a bold question number, such as **D3**. A small box opens with the answer started. Press ⏎ to send it. The box says who gets it: the thread linked in that item, or in the item it is indented under, or else the thread that wrote the report. Check the name before you press ⏎.
 - **Reply to a passage.** Select text, then choose **Send as answer**, **Cite** to quote it with your own question, or **Ask in side chat** to open that thread with the quote ready.
-- **Write a message.** Use the box at the bottom. It goes to the Catch up thread unless you pick another from its menu, which lists every thread the report links to.
+- **Write a message.** Use the box at the bottom. It goes to the thread that wrote the report unless you pick another from its menu, which lists every thread the report links to.
 
 While a reply is sending, its text, quote and recipient stay fixed. If the send fails, you can
 edit the reply and try again. A sent choice shows a ✓ until the report changes.
@@ -95,6 +99,6 @@ Tick **Open on start** in Home's options button, or turn on **Open Home when T3 
 - Home covers every Space. Thread lists follow the sidebar's filters. Automations shows schedules even when their threads are hidden. A hidden thread still lists when it needs you.
 - If a send can't be confirmed, ⏎ won't repeat it. Check the thread, then use **Send again**.
 - A note at the top of a list names any machine Home couldn't reach, so an empty list there may not mean all clear.
-- The Catch up thread, Open on start and the Home keys are saved per device.
+- The chosen report, Open on start and the Home keys are saved per device.
 
-How it works: [Home Inbox](../maintainer/features/home-inbox.md) and [Home pull requests](../maintainer/features/home-pull-requests.md)
+For more detail, see [Home Start](../maintainer/features/home-start.md), [Home Inbox](../maintainer/features/home-inbox.md) and [Home pull requests](../maintainer/features/home-pull-requests.md)

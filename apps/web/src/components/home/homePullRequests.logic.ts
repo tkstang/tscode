@@ -173,6 +173,14 @@ export interface PullRequestGroupRows {
   readonly rows: ReadonlyArray<PullRequestRow>;
 }
 
+// A held selection can keep a failing pull request in its old group.
+export function readyToMerge(groups: readonly PullRequestGroupRows[]) {
+  return groups
+    .flatMap((group) => group.rows)
+    .filter((row) => !row.working && pullRequestGroupOf(row) === "merge")
+    .map((row) => row.item);
+}
+
 /** The groups that have rows, in page order. Held rows keep their place while some are selected. */
 export function groupPullRequestRows(
   rows: ReadonlyArray<PullRequestRow>,

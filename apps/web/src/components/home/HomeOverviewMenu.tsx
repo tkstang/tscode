@@ -32,8 +32,8 @@ export function threadOverviewActions(thread: {
     thread.threadId,
   );
   const item: ContextMenuItem<OverviewMenuId> = shown
-    ? { id: "remove-from-overview", label: "Remove from Catch up" }
-    : { id: "show-on-overview", label: "Show in Catch up" };
+    ? { id: "remove-from-overview", label: "Remove report from Start" }
+    : { id: "show-on-overview", label: "Show report on Start" };
   return {
     item,
     handle(id: string | null): id is OverviewMenuId {
@@ -89,7 +89,7 @@ export function OverviewChangeMenu(props: {
       <MenuTrigger
         render={
           <Button variant="outline" size="compact">
-            Change
+            {current ? "Change report" : "Pick report"}
             <ChevronDownIcon />
           </Button>
         }

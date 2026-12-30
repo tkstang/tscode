@@ -82,7 +82,7 @@ them to, so for those this is a safety net.
 - An explicit "Needs you: nothing" wins over any optional follow-up the reply offers.
 - Only the run's last message counts, even when a stop hook made the agent add to its report. Thomas's hook
   asks an agent that wrote an ask in prose to raise a card or say none is needed, so what follows is the
-  verdict (agent call, 2026-12-23). Overview keeps the whole report ([home-inbox.md](home-inbox.md)).
+  verdict (agent call, 2026-12-23). Start keeps the whole report ([home-inbox.md](home-inbox.md)).
 
 ## What a blocked thread needs
 
@@ -129,7 +129,7 @@ shows them too, with buttons for one kind ([home-recaps.md](home-recaps.md)).
 ## How it works
 
 Thread shells carry no message text (`latestVisibleMessage` is always null), so `replyAsksReader.ts` reads
-`getThreadProjection` with `runs`, `messages`, `plans` and `runtimeRequests`, the bounded read Home's Overview uses: no chat
+`getThreadProjection` with `runs`, `messages`, `plans` and `runtimeRequests`, the bounded read Home's report uses: no chat
 subscription and no visit mark. Each window reads once per finished run, three at a time, and the first
 answer is kept in `localStorage["tkstang:reply-asks:v3"]` (the newest 1,000 threads). A read that fails or
 finds no reply is tried three times, 30 seconds apart, and again after a reconnect.

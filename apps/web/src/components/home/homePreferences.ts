@@ -94,7 +94,7 @@ function readOverviewThread(): OverviewThread | null {
   return null;
 }
 
-/** The thread whose latest reply Overview shows, chosen per device (Thomas, C2). */
+/** The optional report shortcut on Start, kept across the change from Overview. */
 export const useOverviewThread = create<{ readonly thread: OverviewThread | null }>(() => ({
   thread: readOverviewThread(),
 }));
