@@ -26,6 +26,7 @@ export type SettingsPath =
   | "/settings/voice"
   | "/settings/spaces"
   | "/settings/sidebar"
+  | "/settings/captains" // custom: captain settings (tkstang/captains-settings)
   // custom: Home (tkstang/home-reader)
   | "/settings/home"
   // custom: Metas (tkstang/metas-panels)
@@ -117,6 +118,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string | Msg
   "/settings/general": msg("General"),
   "/settings/spaces": msg("Spaces"),
   "/settings/sidebar": msg("Sidebar"),
+  "/settings/captains": msg("Captains"), // custom: captain settings (tkstang/captains-settings)
   "/settings/home": msg("Home"),
   "/settings/metas": msg("Metas"),
   "/settings/voice-mode": msg("Voice mode"),
@@ -180,6 +182,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
     paths: [
       "/settings/spaces",
       "/settings/sidebar",
+      "/settings/captains", // custom: captain settings (tkstang/captains-settings)
       "/settings/home",
       "/settings/metas",
       "/settings/voice-mode",
@@ -412,12 +415,17 @@ const SETTINGS_SEARCH_ITEMS = [
       TS_CODE_LABEL,
     ],
   },
-  // custom: the captain grid's settings (tkstang/captains-section)
+  // custom: keep the old anchor for links from Sidebar (tkstang/captains-settings)
   {
     id: "sidebar-captains",
     title: msg("Captains"),
-    to: "/settings/sidebar",
-    searchTerms: [msg("names under captains tiles hide mates crew"), TS_CODE_LABEL],
+    to: "/settings/captains",
+    searchTerms: [
+      msg("names under captains tiles sidebar crew first mate icon picture Switchboard"),
+      "Hide captains’ mates",
+      "Hide captains' mates",
+      TS_CODE_LABEL,
+    ],
   },
   {
     id: "sidebar-calm",
@@ -2029,6 +2037,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/appearance": null,
   "/settings/spaces": null,
   "/settings/sidebar": null,
+  "/settings/captains": null, // custom: captain settings (tkstang/captains-settings)
   "/settings/home": null,
   "/settings/metas": null,
   "/settings/voice-mode": null,
@@ -2063,6 +2072,7 @@ const SPLIT_SETTINGS_PATHS: ReadonlySet<string> = new Set([
   "/settings/appearance",
   "/settings/source-control",
   "/settings/connections",
+  "/settings/sidebar", // custom: redirect #sidebar-captains (tkstang/captains-settings)
   ...RENAMED_SETTINGS_PATHS.keys(),
 ]);
 // Section anchors that moved but are not search results themselves.

@@ -1,7 +1,19 @@
 import "~/index.css";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { refreshArchivedThreadsForEnvironment } from "~/lib/archivedThreadsState";
+import { readThreadShells } from "~/state/entities";
+import { environmentShell } from "~/state/shell";
 import { serverEnvironment } from "~/state/server";
-import { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
+import { environmentCatalog } from "~/connection/catalog";
+import {
+  BearerConnectionCredential,
+  BearerConnectionProfile,
+  BearerConnectionRegistration,
+  BearerConnectionTarget,
+} from "@t3tools/client-runtime/connection";
+import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
+import { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import { ScheduledTaskError } from "@t3tools/contracts/scheduledTask";
 import * as DateTime from "effect/DateTime";
@@ -99,7 +111,11 @@ function standIn(teams: readonly object[], questions: readonly object[] = []) {
       server.posts.push(body);
       if (server.refuses) return Response.json({ code: "captains-store-failed" }, { status: 500 });
       if ("isCaptain" in body) {
-        server.teams = body.isCaptain ? [team("capt", [])] : [];
+        server.teams = server.teams.filter(
+          (entry) => !("captain" in entry) || entry.captain !== body.captain,
+        );
+        if (body.isCaptain)
+          server.teams = [...server.teams, team("capt", [], { captain: body.captain })];
       } else if ("rest" in body) {
         if (body.captain === wire("next")) return Response.json({}, { status: 400 });
         server.teams = [team("capt", [], { rest: body.rest }), team("next", [])];
@@ -582,4 +598,142 @@ it("keeps another device’s later icon when the earlier change is undone", asyn
   mergeStoredIcons({ version: 1, entries: { [key]: later } });
   await page.getByRole("button", { name: "Undo" }).first().click();
   expect(useThreadIcons.getState().document.entries[key]).toEqual(later);
+});
+
+it("opens the old Sidebar link and demotes the right captain from Settings, with Undo", async () => {
+  using _environment = installFakeEnvironment([
+    { ...captain, title: "Harbor" },
+    threadWithHistory("mine", 1),
+  ]);
+  const other = EnvironmentId.make("other");
+  const remote = `t3code/${other}/capt`;
+  await using server = standIn([
+    team("capt", []),
+    team("capt", ["mine"], { captain: remote, firstMate: wire("mine"), rest: true }),
+  ]);
+  await page.viewport(1280, 900);
+  await using cleanup = new AsyncDisposableStack();
+  cleanup.defer(async () => {
+    await runAtomCommand(appAtomRegistry, environmentCatalog.remove, other);
+  });
+  await using app = await openApp("/settings/sidebar#sidebar-captains");
+  const target = { environmentId: other, label: "North Pier", connectionId: "bearer:other" };
+  await runAtomCommand(
+    appAtomRegistry,
+    environmentCatalog.register,
+    new BearerConnectionRegistration({
+      target: new BearerConnectionTarget(target),
+      profile: new BearerConnectionProfile({
+        ...target,
+        httpBaseUrl: "http://other.test",
+        wsBaseUrl: "ws://other.test",
+      }),
+      credential: new BearerConnectionCredential({ token: "made-up" }),
+    }),
+  );
+  const actions = page.getByRole("button", { name: "Actions for Harbor" });
+  await expect.element(actions.nth(1)).toBeVisible();
+  expect(app.router.state.location.pathname).toBe("/settings/captains");
+  const pier = page.getByRole("listitem").filter({ hasText: "North Pier" });
+  const menu = actions.first();
+  await expect.element(menu).toHaveAccessibleDescription("North Pier");
+  await expect
+    .element(pier.getByRole("link", { name: "Harbor" }))
+    .toHaveAccessibleDescription("North Pier");
+  await expect
+    .element(pier.getByRole("button", { name: "Change icon for Harbor" }))
+    .toHaveAccessibleDescription("North Pier");
+  await menu.click();
+  await page.getByRole("menuitem", { name: "Demote captain" }).click();
+  await expect.element(pier).not.toBeInTheDocument();
+  await expect.element(actions).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await vi.waitFor(() =>
+    expect(server.posts).toEqual([
+      { v: 1, captain: remote, isCaptain: false },
+      { v: 1, captain: remote, isCaptain: true },
+      { v: 1, thread: wire("mine"), captain: remote },
+      { v: 1, captain: remote, firstMate: wire("mine") },
+      { v: 1, captain: remote, rest: true },
+    ]),
+  );
+});
+
+it.each([
+  { role: "first mate", reassigned: team("other", ["mine"], { firstMate: wire("mine") }) },
+  { role: "responsibility for unassigned threads", reassigned: team("other", [], { rest: true }) },
+])("refuses the entire Undo after another captain gets the $role", async ({ reassigned }) => {
+  using _environment = installFakeEnvironment([
+    { ...captain, title: "Harbor" },
+    { ...threadWithHistory("other", 1), title: "Cove" },
+    threadWithHistory("mine", 1),
+  ]);
+  await using server = standIn([
+    team("capt", ["mine"], { firstMate: wire("mine"), rest: true }),
+    team("other", []),
+  ]);
+  await using _app = await openApp("/settings/captains");
+  await page.getByRole("button", { name: "Actions for Harbor" }).click();
+  // The reply to the demotion includes a later assignment from another device.
+  server.teams = [reassigned];
+  await page.getByRole("menuitem", { name: "Demote captain" }).click();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.element(page.getByText("Couldn’t undo the crew change")).toBeVisible();
+  expect(server.posts).toEqual([{ v: 1, captain: wire("capt"), isCaptain: false }]);
+});
+
+it("names missing captains and allows demoting an unloaded first mate", async () => {
+  using _environment = installFakeEnvironment(
+    [captain, { ...threadWithHistory("past", 1), title: "Old Wharf", olderSettled: true }],
+    { settings: { hiddenThreadTags: ["quiet"] } },
+  );
+  const reads: string[] = [];
+  using _archive = answerRpc(ORCHESTRATION_V2_WS_METHODS.getArchivedShellSnapshot, (_, id) => {
+    reads.push(appAtomRegistry.get(environmentShell.statusAtom(id)));
+    const archived = {
+      ...readThreadShells()[0]!.source,
+      id: ThreadId.make("closed"),
+      title: "Boathouse",
+      tags: ["quiet"],
+      archivedAt: DateTime.makeUnsafe(AT),
+    };
+    return Effect.succeed({
+      schemaVersion: 1,
+      snapshotSequence: 1,
+      projects: [],
+      threads: [archived],
+    });
+  });
+  // Earlier mounts can leave the shared archive query waiting on the fake socket.
+  refreshArchivedThreadsForEnvironment(ENVIRONMENT_ID);
+  await using server = standIn([
+    team("capt", ["away"], { firstMate: wire("away") }),
+    team("past", []),
+    team("closed", []),
+  ]);
+  await using _app = await openApp("/settings/captains");
+  const archived = page.getByRole("listitem").filter({ hasText: "Boathouse" });
+  await expect.element(archived.getByText("Archived")).toBeVisible();
+  expect(reads).toEqual(["live"]);
+  const past = page.getByRole("listitem").filter({ hasText: "Old Wharf" });
+  await expect.element(past.getByText("Settled")).toBeVisible();
+  expect(past.getByRole("button").elements()).toHaveLength(0);
+  await page.getByRole("button", { name: "Actions for Harbor" }).click();
+  expect(page.getByRole("menuitem", { name: "Open first mate" }).elements()).toHaveLength(0);
+  await page.getByRole("menuitem", { name: "Demote first mate" }).click();
+  await expect.element(page.getByText("Demoted first mate")).toBeVisible();
+  expect(server.posts).toEqual([{ v: 1, captain: wire("capt"), firstMate: null }]);
+});
+
+it("keeps title-marked captains and icon editing in Settings without Switchboard", async () => {
+  using _environment = installFakeEnvironment([captain]);
+  localStorage.clear();
+  writeHomeReaderSettings({ endpoint: "", token: "" });
+  await using _app = await openApp("/settings/captains");
+  await expect.element(page.getByText(/Switchboard isn’t set up/)).toBeVisible();
+  await expect.element(page.getByRole("link", { name: "Harbor" })).toBeVisible();
+  await page.getByRole("button", { name: "Actions for Harbor" }).click();
+  await expect.element(page.getByRole("menuitem", { name: "Change icon…" })).toBeVisible();
+  expect(page.getByRole("menuitemcheckbox", { name: /Look after/ }).elements()).toHaveLength(0);
+  expect(page.getByRole("menuitem", { name: "Demote captain" }).elements()).toHaveLength(0);
 });

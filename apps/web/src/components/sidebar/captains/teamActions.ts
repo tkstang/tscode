@@ -76,6 +76,55 @@ function undoOf(before: readonly CaptainTeam[], key: string): readonly TeamChang
   ];
 }
 
+// Check the whole batch before issuing its first change. Undo must not reclaim a
+// thread or a responsibility that has since been assigned elsewhere.
+function undoCrew(changes: readonly TeamChange[], movedTo: string | null = null) {
+  const { available, teams } = useCaptainTeams.getState();
+  const byCaptain = new Map(teams.map((team) => [team.captain, team]));
+  const captainChange = changes.find((entry) => "isCaptain" in entry)?.captain;
+  const unchanged = changes.every((change) => {
+    if ("rest" in change) return !teams.some((team) => team.rest);
+    if ("isCaptain" in change) {
+      const crew = byCaptain.get(change.captain);
+      return (
+        !teamOfMate(teams, change.captain) &&
+        (change.isCaptain ? !crew : crew && !crew.rest && crew.mates.length === 0)
+      );
+    }
+    if (change.captain && change.captain !== captainChange && !byCaptain.has(change.captain))
+      return false;
+    if ("firstMate" in change) return !byCaptain.get(change.captain)?.firstMate;
+    const now = teamOfMate(teams, change.thread);
+    return (
+      (now?.captain ?? null) === movedTo &&
+      now?.firstMate !== change.thread &&
+      (change.thread === captainChange || !byCaptain.has(change.thread))
+    );
+  });
+  if (available && unchanged) void change(changes);
+  else
+    toastManager.add({
+      type: "error",
+      title: "Couldn’t undo the crew change",
+      description: "The crew has changed since then. Nothing was undone.",
+    });
+}
+
+function firstMateAction(captain: string, thread: string, promote: boolean) {
+  return {
+    label: promote ? "Promote to first mate" : "Demote first mate",
+    run: async () => {
+      const done = await change([{ captain, firstMate: promote ? thread : null }]);
+      if (done.length)
+        toastManager.add({
+          type: "success",
+          title: promote ? "Promoted to first mate" : "Demoted first mate",
+          description: short(titleOf(thread) || "Thread"),
+        });
+    },
+  };
+}
+
 /** Puts threads on a captain's team, or takes them off theirs with null. */
 export async function putOnTeam(keys: readonly string[], captainKey: string | null) {
   const { teams: before } = useCaptainTeams.getState();
@@ -106,7 +155,10 @@ export async function putOnTeam(keys: readonly string[], captainKey: string | nu
       children: "Undo",
       onClick: () => {
         toastManager.close(toast);
-        void change(done.flatMap((key) => undoOf(before, key)));
+        undoCrew(
+          done.flatMap((key) => undoOf(before, key)),
+          captainKey,
+        );
       },
     },
   });
@@ -137,7 +189,7 @@ async function setCaptain(captain: string, make: boolean) {
       children: "Undo",
       onClick: () => {
         toastManager.close(toast);
-        void change(undo);
+        undoCrew(undo);
       },
     },
   });
@@ -154,8 +206,11 @@ type TeamActionId =
   | "team-not-first";
 
 /** The row menu's items under Organize, for one thread or a selection. None without teams. */
-export function teamActions(threads: readonly Thread[], captains: readonly Thread[]) {
-  const { available, teams } = useCaptainTeams.getState();
+export function teamActions(
+  threads: readonly Thread[],
+  captains: readonly Thread[],
+  { available, teams } = useCaptainTeams.getState(),
+) {
   const keys = threads.map(keyOf);
   const joinable = available ? keys.filter((key) => refusesTeam(key, "") === null) : [];
   const mates = available ? keys.filter((key) => teamOfMate(teams, key)) : [];
@@ -163,6 +218,7 @@ export function teamActions(threads: readonly Thread[], captains: readonly Threa
   const [only] = teamsOf;
   const single = keys.length === 1 && mates.length === 1 ? teamOfMate(teams, mates[0]!) : undefined;
   const isFirst = single?.firstMate === mates[0];
+  const role = single && firstMateAction(single.captain, mates[0]!, !isFirst);
   const choices = captains.filter((captain) =>
     joinable.some((key) => !isOnTeam(key, keyOf(captain))),
   );
@@ -206,33 +262,20 @@ export function teamActions(threads: readonly Thread[], captains: readonly Threa
           },
         ]
       : []),
-    ...(single
-      ? [
-          isFirst
-            ? { id: "team-not-first" as const, label: "Demote first mate" }
-            : { id: "team-first" as const, label: "Promote to first mate" },
-        ]
+    ...(role
+      ? [{ id: isFirst ? ("team-not-first" as const) : ("team-first" as const), label: role.label }]
       : []),
   ];
   return {
     items,
+    demoteFirstMate: named?.firstMate && firstMateAction(named.captain, named.firstMate, false),
     handle(id: string | null): id is TeamActionId {
       if (key && (id === "team-end-captain" || id === "team-make-captain"))
         void setCaptain(key, id === "team-make-captain");
       else if (key && id === "team-rest") void change([{ captain: key, rest: !named?.rest }]);
       else if (id === "team-leave") void putOnTeam(mates, null);
       else if (id === "team-first" || id === "team-not-first") {
-        if (single)
-          void change([
-            { captain: single.captain, firstMate: id === "team-first" ? mates[0]! : null },
-          ]).then((done) => {
-            if (done.length)
-              toastManager.add({
-                type: "success",
-                title: id === "team-first" ? "Promoted to first mate" : "Demoted first mate",
-                description: short(titleOf(mates[0]!) || "Thread"),
-              });
-          });
+        void role?.run();
       } else if (id?.startsWith("team-add:"))
         void putOnTeam(joinable, id.slice("team-add:".length));
       else return false;

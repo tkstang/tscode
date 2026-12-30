@@ -68,6 +68,7 @@ export const SETTINGS_DEVICE_ONLY_PATHS: ReadonlySet<string> = new Set([
   "/settings/appearance",
   "/settings/spaces",
   "/settings/sidebar",
+  "/settings/captains", // custom: captain settings (tkstang/captains-settings)
   "/settings/home",
   "/settings/metas",
   "/settings/voice-mode",

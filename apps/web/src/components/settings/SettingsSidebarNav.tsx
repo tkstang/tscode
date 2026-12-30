@@ -45,6 +45,7 @@ import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useAtomValue } from "@effect/atom-react";
 import { T, useGT, useMessages, part, plural } from "gt-react";
 
+import { HatIcon } from "../sidebar/captains/CaptainsHat"; // custom: captain settings (tkstang/captains-settings)
 import { MetasIcon } from "../metas/MetasIcon"; // custom: Metas (tkstang/metas-view)
 import { mcpFailuresByEnvironmentAtom } from "../../state/presentation";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
@@ -111,6 +112,7 @@ const SETTINGS_SECTION_ICONS: Readonly<
   "/settings/appearance": PaletteIcon,
   "/settings/spaces": LayersIcon,
   "/settings/sidebar": PanelLeftIcon,
+  "/settings/captains": HatIcon, // custom: captain settings (tkstang/captains-settings)
   "/settings/home": HouseIcon, // custom: Home (tkstang/home-reader)
   "/settings/metas": MetasIcon, // custom: Metas (tkstang/metas-panels)
   "/settings/voice-mode": AudioWaveformIcon, // custom: voice mode (tkstang/voice)

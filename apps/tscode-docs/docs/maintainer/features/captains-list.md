@@ -32,9 +32,15 @@ The web list starts with **Captains, Superpinned, Needs you, Pinned**. This repl
 - A captain has one tile, even while pinned, grouped, working or waiting. A superpin keeps its extra row in [Superpinned](superpin.md). Snooze and settle use the usual shelves. Threads nested under a captain follow their own status and group, with the first mate exception below.
 - **Agent call.** The first mate and its branch leave the ordinary list while the captain has a tile here. Otherwise each former folded nest would add a separate “First mate” row. Use the crew’s nearest mate and the tiles left after Space and filter rules, including widened shelves. The open thread still lists. The branch's questions and approvals and the first mate's own unseen failure count on the tile and the hat. Its unread replies don't: it answers after each check-in, and the green dot means the captain's own reply. A helper's failure is the first mate's to handle. Search and Captains still find the first mate. The explicit **Hide captains’ mates** switch retains its wider scope.
 - The grid follows the Space and Filters, also in a Space window. Search and the other views keep their lists. The captain for threads without a captain comes first, then the others by name. A held drop adds to the crew. Tiles have no reorder slots.
-- With project folders on, **Captains, Superpinned, Pinned** come before the folders so folding a project never hides its captain or the crew’s requests.
-- **Names under captains** starts on in Settings → TS Code → Sidebar. A tile keeps the name in its hover card and accessible label either way. A number counts the captain and its waiting crew once each. Both the tile and the footer hat use the original requests for color, amber for approvals alone and indigo otherwise. The hat counts waiting captains, even when a captain speaks for hidden mates. It takes precedence over the green unread dot. A blue ring tracks the captain’s own work.
+- With project folders on (Thomas, dec_rxdilvjsrmhj in `captains`), **Captains, Superpinned, Pinned** come before the folders so folding a project never hides its captain or the crew’s requests.
+- **Names under captains** starts on in Settings → TS Code → Captains. A tile keeps the name in its hover card and accessible label either way. A number counts the captain and its waiting crew once each. Both the tile and the footer hat use the original requests for color, amber for approvals alone and indigo otherwise. The hat counts waiting captains, even when a captain speaks for hidden mates. It takes precedence over the green unread dot. A blue ring tracks the captain’s own work.
 - Arrow keys follow reading order. Selection, jump keys and reveal follow the same thread order. The grid itself is one measured item to the drag system, regardless of its width.
+
+### Settings → TS Code → Captains
+
+Thomas asked for one place to manage captains (dec_iwg6xcjh2agr in `captains`). Settings uses tile order across every Space and machine, before sidebar filters. Include snoozed captains. Keep Switchboard’s entries even without an open thread, but leave those rows dimmed and read-only. After a machine’s shell goes live, look up missing captains and first mates in their thread families before checking the unfiltered archive. A departed copy counts only when Switchboard still names it. Its crew stays with the old key. A title alone counts only on an open thread.
+
+Keep the old `sidebar-captains` search anchor and the Sidebar redirect. Use the existing crew reader, menu actions and [icon dialog](thread-icons.md) so Settings shares optimistic changes, failures and Undo with the tiles. Only the switches are device preferences. The source line links to Home and never prints reader credentials.
 
 ### Captains view
 
@@ -77,7 +83,7 @@ Macs and the phone read one copy. A crew gives no permission to act.
 
 - **A thread is in one crew at most.** Threads nested under a mate are in the crew with it (dec_jxzwxuc3a2rk), at any depth, by the
   [parent the list uses](thread-nesting.md), and the nearest mate wins. The way up ends at a captain, which can't join a crew.
-- **Organize → Promote to captain** takes a thread out of its crew. **Demote captain** dissolves the crew. Undo restores membership, the first mate and `rest`. A title alone has no removal action. If both marks apply, the title still counts after removal.
+- **Organize → Promote to captain** takes a thread out of its crew. **Demote captain** dissolves the crew. Undo restores membership, the first mate and `rest`. Before undoing any crew change, check the whole batch against the current assignments. If anyone has reassigned a thread or a role, leave the crew alone. A title alone has no removal action. If both marks apply, the title still counts after removal.
 - **Organize → Add to a captain's crew** lists the open captains, also for a selection. **Leave …'s crew**, **Promote to first mate** and **Demote first mate** are beside it.
 - **Look after threads without a captain** (dec_d4rccjxuwzqf) gives one captain every other open thread, under the highest open one above it. A settled, archived or unknown starter holds none back, or nobody would have the thread. It skips captains, all named mates, scheduled threads and other [automations](sidebar-attention.md), settled, snoozed and archived threads. Captains counts these as “others”. Their questions show in the panel, but they always keep their own rows and needs when mates are hidden.
 - **Holding a drag over a captain's tile adds to its crew** and no longer nests, also for a selection and for pinned threads, with
@@ -89,7 +95,7 @@ Macs and the phone read one copy. A crew gives no permission to act.
 - **Automations** shows only tasks the captain or its current first mate created (Thomas, dec_4dyen3zaavew). Other mates' own loops stay out, even for the captain with `rest`. Group by destination after assigning the creator. Attach the line to an existing crew or report row first. Only remaining destinations go under Automations, ahead of Quiet. The count includes every schedule in that section, even those without a thread.
 - **The captain's own thread asks the whole crew's questions** in the [panel](needs-you-panel.md), open.
 - **Hide captains' mates**, off by default and per device, is in the Filters menu, the Inbox's filters and Settings › TS Code ›
-  Sidebar. Mates and what is under them leave the lists and counts, even when they wait on the user. Their requests count on the captain’s tile. The captain’s ordinary row elsewhere carries the most urgent kind and the number of waiting threads, its own wait included. A card or approval of its own stays a request. It is the one filter that hides a waiting thread
+  Captains. Mates and what is under them leave the lists and counts, even when they wait on the user. Their requests count on the captain’s tile. The captain’s ordinary row elsewhere carries the most urgent kind and the number of waiting threads, its own wait included. A card or approval of its own stays a request. It is the one filter that hides a waiting thread
   ([sidebar-attention.md](sidebar-attention.md)), so a mate stays listed when its captain isn't loaded or is settled, archived,
   snoozed, filtered out, or on a machine that the list, the Inbox or the hat leaves out. The open thread always lists, and search finds every mate.
 - **When Switchboard stops answering,** the last crews stay on this device across reloads, with their time in the Captains view. Until an address has listed its
@@ -128,6 +134,7 @@ follow the listed ones, the quickest first.
 
 ## Known gaps
 
+- Undo of a crew change checks the last crews read, up to 15 seconds old. A change made on another device within that time can still be taken back. Closing this needs a conditional change in Switchboard. It was left out because nobody has hit it.
 - The Automations Space lists automation mates while they are hidden elsewhere, but its dot and the Inbox don't count them there: their captain does.
 - A thread started under a mate lists until its launch link is read.
 - A drop from a superpin's own card, in the Inbox or among Metas can't add to a crew. The menu can.

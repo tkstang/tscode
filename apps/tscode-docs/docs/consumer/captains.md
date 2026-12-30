@@ -15,6 +15,12 @@ Right-click the thread and choose **Organize → Promote to captain**. This need
 
 A title starting with `[Capt]` or `[Captain]` also makes a captain, even without Switchboard. Letter case doesn't matter. Double-click the title to remove the mark. If Switchboard also lists the captain, remove it there with **Demote captain** too.
 
+## Manage your captains
+
+Open **Settings → TS Code → Captains** to see captains across all Spaces and machines, including snoozed ones. Click a picture to change it or a name to open the thread. The **⋯** menu lets you demote a captain, choose who looks after threads without a captain, or open or demote a first mate.
+
+Dimmed rows show captains Switchboard lists that you can’t open here. The bottom of the page links to Switchboard settings in **Home**. If Switchboard stops answering, it shows when it last answered.
+
 ## Open a captain from the thread list
 
 Your [Space](spaces.md) shows its captains above **Superpinned**, **Needs you** and **Pinned**. The one looking after threads without a captain comes first, then the others by name. They stay there while they work or wait. Snooze or settle one and it moves to that shelf. A superpinned captain also keeps a row in **Superpinned**.
@@ -23,7 +29,7 @@ Your [Space](spaces.md) shows its captains above **Superpinned**, **Needs you** 
 - A green dot means an unread reply from the captain itself. The number takes its place when someone needs you.
 - A blue ring means the captain is working.
 
-Click a tile to open the thread, or right-click for the thread menu. With a tile focused, the arrow keys move one thread at a time. To show just the pictures, turn off **Names under captains** in **Settings → TS Code → Sidebar**. Point at a tile or focus it to see the name and crew counts.
+Click a tile to open the thread, or right-click for the thread menu. With a tile focused, the arrow keys move one thread at a time. To show just the pictures, turn off **Names under captains** in **Settings → TS Code → Captains**. Point at a tile or focus it to see the name and crew counts.
 
 Right-click a tile and choose **Organize → Change icon…** to [give it a picture, icon or emoji](thread-list.md#give-a-thread-its-own-icon). The number, dot and ring stay in place. Choose **Use the hat** to go back.
 
@@ -106,7 +112,7 @@ The crew now includes every other open thread, also one that a settled thread st
 
 ## Hide the mates in your thread list
 
-Turn on **Hide captains’ mates** in **Filters** or in **Settings → TS Code → Sidebar**. Mates and the threads under them leave the list. Their requests still count on the captain’s tile. Open the captain to answer them.
+Turn on **Hide captains’ mates** in **Filters** or in **Settings → TS Code → Captains**. Mates and the threads under them leave the list. Their requests still count on the captain’s tile. Open the captain to answer them.
 
 A mate still lists while you have it open, and when its captain is settled, snoozed, archived, hidden, or on a machine that isn't loaded or that you filtered out. Search finds every mate. The switch is saved on this device.
 

@@ -46,7 +46,7 @@ export function CaptainPicture({
   threadKey,
   small = false,
 }: {
-  captain: EnvironmentThreadShell;
+  captain: EnvironmentThreadShell | undefined;
   color: string;
   threadKey: string;
   small?: boolean;
@@ -58,7 +58,7 @@ export function CaptainPicture({
         "grid size-full place-items-center rounded-xl text-white",
         small && "rounded-lg",
         !icon && color,
-        isThreadWorking(captain) && "ring-2 ring-info ring-offset-2 ring-offset-sidebar",
+        captain && isThreadWorking(captain) && "ring-2 ring-info ring-offset-2 ring-offset-sidebar",
       )}
     >
       {icon ? (

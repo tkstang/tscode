@@ -9,7 +9,7 @@ A thread can have its own icon even in **No project**. A captain can have a pict
 
 ## Display and editing
 
-The row, tile and header menus open the same dialog under **Organize**. The dialog uses the project picker with **Picture** in the third slot. Emoji have a color for the tile. A row still shows the emoji by itself. Reset and Undo are new edits, so both can reach other devices. Undo checks that the entry hasn’t changed since the edit.
+The row, tile and header menus open the same dialog under **Organize**. In **Settings → TS Code → Captains**, the picture and **Change icon…** open it too. The dialog uses the project picker with **Picture** in the third slot. Emoji have a color for the tile. A row still shows the emoji by itself. Reset and Undo are new edits, so both can reach other devices. Undo checks that the entry hasn’t changed since the edit.
 
 Keep the captain’s spoken role, request count, unread dot and working ring independent of its picture. The override takes the project icon’s place, or sits beside the title when that slot is absent. Keep the project name in the hover card. A split and Home keep their other marks. Subscribe to the choice for one thread and preserve unchanged choices across refreshes. Never decode or crop an image on a thread update.
 
@@ -25,7 +25,7 @@ The whole document fits within 1 MiB. Limit it to 1,000 entries, 32 pictures and
 
 Like [thread nests](thread-nesting.md), icons have their own versioned document and merge per thread by time, then device. A reset keeps a dated clear to stop an offline Mac from bringing the old picture back. Off keeps local choices. Follow overlays a shared copy without replacing local choices. Edit merges even during a [Spaces conflict](edit-spaces.md). The phone can use the shared parser. Its screens do not show these icons yet.
 
-Check for `Spaces-Thread-Icons: 1` on the authenticated Spaces response, including a missing Spaces document. Until support appears, leave icons local and editable and say so under **Settings → TS Code → Sidebar**. Keep checking. Edit sends the merged choices automatically after an upgrade. Follow only reads. A missing icon document on a supporting service lets Edit create it with a precondition. A damaged response must never be treated as empty.
+Check for `Spaces-Thread-Icons: 1` on the authenticated Spaces response, including a missing Spaces document. Until support appears, leave icons local and editable and say so under **Settings → TS Code → Captains**. Keep checking. Edit sends the merged choices automatically after an upgrade. Follow only reads. A missing icon document on a supporting service lets Edit create it with a precondition. A damaged response must never be treated as empty.
 
 Keep pictures and choices in one atomic document. Four drawn examples came to about 40 KB together. With their picture IDs known, the same choices needed under 1 KB. A GET can name cached IDs in `Spaces-Pictures`. Each known picture travels with empty data. A PUT can likewise refer to the copy at the version it read. Reject an unresolved reference. On a conflict read again, merge again and recompute which pictures to include. Never persist an abbreviated copy.
 
