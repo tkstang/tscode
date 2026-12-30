@@ -46,6 +46,7 @@ const hostsAtom = environmentAtomList(
       const data = AsyncResult.getOrElse(query, () => null);
       return {
         environmentId,
+        failed: AsyncResult.isFailure(query) && data === null,
         canOperate: get(serverEnvironment.setScheduledTaskEnabled.permissionAtom(environmentId)),
         timeZone: data?.timeZone,
         tasks: data?.tasks ?? [],
@@ -57,7 +58,10 @@ const hostsAtom = environmentAtomList(
 export function useCaptainAutomations(captains: readonly string[], teams: readonly CaptainTeam[]) {
   const ids = useConnectedEnvironmentIds();
   const hosts = useAtomValue(hostsAtom(environmentIdsKey(ids)));
-  return captainAutomations(captains, teams, hosts);
+  return {
+    byCaptain: captainAutomations(captains, teams, hosts),
+    failed: hosts.filter((host) => host.failed).map((host) => host.environmentId),
+  };
 }
 
 type Toggle = { readonly enabled: boolean; readonly confirmedAt?: string };
@@ -86,6 +90,7 @@ export function CaptainAutomations({
     const { environmentId, task } = row;
     if (!row.canOperate || !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope))
       return;
+    const confirmed = changes.get(key);
     setChanges((current) => new Map(current).set(key, { enabled }));
     const result = await setEnabled({ environmentId, input: { id: task.id, enabled } });
     setChanges((current) => {
@@ -93,6 +98,7 @@ export function CaptainAutomations({
       // The command can return before the live list catches up.
       if (result._tag === "Success")
         next.set(key, { enabled, confirmedAt: result.value.task.updatedAt });
+      else if (confirmed) next.set(key, confirmed);
       else next.delete(key);
       return next;
     });
@@ -190,17 +196,22 @@ export function CaptainAutomations({
                     aria-hidden
                     className={cn("size-1.5 rounded-full", STATUS_DOT_CLASS[status])}
                   />
-                  {STATUS[status]}
+                  <span className={cn(status === "failed" && "text-destructive")}>
+                    {STATUS[status]}
+                  </span>
                   {task.blockedByPolicy && (
                     <span className="text-warning-foreground">Blocked by policy</span>
                   )}
                 </span>
+                {status === "failed" && task.lastRunError && (
+                  <span className="line-clamp-2 wrap-anywhere">{task.lastRunError}</span>
+                )}
               </SharedTooltipTrigger>
               <div className="absolute end-2 top-2 flex">
                 <Switch
                   size="sm"
                   checked={enabled}
-                  aria-label={`${enabled ? "Pause" : "Resume"} ${task.title}`}
+                  aria-label={task.title}
                   disabled={!row.canOperate || pending}
                   onCheckedChange={(next) => void toggle(row, key, next)}
                 />

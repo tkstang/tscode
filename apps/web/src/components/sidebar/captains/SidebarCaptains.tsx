@@ -104,7 +104,7 @@ export function SidebarCaptains({
         const space = ownSpaces[memberships.findIndex((includes) => includes(captain))];
         const expanded = toggled.get(key) === true;
         const team = shared.teams.teams.find((candidate) => candidate.captain === key);
-        const tasks = automations.get(key);
+        const tasks = automations.byCaptain.get(key);
         const props = {
           ...shared,
           thread: captain,
@@ -121,16 +121,27 @@ export function SidebarCaptains({
       })}
     </ul>
   );
-  if (staleSince === null) return list;
+  if (staleSince === null && automations.failed.length === 0) return list;
   return (
     <>
-      <p role="status" className="px-2 pt-1.5 text-xs text-sidebar-muted-foreground">
-        Switchboard isn’t answering. Crews from{" "}
-        <ReportTime
-          at={new Date(staleSince).toISOString()}
-          format={shared.context.actions.timestampFormat}
-        />
-      </p>
+      {automations.failed.length > 0 && (
+        <p role="status" className="px-2 pt-1.5 text-xs text-sidebar-muted-foreground">
+          Couldn’t load automations from{" "}
+          {automations.failed
+            .map((id) => shared.context.environmentLabelById.get(id) ?? "a machine")
+            .join(", ")}
+          .
+        </p>
+      )}
+      {staleSince !== null && (
+        <p role="status" className="px-2 pt-1.5 text-xs text-sidebar-muted-foreground">
+          Switchboard isn’t answering. Crews from{" "}
+          <ReportTime
+            at={new Date(staleSince).toISOString()}
+            format={shared.context.actions.timestampFormat}
+          />
+        </p>
+      )}
       {list}
     </>
   );

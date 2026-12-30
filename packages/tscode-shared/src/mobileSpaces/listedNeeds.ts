@@ -1,5 +1,6 @@
 // Custom (tkstang/listed-questions): a report names the threads whose live questions take its place.
 import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
 import * as Atom from "effect/reactivity/Atom";
@@ -10,7 +11,7 @@ import {
   threadLinkLabelText,
   type ThreadLink,
 } from "@t3tools/shared/threadLinks";
-import { type CaptainTeam, teamPlaces } from "./captainTeams.logic.ts";
+import { type CaptainTeam, isClosedThread, teamPlaces } from "./captainTeams.logic.ts";
 import {
   orderQuestions,
   type OpenQuestion,
@@ -106,7 +107,10 @@ export function leadQuestions(
   leadKey: string | null,
   byThread: QuestionGroups["byThread"],
   report: ReturnType<typeof readListedNeeds>,
-  shells: ReadonlyMap<string, { readonly title: string }>,
+  shells: ReadonlyMap<
+    string,
+    Pick<EnvironmentThreadShell, "title"> & Parameters<typeof isClosedThread>[0]
+  >,
   parentOf: (key: string) => string | null | undefined,
   /** Custom (tkstang/captain-team): a captain shows its whole team's, after those it lists. */
   teams: readonly CaptainTeam[] = [],
@@ -120,6 +124,7 @@ export function leadQuestions(
     parentOf,
     (key) => shells.get(key)?.title,
     restCandidates,
+    (key) => isClosedThread(shells.get(key)),
   );
   const mates = unlisted.filter((key) => places.get(key)?.captain === leadKey);
   const askedFirst = new Map(

@@ -148,10 +148,12 @@ it("counts threads with the nearest mate above them, never past a captain or rou
 it("attributes tasks only to their captain or first mate across machines, even for the main captain", () => {
   const here = EnvironmentId.make("env");
   const away = EnvironmentId.make("away");
-  const task = (id: string, creator?: string, environmentId?: EnvironmentId) =>
+  const task = (id: string, creator?: string, environmentId?: EnvironmentId, more = {}) =>
     ({
       id,
       enabled: true,
+      nextRunAt: NOW,
+      ...more,
       threadId: ThreadId.make("capt"),
       createdFrom: creator && { threadId: ThreadId.make(creator), environmentId },
     }) as ScheduledTask;
@@ -164,7 +166,9 @@ it("attributes tasks only to their captain or first mate across machines, even f
         timeZone: undefined,
         canOperate: true,
         tasks: [
+          task("paused", "capt", undefined, { enabled: false }),
           task("own", "capt"),
+          task("sooner", "capt", undefined, { nextRunAt: AT }),
           task("loop", "a"),
           task("legacy"),
           task("unassigned", "stranger"),
@@ -174,13 +178,19 @@ it("attributes tasks only to their captain or first mate across machines, even f
         environmentId: away,
         timeZone: undefined,
         canOperate: false,
-        tasks: [task("other", "capt"), task("remote", "first", here), task("unrelated", "first")],
+        tasks: [
+          task("other", "capt"),
+          task("remote", "first", here, { lastRunStatus: "failed" }),
+          task("unrelated", "first"),
+        ],
       },
     ],
   );
   expect(rows.get("env:capt")?.map(({ task, environmentId }) => [task.id, environmentId])).toEqual([
-    ["own", "env"],
     ["remote", "away"],
+    ["sooner", "env"],
+    ["own", "env"],
+    ["paused", "env"],
   ]);
   expect(rows.get("away:capt")?.map(({ task }) => task.id)).toEqual(["other"]);
 });
@@ -231,7 +241,17 @@ it("threads without a crew join the rest under the highest open one, also when a
     "env:orphan",
     "env:robot",
     "env:helper",
+    "env:retired",
+    "env:from-retired",
+    "env:snoozed",
+    "env:from-snoozed",
   ];
+  const starters: Record<string, string> = {
+    "env:from-retired": "env:retired",
+    // A settled captain below another crew's mate: that crew ends at it.
+    "env:retired": "env:theirs",
+    "env:from-snoozed": "env:snoozed",
+  };
   const { places: assigned, unknown } = teamPlaces(
     all,
     keys,
@@ -242,13 +262,18 @@ it("threads without a crew join the rest under the highest open one, also when a
           ? "env:settled"
           : key === "env:unknown"
             ? undefined
-            : (parents[key] ?? null),
-    (key) => (key === "env:marked" ? "[Capt] Title" : undefined),
+            : (starters[key] ?? parents[key] ?? null),
+    (key) =>
+      ["env:marked", "env:retired", "env:snoozed"].includes(key) ? "[Capt] Title" : undefined,
     new Map(
       keys
         .filter((key) => key !== "env:helper")
-        .map((key) => [key, key !== "env:settled" && key !== "env:robot"]),
+        .map((key) => [
+          key,
+          !["env:settled", "env:robot", "env:retired", "env:snoozed"].includes(key),
+        ]),
     ),
+    (key) => key === "env:retired" || key === "env:settled",
   );
   const rest = [...assigned].filter(([, place]) => place.rest);
   expect(Object.fromEntries(rest.map(([key, place]) => [key, place.mate]))).toEqual({
@@ -259,6 +284,7 @@ it("threads without a crew join the rest under the highest open one, also when a
     // Its starter isn't known yet. Leaving it out could hide what it needs for good.
     "env:unknown": "env:unknown",
     "env:orphan": "env:orphan",
+    "env:from-retired": "env:from-retired",
     // A helper comes along with the thread it helps, an automation doesn't.
     "env:helper": "env:stranger",
   });

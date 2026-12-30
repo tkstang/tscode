@@ -238,7 +238,7 @@ export function captainAutomations(
 ) {
   const owners = new Map(captains.map((key) => [key, key]));
   for (const { captain, firstMate } of teams) {
-    if (firstMate && owners.has(captain)) owners.set(firstMate, captain);
+    if (firstMate && owners.has(captain) && !owners.has(firstMate)) owners.set(firstMate, captain);
   }
   const byCaptain = new Map<string, CaptainAutomation[]>();
   for (const { tasks, ...host } of hosts) {
@@ -286,6 +286,10 @@ export function restThreadList(
   return { threads, excluded };
 }
 
+export const isClosedThread = (
+  thread: Partial<Pick<Shell, "archivedAt" | "settledOverride">> | undefined,
+) => !!thread?.archivedAt || thread?.settledOverride === "settled";
+
 export interface TeamPlace {
   readonly captain: string;
   /** The mate itself, or the one it is nested under. */
@@ -304,6 +308,8 @@ export function teamPlaces(
   titleOf: (key: string) => string | undefined,
   /** Of the threads a list shows by themselves, which ones `rest` takes. Helpers aren't among them. */
   restCandidates?: ReadonlyMap<string, boolean>,
+  /** Settled or archived. Such a captain keeps none of the threads it started from `rest`. */
+  isClosed: (key: string) => boolean = () => false,
 ) {
   const captainOf = new Map(
     teams.flatMap(({ captain, mates }) => mates.map((mate) => [mate, captain] as const)),
@@ -315,24 +321,27 @@ export function teamPlaces(
   const main = teams.find((team) => team.rest);
   if (!main && captainOf.size === 0) return { places, unknown: new Set<string>() };
   const all = [...keys];
-  const { roots, unknown } = threadRoots(
-    all,
-    (key) => (captainOf.has(key) || isCaptain(key, titleOf(key), teams) ? key : undefined),
-    parentOf,
-  );
+  const stops = (key: string) => captainOf.has(key) || isCaptain(key, titleOf(key), teams);
+  const { roots, unknown } = threadRoots(all, (key) => (stops(key) ? key : undefined), parentOf);
   for (const [key, mate] of roots) {
     const captain = captainOf.get(mate);
     if (captain !== undefined) places.set(key, { captain, mate });
   }
   if (!main || !restCandidates) return { places, unknown };
   for (const key of all) {
-    if (roots.has(key) || restCandidates.get(key) === false) continue;
+    const root = roots.get(key);
+    if (places.has(key) || (root && !isClosed(root)) || restCandidates.get(key) === false) continue;
     // The highest open thread above it. One that is settled or gone holds nobody back.
     let mate = restCandidates.get(key) ? key : undefined;
     const seen = new Set([key]);
     let above = parentOf(key);
     while (above && !seen.has(above)) {
       seen.add(above);
+      // Another crew, or an open captain, begins here.
+      if (stops(above) && (captainOf.has(above) || !isClosed(above))) {
+        above = null;
+        break;
+      }
       const candidate = restCandidates.get(above);
       if (candidate === false && mate === undefined) break;
       if (candidate) mate = above;

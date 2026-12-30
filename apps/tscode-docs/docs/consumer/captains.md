@@ -68,7 +68,7 @@ In the captain's own thread, the questions of the whole crew show [above the mes
 
 Unfold a captain to see the scheduled tasks it or its first mate created on any connected machine. A captain without a crew shows them below its latest reply. Other mates’ own reminders stay out, even for the captain looking after all other threads.
 
-Each row shows the schedule, the next run when there is one, and how the last run went. Failed tasks come first, followed by the next tasks due. Paused tasks come last. Point at a failed or blocked task, or focus it with Tab, to see why.
+Each row shows the schedule, the next run when there is one, and how the last run went. Failed tasks come first, followed by the next tasks due. Paused tasks come last. A failed task says why. Point at it for the full text, or at a blocked one for the reason. If a machine doesn’t send its tasks, a line at the top names it.
 
 Click the title to open the thread it runs in. If it has no fixed thread, the title opens the task in **Settings → Scheduled tasks**. Use the switch to pause or resume it. If you can’t change tasks on that machine, the switch is disabled.
 

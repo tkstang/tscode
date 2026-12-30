@@ -5,6 +5,7 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   countOnCaptains,
   hiddenMates,
+  isClosedThread,
   teamPlaces,
 } from "@tscode/shared/mobile-spaces/captainTeams.logic";
 import { originOf } from "@tscode/shared/mobile-spaces/superpinView";
@@ -41,6 +42,7 @@ export function useSidebarTeams(input: {
     originOf({ ...origins, detached: new Set(detached) }),
     (key) => origins.threadByKey.get(key)?.title,
     rest,
+    (key) => isClosedThread(origins.threadByKey.get(key)),
   );
   useViewLaunchLinks(unknown, origins.threadByKey, input.connectedEnvironmentIds);
   const hides = useHideMates()?.hidden === true;
