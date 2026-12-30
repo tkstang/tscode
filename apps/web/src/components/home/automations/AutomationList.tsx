@@ -164,6 +164,7 @@ export function AutomationList({
     setUndo(null);
     const changed: AutomationRow[] = [];
     let skipped = 0;
+    let unknown = 0;
     const machines = new Set(targets.map((row) => row.environmentId));
     await Promise.all(
       [...machines].map(async (machine) => {
@@ -171,6 +172,7 @@ export function AutomationList({
           if (row.environmentId !== machine || row.task.enabled === enabled) continue;
           const task = await switches.toggle(row, enabled);
           if (task === "skipped") skipped++;
+          else if (task === "unknown") unknown++;
           else if (task) changed.push({ ...row, task });
         }
       }),
@@ -181,6 +183,14 @@ export function AutomationList({
           type: "warning",
           title: `${undoing ? "Undo" : enabled ? "Resume" : "Pause"} skipped ${skipped} ${skipped === 1 ? "automation" : "automations"}`,
           description: "They changed or are no longer available.",
+        }),
+      );
+    if (unknown)
+      toastManager.add(
+        stackedThreadToast({
+          type: "warning",
+          title: `No answer for ${unknown} ${unknown === 1 ? "automation" : "automations"}`,
+          description: "The connection was lost. Check in the list whether they changed.",
         }),
       );
     if (changed.length && !undoing) setUndo({ changed, enabled });

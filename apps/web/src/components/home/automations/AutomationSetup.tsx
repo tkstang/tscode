@@ -235,6 +235,37 @@ function AutomationWorkspace({
       !readEnvironmentScope(edit.environmentId, AuthOrchestrationOperateScope)
     )
       return;
+    // Its reply was lost, but the machine has it. Sending it again could undo a newer change.
+    const created =
+      edit.commandId &&
+      rows.find(
+        ({ environmentId: host, task }) =>
+          host === edit.environmentId && task.id === `scheduled-task:${edit.commandId}`,
+      );
+    if (created) {
+      const { task } = created;
+      change(
+        {
+          environmentId: edit.environmentId,
+          original: task,
+          draft: { ...edit.draft, editingId: task.id, savedThreadId: task.threadId ?? "" },
+        },
+        created.key,
+      );
+      discard([key]);
+      toastManager.add(
+        stackedThreadToast({
+          type: "info",
+          title: "This automation was already created",
+          description: "Save your changes to it, or cancel to leave it as it is.",
+        }),
+      );
+      void navigate({
+        to: "/home/automations",
+        search: { ...scope, environmentId: edit.environmentId, taskId: task.id },
+      });
+      return;
+    }
     // A lost reply must retry the same schedule, even after leaving Set up.
     const command = edit.original
       ? {}
@@ -254,10 +285,10 @@ function AutomationWorkspace({
       return;
     }
     const error = isAtomCommandInterrupted(result)
-      ? ""
+      ? "The connection was lost before an answer came. It may have been saved."
       : atomCommandFailureMessage(result, messages);
     if (current) change({ ...submitted, saving: false, error });
-    if (error && (!current || !isCurrentEditor()))
+    if (!current || !isCurrentEditor())
       toastManager.add(
         stackedThreadToast({
           type: "error",
@@ -267,9 +298,24 @@ function AutomationWorkspace({
       );
   };
   const duplicate = async (entry: AutomationRow) => {
+    const unsaved = () => registry.get(editsAtom).edits.get("new");
     const message = "Replace the unsaved new automation with this copy?";
-    if (edits.has("new") && !((await requestConfirmDialog(message)) ?? window.confirm(message)))
+    if (
+      unsaved() &&
+      !unsaved()?.saving &&
+      !((await requestConfirmDialog(message)) ?? window.confirm(message))
+    )
       return;
+    if (unsaved()?.saving) {
+      toastManager.add(
+        stackedThreadToast({
+          type: "warning",
+          title: "A new automation is still being saved",
+          description: "Duplicate this one once that is done.",
+        }),
+      );
+      return;
+    }
     const copy = {
       ...editAutomation(entry.task),
       editingId: null,

@@ -143,6 +143,51 @@ it("a reopened create stays locked until the reply and retries with the same com
   ]);
 });
 
+it("a retry after a lost reply opens the schedule that exists instead of sending it again", async () => {
+  using _env = installFakeEnvironment([thread]);
+  const saved = Deferred.makeUnsafe<ScheduledTaskUpsertInput>();
+  using _tasks = answerRpc(WS_METHODS.scheduledTasksSubscribe, () =>
+    Stream.succeed({ tasks: [] as unknown[] }).pipe(
+      Stream.concat(
+        Stream.fromEffect(
+          Effect.map(Deferred.await(saved), (input) => ({
+            tasks: [{ ...once, ...input, id: `scheduled-task:${input.commandId}`, enabled: false }],
+          })),
+        ),
+      ),
+      Stream.concat(Stream.never),
+    ),
+  );
+  using _refs = answerRpc(WS_METHODS.vcsListRefs, () =>
+    Effect.succeed({
+      refs: [],
+      isRepo: true,
+      hasPrimaryRemote: true,
+      nextCursor: null,
+      totalCount: 0,
+    }),
+  );
+  let sent = 0;
+  using _upsert = answerRpc(WS_METHODS.scheduledTasksUpsert, (input: ScheduledTaskUpsertInput) => {
+    sent++;
+    Deferred.doneUnsafe(saved, Effect.succeed(input));
+    return Effect.fail(new ScheduledTaskError({ message: "Lost reply" }));
+  });
+  await using _app = await openSetup();
+  await button("New automation").click();
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill("Weather");
+  await page.getByRole("textbox", { name: "Instructions" }).fill("Read the forecast.");
+  await button("Create").click();
+  await expect.element(page.getByText("Lost reply")).toBeVisible();
+  await page.getByRole("button", { name: /^All 1/ }).click();
+  await button("Create").click();
+  await expect.element(button("Save")).toBeVisible();
+  await expect
+    .element(page.getByRole("textbox", { name: "Name", exact: true }))
+    .toHaveValue("Weather");
+  expect(sent).toBe(1);
+});
+
 it("Undo rechecks the next task after the previous reply from the same machine", async () => {
   using _env = installFakeEnvironment([thread]);
   const tasks = [daily, once];

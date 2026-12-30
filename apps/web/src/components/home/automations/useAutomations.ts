@@ -125,7 +125,8 @@ export function useAutomationSwitches() {
         }),
       );
     }
-    return result._tag === "Success" ? result.value.task : undefined;
+    if (result._tag === "Success") return result.value.task;
+    return isAtomCommandInterrupted(result) ? ("unknown" as const) : undefined;
   };
 
   function state(row: CaptainAutomation) {
