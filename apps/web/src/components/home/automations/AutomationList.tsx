@@ -96,6 +96,7 @@ function flip(keys: ReadonlySet<string>, key: string) {
 
 export function AutomationList({
   captain,
+  onCaptain,
   rows,
   active,
   editing,
@@ -107,6 +108,7 @@ export function AutomationList({
   onOpen,
 }: {
   captain: string | undefined;
+  onCaptain: (captain: string) => void;
   rows: readonly AutomationRow[];
   active: string;
   editing: ReadonlySet<string>;
@@ -121,27 +123,34 @@ export function AutomationList({
   const messages = useMessages();
   const search = useRef<HTMLInputElement>(null);
   const [order, setOrder] = useLocalStorage("tscode:automations:order", defaultOrder, Order);
-  const [filters, setFilters] = useState<Filters>(
+  const [localFilters, setFilters] = useState<Filters>(
     captain ? { ...initialFilters, captain, status: "All" } : initialFilters,
   );
+  const filters = { ...localFilters, captain: captain ?? "" };
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   const [undo, setUndo] = useState<{
-    versions: ReadonlyMap<string, string>;
+    changed: readonly AutomationRow[];
     enabled: boolean;
   } | null>(null);
+  const switching = switches.busy;
   const effective = rows.map((row) => {
     const { enabled, pending, updatedAt } = switches.state(row);
     return {
       ...row,
-      canOperate: row.canOperate && !pending && !deleting,
+      canOperate: row.canOperate && !pending && !deleting && !switching,
       task: { ...row.task, enabled, updatedAt },
     };
   });
-  const { counts, pausedLoops, matches, buckets } = listAutomations(effective, filters, order);
-  const selectable = matches.filter((row) => row.canOperate);
+  const { counts, pausedLoops, matches, buckets, selectable } = listAutomations(
+    effective,
+    filters,
+    order,
+    folded,
+  );
   const checked = selectable.filter((row) => selected.has(row.key));
   const filter = (change: Partial<Filters>) => {
+    if (change.captain !== undefined) onCaptain(change.captain);
     setFilters({ ...filters, ...change });
     setSelected(new Set());
     setFolded(new Set());
@@ -151,38 +160,32 @@ export function AutomationList({
     enabled: boolean,
     undoing = false,
   ) => {
+    if (switching || deleting) return;
     setUndo(null);
-    const results = await Promise.all(
-      targets
-        .filter((row) => row.canOperate && row.task.enabled !== enabled)
-        .map(async (row) => {
-          const changed = await switches.toggle(row, enabled);
-          return changed ? ([row.key, changed.updatedAt] as const) : null;
-        }),
+    const changed: AutomationRow[] = [];
+    let skipped = 0;
+    const machines = new Set(targets.map((row) => row.environmentId));
+    await Promise.all(
+      [...machines].map(async (machine) => {
+        for (const row of targets) {
+          if (row.environmentId !== machine || row.task.enabled === enabled) continue;
+          const task = await switches.toggle(row, enabled);
+          if (task === "skipped") skipped++;
+          else if (task) changed.push({ ...row, task });
+        }
+      }),
     );
-    const versions = new Map(results.filter((item) => item !== null));
-    if (versions.size && !undoing) setUndo({ versions, enabled });
-    const attempted = new Set(targets.map((row) => row.key));
-    setSelected((current) => new Set([...current].filter((key) => !attempted.has(key))));
-  };
-  const undoChanges = () => {
-    if (!undo) return;
-    const unchanged = effective.filter(
-      (row) =>
-        row.canOperate &&
-        row.task.enabled === undo.enabled &&
-        undo.versions.get(row.key) === row.task.updatedAt,
-    );
-    const skipped = undo.versions.size - unchanged.length;
     if (skipped)
       toastManager.add(
         stackedThreadToast({
           type: "warning",
-          title: `Undo skipped ${skipped} ${skipped === 1 ? "automation" : "automations"}`,
+          title: `${undoing ? "Undo" : enabled ? "Resume" : "Pause"} skipped ${skipped} ${skipped === 1 ? "automation" : "automations"}`,
           description: "They changed or are no longer available.",
         }),
       );
-    void changeEnabled(unchanged, !undo.enabled, true);
+    if (changed.length && !undoing) setUndo({ changed, enabled });
+    const attempted = new Set(targets.map((row) => row.key));
+    setSelected((current) => new Set([...current].filter((key) => !attempted.has(key))));
   };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- register the page search shortcut with the app dispatcher
   useEffect(
@@ -325,12 +328,17 @@ export function AutomationList({
       </div>
       {filters.status !== "Active" && pausedLoops.length > 0 && filters.kind !== "Loops" && (
         <div className="flex items-center gap-3 border-y bg-muted/40 px-4 py-1.5 text-xs">
-          {pausedLoops.length} paused kim-loops
+          <span>
+            {pausedLoops.length === 1
+              ? "1 paused kim-loop"
+              : `${pausedLoops.length} paused kim-loops`}
+          </span>
           <Button
             size="compact"
             variant="outline"
+            disabled={!pausedLoops.some((row) => row.canOperate)}
             onClick={() => {
-              filter({ ...initialFilters, status: "Paused", kind: "Loops" });
+              setFilters({ ...filters, status: "Paused", kind: "Loops" });
               setSelected(
                 new Set(pausedLoops.filter((row) => row.canOperate).map((row) => row.key)),
               );
@@ -342,7 +350,11 @@ export function AutomationList({
       )}
       <div className={cn(rowClass, "py-2 text-xs text-muted-foreground")}>
         <Checkbox
-          aria-label="Select all matching automations"
+          aria-label={
+            selectable.length === 1
+              ? "Select 1 visible automation"
+              : `Select all ${selectable.length} visible automations`
+          }
           disabled={!selectable.length}
           checked={!!checked.length && checked.length === selectable.length}
           indeterminate={!!checked.length && checked.length !== selectable.length}
@@ -375,7 +387,14 @@ export function AutomationList({
                 type="button"
                 className="flex w-full cursor-pointer items-center gap-2 border-b bg-muted/50 px-4 py-2 text-xs font-medium"
                 aria-expanded={!folded.has(group)}
-                onClick={() => setFolded(flip(folded, group))}
+                onClick={() => {
+                  if (!folded.has(group)) {
+                    const next = new Set(selected);
+                    for (const row of entries) next.delete(row.key);
+                    setSelected(next);
+                  }
+                  setFolded(flip(folded, group));
+                }}
               >
                 {folded.has(group) ? (
                   <ChevronRightIcon className="size-3.5" />
@@ -546,8 +565,13 @@ export function AutomationList({
             className="flex items-center justify-center gap-3 border-t bg-card p-2 text-xs"
             role="status"
           >
-            {undo.enabled ? "Resumed" : "Paused"} {undo.versions.size}
-            <Button size="compact" variant="outline" onClick={undoChanges}>
+            {undo.enabled ? "Resumed" : "Paused"} {undo.changed.length}
+            <Button
+              size="compact"
+              variant="outline"
+              disabled={deleting}
+              onClick={() => void changeEnabled(undo.changed, !undo.enabled, true)}
+            >
               Undo
             </Button>
             <Button

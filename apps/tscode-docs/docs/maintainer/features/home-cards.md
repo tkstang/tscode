@@ -33,7 +33,7 @@ the cards become its normal state. The design is in `designs/home.md` of the Met
   choice is kept apart from the one for threads.
 - **The conversation goes to where the question comes from** and marks it for a moment. It looks for the question's label in the reply of
   the run that asked, as the [card in the chat](needs-card.md) does. The run is found by the question's time, since threads use a label like D2 again
-  later. An earlier reply shows above the latest one. Without a label or a match it starts at the top. It looks once more when a reply that was still being written ends. It looks once more when a
+  later. An earlier reply shows above the latest one. Without a label or a match it starts at the top. It looks once more when a
   running reply ends. Once Thomas has scrolled a card or clicked into its text, it stays where he left it.
 - **After the last card comes a page that counts** what was answered, snoozed, settled, kept and is still open. It offers the open ones again. The
   walk never wraps back to skipped cards by itself, as the list does.

@@ -1,16 +1,17 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
-import { useAtom } from "@effect/atom-react";
+import { RegistryContext, useAtom } from "@effect/atom-react";
 import * as Atom from "effect/reactivity/Atom";
 import { useNavigate, useSearch, useRouter } from "@tanstack/react-router";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ScheduledTask } from "@t3tools/contracts/scheduledTask";
+import { CommandId, type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScheduledTask, ScheduledTaskUpsertInput } from "@t3tools/contracts/scheduledTask";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import {
   atomCommandFailureMessage,
   isAtomCommandInterrupted,
 } from "@t3tools/client-runtime/state/runtime";
 import { useMessages } from "gt-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { randomUUID } from "~/lib/utils";
 import { registerCommands } from "~/shortcuts/dispatcher";
 import { homeKeysAllowed } from "../homeKeys";
 import { useAutomationSwitches } from "./useAutomations";
@@ -35,6 +36,9 @@ interface Edit {
   readonly environmentId: EnvironmentId;
   readonly draft: AutomationDraft;
   readonly original: ScheduledTask | null;
+  readonly saving?: boolean;
+  readonly commandId?: CommandId;
+  readonly error?: string;
 }
 
 const editsAtom = Atom.make({
@@ -138,6 +142,8 @@ function AutomationWorkspace({
   const scope = captain ? { captain } : {};
   const navigate = useNavigate();
   const router = useRouter();
+  const registry = useContext(RegistryContext);
+  const save = useAtomCommand(serverEnvironment.upsertScheduledTask);
   const [{ edits, keys }, setEdits] = useAtom(editsAtom);
   const switches = useAutomationSwitches();
   const panel = useRef<HTMLElement>(null);
@@ -145,17 +151,20 @@ function AutomationWorkspace({
   const [deleting, setDeleting] = useState(false);
   const remove = useAtomCommand(serverEnvironment.deleteScheduledTask);
   const key = create ? "new" : environmentId && taskId ? `${environmentId}:${taskId}` : "";
-  const close = () => {
-    // A slow save or delete may finish while a different editor is open.
+  // A slow save or delete may finish while a different editor is open.
+  const isCurrentEditor = () => {
     const location = router.state.location;
-    if (
-      location.pathname.replace(/\/$/, "") !== "/home/automations" ||
-      location.search.taskId !== taskId ||
-      location.search.environmentId !== environmentId ||
-      !!location.search.create !== !!create
-    )
-      return;
-    void navigate({ to: "/home/automations", search: scope });
+    return (
+      location.pathname.replace(/\/$/, "") === "/home/automations" &&
+      location.search.taskId === taskId &&
+      location.search.environmentId === environmentId &&
+      !!location.search.create === !!create
+    );
+  };
+  const close = () => {
+    if (!isCurrentEditor()) return;
+    const owner = router.state.location.search.captain;
+    void navigate({ to: "/home/automations", search: owner ? { captain: owner } : {} });
   };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- return focus when the overlaid editor gives the narrow list back
   useLayoutEffect(() => {
@@ -217,6 +226,46 @@ function AutomationWorkspace({
     (row
       ? editAutomation(row.task)
       : { ...EMPTY_DRAFT, projectId: project?.id ?? "", hours: null });
+  const saveDraft = async (input: ScheduledTaskUpsertInput) => {
+    const edit = registry.get(editsAtom).edits.get(key);
+    if (
+      !edit ||
+      edit.draft !== draft ||
+      edit.saving ||
+      !readEnvironmentScope(edit.environmentId, AuthOrchestrationOperateScope)
+    )
+      return;
+    // A lost reply must retry the same schedule, even after leaving Set up.
+    const command = edit.original
+      ? {}
+      : { commandId: edit.commandId ?? CommandId.make(randomUUID()) };
+    const submitted = { ...edit, ...command, saving: true, error: "" };
+    change(submitted);
+    const result = await save({
+      environmentId: edit.environmentId,
+      input: { ...input, ...command },
+    });
+    const current = registry.get(editsAtom).edits.get(key) === submitted;
+    if (result._tag === "Success") {
+      if (current) {
+        discard([key]);
+        close();
+      }
+      return;
+    }
+    const error = isAtomCommandInterrupted(result)
+      ? ""
+      : atomCommandFailureMessage(result, messages);
+    if (current) change({ ...submitted, saving: false, error });
+    if (error && (!current || !isCurrentEditor()))
+      toastManager.add(
+        stackedThreadToast({
+          type: "error",
+          title: `Couldn’t save ${draft.title}`,
+          description: error,
+        }),
+      );
+  };
   const duplicate = async (entry: AutomationRow) => {
     const message = "Replace the unsaved new automation with this copy?";
     if (edits.has("new") && !((await requestConfirmDialog(message)) ?? window.confirm(message)))
@@ -239,8 +288,9 @@ function AutomationWorkspace({
   };
   const deleteRows = async (selected: readonly AutomationRow[]) => {
     if (deleting || !selected.length) return;
-    const what =
-      selected.length === 1 ? `“${selected[0]!.name}”` : `${selected.length} automations`;
+    const names =
+      selected.length <= 5 ? ` (${selected.map((row) => `“${row.name}”`).join(", ")})` : "";
+    const what = `${selected.length} ${selected.length === 1 ? "automation" : "automations"}${names}`;
     const message = `Delete ${what}? This cannot be undone. Threads and their history will stay.`;
     if (!(
       (await requestConfirmDialog(message, { variant: "destructive" })) ?? window.confirm(message)
@@ -277,8 +327,18 @@ function AutomationWorkspace({
   return (
     <div className="relative flex min-h-0 flex-1">
       <AutomationList
-        key={captain ?? ""}
         captain={captain}
+        onCaptain={(next) =>
+          void navigate({
+            to: "/home/automations",
+            replace: true,
+            search: {
+              ...(create ? { create: true } : {}),
+              ...(taskId && environmentId ? { taskId, environmentId } : {}),
+              ...(next ? { captain: next } : {}),
+            },
+          })
+        }
         rows={rows}
         now={nowMs}
         active={key}
@@ -321,6 +381,9 @@ function AutomationWorkspace({
               environmentId={hostId}
               machines={machines}
               dirty={!!pending || !!create}
+              saving={pending?.saving ?? false}
+              saveError={pending?.error ?? ""}
+              onSave={saveDraft}
               original={pending?.original ?? row?.task ?? null}
               canOperate={
                 !deleting &&
@@ -332,6 +395,7 @@ function AutomationWorkspace({
                 change({
                   environmentId: hostId,
                   draft: next,
+                  ...(pending?.commandId ? { commandId: pending.commandId } : {}),
                   original: pending?.original ?? row?.task ?? null,
                 })
               }

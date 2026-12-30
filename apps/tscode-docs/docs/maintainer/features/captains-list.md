@@ -127,7 +127,7 @@ follow the listed ones, the quickest first.
 
 ## Updating T3
 
-Upstream files it edits: `ThreadAutomationsPanel.tsx` (shares the run dots), `Sidebar.tsx`,
+Upstream files it edits: `Sidebar.tsx`,
 `SidebarChrome.tsx` (the footer's hat), `threadActionMenu.logic.ts`, `AppRoot.tsx`, `models.ts` in client-runtime and `SidebarThreadRow.tsx` (the read toggle moved to
 `calm/rowRead.ts`, which captains share).
 

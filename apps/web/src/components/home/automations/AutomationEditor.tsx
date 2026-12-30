@@ -14,6 +14,7 @@ import {
   MIN_SCHEDULED_TASK_INTERVAL_MS,
   reportedScheduledRunStatus,
   type ScheduledTask,
+  type ScheduledTaskUpsertInput,
 } from "@t3tools/contracts/scheduledTask";
 import { createModelSelection } from "@t3tools/shared/model";
 import { Link } from "@tanstack/react-router";
@@ -63,6 +64,9 @@ interface EditorProps {
   dirty: boolean;
   canOperate: boolean;
   switching: boolean;
+  saving: boolean;
+  saveError: string;
+  onSave: (input: ScheduledTaskUpsertInput) => void;
   deleted: boolean;
   onChange: (draft: AutomationDraft) => void;
   onMove: (environmentId: EnvironmentId, draft: AutomationDraft) => void;
@@ -86,12 +90,12 @@ export function AutomationEditor(props: EditorProps) {
     onDiscard,
   } = props;
   const messages = useMessages();
-  const [busy, setBusy] = useState(false);
+  const [running, setRunning] = useState(false);
+  const busy = running || props.saving;
   const lock = useRef(false);
   const editor = useRef<HTMLElement>(null);
   const [checkOpen, setCheckOpen] = useState(!!draft.gateScript);
   const [error, setError] = useState("");
-  const save = useAtomCommand(serverEnvironment.upsertScheduledTask);
   const run = useAtomCommand(serverEnvironment.runScheduledTaskNow);
   const format = useClientSettings((settings) => settings.timestampFormat);
   const env = useEnvironment(environmentId);
@@ -168,44 +172,28 @@ export function AutomationEditor(props: EditorProps) {
     setError("");
     onChange({ ...draft, ...patch });
   };
-  const act = async (action: "save" | "run") => {
+  const runNow = async () => {
     if (
+      !row ||
       disabled ||
       lock.current ||
       !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)
     )
       return;
-    if (action === "save" && (!input || !canSave)) return;
     lock.current = true;
-    setBusy(true);
-    const result =
-      action === "run" && row
-        ? await run({ environmentId, input: { id: row.task.id } })
-        : await save({ environmentId, input: input! });
-    setBusy(false);
-    if (result._tag === "Failure") {
-      lock.current = false;
-      if (!isAtomCommandInterrupted(result)) {
-        const description = atomCommandFailureMessage(result, messages);
-        if (editor.current) setError(description);
-        else
-          toastManager.add(
-            stackedThreadToast({
-              type: "error",
-              title:
-                action === "save" ? `Couldn’t save ${draft.title}` : `Couldn’t run ${draft.title}`,
-              description,
-            }),
-          );
-      }
-      return;
-    }
-    if (action === "save") {
-      onDiscard();
-      onClose();
-    } else {
-      lock.current = false;
+    setRunning(true);
+    const result = await run({ environmentId, input: { id: row.task.id } });
+    setRunning(false);
+    lock.current = false;
+    if (result._tag === "Success") {
       toastManager.add(stackedThreadToast({ type: "success", title: "Run requested" }));
+    } else if (!isAtomCommandInterrupted(result)) {
+      const description = atomCommandFailureMessage(result, messages);
+      if (editor.current) setError(description);
+      else
+        toastManager.add(
+          stackedThreadToast({ type: "error", title: `Couldn’t run ${draft.title}`, description }),
+        );
     }
   };
   const cancel = () => {
@@ -228,7 +216,7 @@ export function AutomationEditor(props: EditorProps) {
                     variant="outline"
                     size="compact"
                     disabled={busy || !!row.task.blockedByPolicy}
-                    onClick={() => void act("run")}
+                    onClick={() => void runNow()}
                   />
                 }
               >
@@ -265,7 +253,7 @@ export function AutomationEditor(props: EditorProps) {
       {stale && (
         <div role="alert" className="border-b p-3 text-sm text-warning-foreground">
           This automation changed elsewhere. Your draft hasn’t been saved.{" "}
-          <Button variant="outline" size="compact" onClick={onDiscard}>
+          <Button variant="outline" size="compact" disabled={busy} onClick={onDiscard}>
             Load latest
           </Button>
         </div>
@@ -505,9 +493,9 @@ export function AutomationEditor(props: EditorProps) {
           </div>
         )}
       </div>
-      {error && (
+      {(props.saveError || error) && (
         <p role="alert" className="border-t p-3 text-xs text-destructive">
-          {error}
+          {props.saveError || error}
         </p>
       )}
       {dirty && !webhook && (
@@ -516,8 +504,14 @@ export function AutomationEditor(props: EditorProps) {
           <Button size="sm" variant="outline" onClick={cancel} disabled={busy}>
             Cancel
           </Button>
-          <Button size="sm" disabled={!canSave || !input} onClick={() => void act("save")}>
-            {original ? "Save" : "Create"}
+          <Button
+            size="sm"
+            disabled={!canSave || !input}
+            onClick={() => {
+              if (canSave && input) props.onSave(input);
+            }}
+          >
+            {props.saving ? "Saving…" : original ? "Save" : "Create"}
           </Button>
         </footer>
       )}

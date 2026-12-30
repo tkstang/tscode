@@ -173,15 +173,16 @@ interface CaptainProps extends SharedProps {
 function ReportingCaptain(props: CaptainProps) {
   const { thread } = props;
   const { query, reply } = useLatestThreadReply(scopeThreadRef(thread.environmentId, thread.id));
-  const linked = reply
-    ? reportThreads(
-        reply.text,
-        thread.environmentId,
-        keyOf(thread),
-        props.threads.map((item) => scopeThreadRef(item.environmentId, item.id)),
-        new Set(props.waitingThreads.map(keyOf)),
-      )
-    : [];
+  const linked =
+    props.expanded && reply
+      ? reportThreads(
+          reply.text,
+          thread.environmentId,
+          keyOf(thread),
+          props.threads.map((item) => scopeThreadRef(item.environmentId, item.id)),
+          new Set(props.waitingThreads.map(keyOf)),
+        )
+      : [];
   const preview = reply
     ? replyPreview(reply.text)
     : query.error

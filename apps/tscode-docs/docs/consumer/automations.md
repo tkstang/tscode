@@ -25,7 +25,7 @@ Choose **New automation** or open a row. Choose an interval, a time on particula
 
 ## Pause or delete
 
-Use a switch, or select several rows and choose **Pause** or **Resume**. **Undo** reverses changes that succeeded, skipping automations that have changed again since then. Outside Active, **Select loops** selects paused loops you can change. Look over the selection before deleting. **Delete** is permanent. The threads and their history stay.
+Use a switch, or select several rows and choose **Pause** or **Resume**. Folding a group clears its selection. **Undo** reverses changes that succeeded. Pause, Resume and Undo skip automations that changed while waiting. Outside Active, **Select loops** selects paused loops you can change within your search, machine and captain filters. Look over the selection before deleting. **Delete** is permanent. The threads and their history stay.
 
 ## Check a run
 

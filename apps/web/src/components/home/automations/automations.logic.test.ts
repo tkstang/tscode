@@ -59,7 +59,6 @@ it("a name edit round-trips hidden launch settings and keeps server-only webhook
     projectId: task.projectId,
     threadId: task.threadId,
     threadMode: "continue",
-    sendMode: "auto",
     workspaceStrategy: task.workspaceStrategy,
     modelSelection: task.modelSelection,
     runtimeMode: "approval-required",
@@ -68,6 +67,7 @@ it("a name edit round-trips hidden launch settings and keeps server-only webhook
     gateScript: task.gateScript,
   });
   expect(input).not.toHaveProperty("unbindThread");
+  expect(input).not.toHaveProperty("sendMode");
   const hook: ScheduledTask = {
     ...task,
     schedule: {
@@ -87,7 +87,7 @@ it("a name edit round-trips hidden launch settings and keeps server-only webhook
   expect(configurationChanged(task, { ...task, runCount: 1, lastRunStatus: "running" })).toBe(
     false,
   );
-  expect(configurationChanged(task, { ...task, sendMode: "queue" })).toBe(true);
+  expect(configurationChanged(task, { ...task, sendMode: "queue" })).toBe(false);
 });
 
 it("copying a paused task starts enabled with its complete multi-repository workspace", () => {
@@ -104,7 +104,11 @@ it("copying a paused task starts enabled with its complete multi-repository work
   };
   const copy = { ...editAutomation(source), editingId: null, savedThreadId: "" };
   const input = automationInput(copy, null, options);
-  expect(input).toMatchObject({ enabled: true, workspaceStrategy: source.workspaceStrategy });
+  expect(input).toMatchObject({
+    enabled: true,
+    sendMode: "auto",
+    workspaceStrategy: source.workspaceStrategy,
+  });
   expect(input).not.toHaveProperty("id");
 });
 

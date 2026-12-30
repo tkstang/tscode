@@ -1,5 +1,5 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
-import { useAtom, useAtomValue } from "@effect/atom-react";
+import { RegistryContext, useAtom, useAtomValue } from "@effect/atom-react";
 import {
   atomCommandFailureMessage,
   isAtomCommandInterrupted,
@@ -9,6 +9,7 @@ import type { CaptainAutomation } from "@tscode/shared/mobile-spaces/captainTeam
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
+import { useContext } from "react";
 import { useMessages } from "gt-react";
 import { environmentAtomList, environmentIdsKey } from "~/state/environmentAtomList";
 import { useConnectedEnvironmentIds } from "~/state/environments";
@@ -80,16 +81,30 @@ type Toggle = { readonly enabled: boolean; readonly confirmedAt?: string };
 const changesAtom = Atom.make<ReadonlyMap<string, Toggle>>(new Map()).pipe(Atom.keepAlive);
 
 export function useAutomationSwitches() {
+  const registry = useContext(RegistryContext);
   const messages = useMessages();
   const setEnabled = useAtomCommand(serverEnvironment.setScheduledTaskEnabled);
   const [changes, setChanges] = useAtom(changesAtom);
   const toggle = async (row: CaptainAutomation, enabled: boolean) => {
     const { environmentId, task } = row;
-    if (!row.canOperate || !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope))
-      return;
+    // A previous switch on this machine may have taken seconds. Check again just before dispatch.
+    const hosts = registry.get(
+      hostsAtom(environmentIdsKey(registry.get(environmentSummaries.connectedEnvironmentIdsAtom))),
+    );
+    const host = hosts.find((item) => item.environmentId === environmentId);
+    const live = host?.tasks.find((item) => item.id === task.id);
+    if (
+      !host?.canOperate ||
+      !live ||
+      !row.canOperate ||
+      !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)
+    )
+      return "skipped" as const;
     const key = automationKey(row);
-    const confirmed = changes.get(key);
-    if (confirmed && !confirmed.confirmedAt) return;
+    const confirmed = registry.get(changesAtom).get(key);
+    const latest = switchState(live, confirmed);
+    if (latest.pending || latest.updatedAt !== task.updatedAt || latest.enabled === enabled)
+      return "skipped" as const;
     setChanges((current) => new Map(current).set(key, { enabled }));
     const result = await setEnabled({ environmentId, input: { id: task.id, enabled } });
     setChanges((current) => {
@@ -114,20 +129,21 @@ export function useAutomationSwitches() {
   };
 
   function state(row: CaptainAutomation) {
-    const { task } = row;
-    const key = automationKey(row);
-    const change = changes.get(key);
-    const pending = change !== undefined && change.confirmedAt === undefined;
-    const enabled =
-      change && (!change.confirmedAt || change.confirmedAt > task.updatedAt)
-        ? change.enabled
-        : task.enabled;
-
-    const updatedAt =
-      change?.confirmedAt && change.confirmedAt > task.updatedAt
-        ? change.confirmedAt
-        : task.updatedAt;
-    return { enabled, pending, updatedAt };
+    return switchState(row.task, changes.get(automationKey(row)));
   }
-  return { state, toggle };
+  return { state, toggle, busy: [...changes.values()].some((change) => !change.confirmedAt) };
+}
+
+function switchState(task: CaptainAutomation["task"], change: Toggle | undefined) {
+  const pending = change !== undefined && change.confirmedAt === undefined;
+  const enabled =
+    change && (!change.confirmedAt || change.confirmedAt > task.updatedAt)
+      ? change.enabled
+      : task.enabled;
+
+  const updatedAt =
+    change?.confirmedAt && change.confirmedAt > task.updatedAt
+      ? change.confirmedAt
+      : task.updatedAt;
+  return { enabled, pending, updatedAt };
 }

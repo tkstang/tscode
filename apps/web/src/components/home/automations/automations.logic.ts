@@ -144,32 +144,15 @@ function sortValue(row: AutomationRow, column: Order["sort"]) {
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
-export function listAutomations(rows: readonly AutomationRow[], filter: Filters, order: Order) {
+export function listAutomations(
+  rows: readonly AutomationRow[],
+  filter: Filters,
+  order: Order,
+  folded?: ReadonlySet<string>,
+) {
   const query = filter.query.trim().toLowerCase();
   const counts = { Active: 0, Paused: 0, Problems: 0, All: rows.length };
   const pausedLoops: AutomationRow[] = [];
-  const matches = rows.filter((row) => {
-    const { task } = row;
-    const status = task.enabled ? "Active" : "Paused";
-    counts[status]++;
-    if (hasProblem(task)) counts.Problems++;
-    if (!task.enabled && row.kind === "Loops") pausedLoops.push(row);
-    return (
-      (filter.status === "All" ||
-        filter.status === status ||
-        (filter.status === "Problems" && hasProblem(task))) &&
-      (!filter.captain || filter.captain === (row.owner ?? "-")) &&
-      (!filter.kind || row.kind === filter.kind) &&
-      (!filter.machine || row.environmentId === filter.machine) &&
-      row.search.includes(query)
-    );
-  });
-  matches.sort((a, b) => {
-    const x = sortValue(a, order.sort),
-      y = sortValue(b, order.sort);
-    if (x === null || y === null) return Number(x === null) - Number(y === null);
-    return collator.compare(String(x), String(y)) * (order.descending ? -1 : 1);
-  });
   const groupOf = (row: AutomationRow) => {
     switch (order.group) {
       case "Captain":
@@ -184,6 +167,31 @@ export function listAutomations(rows: readonly AutomationRow[], filter: Filters,
         return "";
     }
   };
+  const matches = rows.filter((row) => {
+    const { task } = row;
+    const status = task.enabled ? "Active" : "Paused";
+    counts[status]++;
+    if (hasProblem(task)) counts.Problems++;
+    if (
+      (filter.captain && filter.captain !== (row.owner ?? "-")) ||
+      (filter.machine && row.environmentId !== filter.machine) ||
+      !row.search.includes(query)
+    )
+      return false;
+    if (!task.enabled && row.kind === "Loops" && !folded?.has(groupOf(row))) pausedLoops.push(row);
+    return (
+      (filter.status === "All" ||
+        filter.status === status ||
+        (filter.status === "Problems" && hasProblem(task))) &&
+      (!filter.kind || row.kind === filter.kind)
+    );
+  });
+  matches.sort((a, b) => {
+    const x = sortValue(a, order.sort),
+      y = sortValue(b, order.sort);
+    if (x === null || y === null) return Number(x === null) - Number(y === null);
+    return collator.compare(String(x), String(y)) * (order.descending ? -1 : 1);
+  });
   const buckets = new Map<string, AutomationRow[]>();
   for (const row of matches) {
     const label = groupOf(row);
@@ -191,5 +199,8 @@ export function listAutomations(rows: readonly AutomationRow[], filter: Filters,
     bucket.push(row);
     buckets.set(label, bucket);
   }
-  return { counts, pausedLoops, matches, buckets };
+  const selectable = [...buckets].flatMap(([group, entries]) =>
+    folded?.has(group) ? [] : entries.filter((row) => row.canOperate),
+  );
+  return { counts, pausedLoops, matches, buckets, selectable };
 }
