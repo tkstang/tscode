@@ -1,5 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { HomeAutomationRuns } from "../components/home/HomePage";
+import { AutomationRuns } from "../components/home/automations/AutomationRuns";
+import { validateScheduledTasksSearch } from "../components/settings/scheduledTasksSettings.logic";
 export const Route = createFileRoute("/_chat/home/automations/runs")({
-  component: HomeAutomationRuns,
+  validateSearch: validateScheduledTasksSearch,
+  component: AutomationRuns,
 });

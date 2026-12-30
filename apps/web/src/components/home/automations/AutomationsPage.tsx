@@ -19,7 +19,7 @@ export function AutomationsPage() {
             onClick={() => void navigate({ to: "/home/automations", search: { create: true } })}
           >
             <PlusIcon />
-            New automation
+            <span className="max-[20rem]:sr-only">New automation</span>
           </Button>
         }
       >

@@ -80,7 +80,7 @@ If the thread doesn't start, your message stays in the box.
 
 ## Check automations
 
-[Automations](automations.md) opens on **Set up**, where you can search, edit and pause scheduled tasks. **Runs** shows the latest run of each scheduled task, 12 at most, with failed, blocked and running ones first. **Dispatched** means the run started, not that the agent succeeded.
+[Automations](automations.md) opens on **Set up**, where you can search, edit and pause scheduled tasks. **Runs** groups runs by day. Choose one to read the answer, or choose **Week** for the last seven days.
 
 ## See sessions from other coding apps
 

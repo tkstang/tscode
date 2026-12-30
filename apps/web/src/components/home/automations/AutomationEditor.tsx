@@ -476,7 +476,16 @@ export function AutomationEditor(props: EditorProps) {
         )}
         {row && (
           <div className="space-y-2 border-t p-4">
-            <h3 className="font-medium">Last run</h3>
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h3 className="font-medium">Last dispatch</h3>
+              <Link
+                to="/home/automations/runs"
+                search={{ environmentId, taskId: row.task.id }}
+                className="underline"
+              >
+                Last runs
+              </Link>
+            </div>
             <p>
               {RUN_STATUS[reportedScheduledRunStatus(row.task)]}
               {row.task.lastRunAt && ` · ${formatDateTimeTimestamp(row.task.lastRunAt, format)}`}

@@ -15,19 +15,13 @@ import { environmentShell } from "../../state/shell";
 import { useHomeThreadFilter } from "../sidebar/spaces/useSidebarInboxThreads";
 import { isEditableFocused } from "../../lib/editableFocus";
 import { registerCommands } from "../../shortcuts/dispatcher";
-import { Badge } from "../ui/badge";
-import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { SidebarInset } from "../ui/sidebar";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import {
-  type AutomationRunBadge,
-  type AutomationRunItem,
   countUnsyncedPullRequests,
   deriveOpenPullRequests,
-  deriveRecentAutomationRuns,
   deriveWaitingForYou,
   type FeedCoverage,
-  formatAgo,
   shellFeedState,
   summarizeFeedCoverage,
   taskFeedState,
@@ -35,7 +29,7 @@ import {
   type WaitingReason,
 } from "./homePage.logic";
 import { cn } from "~/lib/utils";
-// custom: all active problems, including tasks outside Runs (tkstang/automations-page)
+// custom: Runs reads history only when its route opens (tkstang/automation-runs)
 import { useAutomationHosts } from "./automations/useAutomations";
 import { problemCount } from "./automations/automations.logic";
 import { interruptedThreads } from "./homeInbox.logic";
@@ -75,21 +69,6 @@ export const WAITING_LABEL: Record<WaitingReason, string | Msg> = {
   failed: msg({ context: "thread status" })`Failed`,
   limited: msg({ context: "thread status: usage limited" })`Limited`,
   finished: msg({ context: "thread status" })`Done`,
-};
-
-/** Dispatch status, never the agent's outcome: "Dispatched" means the run started. */
-const RUN_LABEL: Record<AutomationRunBadge, string | Msg> = {
-  blocked: msg("Blocked by policy"),
-  failed: msg("Dispatch failed"),
-  running: msg({ context: "scheduled task run status" })`Running`,
-  dispatched: msg("Dispatched"),
-};
-
-const RUN_VARIANT: Record<AutomationRunBadge, "error" | "warning" | "info" | "secondary"> = {
-  blocked: "warning",
-  failed: "error",
-  running: "info",
-  dispatched: "secondary",
 };
 
 export interface CoverageNotes {
@@ -173,13 +152,11 @@ function useHomeData() {
           : null;
     return { label: reason ? `${environment.label} (${reason})` : environment.label, state };
   });
-  const taskCoverage = summarizeFeedCoverage(taskFeeds);
 
   const waiting = deriveWaitingForYou(threads, { now });
   const pullRequests = deriveOpenPullRequests(threads);
   const pullRequestGroups = useHomePullRequestGroups(pullRequests, threads);
   const unsyncedPullRequests = countUnsyncedPullRequests(threads);
-  const runs = deriveRecentAutomationRuns(tasksByEnvironment, { limit: 12 });
 
   const projectTitle = (environmentId: EnvironmentId, projectId: string) =>
     projects.find((p) => p.environmentId === environmentId && p.id === projectId)?.title ?? null;
@@ -200,13 +177,11 @@ function useHomeData() {
     automationHosts,
     tasksByEnvironment,
     threadCoverage,
-    taskCoverage,
     taskFeeds,
     waiting,
     pullRequests,
     pullRequestGroups,
     unsyncedPullRequests,
-    runs,
     projectTitle,
     environmentLabel,
     openThread,
@@ -287,10 +262,12 @@ export function HomePage() {
       className="h-dvh min-h-0 overflow-hidden overscroll-y-none"
     >
       <WorkspacePageHeader electron={isElectron} className="border-b">
-        <h1 className="shrink-0 text-sm font-medium">{gt({ context: "the home screen" })`Home`}</h1>
+        <h1 className="shrink-0 text-sm font-medium max-[20rem]:sr-only">{gt({
+          context: "the home screen",
+        })`Home`}</h1>
         <nav
           aria-label={gt`Home pages`}
-          className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto max-sm:flex-wrap max-sm:gap-y-0 max-sm:[&>a]:py-0.5"
+          className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto min-[20rem]:max-sm:flex-wrap max-[20rem]:[&>a[data-status=active]]:order-first max-sm:gap-y-0 max-sm:[&>a]:py-0.5"
           data-custom="home-tabs"
         >
           {/* custom: English only, like the page itself */}
@@ -344,52 +321,6 @@ function HomeTab(props: {
 }
 
 /** A page body: scrolls on its own under the header. */
-function HomePageBody(props: { readonly children: ReactNode }) {
-  return (
-    <div className="min-h-0 flex-1 overflow-y-auto scrollbar-gutter-both">
-      <div className="mx-auto flex max-w-6xl flex-col gap-4 p-4">{props.children}</div>
-    </div>
-  );
-}
-
-export function HomeAutomationRuns() {
-  const gt = useGT();
-  const navigate = useNavigate();
-  const home = useHome();
-  return (
-    <HomePageBody>
-      <HomePanel
-        title={gt`Latest run of each scheduled task`}
-        subtitle={gt`Dispatch status: whether each task's latest run started, not how the agent did.`}
-        count={home.runs.length}
-        coverage={home.taskCoverage}
-        notes={TASK_COVERAGE_NOTES}
-        empty={gt`No scheduled task has run yet.`}
-      >
-        {home.runs.map((item) => (
-          <AutomationRow
-            key={`${item.environmentId}:${item.taskId}`}
-            item={item}
-            environment={home.environmentLabel(item.environmentId)}
-            nowMs={home.nowMs}
-            onOpenThread={
-              item.threadId === null
-                ? null
-                : () => home.openThread(item.environmentId, item.threadId as ThreadId)
-            }
-            onOpenTask={() =>
-              void navigate({
-                to: "/home/automations",
-                search: { environmentId: item.environmentId, taskId: item.taskId },
-              })
-            }
-          />
-        ))}
-      </HomePanel>
-    </HomePageBody>
-  );
-}
-
 export function HomePanel(props: {
   readonly title: string;
   readonly subtitle?: string;
@@ -450,54 +381,4 @@ export function coverageNotes(coverage: FeedCoverage, notes: CoverageNotes) {
         coverage[kind].length > 0 ? [{ kind, text: notes[kind](coverage[kind].join(", ")) }] : [],
       )
     : [];
-}
-
-function AutomationRow(props: {
-  readonly item: AutomationRunItem;
-  readonly environment: string | null;
-  readonly nowMs: number;
-  readonly onOpenThread: (() => void) | null;
-  readonly onOpenTask: () => void;
-}) {
-  const gt = useGT();
-  const messages = useMessages();
-  const { item } = props;
-  const detail = item.blockedReason ?? item.error;
-  return (
-    <li className="flex items-center gap-2 px-3 py-2 text-sm">
-      <Badge variant={RUN_VARIANT[item.badge]} size="sm">
-        {messages(RUN_LABEL[item.badge])}
-      </Badge>
-      <button
-        type="button"
-        className="min-w-0 flex-1 cursor-pointer truncate text-left hover:underline"
-        onClick={props.onOpenThread ?? props.onOpenTask}
-      >
-        {item.title}
-        {item.enabled ? "" : ` (${gt`Paused`})`}
-      </button>
-      {detail ? (
-        <SharedTooltipTrigger
-          render={
-            <span
-              className={`max-w-48 shrink truncate text-xs ${item.blockedReason ? "text-warning-foreground" : "text-destructive"}`}
-            />
-          }
-          label={detail}
-        >
-          {detail}
-        </SharedTooltipTrigger>
-      ) : null}
-      {props.environment ? (
-        <span className="shrink-0 text-xs text-muted-foreground">{props.environment}</span>
-      ) : null}
-      <button
-        type="button"
-        className="w-16 shrink-0 cursor-pointer text-right text-xs text-muted-foreground hover:text-foreground"
-        onClick={props.onOpenTask}
-      >
-        {formatAgo(item.lastRunAt, props.nowMs)}
-      </button>
-    </li>
-  );
 }

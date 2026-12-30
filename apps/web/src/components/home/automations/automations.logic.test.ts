@@ -1,5 +1,6 @@
 import {
   EnvironmentId,
+  MessageId,
   ProjectId,
   ScheduledTaskId,
   ThreadId,
@@ -7,6 +8,7 @@ import {
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ScheduledTask } from "@t3tools/contracts/scheduledTask";
 import { expect, it } from "vite-plus/test";
+import { answerOutcome, classify, runOutcome, runTaskId } from "./automationRuns.logic";
 import { unbindDraftFromThread } from "../../settings/scheduledTasksSettings.logic";
 import {
   automationInput,
@@ -193,4 +195,30 @@ it("scopes duplicate ids and creator ownership by machine, and never counts paus
   expect(problemCount(hosts)).toBe(1);
   expect(list.buckets.get("East")?.map((row) => row.name)).toEqual(["Check releases · Lime"]);
   expect(list.matches.map((row) => row.key)).toEqual(["east:daily"]);
+});
+
+it("identifies scheduled messages even when the task or webhook delivery ID contains colons", () => {
+  expect(runTaskId("scheduled-task-message:scheduled-task:reef:42:scheduled")).toBe(
+    "scheduled-task:reef",
+  );
+  expect(runTaskId("scheduled-task-message:scheduled-task:reef:webhook:delivery:123")).toBe(
+    "scheduled-task:reef",
+  );
+  expect(runTaskId("scheduled-task-message:reef:now:manual")).toBeNull();
+  expect(runTaskId("human:reef:42:scheduled")).toBeNull();
+});
+
+it("only folds the exact closing marker and never hides a failed run", () => {
+  const text = "No changes.\r\nRun result: nothing new\r\n";
+  const quiet = classify({ messageId: MessageId.make("reply"), text });
+  expect(runOutcome("completed", quiet)).toBe("Nothing new");
+  expect(runOutcome("failed", quiet)).toBe("Failed");
+  expect(runOutcome("running", quiet)).toBe("Running");
+  expect(answerOutcome(text + "A new alert.")).toBe("Done");
+  expect(answerOutcome("Run result: nothing new ")).toBe("Done");
+  expect(answerOutcome("Nothing new.")).toBe("Done");
+  const request = "**Needs you:** Decide · under a minute\nShip today?";
+  expect(answerOutcome(request)).toBe("Asked you");
+  expect(answerOutcome(request + "\n\nAlready resolved.")).toBe("Done");
+  expect(answerOutcome("```\n" + request + "\n```")).toBe("Done");
 });

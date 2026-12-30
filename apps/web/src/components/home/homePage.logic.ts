@@ -2,7 +2,6 @@
 // (subscribed for the sidebar) and each environment's live scheduled-task list.
 // No server change: every field read here is in the 6042 shell and scheduled-task contracts.
 import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ScheduledTask } from "@t3tools/contracts/scheduledTask";
 import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import type { EnvironmentShellStatus } from "@t3tools/client-runtime/state/shell";
@@ -216,81 +215,6 @@ export function openPullRequestsSummary(input: {
     empty: input.unsyncedCount > 0 ? "unconfirmed" : "none",
     footer: input.openCount > 0 && input.unsyncedCount > 0,
   };
-}
-
-/**
- * What the badge says about a task's latest run. Scheduled-task status is dispatch status: the
- * server marks a run succeeded once it started the thread or sent the message, whatever the
- * agent then did. A policy block is its own state, never folded into a run result.
- */
-export type AutomationRunBadge = "blocked" | "failed" | "running" | "dispatched";
-
-export function automationRunBadge(
-  task: Pick<ScheduledTask, "lastRunStatus" | "blockedByPolicy">,
-): AutomationRunBadge | null {
-  if (task.blockedByPolicy !== undefined) return "blocked";
-  if (task.lastRunStatus === "failed") return "failed";
-  if (task.lastRunStatus === "running") return "running";
-  if (task.lastRunStatus === "succeeded") return "dispatched";
-  return null;
-}
-
-export interface AutomationRunItem {
-  readonly environmentId: EnvironmentId;
-  readonly taskId: ScheduledTask["id"];
-  readonly title: string;
-  readonly enabled: boolean;
-  readonly status: ScheduledTask["lastRunStatus"];
-  readonly badge: AutomationRunBadge;
-  /** Why it cannot run (policy), kept apart from the last run's dispatch error. */
-  readonly blockedReason: string | null;
-  readonly lastRunAt: string | null;
-  readonly nextRunAt: string | null;
-  readonly error: string | null;
-  readonly threadId: ThreadId | null;
-  /** A failed last run, a block by policy, or a run still going: worth a look. */
-  readonly needsLook: boolean;
-}
-
-/**
- * The latest run of each current scheduled task across environments (the server keeps no run
- * history), newest first, limited to `limit`. Tasks that never ran are left out unless blocked.
- * Failed, blocked and running tasks come first so a quiet success never hides a broken job.
- */
-export function deriveRecentAutomationRuns(
-  tasksByEnvironment: ReadonlyArray<{
-    readonly environmentId: EnvironmentId;
-    readonly tasks: ReadonlyArray<ScheduledTask>;
-  }>,
-  options: { readonly limit: number },
-): AutomationRunItem[] {
-  const items: AutomationRunItem[] = [];
-  for (const { environmentId, tasks } of tasksByEnvironment) {
-    for (const task of tasks) {
-      const badge = automationRunBadge(task);
-      if (badge === null) continue;
-      items.push({
-        environmentId,
-        taskId: task.id,
-        title: task.title,
-        enabled: task.enabled,
-        status: task.lastRunStatus,
-        badge,
-        blockedReason: task.blockedByPolicy ?? null,
-        lastRunAt: task.lastRunAt,
-        nextRunAt: task.nextRunAt,
-        error: task.lastRunError,
-        threadId: task.threadId,
-        needsLook: badge !== "dispatched",
-      });
-    }
-  }
-  return items
-    .sort(
-      (a, b) =>
-        Number(b.needsLook) - Number(a.needsLook) || compareIsoDesc(a.lastRunAt, b.lastRunAt),
-    )
-    .slice(0, options.limit);
 }
 
 /**

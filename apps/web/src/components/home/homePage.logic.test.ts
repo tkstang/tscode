@@ -1,5 +1,4 @@
 import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ScheduledTask } from "@t3tools/contracts/scheduledTask";
 import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
@@ -12,10 +11,8 @@ import {
 import { compileHiddenFilters } from "../sidebar/spaces/sidebarSpaces.logic";
 
 import {
-  automationRunBadge,
   countUnsyncedPullRequests,
   deriveOpenPullRequests,
-  deriveRecentAutomationRuns,
   deriveWaitingForYou,
   formatAgo,
   latestReply,
@@ -356,81 +353,6 @@ describe("deriveOpenPullRequests", () => {
     expect(pullRequestAttention(prLink(9, null))).toBe("unknown");
     expect(pullRequestAttention(prLink(9, { mergeability: "conflicting" }))).toBe("conflicting");
     expect(pullRequestAttention(prLink(9, { rebaseRequired: true }))).toBe("rebase");
-  });
-});
-
-describe("deriveRecentAutomationRuns", () => {
-  function task(id: string, overrides: Partial<ScheduledTask>): ScheduledTask {
-    return {
-      id,
-      title: `Task ${id}`,
-      enabled: true,
-      threadId: null,
-      nextRunAt: null,
-      lastRunAt: null,
-      lastRunStatus: "never",
-      lastRunError: null,
-      ...overrides,
-    } as ScheduledTask;
-  }
-
-  it("puts failed and blocked tasks first, then newest runs, skips never-run tasks, and limits", () => {
-    const items = deriveRecentAutomationRuns(
-      [
-        {
-          environmentId: env("env-a"),
-          tasks: [
-            task("never", {}),
-            task("ok-old", { lastRunStatus: "succeeded", lastRunAt: "2026-12-09T08:00:00.000Z" }),
-            task("ok-new", { lastRunStatus: "succeeded", lastRunAt: "2026-12-10T08:00:00.000Z" }),
-          ],
-        },
-        {
-          environmentId: env("env-b"),
-          tasks: [
-            task("broken", {
-              lastRunStatus: "failed",
-              lastRunAt: "2026-12-08T08:00:00.000Z",
-              lastRunError: "boom",
-            }),
-            task("blocked", { blockedByPolicy: "Webhooks are off" }),
-          ],
-        },
-      ],
-      { limit: 3 },
-    );
-    expect(items.map((item) => [item.taskId, item.needsLook])).toEqual([
-      ["broken", true],
-      ["blocked", true],
-      ["ok-new", false],
-    ]);
-    expect(items[0]?.error).toBe("boom");
-  });
-
-  it("shows a policy block apart from the last run's dispatch result", () => {
-    const [item] = deriveRecentAutomationRuns(
-      [
-        {
-          environmentId: env("env-a"),
-          tasks: [
-            task("blocked-after-success", {
-              lastRunStatus: "succeeded",
-              lastRunAt: "2026-12-10T08:00:00.000Z",
-              blockedByPolicy: "Webhooks are off",
-            }),
-          ],
-        },
-      ],
-      { limit: 3 },
-    );
-    expect(item).toMatchObject({
-      badge: "blocked",
-      blockedReason: "Webhooks are off",
-      error: null,
-      needsLook: true,
-    });
-    expect(automationRunBadge({ lastRunStatus: "succeeded" })).toBe("dispatched");
-    expect(automationRunBadge({ lastRunStatus: "never" })).toBeNull();
   });
 });
 

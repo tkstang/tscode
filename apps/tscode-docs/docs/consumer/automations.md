@@ -29,4 +29,10 @@ Use a switch, or select several rows and choose **Pause** or **Resume**. Folding
 
 ## Check a run
 
-**Runs** shows up to 12 latest dispatches, with problems and running tasks first. **Started** or **Dispatched** means T3 started the work. Open the thread to read what the agent did.
+Open **Runs** to see what happened across machines, or choose **Last runs** in the editor for just that automation. Open a day to see the newest runs first in your local time. **Week** compares the last seven days. Pick a day to filter the list, then **Clear filters** to see everything again.
+
+Choose a run to read its answer. **Open thread at answer** takes you to the reply in context. **Set up** opens the schedule. Press **Escape** to close the answer.
+
+A completed run starts as **Done**. Replies load as you scroll. **Asked you** means the answer closes with a request for you. To fold uneventful check-ins together, tell the automation to end each quiet reply with exactly `Run result: nothing new` on a line of its own. Open **Nothing new** to see them. Search and those two outcomes include only answers already loaded on this device. The device keeps a limited cache of replies.
+
+**Failed** means a run failed after T3 recorded it. For a task that couldn't start, check **Set up → Problems**. Skipped checks leave no run, and only the latest delay is known. Earlier threads can appear only if you opened Runs on this device before the move. Successful one-time tasks disappear from the list.

@@ -45,7 +45,7 @@ import { readCheck } from "./automationDraft.logic";
 import type { useAutomationSwitches } from "./useAutomations";
 import { stackedThreadToast, toastManager } from "../../ui/toast";
 
-function Choices({
+export function Choices({
   label,
   value,
   items,

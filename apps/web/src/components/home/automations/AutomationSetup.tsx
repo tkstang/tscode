@@ -16,18 +16,16 @@ import { registerCommands } from "~/shortcuts/dispatcher";
 import { homeKeysAllowed } from "../homeKeys";
 import { useAutomationSwitches } from "./useAutomations";
 import { requestConfirmDialog } from "~/confirmDialog";
-import { useProjects, useQuietThreadShells } from "~/state/entities";
-import { useEnvironments } from "~/state/environments";
+import { useProjects } from "~/state/entities";
+import { useAutomationRows } from "./useAutomationRows";
 import { serverEnvironment } from "~/state/server";
 import { readEnvironmentScope } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
-import { useSidebarTeams } from "../../sidebar/captains/useSidebarTeams";
-import { useThreadOrigins } from "../../sidebar/viewThreads";
 import { Button } from "../../ui/button";
 import { stackedThreadToast, toastManager } from "../../ui/toast";
 import { EMPTY_DRAFT } from "../../settings/ScheduledTasksSettings";
 import { useHome } from "../HomePage";
-import { automationRows, duplicateName, type AutomationRow } from "./automations.logic";
+import { duplicateName, type AutomationRow } from "./automations.logic";
 import { editAutomation, type AutomationDraft } from "./automationDraft.logic";
 import { AutomationEditor } from "./AutomationEditor";
 import { AutomationList } from "./AutomationList";
@@ -91,28 +89,7 @@ function AutomationRows({
   nowMs,
   answered,
 }: SetupData & Pick<ReturnType<typeof useHome>, "projectTitle">) {
-  const { environments } = useEnvironments();
-  const origins = useThreadOrigins(useQuietThreadShells());
-  const { teams, places } = useSidebarTeams({
-    origins,
-    connectedEnvironmentIds: automationHosts.map((host) => host.environmentId),
-  });
-  const hosts = automationHosts.map(({ tasks, environmentId, canOperate, timeZone }) => ({
-    tasks,
-    environmentId,
-    canOperate,
-    timeZone,
-    machine:
-      environments.find((env) => env.environmentId === environmentId)?.label ?? "Unknown machine",
-  }));
-  const machines = hosts
-    .filter((host) => host.canOperate)
-    .map((host) => ({
-      environmentId: host.environmentId,
-      label: host.machine,
-      timeZone: host.timeZone,
-    }));
-  const rows = automationRows(hosts, origins.threadByKey, teams, places, projectTitle);
+  const { rows, machines } = useAutomationRows(automationHosts, projectTitle);
   return (
     <AutomationWorkspace
       rows={rows}

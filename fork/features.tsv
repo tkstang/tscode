@@ -1,6 +1,6 @@
 # A string from each feature that the web build must contain (absent upstream). Tab-separated.
 needs-input	needs-input-shelf-header
-home	Dispatch failed
+home	home-tabs
 spaces	t3code:custom:sidebar-spaces:v1
 splits	Collapse grid
 sidebar-attention	sidebar-filters-button
@@ -59,3 +59,4 @@ pull-request-filter	tkstang:home:pull-request-filter
 home-needs-you	max(6rem,calc(50dvh-9rem))
 home-cards	tkstang:home:one-question-at-a-time
 automations-page	tscode:automations:order
+automation-runs	tscode:automation-runs:v1

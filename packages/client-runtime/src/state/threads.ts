@@ -53,3 +53,5 @@ export * from "./threadShell.ts";
 export * from "./threadState.ts";
 export * from "./threadTagFilter.ts";
 export * from "./idleThreadPages.ts";
+// custom: read a scheduled run's answer on demand (tkstang/automation-runs)
+export { readAutomationHistory } from "./automationHistory.ts";

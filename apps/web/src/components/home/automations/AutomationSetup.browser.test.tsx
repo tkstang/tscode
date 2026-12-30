@@ -1,4 +1,12 @@
 import "~/index.css";
+import { MessageId } from "@t3tools/contracts/baseSchemas";
+import {
+  ORCHESTRATION_V2_WS_METHODS,
+  OrchestrationV2ThreadBoundedSnapshot,
+  OrchestrationV2ThreadHistoryPage,
+  type OrchestrationV2GetThreadProjectionInput,
+} from "@t3tools/contracts/orchestrationV2";
+import * as Schema from "effect/Schema";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import {
   ScheduledTaskError,
@@ -18,11 +26,13 @@ import {
   ENVIRONMENT_ID,
   type FakeDriver,
   PROJECT_ID,
+  projectionOf,
   installFakeEnvironment,
   threadWithHistory,
 } from "../../../../test/fakeEnvironment";
 import { openApp } from "../../../../test/openApp";
 import "./AutomationSetup";
+import "./AutomationRuns";
 
 // The socket is the only fake layer.
 // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- the same fake as upstream's ChatView browser tests, which its config exempts by name
@@ -231,4 +241,113 @@ it("Undo rechecks the next task after the previous reply from the same machine",
   }
   await expect.element(page.getByText("Undo skipped 1 automation")).toBeVisible();
   expect(resumed).toEqual([daily.id]);
+});
+
+const encodeWindow = Schema.encodeSync(Schema.toCodecJson(OrchestrationV2ThreadBoundedSnapshot));
+
+const encodePage = Schema.encodeSync(Schema.toCodecJson(OrchestrationV2ThreadHistoryPage));
+
+it("opens Runs on demand, joins a split answer to its own schedule and reuses it after navigation", async () => {
+  const base = threadWithHistory("coast", 2);
+  const ids = [
+    MessageId.make("scheduled-task-message:forecast:42:manual"),
+    MessageId.make("scheduled-task-message:tides:webhook:delivery:13"),
+  ];
+  const fixture = {
+    ...base,
+    runs: base.runs.map((run, index) => ({ ...run, userMessageId: ids[index]! })),
+    items: base.items.map((item) => {
+      if (item.type === "user_message")
+        return { ...item, messageId: ids[item.runId === base.runs[0]!.id ? 0 : 1]! };
+      if (item.type === "assistant_message")
+        return {
+          ...item,
+          text:
+            item.runId === base.runs[0]!.id
+              ? "Wind is picking up.\n\nTake shelter."
+              : "Run result: nothing new",
+        };
+      return item;
+    }),
+  };
+  using _env = installFakeEnvironment([fixture]);
+  using _tasks = answerRpc(WS_METHODS.scheduledTasksSubscribe, () =>
+    Stream.concat(
+      Stream.succeed({
+        tasks: [daily, once].map((task) => ({
+          ...task,
+          threadId: fixture.id,
+          workspaceStrategy: { type: "root" },
+          modelSelection: fixture.modelSelection,
+          threadMode: "continue",
+        })),
+      }),
+      Stream.never,
+    ),
+  );
+  const full = projectionOf(fixture);
+  const projections: string[] = [];
+  using _projection = answerRpc(
+    ORCHESTRATION_V2_WS_METHODS.getThreadProjection,
+    ({ fields, threadId }: OrchestrationV2GetThreadProjectionInput) => {
+      if (fields?.length === 1 && fields[0] === "runs") projections.push(threadId);
+      return Effect.succeed({ ...full, visibleTurnItems: [], turnItems: [] });
+    },
+  );
+  const snapshot = encodeWindow({
+    snapshotSequence: 1,
+    projection: {
+      ...full,
+      visibleTurnItems: full.visibleTurnItems.slice(1),
+      turnItems: full.turnItems.slice(1),
+    },
+    historyCursor: "older",
+    hasMoreHistory: true,
+    latestLocalTurnOrdinal: 4,
+  });
+  const older = encodePage({
+    snapshotSequence: 1,
+    items: full.visibleTurnItems.slice(0, 1),
+    nextCursor: null,
+    hasMoreHistory: false,
+  });
+  const fetch = globalThis.fetch;
+  using _restore = {
+    [Symbol.dispose]() {
+      globalThis.fetch = fetch;
+    },
+  };
+  const reads: string[] = [];
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+    if (url.pathname.endsWith("/coast/bounded")) {
+      reads.push("window");
+      return Response.json(snapshot);
+    }
+    if (url.pathname.endsWith("/coast/history")) {
+      reads.push(url.searchParams.get("view") + " " + url.searchParams.get("cursor"));
+      return Response.json(older);
+    }
+    return fetch(input, init);
+  };
+  await using _app = await openSetup();
+  await expect.element(checkbox("Select Forecast")).toBeVisible();
+  expect(projections).toEqual([]);
+  expect(reads).toEqual([]);
+  await page.getByRole("link", { name: "Runs", exact: true }).click();
+  const result = page.getByRole("button", { name: /Forecast.*Wind is picking up/ });
+  await expect.element(result).toBeVisible();
+  expect(projections).toEqual([fixture.id]);
+  await expect.element(page.getByText("Nothing new · 1 run")).toBeVisible();
+  await result.click();
+  const answer = page.getByRole("complementary", { name: "Run answer" });
+  await expect.element(answer.getByText("Take shelter.")).toBeVisible();
+  expect(
+    answer.getByRole("link", { name: "Open thread at answer" }).element().getAttribute("href"),
+  ).toContain("#assistant-citation=");
+  await answer.getByRole("link", { name: "Set up" }).click();
+  await page.getByRole("link", { name: "Last runs" }).click();
+  await expect.element(result).toBeVisible();
+  expect(page.getByText("Nothing new · 1 run").elements()).toHaveLength(0);
+  expect(reads).toEqual(["window", "conversation older"]);
 });
