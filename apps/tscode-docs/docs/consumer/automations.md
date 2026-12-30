@@ -1,0 +1,32 @@
+---
+title: "Automations"
+description: "Find scheduled tasks across machines, change their hours and pause several together."
+---
+
+# Automations
+
+Open **Home → Automations** or click the timer at the bottom of the sidebar. The number counts active automations that couldn't start on their last run or that a policy blocks. **Problems** lists them.
+
+## Find a schedule
+
+**Set up** opens on active automations across all connected machines. Press `/` to search names, threads, projects, captains and instructions. Choose **Paused** or **All** to include paused tasks. Try **Kind → Loops** for repeating tasks named `kim-loop`.
+
+Pick a heading to sort, or **Group** to put a project's or captain's automations together. Your sort and grouping stay on this device. The captain is the one who set up the automation, including through a first mate. Otherwise it follows the thread's crew.
+
+## Set up or change an automation
+
+Choose **New automation** or open a row. Choose an interval, a time on particular days, or a single date and time. Fixed times use the machine's clock. Enter a one-time run in your own local time.
+
+- **Limit hours** restricts an interval to part of the day on the machine that runs it. From 10 PM until 7 AM includes midnight and stops at 7 AM. The next scheduled check can still fall outside those hours.
+- **Check first** runs a command before starting the model. A nonzero exit skips that run. The command has one minute. **Run now** uses the saved instructions and skips both the check and hours.
+- Under **Where it runs**, choose the machine and project for a new automation. A thread you select uses its own model.
+- **Save** applies changes. You can look at another row and come back to your draft. **Cancel** discards it. Leaving Set up or reloading loses drafts. If another device changed the task, **Load latest** discards your edits and opens the current settings.
+- For a webhook, use **Edit in Settings**. If you only have read access on a machine, you can inspect its tasks here.
+
+## Pause or delete
+
+Use a switch, or select several rows and choose **Pause** or **Resume**. **Undo** reverses the changes that succeeded. Outside Active, **Select loops** selects paused loops you can change. Look over the selection before deleting. **Delete** is permanent. The threads and their history stay.
+
+## Check a run
+
+**Runs** shows up to 12 latest dispatches, with problems and running tasks first. **Started** or **Dispatched** means T3 started the work. Open the thread to read what the agent did.

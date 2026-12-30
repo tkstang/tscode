@@ -12,6 +12,7 @@ import {
   GiftIcon,
   GripVerticalIcon,
   HouseIcon,
+  TimerIcon,
   InboxIcon,
   SettingsIcon,
 } from "lucide-react";
@@ -51,6 +52,7 @@ const ICONS: Readonly<
   >
 > = {
   home: { name: "Home", Icon: HouseIcon },
+  automations: { name: "Automations", Icon: TimerIcon },
   inbox: { name: "Inbox", Icon: InboxIcon },
   captains: { name: "Captains", Icon: HatIcon, missing: "no captains" },
   metas: { name: "Metas", Icon: MetasIcon, missing: "Metas isn’t connected" },

@@ -18,6 +18,7 @@ Short guides to what TS Code adds to T3 Code. New to it? Read [Start here](start
 - [Spaces](spaces.md) - Keep work, personal and other projects apart.
 - [The thread list](thread-list.md) - Make it calmer, sort it, nest threads, and hide some.
 - [Home](home.md) - Read your captain's report, and clear your inbox.
+- [Automations](automations.md) - Find schedules across machines, change hours and pause several together.
 
 ### Many threads at once
 

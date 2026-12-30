@@ -2,7 +2,6 @@ import { useAtomValue } from "@effect/atom-react";
 import { connectionStatusTitle } from "@t3tools/client-runtime/connection";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { Link, Outlet, useNavigate, useRouter } from "@tanstack/react-router";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { msg, useGT, useMessages, type Msg } from "gt-react";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 
@@ -13,7 +12,6 @@ import { useProjects, useVisibleThreadShells } from "../../state/entities";
 import { environmentAtomList, environmentIdsKey } from "../../state/environmentAtomList";
 import { useEnvironments } from "../../state/environments";
 import { formatEnvironmentQueryError } from "../../state/query";
-import { serverEnvironment } from "../../state/server";
 import { environmentShell } from "../../state/shell";
 import { useHomeThreadFilter } from "../sidebar/spaces/useSidebarInboxThreads";
 import { isEditableFocused } from "../../lib/editableFocus";
@@ -38,6 +36,9 @@ import {
   type WaitingReason,
 } from "./homePage.logic";
 import { cn } from "~/lib/utils";
+// custom: all active problems, including tasks outside Runs (tkstang/automations-page)
+import { useAutomationHosts } from "./automations/useAutomations";
+import { problemCount } from "./automations/automations.logic";
 import { interruptedThreads } from "./homeInbox.logic";
 import { homeKeysAllowed } from "./homeKeys";
 import { HomeOptionsMenu } from "./HomeOptionsMenu";
@@ -46,10 +47,6 @@ import { deriveReaderRows } from "./homeReader.logic";
 import { needsYouBadge } from "./homeStatusColors";
 import { useHomePullRequestGroups } from "./useHomePullRequestGroups";
 
-const scheduledTasksByEnvironmentAtom = environmentAtomList(
-  "home-scheduled-tasks",
-  (environmentId) => serverEnvironment.scheduledTasksLive({ environmentId, input: {} }),
-);
 const shellStatusByEnvironmentAtom = environmentAtomList(
   "home-shell-status",
   environmentShell.statusAtom,
@@ -137,20 +134,11 @@ function useHomeData() {
   const shellSnapshots = useAtomValue(
     shellHasSnapshotByEnvironmentAtom(environmentIdsKey(enabledIds)),
   );
-  const connectedIds = enabled.flatMap((environment) =>
-    environment.connection.phase === "connected" && environment.serverConfig !== null
-      ? [environment.environmentId]
-      : [],
-  );
-  const taskQueries = useAtomValue(
-    scheduledTasksByEnvironmentAtom(environmentIdsKey(connectedIds)),
-  );
-  const tasksByEnvironment = connectedIds.flatMap((environmentId, index) => {
-    const query = taskQueries[index];
-    const data = query === undefined ? null : AsyncResult.getOrElse(query, () => null);
-    return data === null ? [] : [{ environmentId, tasks: data.tasks }];
-  });
-
+  const automationHosts = useAutomationHosts();
+  const tasksByEnvironment = automationHosts.map(({ environmentId, tasks }) => ({
+    environmentId,
+    tasks,
+  }));
   // Missing data never reads as all clear: each panel knows which environments it has heard from.
   const threadCoverage = summarizeFeedCoverage(
     enabled.map((environment, index) => ({
@@ -164,8 +152,10 @@ function useHomeData() {
   );
   const taskCoverage = summarizeFeedCoverage(
     enabled.map((environment) => {
-      const index = connectedIds.indexOf(environment.environmentId);
-      const query = index < 0 ? undefined : taskQueries[index];
+      const index = automationHosts.findIndex(
+        (host) => host.environmentId === environment.environmentId,
+      );
+      const query = index < 0 ? undefined : automationHosts[index]?.query;
       const state = taskFeedState({
         phase: environment.connection.phase,
         result:
@@ -210,6 +200,7 @@ function useHomeData() {
     threads,
     // custom: the Inbox lists a machine's work once it first answers (tkstang/inbox-list)
     liveEnvironmentIds: enabledIds.filter((_, index) => shellStatuses[index] === "live"),
+    automationHosts,
     tasksByEnvironment,
     threadCoverage,
     taskCoverage,
@@ -238,6 +229,7 @@ export function useHome(): HomeData {
 const HOME_PAGES = ["/home", "/home/inbox", "/home/pull-requests", "/home/automations"] as const;
 
 function homePageIndex(pathname: string): number {
+  if (pathname.startsWith("/home/automations/")) return HOME_PAGES.indexOf("/home/automations");
   const index = HOME_PAGES.findIndex((path) => pathname.replace(/\/$/, "") === path);
   return index < 0 ? 0 : index;
 }
@@ -266,10 +258,7 @@ export function HomePage() {
   // custom: the tab counts the page's Needs you group (tkstang/home-pull-requests)
   const pullRequestCount =
     home.pullRequestGroups.find((group) => group.id === "needs")?.rows.length ?? 0;
-  const automationCount = home.runs.filter(
-    (item) => item.badge === "failed" || item.badge === "blocked",
-  ).length;
-
+  const automationCount = problemCount(home.tasksByEnvironment);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers the [ and ] page keys with the dispatcher while Home is mounted
   useEffect(
     () =>
@@ -303,7 +292,7 @@ export function HomePage() {
         <h1 className="shrink-0 text-sm font-medium">{gt({ context: "the home screen" })`Home`}</h1>
         <nav
           aria-label={gt`Home pages`}
-          className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
+          className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto max-sm:flex-wrap max-sm:gap-y-0 max-sm:[&>a]:py-0.5"
           data-custom="home-tabs"
         >
           {/* custom: English only, like the page itself */}
@@ -365,7 +354,7 @@ function HomePageBody(props: { readonly children: ReactNode }) {
   );
 }
 
-export function HomeAutomationsPage() {
+export function HomeAutomationRuns() {
   const gt = useGT();
   const navigate = useNavigate();
   const home = useHome();
@@ -392,7 +381,7 @@ export function HomeAutomationsPage() {
             }
             onOpenTask={() =>
               void navigate({
-                to: "/settings/scheduled-tasks",
+                to: "/home/automations",
                 search: { environmentId: item.environmentId, taskId: item.taskId },
               })
             }

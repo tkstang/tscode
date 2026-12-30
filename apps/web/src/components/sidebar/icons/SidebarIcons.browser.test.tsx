@@ -82,7 +82,7 @@ it("keeps every icon reachable at the narrowest sidebar once More is used", asyn
     .getByRole("menuitem")
     .elements()
     .map((item) => item.textContent);
-  expect(inMore).toEqual(["pullRequests", "issues", "usage", "wrapped"]);
+  expect(inMore).toEqual(["settings", "pullRequests", "issues", "usage", "wrapped"]);
   expect(barButtons(screen.container)).toHaveLength(8);
 });
 
@@ -94,11 +94,11 @@ it("reorders with the arrow keys inside the Settings dialog, and across the line
     </AppRouteModal>,
   );
   const handle = page.getByRole("button", { name: /^Reorder Usage/ });
-  await expect.element(handle).toHaveAccessibleName("Reorder Usage, 10 of 11 in the bar");
+  await expect.element(handle).toHaveAccessibleName("Reorder Usage, 11 of 12 in the bar");
   (handle.element() as HTMLElement).focus();
   await userEvent.keyboard("{ArrowDown}{ArrowDown}");
   await expect.element(handle).toHaveAccessibleName("Reorder Usage, 1 of 1 in More");
   await expect.element(handle).toHaveFocus();
   await userEvent.keyboard("{ArrowUp}");
-  await expect.element(handle).toHaveAccessibleName("Reorder Usage, 11 of 11 in the bar");
+  await expect.element(handle).toHaveAccessibleName("Reorder Usage, 12 of 12 in the bar");
 });

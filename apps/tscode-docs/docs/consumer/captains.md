@@ -70,7 +70,7 @@ Unfold a captain to see the scheduled tasks it or its first mate created on any 
 
 Each row shows the schedule, the next run when there is one, and how the last run went. Failed tasks come first, followed by the next tasks due. Paused tasks come last. A failed task says why. Point at it for the full text, or at a blocked one for the reason. If a machine doesn’t send its tasks, a line at the top names it.
 
-Click the title to open the thread it runs in. If it has no fixed thread, the title opens the task in **Settings → Scheduled tasks**. Use the switch to pause or resume it. If you can’t change tasks on that machine, the switch is disabled.
+Click the title to open the task in [Automations](automations.md). From there, **Open thread** takes you to its thread when it has one. Use the switch to pause or resume it. If you can’t change tasks on that machine, the switch is disabled.
 
 Older tasks may have no record of who set them up. They won’t appear here. To replace one, pause the old task in **Settings → Scheduled tasks** and have the captain or its first mate create it again.
 

@@ -4,6 +4,7 @@ import {
   ChartNoAxesColumnIcon,
   GiftIcon,
   HouseIcon,
+  TimerIcon,
   SettingsIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -55,6 +56,8 @@ import { SidebarUpdateArchitectureWarning, SidebarUpdatePill } from "./SidebarUp
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { observeResize } from "~/lib/observeResize";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+// custom: active schedules with a problem (tkstang/automations-page)
+import { useAutomationProblemCount } from "../home/automations/useAutomations";
 import { HomeShortcut } from "../home/HomeShortcut";
 // custom: voice mode (tkstang/voice)
 import { VoiceModeShortcut } from "../voiceMode/VoiceModeShortcut";
@@ -257,6 +260,10 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu({
   const pullRequestsSupported = usePullRequestsSupported();
   const issuesSupported = useIssuesSupported();
   const [hiddenEntries] = useHiddenNavigationEntries();
+  const problems = useAutomationProblemCount();
+  const inAutomations = useLocation({
+    select: (location) => location.pathname.startsWith("/home/automations"),
+  });
   const voiceIcon = useVoiceModeIcon();
   const closeMobileSidebar = () => {
     if (isMobile) {
@@ -301,6 +308,8 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu({
     <SidebarMenu
       className={cn(
         "flex-row items-center @max-[19rem]:[&>li]:-mx-0.5",
+        // custom: close the last gap between update buttons when all icons are present (tkstang/automations-page)
+        "@max-[14.5rem]:[&>[data-sidebar-update]+[data-sidebar-update]]:-ms-0.5!",
         "[&>li]:shrink [&>li:has(>button)]:min-w-3.5 [&>li>button]:max-w-full",
         "[&>[data-sidebar-update]>button]:aspect-square [&>[data-sidebar-update]>button]:h-auto",
         "@max-[14.5rem]:has-[[data-host-pressure]]:[&_[data-size=icon]]:max-w-[min(100%,1.5rem)]",
@@ -324,6 +333,25 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu({
             onClick={() => {
               closeMobileSidebar();
               void navigate({ to: "/home" });
+            }}
+          />
+          {/* custom: open Set up from the footer (tkstang/automations-page) */}
+          <SidebarIcon
+            id="automations"
+            icon={<TimerIcon />}
+            name={gt`Automations`}
+            /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
+            label={
+              problems
+                ? `Automations, set up · ${problems} ${problems === 1 ? "problem" : "problems"}`
+                : "Automations, set up"
+            }
+            /* oxlint-enable t3code/no-untranslated-copy */
+            pressed={inAutomations}
+            mark={problems ? { count: problems } : null}
+            onClick={() => {
+              closeMobileSidebar();
+              void navigate({ to: "/home/automations" });
             }}
           />
           {inboxButton}

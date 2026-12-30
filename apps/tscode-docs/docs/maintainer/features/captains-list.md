@@ -27,7 +27,7 @@ Switchboard lists captains even with no mates (dec_qzamhjxvpxaq). A title starti
 sidebar view, opened from the hat (dec_uiz2cztxn3hv). There is no Captains Space and no section for
 them, and they stay in their usual places in the list (dec_j6h7p3nvhi7g).
 
-- **The hat** sits after the [Inbox](sidebar-inbox.md) tray, before the [Metas](metas-view.md) button, unless you [arranged the icons](sidebar-icons.md), and says how many captains need you and how many need approval. Its
+- **The hat** sits after [Automations](automations-page.md), before the [Metas](metas-view.md) button, unless you [arranged the icons](sidebar-icons.md), and says how many captains need you and how many need approval. Its
   mark is indigo when one has a question or is Blocked on a reply, amber when approvals are all that
   wait. It is hidden while no thread is a captain, unless the Captains view is open, and always in a Space window.
 - **A click swaps the list for Captains.** A second click, "‹ Captains" in the Space drop-down's
@@ -97,7 +97,7 @@ follow the listed ones, the quickest first.
 - A report can update just some threads. Read each item’s own time and change. Reject a broken item on its own. Match by scoped thread key and show findings only for loaded threads still on the crew that are neither settled nor archived. A nested thread keeps its findings with its live needs under its mate.
 - Only `rest` goes to Switchboard. Moving it posts off then on in one turn of the queue, and restores the old captain on failure. Both the panel and the list use the sidebar's automation rules and wake clock. Only that captain's own chat sorts every thread for it.
 - For `rest`, an absent key lets a helper follow its parent, including a delegated task the sidebar shows there. An explicit `false` keeps a thread and its helpers out, even under an open grandparent. Record it for archived threads and moved copies too. An independently listed open thread can still join on its own.
-- Only the mounted Captains view reads the connected machines’ live task lists and permissions for this section. Match `createdFrom` by scoped key, defaulting its machine to the task host. The host owns the schedule, switch and destination thread. Older tasks missing `createdFrom` stay out. Pause the old task and have the captain or first mate make it again. A captain moved to another machine loses its tasks here, as it loses its crew: both know it by its old key.
+- Captains shares the connected machines’ live task lists and permissions with [Automations](automations-page.md). Match `createdFrom` by scoped key, defaulting its machine to the task host. The host owns the schedule, switch and destination thread. Older tasks missing `createdFrom` stay out. Pause the old task and have the captain or first mate make it again. A captain moved to another machine loses its tasks here, as it loses its crew: both know it by its old key.
 - `teamPlaces` decides whose crew a thread counts with, for the lists and the panel alike. `hiddenMates` and `countOnCaptains` must see the same
   threads: whatever the first leaves out, the second has to put on a captain, or a request goes missing.
 - The sidebar marks the captain's shell with `mateNeeds`. Its row reads its own live shell, so `SidebarThreadRow.tsx` puts them on again.

@@ -9,6 +9,7 @@
   - [Spaces](docs/consumer/spaces.md) — Split the sidebar into Spaces, switch between them, and choose where new threads land.
   - [The thread list](docs/consumer/thread-list.md) — Make the sidebar's thread list calmer, sort and nest it, hide threads, arrange the icons at the bottom, and shorten machine names.
   - [Home](docs/consumer/home.md) — See one thread's report, everything waiting on you, your pull requests and your automations.
+  - [Automations](docs/consumer/automations.md) — Find scheduled tasks across machines, change their hours and pause several together.
   - [Split panes](docs/consumer/split-panes.md) — Open up to six threads side by side, arrange and resize them, and get back to one thread.
   - [Acting on many threads](docs/consumer/many-threads.md) — Select several threads or groups, send them all one message, and settle or mark them together.
   - [Captains](docs/consumer/captains.md) — Keep the threads that coordinate other threads in one list, with their crews, latest reports and what needs you.
@@ -70,6 +71,7 @@
     - [Home cards](docs/maintainer/features/home-cards.md) — The Inbox one thread at a time: cards that turn by swipe, key or answer, with or without the list.
     - [Home recaps](docs/maintainer/features/home-recaps.md) — Switchboard's short summaries of threads in Home's Inbox, and what a blocked thread needs in words.
     - [Home pull requests](docs/maintainer/features/home-pull-requests.md) — Home's Pull requests page: groups by who has the next step, and one new thread for several pull requests.
+    - [Automations in Home](docs/maintainer/features/automations-page.md) — Why Set up shares T3's scheduler, how hours survive a save and what counts as a problem.
     - [Overview Send](docs/maintainer/features/overview-send.md) — Answering the report on Overview, or messaging any thread it mentions.
     - [Home Reader](docs/maintainer/features/home-reader.md) — Waiting sessions from other coding apps in Home's Inbox.
     - [Metas panels](docs/maintainer/features/metas-panels.md) — Read a thread’s Meta, follow related work and browse its files beside the chat.

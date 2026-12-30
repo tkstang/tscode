@@ -5,6 +5,7 @@
 export const SIDEBAR_ICON_IDS = [
   "home",
   "inbox",
+  "automations",
   "captains",
   "metas",
   "superpins",

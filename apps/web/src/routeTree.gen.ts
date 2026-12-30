@@ -66,6 +66,8 @@ import { Route as ChatHomeInboxRouteImport } from './routes/_chat.home.inbox'
 import { Route as ChatHomeAutomationsRouteImport } from './routes/_chat.home.automations'
 import { Route as ChatDraftDraftIdRouteImport } from './routes/_chat.draft.$draftId'
 import { Route as ChatEnvironmentIdThreadIdRouteImport } from './routes/_chat.$environmentId.$threadId'
+import { Route as ChatHomeAutomationsIndexRouteImport } from './routes/_chat.home.automations.index'
+import { Route as ChatHomeAutomationsRunsRouteImport } from './routes/_chat.home.automations.runs'
 import { Route as ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRouteImport } from './routes/_chat.linked.$viaEnvironmentId.$linkedEnvironmentId.$linkedThreadId'
 
 const WrappedRoute = WrappedRouteImport.update({
@@ -358,6 +360,17 @@ const ChatEnvironmentIdThreadIdRoute =
     path: '/$environmentId/$threadId',
     getParentRoute: () => ChatRoute,
   } as any)
+const ChatHomeAutomationsIndexRoute =
+  ChatHomeAutomationsIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => ChatHomeAutomationsRoute,
+  } as any)
+const ChatHomeAutomationsRunsRoute = ChatHomeAutomationsRunsRouteImport.update({
+  id: '/runs',
+  path: '/runs',
+  getParentRoute: () => ChatHomeAutomationsRoute,
+} as any)
 const ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRoute =
   ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRouteImport.update(
     {
@@ -386,7 +399,7 @@ export interface FileRoutesByFullPath {
   '/projects/$projectKey': typeof ProjectsProjectKeyRoute
   '/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/draft/$draftId': typeof ChatDraftDraftIdRoute
-  '/home/automations': typeof ChatHomeAutomationsRoute
+  '/home/automations': typeof ChatHomeAutomationsRouteWithChildren
   '/home/inbox': typeof ChatHomeInboxRoute
   '/home/pull-requests': typeof ChatHomePullRequestsRoute
   '/settings/about': typeof ChatSettingsAboutRoute
@@ -424,6 +437,8 @@ export interface FileRoutesByFullPath {
   '/settings/worktrees': typeof ChatSettingsWorktreesRoute
   '/threads/$environmentId/$threadId': typeof ThreadsEnvironmentIdThreadIdRoute
   '/home/': typeof ChatHomeIndexRoute
+  '/home/automations/runs': typeof ChatHomeAutomationsRunsRoute
+  '/home/automations/': typeof ChatHomeAutomationsIndexRoute
   '/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId': typeof ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRoute
 }
 export interface FileRoutesByTo {
@@ -444,7 +459,6 @@ export interface FileRoutesByTo {
   '/': typeof ChatIndexRoute
   '/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/draft/$draftId': typeof ChatDraftDraftIdRoute
-  '/home/automations': typeof ChatHomeAutomationsRoute
   '/home/inbox': typeof ChatHomeInboxRoute
   '/home/pull-requests': typeof ChatHomePullRequestsRoute
   '/settings/about': typeof ChatSettingsAboutRoute
@@ -482,6 +496,8 @@ export interface FileRoutesByTo {
   '/settings/worktrees': typeof ChatSettingsWorktreesRoute
   '/threads/$environmentId/$threadId': typeof ThreadsEnvironmentIdThreadIdRoute
   '/home': typeof ChatHomeIndexRoute
+  '/home/automations/runs': typeof ChatHomeAutomationsRunsRoute
+  '/home/automations': typeof ChatHomeAutomationsIndexRoute
   '/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId': typeof ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRoute
 }
 export interface FileRoutesById {
@@ -505,7 +521,7 @@ export interface FileRoutesById {
   '/_chat/': typeof ChatIndexRoute
   '/_chat/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/_chat/draft/$draftId': typeof ChatDraftDraftIdRoute
-  '/_chat/home/automations': typeof ChatHomeAutomationsRoute
+  '/_chat/home/automations': typeof ChatHomeAutomationsRouteWithChildren
   '/_chat/home/inbox': typeof ChatHomeInboxRoute
   '/_chat/home/pull-requests': typeof ChatHomePullRequestsRoute
   '/_chat/settings/about': typeof ChatSettingsAboutRoute
@@ -543,6 +559,8 @@ export interface FileRoutesById {
   '/_chat/settings/worktrees': typeof ChatSettingsWorktreesRoute
   '/threads/$environmentId/$threadId': typeof ThreadsEnvironmentIdThreadIdRoute
   '/_chat/home/': typeof ChatHomeIndexRoute
+  '/_chat/home/automations/runs': typeof ChatHomeAutomationsRunsRoute
+  '/_chat/home/automations/': typeof ChatHomeAutomationsIndexRoute
   '/_chat/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId': typeof ChatLinkedViaEnvironmentIdLinkedEnvironmentIdLinkedThreadIdRoute
 }
 export interface FileRouteTypes {
@@ -604,6 +622,8 @@ export interface FileRouteTypes {
     | '/settings/worktrees'
     | '/threads/$environmentId/$threadId'
     | '/home/'
+    | '/home/automations/runs'
+    | '/home/automations/'
     | '/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -624,7 +644,6 @@ export interface FileRouteTypes {
     | '/'
     | '/$environmentId/$threadId'
     | '/draft/$draftId'
-    | '/home/automations'
     | '/home/inbox'
     | '/home/pull-requests'
     | '/settings/about'
@@ -662,6 +681,8 @@ export interface FileRouteTypes {
     | '/settings/worktrees'
     | '/threads/$environmentId/$threadId'
     | '/home'
+    | '/home/automations/runs'
+    | '/home/automations'
     | '/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId'
   id:
     | '__root__'
@@ -722,6 +743,8 @@ export interface FileRouteTypes {
     | '/_chat/settings/worktrees'
     | '/threads/$environmentId/$threadId'
     | '/_chat/home/'
+    | '/_chat/home/automations/runs'
+    | '/_chat/home/automations/'
     | '/_chat/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId'
   fileRoutesById: FileRoutesById
 }
@@ -1139,6 +1162,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatEnvironmentIdThreadIdRouteImport
       parentRoute: typeof ChatRoute
     }
+    '/_chat/home/automations/': {
+      id: '/_chat/home/automations/'
+      path: '/'
+      fullPath: '/home/automations/'
+      preLoaderRoute: typeof ChatHomeAutomationsIndexRouteImport
+      parentRoute: typeof ChatHomeAutomationsRoute
+    }
+    '/_chat/home/automations/runs': {
+      id: '/_chat/home/automations/runs'
+      path: '/runs'
+      fullPath: '/home/automations/runs'
+      preLoaderRoute: typeof ChatHomeAutomationsRunsRouteImport
+      parentRoute: typeof ChatHomeAutomationsRoute
+    }
     '/_chat/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId': {
       id: '/_chat/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId'
       path: '/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId'
@@ -1149,15 +1186,28 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface ChatHomeAutomationsRouteChildren {
+  ChatHomeAutomationsRunsRoute: typeof ChatHomeAutomationsRunsRoute
+  ChatHomeAutomationsIndexRoute: typeof ChatHomeAutomationsIndexRoute
+}
+
+const ChatHomeAutomationsRouteChildren: ChatHomeAutomationsRouteChildren = {
+  ChatHomeAutomationsRunsRoute: ChatHomeAutomationsRunsRoute,
+  ChatHomeAutomationsIndexRoute: ChatHomeAutomationsIndexRoute,
+}
+
+const ChatHomeAutomationsRouteWithChildren =
+  ChatHomeAutomationsRoute._addFileChildren(ChatHomeAutomationsRouteChildren)
+
 interface ChatHomeRouteChildren {
-  ChatHomeAutomationsRoute: typeof ChatHomeAutomationsRoute
+  ChatHomeAutomationsRoute: typeof ChatHomeAutomationsRouteWithChildren
   ChatHomeInboxRoute: typeof ChatHomeInboxRoute
   ChatHomePullRequestsRoute: typeof ChatHomePullRequestsRoute
   ChatHomeIndexRoute: typeof ChatHomeIndexRoute
 }
 
 const ChatHomeRouteChildren: ChatHomeRouteChildren = {
-  ChatHomeAutomationsRoute: ChatHomeAutomationsRoute,
+  ChatHomeAutomationsRoute: ChatHomeAutomationsRouteWithChildren,
   ChatHomeInboxRoute: ChatHomeInboxRoute,
   ChatHomePullRequestsRoute: ChatHomePullRequestsRoute,
   ChatHomeIndexRoute: ChatHomeIndexRoute,

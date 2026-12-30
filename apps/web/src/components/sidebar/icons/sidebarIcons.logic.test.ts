@@ -12,7 +12,7 @@ it("keeps a saved order from another version: drops unknown and repeated icons, 
       more: ["wrapped", "metas", "inbox", "usage", "pullRequests"],
     }),
   ).toEqual({
-    bar: ["home", "settings", "issues", "inbox", "captains", "superpins", "voice"],
+    bar: ["home", "settings", "issues", "inbox", "automations", "captains", "superpins", "voice"],
     more: ["wrapped", "metas", "usage", "pullRequests"],
   });
   expect(readArrangement({ bar: [], more: [] })).toEqual({ bar: SIDEBAR_ICON_IDS, more: [] });
@@ -34,7 +34,7 @@ it("puts what doesn't fit the narrowest bar first in More", () => {
   expect(placeIcons(oneInMore, all, false)).toEqual(oneInMore);
   expect(placeIcons(oneInMore, all, true)).toEqual({
     bar: SIDEBAR_ICON_IDS.slice(0, 7),
-    more: ["pullRequests", "issues", "usage", "wrapped"],
+    more: ["settings", "pullRequests", "issues", "usage", "wrapped"],
   });
   // Nothing in More is there now, so its button only comes when the bar overflows.
   const captainsOnly = readArrangement({
@@ -43,5 +43,10 @@ it("puts what doesn't fit the narrowest bar first in More", () => {
   });
   all.delete("captains");
   expect(placeIcons(captainsOnly, all, false).more).toEqual([]);
-  expect(placeIcons(captainsOnly, all, true).more).toEqual(["issues", "usage", "wrapped"]);
+  expect(placeIcons(captainsOnly, all, true).more).toEqual([
+    "pullRequests",
+    "issues",
+    "usage",
+    "wrapped",
+  ]);
 });

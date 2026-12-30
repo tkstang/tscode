@@ -1,78 +1,34 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 // custom: a captain's scheduled tasks and its first mate's (tkstang/captain-team)
-import { useAtomValue } from "@effect/atom-react";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import {
-  atomCommandFailureMessage,
-  isAtomCommandInterrupted,
-} from "@t3tools/client-runtime/state/runtime";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import {
-  reportedScheduledRunStatus,
-  scheduledTaskThreadMode,
-  type ScheduledTask,
-} from "@t3tools/contracts/scheduledTask";
+import { reportedScheduledRunStatus, type ScheduledTask } from "@t3tools/contracts/scheduledTask";
 import { useNavigate } from "@tanstack/react-router";
 import {
   captainAutomations,
   type CaptainAutomation,
   type CaptainTeam,
 } from "@tscode/shared/mobile-spaces/captainTeams.logic";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Atom from "effect/reactivity/Atom";
 import { useMessages } from "gt-react";
-import { useState } from "react";
 
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { cn } from "~/lib/utils";
-import { environmentAtomList, environmentIdsKey } from "~/state/environmentAtomList";
-import { useConnectedEnvironmentIds } from "~/state/environments";
-import { serverEnvironment } from "~/state/server";
-import { readEnvironmentScope } from "~/state/session";
-import { useAtomCommand } from "~/state/use-atom-command";
 import { textDirection } from "~/textDirection";
 import { STATUS_DOT_CLASS } from "../../chat/ThreadAutomationsPanel";
 import { scheduleLabel, scheduledRelativeLabel } from "../../settings/scheduledTasksSettings.logic";
 import { SharedTooltipTrigger } from "../../ui/shared-tooltip";
 import { Switch } from "../../ui/switch";
-import { stackedThreadToast, toastManager } from "../../ui/toast";
 import type { CompactRowContext } from "../CompactThreadRow";
 
-const hostsAtom = environmentAtomList(
-  "captain-automations",
-  Atom.family((environmentId) =>
-    Atom.make((get) => {
-      const query = get(serverEnvironment.scheduledTasksLive({ environmentId, input: {} }));
-      const data = AsyncResult.getOrElse(query, () => null);
-      return {
-        environmentId,
-        failed: AsyncResult.isFailure(query) && data === null,
-        canOperate: get(serverEnvironment.setScheduledTaskEnabled.permissionAtom(environmentId)),
-        timeZone: data?.timeZone,
-        tasks: data?.tasks ?? [],
-      };
-    }),
-  ),
-);
+// custom: one schedule stream and optimistic switch for both views (tkstang/automations-page)
+import { RUN_STATUS } from "../../home/automations/automations.logic";
+import { useAutomationHosts, useAutomationSwitches } from "../../home/automations/useAutomations";
 
 export function useCaptainAutomations(captains: readonly string[], teams: readonly CaptainTeam[]) {
-  const ids = useConnectedEnvironmentIds();
-  const hosts = useAtomValue(hostsAtom(environmentIdsKey(ids)));
+  const hosts = useAutomationHosts();
   return {
     byCaptain: captainAutomations(captains, teams, hosts),
     failed: hosts.filter((host) => host.failed).map((host) => host.environmentId),
   };
 }
-
-type Toggle = { readonly enabled: boolean; readonly confirmedAt?: string };
-
-const STATUS = {
-  never: "Never run",
-  queued: "Queued",
-  running: "Running",
-  succeeded: "Succeeded",
-  failed: "Failed",
-};
 
 export function CaptainAutomations({
   rows,
@@ -84,43 +40,9 @@ export function CaptainAutomations({
   const navigate = useNavigate();
   const messages = useMessages();
   const now = Date.parse(`${useNowMinute()}:00Z`);
-  const setEnabled = useAtomCommand(serverEnvironment.setScheduledTaskEnabled);
-  const [changes, setChanges] = useState<ReadonlyMap<string, Toggle>>(new Map());
-  const toggle = async (row: CaptainAutomation, key: string, enabled: boolean) => {
-    const { environmentId, task } = row;
-    if (!row.canOperate || !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope))
-      return;
-    const confirmed = changes.get(key);
-    setChanges((current) => new Map(current).set(key, { enabled }));
-    const result = await setEnabled({ environmentId, input: { id: task.id, enabled } });
-    setChanges((current) => {
-      const next = new Map(current);
-      // The command can return before the live list catches up.
-      if (result._tag === "Success")
-        next.set(key, { enabled, confirmedAt: result.value.task.updatedAt });
-      else if (confirmed) next.set(key, confirmed);
-      else next.delete(key);
-      return next;
-    });
-    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      toastManager.add(
-        stackedThreadToast({
-          type: "error",
-          title: "Could not update automation",
-          description: atomCommandFailureMessage(result, messages),
-        }),
-      );
-    }
-  };
+  const switches = useAutomationSwitches();
   const open = ({ environmentId, task }: CaptainAutomation) => {
-    if (task.threadId !== null && scheduledTaskThreadMode(task) !== "new_thread") {
-      context.actions.onThreadActivate(scopeThreadRef(environmentId, task.threadId));
-    } else {
-      void navigate({
-        to: "/settings/scheduled-tasks",
-        search: { environmentId, taskId: task.id },
-      });
-    }
+    void navigate({ to: "/home/automations", search: { environmentId, taskId: task.id } });
   };
   const schedule = (task: ScheduledTask, timeZone: string | undefined, enabled: boolean) => {
     const label = scheduleLabel(
@@ -153,12 +75,7 @@ export function CaptainAutomations({
         {rows.map((row) => {
           const { task, environmentId } = row;
           const key = `${environmentId}:${task.id}`;
-          const change = changes.get(key);
-          const pending = change !== undefined && change.confirmedAt === undefined;
-          const enabled =
-            change && (!change.confirmedAt || change.confirmedAt > task.updatedAt)
-              ? change.enabled
-              : task.enabled;
+          const { pending, enabled } = switches.state(row);
           const status = reportedScheduledRunStatus(task);
           return (
             <li key={key} className="relative rounded-md hover:bg-sidebar-row-hover">
@@ -197,7 +114,7 @@ export function CaptainAutomations({
                     className={cn("size-1.5 rounded-full", STATUS_DOT_CLASS[status])}
                   />
                   <span className={cn(status === "failed" && "text-destructive")}>
-                    {STATUS[status]}
+                    {RUN_STATUS[status]}
                   </span>
                   {task.blockedByPolicy && (
                     <span className="text-warning-foreground">Blocked by policy</span>
@@ -213,7 +130,7 @@ export function CaptainAutomations({
                   checked={enabled}
                   aria-label={task.title}
                   disabled={!row.canOperate || pending}
-                  onCheckedChange={(next) => void toggle(row, key, next)}
+                  onCheckedChange={(next) => void switches.toggle(row, next)}
                 />
               </div>
             </li>

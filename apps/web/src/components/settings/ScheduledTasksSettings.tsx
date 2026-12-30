@@ -228,7 +228,8 @@ const SCOPE_SUMMARY_TEMPLATES: Record<string, (values: { environments: string })
       msg`No tasks on ${{ environments }}`,
   };
 
-const EMPTY_DRAFT: DraftState = {
+// custom: shared with Home (tkstang/automations-page)
+export const EMPTY_DRAFT: DraftState = {
   editingId: null,
   title: "",
   prompt: "",
@@ -1542,7 +1543,8 @@ function useScheduledTaskThreadTitle(
   );
 }
 
-function ScheduledTaskDestination({
+// custom: shared with Home (tkstang/automations-page)
+export function ScheduledTaskDestination({
   environmentId,
   projectId,
   threadId,

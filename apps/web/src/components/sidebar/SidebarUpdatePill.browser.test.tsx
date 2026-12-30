@@ -301,7 +301,8 @@ describe("SidebarChromeFooter", () => {
         );
         const boxes = buttons.map((button) => button.getBoundingClientRect());
         const bounds = footer.getBoundingClientRect();
-        expect(buttons).toHaveLength((width === 208 ? 9 : 11) + extras + Number(undo));
+        // custom: the timer joins the row at both widths (tkstang/automations-page)
+        expect(buttons).toHaveLength((width === 208 ? 10 : 12) + extras + Number(undo));
         expect(Math.min(...boxes.map((box) => box.width))).toBeGreaterThanOrEqual(14);
         expect(boxes[0]!.left).toBeGreaterThanOrEqual(bounds.left);
         expect(boxes.slice(1).every((box, i) => box.left >= boxes[i]!.right - 0.5)).toBe(true);

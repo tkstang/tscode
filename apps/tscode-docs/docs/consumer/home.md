@@ -76,7 +76,7 @@ If the thread doesn't start, your message stays in the box.
 
 ## Check automations
 
-**Automations** shows the latest run of each scheduled task, 12 at most, with failed, blocked and running ones first. **Dispatched** means the run started, not that the agent succeeded.
+[Automations](automations.md) opens on **Set up**, where you can search, edit and pause scheduled tasks. **Runs** shows the latest run of each scheduled task, 12 at most, with failed, blocked and running ones first. **Dispatched** means the run started, not that the agent succeeded.
 
 ## See sessions from other coding apps
 
@@ -92,7 +92,7 @@ Tick **Open on start** in Home's options button, or turn on **Open Home when T3 
 
 ## Good to know
 
-- Home covers every Space but follows the sidebar's filters. A hidden thread still lists when it needs you.
+- Home covers every Space. Thread lists follow the sidebar's filters. Automations shows schedules even when their threads are hidden. A hidden thread still lists when it needs you.
 - If a send can't be confirmed, ⏎ won't repeat it. Check the thread, then use **Send again**.
 - A note at the top of a list names any machine Home couldn't reach, so an empty list there may not mean all clear.
 - The Catch up thread, Open on start and the Home keys are saved per device.
