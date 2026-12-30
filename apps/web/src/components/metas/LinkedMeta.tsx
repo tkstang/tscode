@@ -1,5 +1,6 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 // Custom (tkstang/metas-panels)
+import { bulkSnoozeMenu } from "../sidebar/bulk/BulkSnoozeItems";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { parseThreadLinkHref, threadLinkCandidates } from "@t3tools/shared/threadLinks";
 import { useNavigate } from "@tanstack/react-router";
@@ -106,15 +107,18 @@ export function LinkedMeta({
       onContextMenu={async (event) => {
         event.preventDefault();
         event.stopPropagation();
+        const snoozes = bulkSnoozeMenu([{ kind: "meta", id: meta.id }]);
         const action = await readLocalApi()?.contextMenu.show(
           [
             { id: "details", label: "Open details" },
             { id: "thread", label: "Open thread", disabled: !open },
+            ...snoozes.items,
             { id: "copy", label: "Copy thread link", disabled: !href },
           ],
           { x: event.clientX, y: event.clientY },
           contextMenuSourceOf(event),
         );
+        if (snoozes.handle(action)) return;
         if (action === "details") details();
         if (action === "thread") open?.();
         if (action === "copy") copy();

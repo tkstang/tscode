@@ -9,7 +9,7 @@ import { create } from "zustand";
 import type { SectionMenu } from "../components/sidebar/bulk/openAsSplit";
 import { decodeNeeds } from "@tscode/shared/mobile-spaces/replyNeeds.logic";
 import { markHeldNeeds } from "../components/sidebar/spaces/heldNeeds.logic";
-import type { heldNeeds } from "../components/sidebar/spaces/sidebarSpaces.logic";
+import type { Holds } from "../components/sidebar/spaces/heldNeeds.logic";
 import { environmentThreadShells } from "../state/threads";
 import { useQuestionSources } from "../needsYou/questionSources";
 import { readLocalApi } from "../localApi";
@@ -138,7 +138,7 @@ const fresh = ({ list, staleSince }: ReturnType<typeof useOpenQuestions.getState
 /** The sidebar's threads, marked. With blocked threads not shown in Needs you, in their places. */
 export function useSidebarThreadsWithReplyAsks(
   threads: ReadonlyArray<EnvironmentThreadShell>,
-  held: ReturnType<typeof heldNeeds>,
+  held: Holds,
 ): ReadonlyArray<EnvironmentThreadShell> {
   return useThreadsWithReplyAsks(threads, held, true);
 }
@@ -146,7 +146,7 @@ export function useSidebarThreadsWithReplyAsks(
 /** The threads, with those whose last reply waits on the user marked while Needs you lists them. */
 export function useThreadsWithReplyAsks(
   threads: ReadonlyArray<EnvironmentThreadShell>,
-  held: ReturnType<typeof heldNeeds>,
+  held: Holds,
   showInPlace = false,
 ): ReadonlyArray<EnvironmentThreadShell> {
   const records = useReplyAsksStore((state) =>
@@ -172,7 +172,7 @@ export function useThreadsWithReplyAsks(
   const marked = visible.map((thread) => {
     if (thread.needsHeld) return thread;
     const key = replyAskKey(thread);
-    return markThread(thread, records?.[key], all.has(key), questions.get(key), !shown, remaining);
+    return markThread(thread, records?.[key], all.get(key), questions.get(key), !shown, remaining);
   });
   return marked.some((thread, index) => thread !== visible[index]) ? marked : visible;
 }
@@ -184,7 +184,9 @@ export function readReplyAsks(
 ) {
   const { records, shown: enabled } = useReplyAsksStore.getState();
   const shown = enabled || includeInPlace;
-  const questions = useOpenQuestions.getState();
+  // custom: settle and bulk snooze need the underlying requests (tkstang/snooze-all)
+  const current = useOpenQuestions.getState();
+  const questions = includeInPlace ? { ...current, byThread: current.allByThread } : current;
   const { byThread, allByThread, reader, list, staleSince } = questions;
   const remaining = shown
     ? remainingReports(
@@ -204,7 +206,7 @@ export function readReplyAsks(
       return markThread(
         thread,
         shown ? records[key] : undefined,
-        allByThread.has(key),
+        allByThread.get(key),
         byThread.get(key),
         false,
         remaining,
@@ -221,7 +223,7 @@ export function readReplyAsks(
 
 const noThreads = Atom.make<readonly EnvironmentThreadShell[]>([]);
 
-type RowView = { arranged: EnvironmentThreadShell } | { held: ReturnType<typeof heldNeeds> };
+type RowView = { arranged: EnvironmentThreadShell } | { held: Holds };
 export function useThreadWithReplyAsk(
   thread: EnvironmentThreadShell,
   view: RowView,
@@ -245,7 +247,7 @@ export function useThreadWithReplyAsk(thread: EnvironmentThreadShell | null, vie
   const records = useReplyAsksStore((state) => (groups ? state.records : undefined));
   const threads = useAtomValue(groups ? environmentThreadShells.quietThreadShellsAtom : noThreads);
   const sources = useQuestionSources((state) => (groups ? state : undefined));
-  if ("arranged" in view && record?.listed) return view.arranged;
+  if ("arranged" in view && (record?.listed || view.arranged.heldKinds)) return view.arranged;
   const remaining =
     groups && records && "held" in view
       ? remainingReports(
@@ -257,9 +259,7 @@ export function useThreadWithReplyAsk(thread: EnvironmentThreadShell | null, vie
           fresh(groups),
         )
       : undefined;
-  return thread === null
-    ? null
-    : markThread(thread, record, all.length > 0, questions, !shown, remaining);
+  return thread === null ? null : markThread(thread, record, all, questions, !shown, remaining);
 }
 
 type ReplyAskActionId = "reply-ask-dismiss" | "reply-ask-restore";

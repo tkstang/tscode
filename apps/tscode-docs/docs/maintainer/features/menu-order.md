@@ -18,8 +18,7 @@ Use this order for threads, groups and project folders. Separate the sections an
 5. Put it away.
 
 On threads and groups, **Organize** collects Spaces, groups, nesting and moves. Show a lone choice
-directly. Project folders keep **Add to Space** beside **Pin project**. The title menu inside a
-thread stays upstream's.
+directly. Project folders keep **Add to Space** beside **Pin project**. The title menu inside a thread also offers the [bulk snooze actions](snooze-all.md) when it leads a crew or Meta.
 
 On the [phone](phone-list.md), the row and open chat title share a menu. **Organize** holds **Regenerate title**
 and names each Space choice directly. Section four groups Continue on another machine, New thread on branch,

@@ -183,6 +183,10 @@ describe("a subagent's request", () => {
       needsHeld: true,
       heldStop: true,
     });
+    expect(items(asking("proof", undefined, { quietQuestions: true }))[0]?.needsHeld).toBe(true);
+    expect(items(asking("proof", "command", { quietQuestions: true }))[0]).toMatchObject({
+      kind: "approval",
+    });
   });
 
   it("is carried by the thread it works for, through a nested subagent", () => {

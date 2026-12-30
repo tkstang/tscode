@@ -1,4 +1,6 @@
 import "~/index.css";
+import { useNeedSnoozes } from "../spaces/needSnoozeStore";
+import { scopeThreads } from "../bulk/snoozeScope";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { refreshArchivedThreadsForEnvironment } from "~/lib/archivedThreadsState";
 import { readThreadShells } from "~/state/entities";
@@ -32,6 +34,7 @@ import {
   ENVIRONMENT_ID,
   type FakeDriver,
   PROJECT_ID,
+  replaceFakeThreads,
   installFakeEnvironment,
   threadWithHistory,
 } from "../../../../test/fakeEnvironment";
@@ -382,6 +385,72 @@ it("keeps a guest captain’s tile and counts its crew from the open Space", asy
   await page.getByRole("button", { name: "Wake", exact: true }).first().click();
   await page.getByRole("button", { name: /^Studio/ }).click();
   await tile(2);
+});
+
+it("holds only the current approval under a captain and leaves its thread awake", async () => {
+  const mate = (id: string) => ({
+    ...threadWithHistory("mate", 1),
+    shell: {
+      pendingRuntimeRequest: {
+        id: RuntimeRequestId.make(id),
+        kind: "command" as const,
+        createdAt: DateTime.makeUnsafe(AT),
+      },
+    },
+  });
+  using _environment = installFakeEnvironment([captain, mate("first")]);
+  await using _server = standIn([team("capt", ["mate"], { firstMate: wire("mate") })]);
+  const before = useNeedSnoozes.getState();
+  using _restore = {
+    [Symbol.dispose]() {
+      useNeedSnoozes.setState(before);
+    },
+  };
+  await page.viewport(1400, 980);
+  await using _app = await openApp("/" + ENVIRONMENT_ID + "/capt");
+  const hat = page.getByRole("button", { name: "Captains, 1 needs approval" });
+  await expect.element(hat).toBeVisible();
+  await userEvent.click(rowOf("capt"), { button: "right" });
+  await expect
+    .element(page.getByRole("menuitem", { name: "Snooze all threads" }))
+    .toHaveAttribute("aria-disabled", "true");
+  await page.getByRole("menuitem", { name: "Snooze all needs you" }).click();
+  await page.getByRole("menuitem", { name: /Tomorrow/ }).click();
+  await expect.element(hat).not.toBeInTheDocument();
+  expect(rowOf("capt").querySelector(".bg-warning")).toBeNull();
+  expect(dispatchedCommands().some((command) => command.type === "thread.snooze")).toBe(false);
+  replaceFakeThreads([captain, mate("second")]);
+  await expect.element(hat).toBeVisible();
+});
+
+it("ends a captain's snooze where another crew begins", async () => {
+  const key = (id: string) => ENVIRONMENT_ID + ":" + id;
+  using _environment = installFakeEnvironment([
+    captain,
+    { ...threadWithHistory("reef", 1), title: "[Capt] Reef" },
+    ...["mate", "below", "reefs", "theirs"].map((id) => threadWithHistory(id, 1)),
+  ]);
+  await using _server = standIn([team("capt", ["mate"]), team("reef", ["theirs"])]);
+  const before = useThreadNestingStore.getState();
+  using _restore = {
+    [Symbol.dispose]() {
+      useThreadNestingStore.setState(before);
+    },
+  };
+  useThreadNestingStore.setState({
+    placed: {
+      [key("below")]: key("mate"),
+      [key("reef")]: key("mate"),
+      [key("reefs")]: key("reef"),
+      [key("theirs")]: key("below"),
+    },
+  });
+  await using _app = await openApp("/" + ENVIRONMENT_ID + "/capt");
+  const ids = () =>
+    scopeThreads({ kind: "captain", id: key("capt") })
+      .map((thread) => String(thread.id))
+      .sort();
+  await expect.poll(ids).toEqual(["below", "capt", "mate"]);
 });
 
 it("keeps a first mate and its branch with their captain even outside its Space", async () => {

@@ -1,3 +1,4 @@
+import { resolveThreadRequest } from "@t3tools/client-runtime/state/thread-status";
 import { useAtomValue } from "@effect/atom-react";
 import { connectionStatusTitle } from "@t3tools/client-runtime/connection";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
@@ -100,9 +101,16 @@ function useHomeData() {
   // custom: keep Home still through streaming ticks (tkstang/home-start)
   const { filteredKeys, threads: shells } = useHomeThreadFilter();
   // custom: a held question can stop bypassing Filters while its card is open (tkstang/snooze-needs)
+  // custom: leave a card available for a different request that arrived since (tkstang/snooze-all)
   const heldKeys = new Set(
     shells
-      .filter((thread) => thread.needsHeld)
+      .filter(
+        (thread) =>
+          thread.needsHeld ||
+          ((thread.heldKinds || thread.quietQuestions) &&
+            !resolveThreadRequest(thread) &&
+            (thread.runtime?.status !== "failed" || thread.heldKinds?.failure)),
+      )
       .map((thread) => thread.environmentId + ":" + thread.id),
   );
   const threads = listedBySidebarFilters(shells, filteredKeys);

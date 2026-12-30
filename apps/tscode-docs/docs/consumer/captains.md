@@ -41,6 +41,8 @@ Right-click a tile and choose **Organize → Change icon…** to [give it a pict
 
 Without a custom icon, in search and other lists the hat takes the place of the **No project** icon. A captain with a project keeps its project icon and wears the hat beside its name.
 
+Right-click the captain or use its **⋯** menu in Settings to [snooze the crew](many-threads.md#snooze-several-at-once). **Snooze all needs you** includes the captain’s own requests. **Snooze all threads** leaves the captain on duty.
+
 ## Read the hat
 
 The hat sits beside **Home** and appears once you have a captain. Its dot tells you whether to look:

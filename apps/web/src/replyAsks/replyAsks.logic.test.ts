@@ -272,7 +272,7 @@ it("requires the current run's finished reply and gives its proposed plan preced
     markThread(
       lead,
       report,
-      false,
+      undefined,
       undefined,
       false,
       remainingReports(

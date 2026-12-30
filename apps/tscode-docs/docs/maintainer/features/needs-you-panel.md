@@ -19,6 +19,8 @@ conversations. T3 stays the only place where the answer is said.
 
 ## Behavior
 
+A [thread or bulk snooze](snooze-all.md) uses the same Switchboard operation as the question clock. Snoozed questions leave the lead’s list too. Only the asking thread has the folded line.
+
 A [Space snooze](snooze-space.md) leaves this panel intact in chat. Home’s detached copy omits held questions, including those linked from a captain.
 
 - **Joined to the top of the message box, as T3's own question is** (dec_xwfosgnisjns). Thomas found the first version, a card of its own, too busy. He

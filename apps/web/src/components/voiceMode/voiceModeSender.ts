@@ -1,4 +1,6 @@
 // Custom (tkstang/voice): the web client's commands for voice's acts. See fork/features/voice.md.
+// custom: keep Switchboard questions with a thread snooze (tkstang/snooze-all)
+import { withThreadQuestions } from "~/needsYou/threadQuestionSnooze";
 import { createVoiceSender } from "@tscode/shared/voice-mode/sender";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 
@@ -15,6 +17,7 @@ import { readVoiceThread } from "./voiceModeReads";
 export const voiceModeSender = createVoiceSender({
   registry: appAtomRegistry,
   commands: threadEnvironment,
+  withThreadQuestions,
   startComposerTurn,
   mayOperate: (environmentId) => readEnvironmentScope(environmentId, AuthOrchestrationOperateScope),
   mayTriage: threadTriagePermitted,

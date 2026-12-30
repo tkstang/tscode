@@ -32,6 +32,8 @@ of **Needs you** in the regular list, where they keep their usual place and icon
 Click the tray again, click **‹ Inbox**, or press Esc in the sidebar to go back. For previews and
 unread results, open **Home → Inbox**.
 
+To put aside only what’s waiting now, choose [Snooze all needs you](many-threads.md#snooze-several-at-once) on a group, captain, Meta or project. A new request still appears, even in the same thread.
+
 ## See what a thread wants
 
 Each row's label says what kind of answer it takes. In Calm and Zen the label is gone, so point at the mark at the end of the row to read it.
@@ -85,6 +87,7 @@ Click **In your own words** to write an answer. While a field is open, that thre
 - **Several questions:** the button at the top right switches between the full list and one at a time. One at a time, a pick moves on to the next question, and the arrows go back and forth. This device remembers your choice. A narrow window always shows one at a time.
 - Click the arrow (**⌄**) at the top right to fold it to one line. It stays folded in that thread, also when a new question arrives.
 - To put off one question, click the clock beside **Dismiss**. Pick a time just as you would for a thread, or choose **Custom…**. Once Switchboard confirms, your pick for that question clears. Nothing goes to the thread. If the clock can’t reach Switchboard, try again when you’re back online.
+- Snoozing a whole thread puts its open questions aside until it wakes. A question you put aside for another time keeps that time.
 - The question leaves **Needs you** and the Inbox on your devices until that time. A reminder in a reply won't bring it back. Other questions in the same thread still show. To bring it back early, click **Undo** or open the snoozed line above the message box in the thread that asked and click **Wake**.
 - Need more before you decide? Click the question mark beside the clock. The agent explains that question in a reply of its own, with the background, the trade-offs and what it recommends. The question stays open, and you can answer the others meanwhile. If another thread asked, click its name above the question to read the reply.
 - To close a question without an answer, click its ✕. The agent isn't told. **Undo** shows for a few seconds.

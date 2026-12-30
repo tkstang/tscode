@@ -1,4 +1,6 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
+// custom: keep Switchboard questions with a thread snooze (tkstang/snooze-all)
+import { withThreadQuestions } from "~/needsYou/threadQuestionSnooze";
 import {
   gitCommandErrorDetail,
   markedTextEnglish,
@@ -1299,10 +1301,13 @@ export function useThreadActions() {
       );
     }
     ThreadUndo.invalidate("snooze", scopedThreadKey(target));
-    return unsnoozeThreadMutation({
+    const questions = withThreadQuestions(target, null);
+    const result = await unsnoozeThreadMutation({
       environmentId: target.environmentId,
       input: { threadId: target.threadId, reason: "user" },
     });
+    if (result._tag === "Success") await questions();
+    return result;
   };
 
   const snoozeThread = async (target: ScopedThreadRef, snoozedUntil: string) => {
@@ -1330,6 +1335,7 @@ export function useThreadActions() {
     // Read before the snooze replaces it: Undo puts an earlier wake time back.
     const undoPlan = ThreadUndo.planThreadUndo("snooze", resolved?.thread);
     const action = ThreadUndo.begin("snooze", scopedThreadKey(target));
+    const questions = withThreadQuestions(target, snoozedUntil);
     const result = await snoozeThreadMutation({
       environmentId: target.environmentId,
       input: { threadId: target.threadId, snoozedUntil },
@@ -1338,6 +1344,7 @@ export function useThreadActions() {
       action.finish();
       return result;
     }
+    await questions();
     showThreadUndoNotice({
       action: "Snoozed",
       unconfirmed: ThreadUndo.queuedOnDevice(result.value),
@@ -1377,12 +1384,15 @@ export function useThreadActions() {
           case "reorderActive":
             return reorderActiveThread(target, step.orderKey);
           case "snooze": {
+            const questions = withThreadQuestions(target, step.snoozedUntil);
             const result = await ThreadUndo.restoreSnooze(plan, step, () =>
               snoozeThreadMutation({
                 environmentId: target.environmentId,
                 input: { threadId: target.threadId, snoozedUntil: step.snoozedUntil },
               }),
             );
+            if (result !== "skip" && result !== "wake" && result._tag === "Success")
+              await questions();
             if (result === "wake") return unsnoozeThread(target);
             return result === "skip" ? AsyncResult.success(undefined) : result;
           }

@@ -21,6 +21,8 @@ import { canSnooze, effectiveSnoozed } from "@t3tools/client-runtime/state/threa
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+// custom: bulk snooze actions (tkstang/snooze-all)
+import { threadSnoozeMenu } from "~/components/sidebar/bulk/BulkSnoozeItems";
 import type { ContextMenuSource } from "@t3tools/contracts/ipc";
 import { useRouter } from "@tanstack/react-router";
 import { type M, useMessages, msg } from "gt-react";
@@ -455,7 +457,7 @@ export function useThreadActionMenu(input: {
           return;
       }
     };
-    return { items, run };
+    return { items, run, thread };
   };
 
   const openMenu = (position: { x: number; y: number }, source?: ContextMenuSource) => {
@@ -471,9 +473,15 @@ export function useThreadActionMenu(input: {
         );
         return;
       }
-      const clicked = await settlePromise(() => api.contextMenu.show(menu.items, position, source));
+      const snoozes = threadSnoozeMenu(menu.thread);
+      const items = [...menu.items];
+      const after = items.findLastIndex((item) =>
+        ["snooze", "unsnooze", "settle", "unsettle"].includes(item.id),
+      );
+      items.splice(after + 1, 0, ...snoozes.items);
+      const clicked = await settlePromise(() => api.contextMenu.show(items, position, source));
       if (clicked._tag === "Failure" || clicked.value === null) return;
-      await menu.run(clicked.value);
+      if (!snoozes.handle(clicked.value)) await menu.run(clicked.value);
     })();
   };
 

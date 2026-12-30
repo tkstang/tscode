@@ -85,6 +85,16 @@ function setup(title = "Retry webhooks") {
 }
 
 describe("telling Thomas when work is done", () => {
+  it("honors a new watch while consuming the older watch on the same held run", async () => {
+    const h = setup();
+    await h.show("working", [run(1, "running")]);
+    h.watches.add({ ...THREAD, ordinal: 1 });
+    h.hold();
+    await h.watches.addThread(THREAD.environmentId, THREAD.threadId);
+    await h.show("quiet", [run(1, "completed")]);
+    expect(h.notes).toHaveLength(1);
+    expect(h.watches.size).toBe(0);
+  });
   it("consumes a failure when a Space is snoozed during the read", async () => {
     const h = setup();
     await h.show("working", [run(1, "running")]);

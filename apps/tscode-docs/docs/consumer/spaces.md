@@ -44,7 +44,7 @@ the break early. You can undo either choice. The Space wakes on time even offlin
 Elsewhere, those requests and unread results stay out of your way, including in **All**, Home,
 voice and notifications. Threads keep their places in your groups, pins and other lists. A thread
 in another permanent Space that’s awake still gets your attention. Temporary Spaces don’t count.
-Questions and threads you snoozed separately keep their own times.
+Questions and threads you snoozed separately keep their own times when you choose **Wake**. To bring back all current requests as well, choose [Unsnooze all needs you](many-threads.md#snooze-several-at-once) in the Space menu. Threads with no request stay asleep.
 
 ## Style and order them
 
@@ -93,7 +93,7 @@ or as soon as you go back to the window. Your phone gets them too.
 
 For [threads nested or detached by hand](thread-list.md#nest-threads), **Edit** combines both Macs’ choices.
 The latest change to each thread wins automatically. **Follow** shows the shared nests and keeps yours
-for when you switch back. [Thread icons](thread-list.md#give-a-thread-its-own-icon) and Space snoozes work the same way.
+for when you switch back. [Thread icons](thread-list.md#give-a-thread-its-own-icon) and snoozes for Spaces and individual needs work the same way. Switchboard shares question snoozes separately.
 An older service keeps unsupported choices on this device. Once the service supports them, **Edit** shares them automatically and **Follow** only reads them. The phone ignores thread icons and Space snoozes.
 
 **Follow** replaces this Mac's own Spaces. If they aren't the same as the shared ones, it asks first and names what differs.

@@ -1372,6 +1372,12 @@ it("keeps Space snoozes local until supported and merges a Wake without overwrit
   const until = Date.parse("2099-05-01T09:00:00Z");
   expect(one.use().useNeedSnoozes.getState().localOnly).toBe(true);
   const before = one.use().setSpaceSnooze(garden, until, undefined);
+  const key = "thread:host:seedlings";
+  const choice = { holds: { "approval:start": until } };
+  const first = one
+    .use()
+    .changeNeedSnoozes([{ key, choice, expected: undefined }])
+    ?.get(key);
   await one.sync();
   two.use().setSpaceSnooze(studio, until, undefined);
   await two.sync();
@@ -1380,9 +1386,12 @@ it("keeps Space snoozes local until supported and merges a Wake without overwrit
   await one.sync();
   await two.sync();
   expect(two.use().useNeedSnoozes.getState().active.get(garden)).toBe(until);
+  expect(two.use().useNeedSnoozes.getState().threads.get("host:seedlings")).toEqual(choice);
   vi.stubGlobal("document", { visibilityState: "hidden" });
   two.network("offline");
   two.use().setSpaceSnooze(garden, null, before);
+  const awake = { holds: {}, awake: { through: before!.at, until } };
+  two.use().changeNeedSnoozes([{ key, choice: awake, expected: first }]);
   await two.sync();
   expect((await served("need-snoozes")).content.entries["space:" + garden].choice).toBe(until);
   two.network("ok");
@@ -1392,6 +1401,8 @@ it("keeps Space snoozes local until supported and merges a Wake without overwrit
   await one.sync();
   expect([...one.use().useNeedSnoozes.getState().active.keys()]).toEqual([studio]);
   expect(one.use().setSpaceSnooze(garden, until, before)).toBeUndefined();
+  expect(one.use().changeNeedSnoozes([{ key, choice: null, expected: first }])?.size).toBe(0);
+  expect(one.use().useNeedSnoozes.getState().threads.get("host:seedlings")).toEqual(awake);
   expect((await served("need-snoozes")).content.entries["space:" + garden].choice).toBeNull();
 
   const app = one.use();

@@ -16,6 +16,8 @@ import {
 import { discardComposerDraft } from "../lib/discardComposerDraft";
 // custom: thread icon overrides (tkstang/thread-icons)
 import { openThreadIcon } from "./threadIcons/dialog";
+// custom: bulk snooze actions (tkstang/snooze-all)
+import { bulkSnoozeMenu, threadSnoozeMenu } from "~/components/sidebar/bulk/BulkSnoozeItems";
 import { requestCustomSnooze } from "./customSnoozeDialogStore";
 import { customSnoozeNeedsSeparator, isLastCustomSnooze } from "./lastCustomSnooze";
 import { useAtomValue } from "@effect/atom-react";
@@ -2182,6 +2184,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       const api = readLocalApi();
       if (!api) return;
       const spaceActions = projectSpaceActions(group);
+      const snoozes = bulkSnoozeMenu([{ kind: "project", id: group.projectKey }]);
       // custom: hide the project, or a rule for projects like it (tkstang/sidebar-attention)
       const hideActions = projectHideActions(group, () => {
         if (isMobile) setOpenMobile(false);
@@ -2200,7 +2203,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         : { id: "pin", label: gt`Pin project`, icon: "pin" },
                     ]
                   : []),
-                ...(!group.archived ? [spaceActions.item] : []),
+                ...(!group.archived ? [...snoozes.items, spaceActions.item] : []),
               ],
               [
                 { id: "copy-path", label: gt`Copy path` },
@@ -2213,7 +2216,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ),
         );
         if (clicked._tag === "Failure") return;
-        if (spaceActions.handle(clicked.value)) return;
+        if (snoozes.handle(clicked.value) || spaceActions.handle(clicked.value)) return;
         if (hideActions.handle(clicked.value)) return;
         switch (clicked.value) {
           case "new-thread":
@@ -5560,6 +5563,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         // custom: Hide thread (tkstang/sidebar-attention)
         const hideActions = threadHideActions({ key: threadKey, title: thread.title });
         // custom: Add to Space (tkstang/space-threads)
+        const snoozes = threadSnoozeMenu(thread);
         const spaceActions = threadSpaceActions(threadKey, !sidebarHost?.fixedSpace);
         // custom: pick a report on Start (tkstang/home-start)
         const overviewActions = threadOverviewActions({
@@ -5627,6 +5631,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               messages,
               {
                 start: [bulkActions.sendItem, ...(askActions.item ? [askActions.item] : [])],
+                snoozes: snoozes.items,
                 spaces: spaceActions.item,
                 nesting: nestActions.items,
                 team: onTeam.items,
@@ -5650,7 +5655,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         if (nestActions.handle(clicked.value)) return;
         if (onTeam.handle(clicked.value)) return;
         if (hideActions.handle(clicked.value)) return;
-        if (spaceActions.handle(clicked.value)) return;
+        if (snoozes.handle(clicked.value) || spaceActions.handle(clicked.value)) return;
         if (overviewActions.handle(clicked.value)) return;
         if (
           threadActionRequiresOperate(clicked.value) &&
@@ -6720,7 +6725,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           <SidebarThreadGroup
                             key={outline.id}
                             outline={outline}
-                            resting={resting}
                             tint={groupTintEnabled ? groupIconColor(outline.group.icon) : undefined}
                             // custom: a Meta's name, place and members are not T3's to change (tkstang/metas-view)
                             canEdit={!metaGroups && canOperateThreads(outline.members)}
@@ -6744,13 +6748,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 groupNesting.standing.has(outline.id)) &&
                               optimisticDrop === null
                             }
-                            timestampFormat={timestampFormat}
-                            onSnooze={(choice) => void snoozeThreads(resting, choice)}
-                            onWake={() => {
-                              if (!checkThreadOperations(outline.members, true, messages)) return;
-                              for (const member of outline.members)
-                                attemptUnsnooze(scopeThreadRef(member.environmentId, member.id));
-                            }}
                             onToggle={(all) =>
                               all
                                 ? foldGroupTree(outline)

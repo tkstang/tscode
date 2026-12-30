@@ -15,6 +15,7 @@ import { useStableCallback } from "./hooks/useStableCallback";
 import { startReplyAskReads } from "./replyAsks/replyAsksReader";
 import { startGoneThreadChecks } from "./needsYou/goneThreads";
 import { voiceModeRunning } from "./components/voiceMode/voiceModeController";
+import { watchEarlyWakes } from "./needsYou/threadQuestionSnooze";
 import { startOpenQuestionReads } from "./needsYou/openQuestions";
 import { QuestionSourcesObserver } from "./needsYou/leadQuestions";
 import { startCaptainTeamReads } from "./needsYou/captainTeams";
@@ -41,6 +42,8 @@ function AppNotifications({ router }: { readonly router: AppRouter }) {
       startReplyAskReads(appAtomRegistry),
       // custom: tkstang/needs-you-panel
       startOpenQuestionReads(voiceModeRunning),
+      // custom: (tkstang/snooze-all)
+      watchEarlyWakes(),
       startGoneThreadChecks(appAtomRegistry),
       // custom: tkstang/captain-team
       startCaptainTeamReads(),

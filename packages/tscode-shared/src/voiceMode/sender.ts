@@ -79,6 +79,10 @@ export interface VoiceSenderPlatform {
   readonly mayOperate: (environmentId: EnvironmentId) => boolean;
   /** Settle and snooze queue while a host is offline, so they need only not be denied. */
   readonly mayTriage: (environmentId: EnvironmentId) => boolean;
+  readonly withThreadQuestions?: (
+    ref: { environmentId: EnvironmentId; threadId: ThreadId },
+    until: string | null,
+  ) => () => Promise<unknown>;
   readonly threadShell: (ref: {
     readonly environmentId: EnvironmentId;
     readonly threadId: ThreadId;
@@ -273,21 +277,28 @@ export const createVoiceSender = (platform: VoiceSenderPlatform): ActSender => (
         return result.outcome === "sent" ? { ...result, messageId } : result;
       }
       case "snooze":
-        return await dispatch(platform.commands.snooze, {
-          environmentId,
-          input: {
-            threadId,
-            snoozedUntil: snoozeInstant(request.preset, {
-              now: now.getTime(),
-              timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-            }),
-          },
-        });
-      case "unsnooze":
-        return await dispatch(platform.commands.unsnooze, {
-          environmentId,
-          input: { threadId, reason: "user" },
-        });
+      case "unsnooze": {
+        const until =
+          request.kind === "snooze"
+            ? snoozeInstant(request.preset, {
+                now: now.getTime(),
+                timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+              })
+            : null;
+        const questions = platform.withThreadQuestions?.({ environmentId, threadId }, until);
+        const result =
+          until === null
+            ? await dispatch(platform.commands.unsnooze, {
+                environmentId,
+                input: { threadId, reason: "user" },
+              })
+            : await dispatch(platform.commands.snooze, {
+                environmentId,
+                input: { threadId, snoozedUntil: until },
+              });
+        if (result.outcome === "sent") await questions?.();
+        return result;
+      }
       case "settle":
         return await dispatch(platform.commands.settle, {
           environmentId,

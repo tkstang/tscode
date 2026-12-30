@@ -1,3 +1,5 @@
+// custom: keep Switchboard questions with a thread snooze (tkstang/snooze-all)
+import { withThreadQuestions } from "~/needsYou/threadQuestionSnooze";
 import { type M, msg, useGT, useMessages } from "gt-react";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 import {
@@ -320,6 +322,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
       recovery.runId === activeThreadShell?.latestRun?.runId &&
       activeThreadShell?.snoozedUntil != null &&
       Date.parse(activeThreadShell.snoozedUntil) === Date.parse(recovery.resetAt);
+    const questions = withThreadQuestions(activeThreadRef, null);
     const result = recoveryOwnsSnooze
       ? await updateThreadMetadata({
           environmentId: activeThreadRef.environmentId,
@@ -342,6 +345,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
         }),
       );
     }
+    if (result._tag === "Success") await questions();
     setUnsnoozingThreadKey((current) => (current === threadKey ? null : current));
   };
   const handleUnsnoozeActiveThreadStable = useStableCallback(handleUnsnoozeActiveThread);

@@ -10,22 +10,20 @@ import { buildSidebarProjectSnapshots } from "~/sidebarProjectGrouping";
 import { primaryEnvironmentIdAtom } from "~/state/primaryEnvironment";
 import { environmentProjects } from "~/state/projects";
 import { useNeedSnoozes } from "./needSnoozeStore";
-import { heldNeeds } from "./sidebarSpaces.logic";
+import { compileHolds } from "./heldNeeds.logic";
 import { useSidebarSpacesStore } from "./sidebarSpacesStore";
 
 export function useHeldNeeds(inside?: string) {
   const spaces = useSidebarSpacesStore((state) => state.spaces);
-  const active = useNeedSnoozes((state) => state.active);
+  const choices = useNeedSnoozes();
   const groups = useSidebarProjectSnapshots({});
-  return heldNeeds(spaces, pickableProjectGroups(groups), active, inside);
+  return compileHolds(spaces, pickableProjectGroups(groups), choices, inside);
 }
 
-function outside(
+function projectGroups(
   projects: Parameters<typeof buildSidebarProjectSnapshots>[0]["projects"],
   settings: ReturnType<typeof getClientSettings>,
   primaryEnvironmentId: Parameters<typeof buildSidebarProjectSnapshots>[0]["primaryEnvironmentId"],
-  spaces: Parameters<typeof heldNeeds>[0],
-  active: Parameters<typeof heldNeeds>[2],
 ) {
   const groups = buildSidebarProjectSnapshots(
     {
@@ -37,22 +35,42 @@ function outside(
     },
     mSource,
   );
-  return heldNeeds(spaces, pickableProjectGroups(groups), active);
+  return pickableProjectGroups(groups);
 }
 
-let previous: { args: Parameters<typeof outside>; test: ReturnType<typeof heldNeeds> } | undefined;
+function inputs(registry: AtomRegistry.AtomRegistry): Parameters<typeof projectGroups> {
+  return [
+    registry.get(environmentProjects.projectsAtom),
+    getClientSettings(),
+    registry.get(primaryEnvironmentIdAtom),
+  ];
+}
+
+export function readSpaceGroups(registry: AtomRegistry.AtomRegistry) {
+  return projectGroups(...inputs(registry));
+}
+
+function outside(
+  spaces: Parameters<typeof compileHolds>[0],
+  choices: Parameters<typeof compileHolds>[2],
+  ...args: Parameters<typeof projectGroups>
+) {
+  return compileHolds(spaces, choices.active.size ? projectGroups(...args) : [], choices);
+}
+
+let previous:
+  | { args: Parameters<typeof outside>; test: ReturnType<typeof compileHolds> }
+  | undefined;
 export function readHeldNeeds(registry: AtomRegistry.AtomRegistry) {
-  const { active } = useNeedSnoozes.getState();
-  if (!active.size) {
+  const choices = useNeedSnoozes.getState();
+  if (!choices.active.size && !choices.threads.size) {
     previous = undefined;
     return null;
   }
   const args: Parameters<typeof outside> = [
-    registry.get(environmentProjects.projectsAtom),
-    getClientSettings(),
-    registry.get(primaryEnvironmentIdAtom),
     useSidebarSpacesStore.getState().spaces,
-    active,
+    choices,
+    ...inputs(registry),
   ];
   if (!previous || args.some((value, i) => value !== previous?.args[i]))
     previous = { args, test: outside(...args) };

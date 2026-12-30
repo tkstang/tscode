@@ -387,7 +387,7 @@ export function remainingReports(
       const target = index.get(key);
       if (!target) return false;
       // Space membership is known even while the question reader is stale or incomplete.
-      if (target.needsHeld) {
+      if (target.needsHeld || (!byThread.has(key) && (allByThread.has(key) || target.heldKinds))) {
         hidden.add(i);
         return true;
       }
@@ -432,16 +432,26 @@ export function remainingReports(
   return remaining;
 }
 
+const quiet = new WeakMap<EnvironmentThreadShell, EnvironmentThreadShell>();
 // custom: even a snoozed question takes the place of its reply text (tkstang/needs-you-snooze)
 export function markThread(
   thread: EnvironmentThreadShell,
   record: ReplyAskRecord | undefined,
-  hasQuestions: boolean,
+  all: readonly OpenQuestion[] | undefined,
   open: readonly OpenQuestion[] | undefined,
   inPlace = false,
   remaining?: RemainingReport,
 ) {
-  if (hasQuestions) return markOpenQuestions(thread, open);
+  if (all?.length) {
+    if (open?.length) return markOpenQuestions(thread, open);
+    // A later run may have its own unread result even with an older question still snoozed.
+    const started = thread.latestRun?.startedAt ?? thread.latestRun?.requestedAt;
+    if (started && all.every((q) => Date.parse(q.askedAt) < Date.parse(started))) return thread;
+    const marked = quiet.get(thread) ?? { ...thread, quietQuestions: true as const };
+    quiet.set(thread, marked);
+    return marked;
+  }
+  if (thread.heldKinds?.reply) return thread;
   if (record?.listed && isCurrentRecord(thread, record) && remaining)
     return markReplyAsk(thread, remaining(thread, record), inPlace);
   return markReplyAsk(thread, record, inPlace);
@@ -483,6 +493,6 @@ export function markPhoneThreads(
     const saved = records.get(key);
     const record =
       saved && dismissals.get(key) !== saved.runId && include(key, saved) ? saved : undefined;
-    return markThread(thread, record, allByThread.has(key), byThread.get(key), false, remaining);
+    return markThread(thread, record, allByThread.get(key), byThread.get(key), false, remaining);
   });
 }

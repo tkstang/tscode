@@ -1,4 +1,5 @@
-// custom: keep the silent baseline through a Space snooze (tkstang/snooze-needs)
+// custom: keep the silent baseline through a Space or request snooze (tkstang/snooze-all)
+import { silentNeed } from "./sidebar/spaces/heldNeeds.logic";
 import { readHeldNeeds } from "./sidebar/spaces/heldNeeds";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
@@ -59,7 +60,7 @@ export function startBackgroundThreadAnnouncements(
         runId: thread.latestRun?.runId ?? null,
         runStatus: resolveBackgroundThreadRunStatus(thread),
         activeRunId: thread.runtime?.activeRunId ?? null,
-        snoozed: held?.(thread) || effectiveSnoozed(thread, { now }),
+        snoozed: silentNeed(thread, held) || effectiveSnoozed(thread, { now }),
       });
     }
     const next = nextBackgroundThreadAnnouncement(memory, snapshots, openThreadKey, m);

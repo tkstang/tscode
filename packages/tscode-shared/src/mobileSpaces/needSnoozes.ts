@@ -64,10 +64,12 @@ export function fitNeedSnoozes(doc: NeedSnoozes, now: number): NeedSnoozes | nul
   const all = Object.entries(doc.entries);
   const excess = all.length - limit;
   if (excess <= 0) return doc;
+  const threads = activeThreadChoices(doc, now);
   const removable = all.filter(
     ([key, { choice, at }]) =>
-      key.startsWith("space:") &&
-      (instant(choice) ? choice <= now : choice === null && at < now - 30 * 86400000),
+      (key.startsWith("thread:") && !!threadChoice(choice) && !threads.has(key.slice(7))) ||
+      ((key.startsWith("thread:") || key.startsWith("space:")) &&
+        (instant(choice) ? choice <= now : choice === null && at < now - 30 * 86400000)),
   );
   if (removable.length < excess) return null;
   removable.sort(([a, x], [b, y]) => compare(x, y) || order(a, b));
@@ -81,6 +83,35 @@ export function activeSpaceSnoozes(doc: NeedSnoozes, now: number) {
   for (const [key, { choice }] of Object.entries(doc.entries)) {
     if (key.startsWith("space:") && instant(choice) && choice > now)
       active.set(key.slice(6), choice);
+  }
+  return active;
+}
+
+// A second action can cover a new request without moving the deadline of the first.
+export interface ThreadChoice {
+  readonly holds: Readonly<Record<string, number>>;
+  readonly awake?: { readonly through: number; readonly until: number };
+}
+
+export function threadChoice(choice: unknown): ThreadChoice | undefined {
+  if (!record(choice) || !record(choice.holds) || !Object.values(choice.holds).every(instant))
+    return;
+  const awake = choice.awake;
+  if (awake !== undefined && !(record(awake) && instant(awake.through) && instant(awake.until)))
+    return;
+  return choice as unknown as ThreadChoice;
+}
+
+export function activeThreadChoices(doc: NeedSnoozes, now: number) {
+  const active = new Map<string, ThreadChoice>();
+  for (const [key, entry] of Object.entries(doc.entries)) {
+    if (!key.startsWith("thread:")) continue;
+    const choice = threadChoice(entry.choice);
+    if (!choice) continue;
+    const awake = choice.awake && choice.awake.until > now ? choice.awake : undefined;
+    const holds = Object.entries(choice.holds).filter(([, until]) => until > now);
+    if (awake || holds.length)
+      active.set(key.slice(7), { holds: Object.fromEntries(holds), ...(awake ? { awake } : {}) });
   }
   return active;
 }

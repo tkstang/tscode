@@ -1,6 +1,8 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 import {
   activeSpaceSnoozes,
+  activeThreadChoices,
+  type ThreadChoice,
   emptyNeedSnoozes,
   fitNeedSnoozes,
   mergeNeedSnoozes,
@@ -44,25 +46,32 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 export const useNeedSnoozes = create(() => ({
   document: local(),
   localOnly: false,
+  threads: new Map<string, ThreadChoice>(),
   active: new Map<string, number>(),
 }));
 
 // One deadline per page, including while the network is down. A sleeping Mac may miss it.
-function arm() {
+function arm(next?: Pick<ReturnType<typeof useNeedSnoozes.getState>, "document" | "localOnly">) {
   clearTimeout(timer);
   const state = useNeedSnoozes.getState();
   const now = Date.now();
-  const active = activeSpaceSnoozes(state.document, now);
-  if (!Equal.equals(active, state.active)) useNeedSnoozes.setState({ active });
-  if (active.size)
-    timer = setTimeout(arm, Math.min(2147483647, Math.min(...active.values()) - now));
+  const document = next?.document ?? state.document;
+  const active = activeSpaceSnoozes(document, now);
+  const threads = activeThreadChoices(document, now);
+  if (next || !Equal.equals(active, state.active) || !Equal.equals(threads, state.threads))
+    useNeedSnoozes.setState({ ...next, active, threads });
+  let deadline = Math.min(...active.values());
+  for (const choice of threads.values()) {
+    deadline = Math.min(deadline, choice.awake?.until ?? Infinity);
+    for (const until of Object.values(choice.holds)) deadline = Math.min(deadline, until);
+  }
+  if (Number.isFinite(deadline)) timer = setTimeout(arm, Math.min(2147483647, deadline - now));
 }
 
 function show(document: NeedSnoozes, localOnly: boolean) {
   const previous = useNeedSnoozes.getState();
   if (!Equal.equals(previous.document, document)) {
-    useNeedSnoozes.setState({ document, localOnly });
-    arm();
+    arm({ document, localOnly });
   } else if (previous.localOnly !== localOnly) useNeedSnoozes.setState({ localOnly });
 }
 
@@ -80,24 +89,40 @@ function storageError() {
   return null;
 }
 
+export interface NeedEdit {
+  key: string;
+  choice: unknown;
+  expected: NeedSnoozeEntry | undefined;
+}
+export function changeNeedSnoozes(edits: readonly NeedEdit[]) {
+  if (refuseFollowedEdit(useNeedSnoozes.getState().localOnly)) return;
+  const changed = new Map<string, NeedSnoozeEntry>();
+  return update(emptyNeedSnoozes, edits, changed) ? changed : undefined;
+}
+
 function update(
   shared: NeedSnoozes,
-  edit?: { key: string; until: number | null; expected: NeedSnoozeEntry | undefined },
+  edits: readonly NeedEdit[] = [],
+  changed?: Map<string, NeedSnoozeEntry>,
 ) {
   try {
     const { device, document } = read();
     const merged = mergeNeedSnoozes(document, shared);
     const entries = { ...merged.entries };
     const now = Date.now();
-    if (edit) {
+    for (const edit of edits) {
       const prior = entries[edit.key];
-      if (!Equal.equals(prior, edit.expected) || (edit.until !== null && edit.until <= now))
-        return null;
+      if (
+        !Equal.equals(prior, edit.expected) ||
+        (typeof edit.choice === "number" && edit.choice <= now)
+      )
+        continue;
       entries[edit.key] = {
-        choice: edit.until,
+        choice: edit.choice,
         by: device,
         at: Math.max(now, (prior?.at ?? 0) + 1),
       };
+      changed?.set(edit.key, entries[edit.key]!);
     }
     const next = fitNeedSnoozes({ version: 1, entries }, now);
     if (
@@ -127,15 +152,14 @@ export function setSpaceSnooze(
   until: number | null,
   expected: NeedSnoozeEntry | undefined,
 ) {
-  if (refuseFollowedEdit(useNeedSnoozes.getState().localOnly)) return;
   const key = "space:" + id;
-  return update(emptyNeedSnoozes, { key, until, expected })?.entries[key];
+  return changeNeedSnoozes([{ key, choice: until, expected }])?.get(key);
 }
 
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
   arm();
-  window.addEventListener("focus", arm);
-  window.addEventListener("pageshow", arm);
+  window.addEventListener("focus", () => arm());
+  window.addEventListener("pageshow", () => arm());
   window.addEventListener("storage", (event) => {
     if (event.key !== storageKey && event.key !== null) return;
     try {

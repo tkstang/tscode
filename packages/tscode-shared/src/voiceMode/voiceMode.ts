@@ -41,6 +41,8 @@ import {
 } from "./voiceOnly.logic.ts";
 import { createToolHost } from "./toolHost.logic.ts";
 import {
+  holdAt,
+  quietWatch,
   machineConnected,
   threadItemKey,
   type VoiceOpenThread,
@@ -241,7 +243,12 @@ export function createVoiceMode(platform: VoiceModePlatform) {
       if (owner === undefined || owner !== sessionOwner || !voiceModeRunning()) return;
       launched.add(threadItemKey(thread.environmentId, thread.threadId));
       if (skill === undefined) return;
-      skillWatches.push({ ...thread, skill, seenWorking: false });
+      const initialHold = holdAt(
+        voiceModeReads
+          .reachable()
+          .find((item) => item.key === threadItemKey(thread.environmentId, thread.threadId)),
+      );
+      skillWatches.push({ ...thread, initialHold, skill, seenWorking: false });
       checkWatches();
     },
     tellWhenDone: (watch, owner) => {
@@ -259,7 +266,7 @@ export function createVoiceMode(platform: VoiceModePlatform) {
   /** As `lastOwner`, until he has the conversation forgotten. */
   let copyOwner: object | undefined;
   let sessionHandles: HandleTable | undefined;
-  let skillWatches: SkillWatch[] = [];
+  let skillWatches: (SkillWatch & { initialHold: number | undefined })[] = [];
   let stopWatching: (() => void) | undefined;
   /** The live session's own, so a late read from an ended one can't speak into the next. */
   let doneWatches: DoneWatches | undefined;
@@ -286,11 +293,14 @@ export function createVoiceMode(platform: VoiceModePlatform) {
       if (watch.reading === true || !connected(watch.environmentId)) return true;
       const key = threadItemKey(watch.environmentId, watch.threadId);
       const observed = items.find((item) => item.key === key);
-      if (observed?.heldStop) return false;
-      const step = skillWatchStep(watch, observed);
+      if (observed?.heldStop && quietWatch(watch.initialHold, observed)) return false;
+      const step = skillWatchStep(
+        watch,
+        observed?.heldKind ? { ...observed, kind: observed.heldKind } : observed,
+      );
       if (step.step === "wait") return true;
       if (step.step === "note") {
-        if (observed?.needsHeld) return false;
+        if (quietWatch(watch.initialHold, observed)) return false;
         // Mostly a request; naming a failed run here only makes voice ask before it sends.
         sessionHandles?.asked.add(key);
         session.note(step.note);
@@ -314,8 +324,11 @@ export function createVoiceMode(platform: VoiceModePlatform) {
           }
           skillWatches = skillWatches.filter((each) => each !== watch);
           if (
-            !step.item.needsHeld &&
-            !voiceModeReads.reachable().find((each) => each.key === key)?.needsHeld
+            !quietWatch(watch.initialHold, step.item) &&
+            !quietWatch(
+              watch.initialHold,
+              voiceModeReads.reachable().find((each) => each.key === key),
+            )
           )
             session.note(skillResultNote(watch, step.item, state));
           checkWatches();

@@ -18,34 +18,24 @@ import {
   threadGroups,
   type ThreadGroupDestination,
 } from "@t3tools/client-runtime/state/thread-groups";
-import {
-  canSnooze,
-  hasQueuedTurnStart,
-  QUEUED_TURN_START_GRACE_MS,
-} from "@t3tools/client-runtime/state/thread-settled";
+
 import {
   hasUnseenCompletion,
   resolveThreadListRowStatus,
   type ThreadListStatus,
 } from "@t3tools/client-runtime/state/thread-status";
-import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import * as Schema from "effect/Schema";
-import { Fragment, type ReactNode, useLayoutEffect, useState } from "react";
+import { type ReactNode, useLayoutEffect, useState } from "react";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
-import { useDeadlinePassed } from "../../hooks/useDeadline";
 import { observeResize } from "~/lib/observeResize";
 import { useUiStateStore } from "../../uiStateStore";
-import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "../Sidebar.snooze";
-import { requestCustomSnooze } from "../customSnoozeDialogStore";
-import { customSnoozeNeedsSeparator, isLastCustomSnooze } from "../lastCustomSnooze";
 import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import type { ProjectIconColor } from "@t3tools/contracts/project";
-import { T, useGT, useMessages } from "gt-react";
+import { T, useGT } from "gt-react";
 import {
-  AlarmClockOffIcon,
   ClockIcon,
   ChevronDownIcon,
   CircleCheckIcon,
@@ -324,8 +314,7 @@ export function SidebarThreadGroup(props: {
   canPin: boolean;
   /** Pins the threads under the heading, or in Pinned unpins every pinned thread of the group. */
   onPin: (outlineId: string) => void;
-  /** Custom (tkstang/thread-nesting): its members but for those away in Needs you or Working. */
-  resting: readonly Thread[];
+
   /** Dragging the heading moves the group. */
   draggable: boolean;
   /** The drag left the list, so the heading stays in place. */
@@ -333,9 +322,7 @@ export function SidebarThreadGroup(props: {
   /** `all` also folds or unfolds everything under the heading. */
   onToggle: (all: boolean) => void;
   onSettle: () => void;
-  timestampFormat: TimestampFormat;
-  onSnooze: (choice: Pick<SnoozePreset, "snoozedUntil">) => void;
-  onWake: () => void;
+
   onEdit: (action: "rename" | "dissolve") => void;
   bulk: BulkGroupActions;
   /** Read when the menu opens: the projects and machines a new thread in the group can start in. */
@@ -357,11 +344,8 @@ export function SidebarThreadGroup(props: {
   const [readsPlacement, setReadsPlacement] = useState(false);
   const placement = readsPlacement ? props.placement() : null;
   const settled = section === "settled";
-  const snoozed = section === "snoozed";
-  const m = useMessages();
-  const [presets, setPresets] = useState<readonly SnoozePreset[]>([]);
   const [destinations, setDestinations] = useState<readonly ThreadGroupDestination[]>([]);
-  const { environmentId } = allMembers[0]!;
+
   const [menuOpen, setMenuOpen] = useState(false);
   // Right click opens the menu at the pointer; the ⋯ button opens it under the button.
   const [menuPoint, setMenuPoint] = useState<{ x: number; y: number } | null>(null);
@@ -374,41 +358,10 @@ export function SidebarThreadGroup(props: {
     setSeveralMenu({ x, y, groups });
     return true;
   };
-  // Read when the menu opens and advanced only at the edges of a member's
-  // queued-turn grace, the one clock input to whether the group may snooze. The
-  // grace spans both sides of the message time, so a message dated ahead by
-  // another device's clock enters it later.
-  const [snoozeGateNowMs, setSnoozeGateNowMs] = useState(0);
-  const snoozeGateNow = new Date(snoozeGateNowMs).toISOString();
-  let snoozeGateEdgeAt: number | null = null;
-  if (menuOpen && !snoozed) {
-    for (const member of props.resting) {
-      const messageAt = Date.parse(member.latestUserMessageAt ?? "");
-      if (Number.isNaN(messageAt)) continue;
-      if (!hasQueuedTurnStart(member, { now: member.latestUserMessageAt ?? "" })) continue;
-      // The grace holds through its last millisecond, so it ends one after.
-      for (const edgeAt of [
-        messageAt - QUEUED_TURN_START_GRACE_MS,
-        messageAt + QUEUED_TURN_START_GRACE_MS + 1,
-      ]) {
-        if (edgeAt <= snoozeGateNowMs) continue;
-        if (snoozeGateEdgeAt === null || edgeAt < snoozeGateEdgeAt) snoozeGateEdgeAt = edgeAt;
-      }
-    }
-  }
-  const snoozeGateEdgePassed = useDeadlinePassed(snoozeGateEdgeAt);
-  if (snoozeGateEdgePassed && snoozeGateEdgeAt !== null) {
-    const edgeAt = snoozeGateEdgeAt;
-    // Reading the clock in the updater moves past every edge that passed meanwhile
-    // (e.g. across a laptop sleep) in one step.
-    setSnoozeGateNowMs(() => Math.max(Date.now(), edgeAt));
-  }
+  // custom: bulk snooze actions (tkstang/snooze-all)
   const prepareMenu = () => {
-    const now = new Date();
-    setSnoozeGateNowMs(now.getTime());
     setDestinations(props.newThreadDestinations());
     setReadsPlacement(true);
-    if (!snoozed) setPresets(resolveSnoozePresets(now, props.timestampFormat, environmentId, m));
   };
   const sharedWake = props.outline.sharedWakeAt;
   const localLastVisitedAtById = useUiStateStore((state) =>
@@ -681,56 +634,6 @@ export function SidebarThreadGroup(props: {
                   {isPinned ? <T>Unpin group</T> : <T>Pin group</T>}
                 </MenuItem>
               ) : null}
-              {snoozed ? (
-                <MenuItem disabled={!props.canSettle} onClick={props.onWake}>
-                  <AlarmClockOffIcon />
-                  <T>Wake group</T>
-                </MenuItem>
-              ) : (
-                <MenuSub>
-                  <MenuSubTrigger
-                    disabled={
-                      !props.canSettle ||
-                      !props.resting.every((t) => canSnooze(t, { now: snoozeGateNow }))
-                    }
-                  >
-                    <ClockIcon />
-                    <T>Snooze group</T>
-                  </MenuSubTrigger>
-                  <MenuSubPopup>
-                    {presets.map((preset) => (
-                      <Fragment key={preset.id}>
-                        {/* custom: Last sits with Custom… (tkstang/snooze-last) */}
-                        {isLastCustomSnooze(preset) ? <MenuSeparator /> : null}
-                        <MenuItem
-                          onClick={() => {
-                            const choice = pickSnoozePreset(
-                              presets,
-                              preset.id,
-                              props.timestampFormat,
-                              environmentId,
-                              m,
-                            );
-                            if (choice) props.onSnooze(choice);
-                          }}
-                        >
-                          {preset.label}
-                          <MenuItemDetail>{preset.whenLabel}</MenuItemDetail>
-                        </MenuItem>
-                      </Fragment>
-                    ))}
-                    {customSnoozeNeedsSeparator(presets) ? <MenuSeparator /> : null}
-                    <MenuItem
-                      onClick={async () => {
-                        const choice = await requestCustomSnooze();
-                        if (choice) props.onSnooze(choice);
-                      }}
-                    >
-                      <T>Custom…</T>
-                    </MenuItem>
-                  </MenuSubPopup>
-                </MenuSub>
-              )}
               <MenuItem disabled={!props.canSettle} onClick={props.onSettle}>
                 {settled ? <Undo2Icon /> : <CircleCheckIcon />}
                 {settled ? <T>Reopen group</T> : <T>Settle group</T>}

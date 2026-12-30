@@ -26,7 +26,7 @@ import { primaryServerKeybindingsAtom } from "../../state/server";
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { registerCommands } from "../../shortcuts/dispatcher";
 // custom: the switcher also reads the badge aloud (tkstang/snooze-needs)
-import { holdNeeds } from "../sidebar/spaces/heldNeeds.logic";
+import { projectNeeds } from "../sidebar/spaces/heldNeeds.logic";
 import { useHeldNeeds } from "../sidebar/spaces/heldNeeds";
 import { useThreadWithReplyAsk } from "../../replyAsks/replyAsksStore";
 import { useQuietThreadShell } from "../../state/entities";
@@ -368,8 +368,10 @@ function RecentThreadRow(props: {
   const { threadKey, index, view, dispatch } = props;
   // custom: the same status as the sidebar row (tkstang/reply-asks)
   const shell = useQuietThreadShell(parseScopedThreadKey(threadKey));
-  const marked = useThreadWithReplyAsk(shell, { held: props.held });
-  const thread = shell && props.held?.(shell) ? holdNeeds(shell) : marked;
+  // custom: keep unrelated requests on the row (tkstang/snooze-all)
+  const visible = shell && projectNeeds(shell, props.held);
+  const marked = useThreadWithReplyAsk(visible, { held: props.held });
+  const thread = visible?.needsHeld ? visible : marked;
   const gt = useGT();
   const localLastVisitedAt = useUiStateStore((state) => state.threadLastVisitedAtById[threadKey]);
   if (thread === null || thread.archivedAt !== null) return null;

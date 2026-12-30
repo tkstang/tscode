@@ -431,6 +431,7 @@ const keyOf = (thread: Pick<Shell, "environmentId" | "id">) =>
 /** Each mate lists once, with the first mate always in its own row. */
 export function teamSections(input: {
   readonly team: CaptainTeam;
+  readonly now?: string;
   readonly threadByKey: ReadonlyMap<string, Shell>;
   readonly places: ReadonlyMap<string, TeamPlace>;
   /** Every thread that waits on the user, or works, whatever the filters leave out. */
@@ -460,6 +461,9 @@ export function teamSections(input: {
         rowOf(item.thread) !== null &&
         thread?.archivedAt === null &&
         !thread.needsHeld &&
+        !thread.quietQuestions &&
+        !thread.heldKinds &&
+        (!input.now || !effectiveSnoozed(thread, { now: input.now })) &&
         thread.settledOverride !== "settled"
       );
     })

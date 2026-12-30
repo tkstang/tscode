@@ -35,6 +35,7 @@ import { useSidebarSpacesStore } from "../spaces/sidebarSpacesStore";
 import { createSpace, type SpaceGroup } from "../spaces/spaceActions";
 import { GroupSpaceMenu } from "../spaces/SpaceMembershipMenu";
 import { narrowToGroups } from "../spaces/spaceNarrowing.logic";
+import { BulkSnoozeItems } from "./BulkSnoozeItems";
 import { isUnreadThread, markThreads } from "./bulkRead";
 import { countOf, isFinishedThread, isSetAside } from "./bulkSend.logic";
 import { sendMessageTo } from "./bulkThreadActions";
@@ -99,6 +100,7 @@ export function BulkGroupItems(props: {
       </MenuItem>
       <MenuSeparator />
       {props.children}
+      <BulkSnoozeItems scope={{ kind: "groups", ids }} />
       <MenuItem
         disabled={finishedCount === 0}
         onClick={() => {

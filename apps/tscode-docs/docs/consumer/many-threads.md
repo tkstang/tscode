@@ -32,12 +32,12 @@ If some sends fail, the dialog stays open. **Retry** sends only to the ones that
 
 Threads that can't take the message are grayed out, with the reason beside the name:
 
-| Reason | What it means |
-| --- | --- |
+| Reason                    | What it means                                                          |
+| ------------------------- | ---------------------------------------------------------------------- |
 | **waiting on your input** | It has an open question, approval or other request. Answer that first. |
-| **read-only here** | This device isn't allowed to act on that thread. |
-| **doesn't have $name** | The message names a skill that thread lacks. |
-| **no longer listed** | It was archived or deleted. |
+| **read-only here**        | This device isn't allowed to act on that thread.                       |
+| **doesn't have $name**    | The message names a skill that thread lacks.                           |
+| **no longer listed**      | It was archived or deleted.                                            |
 
 A **Blocked** thread asked for something in its reply without opening a question, so it does get the message. See [Needs you](needs-you.md).
 
@@ -63,10 +63,21 @@ Right-click a heading, or use its ⋯ button:
 - **Organize → New subgroup…** makes a group inside this one. Give it a name and tick the threads that go in. At least one stays in the outer group.
 - **Settle N finished threads** skips any thread that is working, waiting, snoozed, or has a failure you haven't seen.
 
+## Snooze several at once
+
+Right-click a group, subgroup, captain, Meta or project, or open its **⋯** menu. Pick a time, **Last** or **Custom…**.
+
+- **Snooze all needs you** puts aside the questions, approvals, requests, blocked replies, failures and limits waiting now. They leave every Space. Work continues and unread results stay unread.
+- **Unsnooze all needs you** brings back current requests, even questions you snoozed separately. It wakes a sleeping thread only if it needs you. Other members of a snoozed Space stay quiet.
+- **Snooze all threads** moves eligible threads to **Snoozed**, even while they work. The notice names any it skipped, such as a thread waiting for approval.
+- **Unsnooze all threads** wakes those threads and the questions that went to sleep with them.
+
+These actions include loaded, unarchived threads across machines, Spaces and filters. Groups include their subgroups and nested threads. A captain stays on duty when you snooze the crew’s threads. Existing snoozes keep their own times when you snooze more. Check the notice for the count or choose **Undo**.
+
 ## Good to know
 
 - **Settle N finished threads** includes finished threads whose result you haven't read yet.
-- A group's actions cover the threads your current Space and filters list, including those in closed sections.
+- Apart from snoozing, a group's actions cover the threads your current Space and filters list, including those in closed sections.
 - If T3 can't confirm a send, it won't send again. Check that thread, since the message may have arrived.
 - Closing the dialog keeps an unsent message until you reload.
 - The message box takes text and skills only, with no attachments.

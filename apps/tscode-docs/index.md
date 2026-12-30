@@ -48,6 +48,7 @@
     - [Proposed Spaces in chat](docs/maintainer/features/space-proposals.md) — A box in a chat message that lists Space changes an agent suggests, with Apply and Undo.
     - [Space dots](docs/maintainer/features/space-dots.md) — The Space drop-down and dots: switching, styling, ordering and temporary Spaces.
     - [Snooze Space](docs/maintainer/features/snooze-space.md) — Quiet a permanent Space across Macs and still see what needs an answer inside it.
+    - [Snooze all needs you](docs/maintainer/features/snooze-all.md) — Put current requests aside across a team, group, Meta or project, or snooze the threads themselves.
     - [Space windows](docs/maintainer/features/space-window.md) — Opening one Space in a window of its own, with its own list and chat.
     - [New-thread picker](docs/maintainer/features/new-thread-picker.md) — Choosing a new thread's group first, and seeing which Spaces it will list in.
     - [Calm sidebar](docs/maintainer/features/sidebar-calm.md) — Calm and Zen rows, and status marks that can be clicked.

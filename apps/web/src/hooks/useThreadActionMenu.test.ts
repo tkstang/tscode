@@ -49,6 +49,10 @@ vi.mock("../components/ThreadGroupDialog", () => ({
   ungrouped: vi.fn(),
   useSetThreadGroups: () => vi.fn(),
 }));
+// custom: these fixtures have no crew or Meta (tkstang/snooze-all)
+vi.mock("../components/sidebar/bulk/BulkSnoozeItems", () => ({
+  threadSnoozeMenu: () => ({ items: [], handle: () => false }),
+}));
 vi.mock("react", () => ({
   useCallback: (callback: unknown) => callback,
   useMemo: (factory: () => unknown) => factory(),

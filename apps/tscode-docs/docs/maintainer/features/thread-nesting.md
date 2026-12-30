@@ -85,7 +85,7 @@ A thread that an agent started from another thread lists under that thread.
 - A group's count counts every row under its heading, also a parent that waits or works and keeps
   its row there. **Send message**, **Settle finished threads**, **Open as split** and **Mark all
   as read** in a group's menu reach them too. **Pin group** acts on
-  the rows under its heading except superpins, **Settle group** and **Snooze group** on those that don't wait or work.
+  the rows under its heading except superpins, **Settle group** on those that don't wait or work. [Snooze all threads](snooze-all.md) also reaches working threads, subgroups and nested rows outside the current view.
 - Settling a thread leaves the ones it started.
 - Dragging a thread takes the rows shown under it along but orders only that thread. One that waits
   or works can't be put in another place, from either row. A nested row

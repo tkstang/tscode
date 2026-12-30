@@ -28,8 +28,7 @@ Snoozing the open Space leaves it open. Both changes offer **Undo** while the ch
 - Apply the rule before counting questions, approvals, other requests and Blocked, including
   needs in a reply. Suppress failures, limits and unread results too. Home, voice, background
   announcements and notifications always look from outside. Keep observing updates silently
-  so Wake doesn't replay them. Voice watches consume a held result even when the Space goes
-  quiet during the read. Asking about a thread by name still works.
+  so Wake doesn't replay them. A voice watch that predates the hold consumes a held result silently, even if the Space goes quiet during the read. Asking to hear when it finishes during the hold overrides that hold. Asking about a thread by name still works.
 - A lead's report can mix its own needs with links to other threads. Pair each need with its
   destination before sorting by urgency. Omit only held targets even when the question list
   is stale or truncated. Only a fresh, complete list can help prove an answer.
@@ -67,8 +66,7 @@ snapshot. Authenticated `GET /spaces` advertises `Spaces-Need-Snoozes: 1`. The v
 }
 ```
 
-Keys use the first colon to separate kind from ID. Keep unfamiliar choices intact so a later
-client can add thread choices. Times are Unix milliseconds. Wake writes a dated null choice so
+Keys use the first colon to separate kind from ID. Keep unfamiliar choices intact. [Snooze all needs you](snooze-all.md) adds thread choices, including a way to wake one member while the rest of the Space stays quiet. Times are Unix milliseconds. Wake writes a dated null choice so
 an older snooze cannot win on reconnect. Edit merges each key by time, then device, and retries
 a stale version. A final choice comparison breaks same-device ties. Follow shows the shared
 copy while keeping local choices. A supported service with no snooze document yet (404)
@@ -86,7 +84,7 @@ indicator for this document.
   IDs. Reusing an ID after that clear starts awake. A missing or temporary Space never holds
   anything. An incoming list alone cannot prove deletion because the documents arrive separately.
   An exact ID restored without a clear therefore resumes an unexpired snooze.
-- Limit the document to 2,000 entries and 1 MiB. Under entry pressure remove expired Space
+- Limit the document to 2,000 entries and 1 MiB. Under entry pressure remove expired Space and thread
   choices or clears older than 30 days first. Preserve live choices and unfamiliar kinds.
   A very old offline copy can outlive a discarded clear.
 

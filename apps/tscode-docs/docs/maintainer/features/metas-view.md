@@ -18,6 +18,7 @@ threads that belong to Metas (dec_l5grmzqer3hc), tried a clickable sketch and ap
 
 ## Behavior
 
+- [Bulk snooze](snooze-all.md) follows the Meta and its descendants across all Spaces. Reach it from a lead, a Meta heading or a gray row without a loaded lead.
 - **The Metas button** sits after the captain's hat once Metas is connected in Settings. Its dot counts
   threads of Metas that need the user in any Space, as the hat's does for captains.
 - **A thread belongs to a Meta** when it leads it, contributes to it, or was started by one that does, also

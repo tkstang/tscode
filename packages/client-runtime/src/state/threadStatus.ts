@@ -28,6 +28,7 @@ export type ThreadListStatusInput = Pick<
   | "remoteWorking"
   | "replyAsks"
   | "needsHeld"
+  | "heldKinds"
   | "mateNeeds"
   | "replyAsksInPlace"
 > & {
@@ -35,7 +36,10 @@ export type ThreadListStatusInput = Pick<
   readonly source?: Pick<EnvironmentThreadShell["source"], "pendingRuntimeRequest"> | undefined;
 };
 
-export type ThreadUnseenCompletionInput = Pick<EnvironmentThreadShell, "latestRun"> & {
+export type ThreadUnseenCompletionInput = Pick<
+  EnvironmentThreadShell,
+  "latestRun" | "heldKinds" | "quietQuestions"
+> & {
   readonly lastVisitedAt?: string | null | undefined;
   readonly source?:
     | Pick<EnvironmentThreadShell["source"], "latestRunQuiet" | "lastResultAt">
@@ -45,6 +49,8 @@ export type ThreadUnseenCompletionInput = Pick<EnvironmentThreadShell, "latestRu
 export type ThreadListRowStatusInput = ThreadListStatusInput & ThreadUnseenCompletionInput;
 
 export function hasUnseenCompletion(thread: ThreadUnseenCompletionInput): boolean {
+  // custom: a held failure must not come back as Done (tkstang/snooze-all)
+  if (thread.heldKinds?.failure || thread.heldKinds?.reply || thread.quietQuestions) return false;
   // A scheduled check that said nothing has no result to mark Done, but the one before it may.
   const completedAtMs =
     thread.source?.latestRunQuiet === true
@@ -77,14 +83,21 @@ export function waitsOnlyOnUserAction(
 export function resolveThreadRequest(thread: ThreadListStatusInput) {
   // custom: keep the real request for thread actions and individual snoozes (tkstang/snooze-needs)
   if (thread.needsHeld) return thread.mateNeeds ? "action" : null;
-  if (thread.hasPendingApprovals || thread.pendingSubagentRequest === "approval") {
+  const held = thread.heldKinds;
+  if (
+    (!held?.approval && thread.hasPendingApprovals) ||
+    (!held?.subagent && thread.pendingSubagentRequest === "approval")
+  ) {
     return "approval";
   }
-  if (thread.hasPendingUserInput || thread.pendingSubagentRequest === "user_input") {
+  if (
+    (!held?.input && thread.hasPendingUserInput) ||
+    (!held?.subagent && thread.pendingSubagentRequest === "user_input")
+  ) {
     return waitsOnlyOnUserAction(thread) ? "action" : "input";
   }
   // A guest is waiting on the owner; the agent's own requests come first.
-  if ((thread.pendingGuestMessageCount ?? 0) > 0) {
+  if (!held?.guest && (thread.pendingGuestMessageCount ?? 0) > 0) {
     return "request";
   }
   // custom: no card to answer, like a wait on a manual step (tkstang/reply-asks)
@@ -113,7 +126,7 @@ export function resolveThreadListStatus(thread: ThreadListStatusInput): ThreadLi
     return "waiting";
   }
   if (thread.remoteWorking) return "working";
-  if (!thread.needsHeld && thread.runtime?.status === "failed") {
+  if (!thread.needsHeld && !thread.heldKinds?.failure && thread.runtime?.status === "failed") {
     return thread.runtime.lastErrorClass === "usage_limit" ? "limited" : "failed";
   }
   return "ready";

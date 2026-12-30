@@ -1,7 +1,8 @@
 // custom: snoozes cover sounds, the dock and banners already on screen (tkstang/snooze-needs)
 import { useNeedSnoozes } from "./sidebar/spaces/needSnoozeStore";
 import { useSidebarSpacesStore } from "./sidebar/spaces/sidebarSpacesStore";
-import { heldNeeds } from "./sidebar/spaces/sidebarSpaces.logic";
+// custom: a thread hold shares the first reconnect baseline (tkstang/snooze-all)
+import { compileHolds, silentNeed, type Holds } from "./sidebar/spaces/heldNeeds.logic";
 import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
 import { getMessages, msg, mSource } from "gt-react";
 import type { MessageResolver } from "../i18n/messages";
@@ -87,11 +88,14 @@ const RESTING_STATUSES: ReadonlySet<OrchestrationV2ThreadShell["status"]> = new 
 const isAtRest = (thread: OrchestrationV2ThreadShell) =>
   RESTING_STATUSES.has(thread.status) && (thread.pendingBackgroundTasks ?? []).length === 0;
 
+const LATE_DISCONNECT_MS = 60_000;
+
 interface WatchedEnvironment {
   unsubscribe: () => void;
   previous: Map<ThreadId, NotificationState>;
-  /** Custom (tkstang/snooze-needs): held when a snooze ended, and not seen since. */
+  /** Custom (tkstang/snooze-needs): held when a snooze ended, until the machine is heard again. */
   readonly wasHeld: Set<ThreadId>;
+  heldUntil: number;
   reconnecting: boolean;
   readonly gate: ReturnType<typeof createThreadNotificationGate<ThreadId>>;
 }
@@ -118,7 +122,7 @@ export function startThreadNotifications(
   const watched = new Map<EnvironmentId, WatchedEnvironment>();
   let notificationSequence = 0;
   let scopedProjectKeys: ReadonlySet<string> | null = null;
-  let held: ReturnType<typeof heldNeeds> = null;
+  let held: Holds = null;
   const inProjectScope = (environmentId: EnvironmentId, thread: EnvironmentThreadShell) =>
     scopedProjectKeys === null || scopedProjectKeys.has(`${environmentId}:${thread.projectId}`);
 
@@ -244,7 +248,7 @@ export function startThreadNotifications(
       const ref = parseThreadKey(key);
       const state = watched.get(ref.environmentId)?.previous.get(ref.threadId);
       return (
-        (state && held?.(state.thread)) ||
+        (state && silentNeed(state.thread, held)) ||
         hidden.has(key) ||
         (live !== null && !live.has(key)) ||
         (scopedProjectKeys !== null && (!state || !inProjectScope(ref.environmentId, state.thread)))
@@ -282,7 +286,7 @@ export function startThreadNotifications(
         return;
     }
     if (
-      held?.(thread) ||
+      silentNeed(thread, held) ||
       !inProjectScope(environmentId, thread) ||
       registry
         .get(environmentThreadShells.hiddenThreadKeysAtom)
@@ -481,21 +485,24 @@ export function startThreadNotifications(
     for (const [prior, state] of changed) {
       entry.gate.observe(state.thread.id, prior, state, {
         archived: state.thread.archivedAt !== null,
-        needsHeld: !!held?.(state.thread) || (reconnected && entry.wasHeld.has(state.thread.id)),
+        needsHeld:
+          silentNeed(state.thread, held) || (reconnected && entry.wasHeld.has(state.thread.id)),
         quiet:
           state.raw.latestRunStopRequested === true ||
           state.raw.latestRunQuiet === true ||
           !inProjectScope(environmentId, state.thread),
         snoozed: isSnoozedForNotification(state.thread, state.completedAt, now),
       });
-      entry.wasHeld.delete(state.thread.id);
     }
+    // A machine that still answers has shown what it had. Only a silence can hide more.
+    entry.wasHeld.clear();
   };
 
   const watchEnvironment = (environmentId: EnvironmentId): WatchedEnvironment => {
     const entry: WatchedEnvironment = {
       previous: new Map(),
       wasHeld: new Set(),
+      heldUntil: 0,
       reconnecting: false,
       unsubscribe: () => {},
       gate: createThreadNotificationGate<ThreadId>((threadId, kind) => {
@@ -506,7 +513,7 @@ export function startThreadNotifications(
           const current = entry.previous.get(threadId);
           if (
             current &&
-            !held?.(current.thread) &&
+            !silentNeed(current.thread, held) &&
             visitedAtMs(current.thread) <= visitedAtMs(state.thread)
           ) {
             present(environmentId, state, kind, m);
@@ -532,6 +539,10 @@ export function startThreadNotifications(
         }
         // Clear the comparison on disconnect so a reconnect observes even the same rows.
         threads = null;
+        // custom: a Mac that slept through the end notices the lost connection soon after it. One
+        // lost much later has nothing to do with the snooze (tkstang/snooze-all).
+        if (!entry.reconnecting && Date.now() - entry.heldUntil > LATE_DISCONNECT_MS)
+          entry.wasHeld.clear();
         entry.reconnecting = true;
         entry.gate.pause();
       },
@@ -630,12 +641,15 @@ export function startThreadNotifications(
       settings,
     });
     if (held)
-      for (const entry of watched.values())
-        for (const [id, state] of entry.previous) if (held(state.thread)) entry.wasHeld.add(id);
-    held = heldNeeds(
+      for (const entry of watched.values()) {
+        entry.heldUntil = Date.now();
+        for (const [id, state] of entry.previous)
+          if (silentNeed(state.thread, held)) entry.wasHeld.add(id);
+      }
+    held = compileHolds(
       useSidebarSpacesStore.getState().spaces,
       pickableProjectGroups(groups),
-      useNeedSnoozes.getState().active,
+      useNeedSnoozes.getState(),
     );
     scopedProjectKeys = scope.scopedProjectKeys;
     closeHiddenPending();
@@ -645,7 +659,7 @@ export function startThreadNotifications(
   });
   const unsubscribeProjects = [
     useNeedSnoozes.subscribe((state, prior) => {
-      if (state.active !== prior.active) syncProjectScope();
+      if (state.active !== prior.active || state.threads !== prior.threads) syncProjectScope();
     }),
     useSidebarSpacesStore.subscribe((state, prior) => {
       if (state.spaces !== prior.spaces) syncProjectScope();

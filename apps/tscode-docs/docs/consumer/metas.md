@@ -17,6 +17,8 @@ Click the Metas button. **Metas** lists your areas, projects, missions and portf
 - Click the arrow to see what is under it: its own projects and missions, the threads that contribute, and the threads they started, beside a dashed line.
 - A gray Meta has no leading thread, or that thread isn't loaded or is left out by the Space or a filter. Click it to read its details beside the open thread.
 
+Right-click a Meta to [snooze current requests or whole threads](many-threads.md#snooze-several-at-once). This includes the Metas below it, even when folded.
+
 A dot on the button means a thread of a Meta is waiting on you. Point at the button for the count.
 
 ## See what kind of Meta a thread leads

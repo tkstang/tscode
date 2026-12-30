@@ -37,6 +37,7 @@ import {
 import { InlineButton } from "../../ui/button";
 import { SharedTooltipTrigger } from "../../ui/shared-tooltip";
 import { resolveSidebarRowWait } from "../answer/sidebarAnswer.logic";
+import { contextMenuSourceOf, openContextMenuFromKeyboard } from "~/contextMenuSource";
 import { type CompactRowContext, CompactThreadRow } from "../CompactThreadRow";
 import { useSidebarAnswerOpen } from "../answer/sidebarAnswerStore";
 import { readWatermark, resolveReadToggle } from "../calm/rowRead";
@@ -224,6 +225,7 @@ function TeamCaptain({
   readonly team: CaptainTeam;
 }) {
   const sections = teamSections({
+    now: props.context.now,
     ...props.teamThreads,
     team,
     threadByKey: props.threadByKey,
@@ -308,6 +310,14 @@ function Captain({
   return (
     <li className="@container py-1.5">
       <div
+        onContextMenu={(event) => {
+          event.preventDefault();
+          actions.onContextMenu(
+            threadRef,
+            { x: event.clientX, y: event.clientY },
+            contextMenuSourceOf(event),
+          );
+        }}
         data-sidebar-row={threadKey}
         // The open thread's row scrolls into view, or counts as seen when it was just clicked.
         ref={isActive ? (row) => (row ? revealRef?.(row, threadKey) : undefined) : undefined}
@@ -324,6 +334,7 @@ function Captain({
             <button
               type="button"
               aria-current={isActive ? "page" : undefined}
+              onKeyDown={openContextMenuFromKeyboard}
               onClick={() => actions.onThreadActivate(threadRef)}
               dir={textDirection(name)}
               className={cn(

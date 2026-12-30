@@ -35,6 +35,11 @@ export type VoiceThreadKind =
 /** Needs the user to answer or approve. */
 export const NEEDS_YOU: ReadonlySet<VoiceThreadKind> = new Set(["approval", "input", "request"]);
 
+export const holdAt = (item: VoiceThreadItem | undefined) =>
+  item?.needsHeld ? (item.needsHeldAt ?? 0) : undefined;
+export const quietWatch = (before: number | undefined, item: VoiceThreadItem | undefined) =>
+  !!item?.needsHeld && holdAt(item) !== before;
+
 export interface VoiceThreadItem {
   /** `environmentId:threadId`, the handle table's key. */
   readonly key: string;
@@ -46,6 +51,8 @@ export interface VoiceThreadItem {
   readonly machine: string;
   readonly kind: VoiceThreadKind;
   readonly needsHeld?: true;
+  readonly needsHeldAt?: number;
+  readonly heldKind?: VoiceThreadKind;
   /** An otherwise quiet or working item can still end a watch. */
   readonly heldStop?: true;
   /** When the current wait began, for a waiting thread. */
@@ -306,6 +313,24 @@ function requestReaches(way: readonly EnvironmentThreadShell[]): boolean {
   }
 }
 
+export function requestSources(shells: readonly EnvironmentThreadShell[]) {
+  const ways = waysUp(shells);
+  const askers = new Map<string, string[]>();
+  for (const [key, way] of ways) {
+    const [asker] = way;
+    const listed = way.at(-1)!;
+    if (
+      listed.pendingSubagentRequest == null ||
+      (asker?.source.pendingRuntimeRequest == null &&
+        !asker?.source.pendingBackgroundTasks?.length) ||
+      !requestReaches(way)
+    )
+      continue;
+    askers.set(shellKey(listed), [...(askers.get(shellKey(listed)) ?? []), key]);
+  }
+  return { ways, askers };
+}
+
 /** Every live thread, classified by Home's rules; working and quiet threads after. */
 export function voiceThreadItems(
   shells: readonly EnvironmentThreadShell[],
@@ -321,20 +346,7 @@ export function voiceThreadItems(
       item,
     ]),
   );
-  const ways = waysUp(shells);
-  const askers = new Map<string, string[]>();
-  for (const [key, way] of ways) {
-    const [asker] = way;
-    const listed = way.at(-1)!;
-    if (
-      listed.pendingSubagentRequest == null ||
-      (asker?.source.pendingRuntimeRequest == null &&
-        !asker?.source.pendingBackgroundTasks?.length) ||
-      !requestReaches(way)
-    )
-      continue;
-    askers.set(shellKey(listed), [...(askers.get(shellKey(listed)) ?? []), key]);
-  }
+  const { ways, askers } = requestSources(shells);
   return shells
     .filter((shell) => shell.archivedAt == null && shell.deletedAt == null)
     .map((shell) => {
@@ -350,8 +362,9 @@ export function voiceThreadItems(
           : "quiet");
       const project = context.projectTitle(shell.environmentId, shell.projectId);
       const completed = isoOrUndefined(shell.latestRun?.completedAt);
+      const held = shell.needsHeld || ((!!shell.heldKinds || shell.quietQuestions) && !wait);
       const heldStop =
-        shell.needsHeld &&
+        held &&
         (shell.runtime?.status === "failed" ||
           shell.hasPendingUserInput ||
           shell.hasPendingApprovals ||
@@ -368,8 +381,21 @@ export function voiceThreadItems(
         ...(wait?.since == null ? {} : { since: wait.since }),
         createdAt: shell.createdAt,
         updatedAt: shell.updatedAt,
-        ...(shell.needsHeld ? { needsHeld: true as const } : {}),
-        ...(heldStop ? { heldStop: true as const } : {}),
+        ...(held ? { needsHeld: true as const, needsHeldAt: shell.needsHeldAt ?? 0 } : {}),
+        ...(heldStop
+          ? {
+              heldStop: true as const,
+              heldKind: (shell.hasPendingApprovals || shell.pendingSubagentRequest === "approval"
+                ? "approval"
+                : shell.hasPendingUserInput || shell.pendingSubagentRequest === "user_input"
+                  ? "input"
+                  : shell.pendingGuestMessageCount
+                    ? "request"
+                    : shell.runtime?.lastErrorClass === "usage_limit"
+                      ? "limited"
+                      : "failed") as VoiceThreadKind,
+            }
+          : {}),
         ...(completed === undefined ? {} : { latestRunCompletedAt: completed }),
         ...(ways.has(key) ? { inside: true as const } : {}),
         ...(askedBy === undefined ? {} : { askedBy }),

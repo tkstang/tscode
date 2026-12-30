@@ -25,14 +25,14 @@ Cmd+Enter on it, to select it or take it out. A plain click still folds the grou
 selection; so do Escape and opening a thread. Threads or groups are selected, never both.
 
 **Their menu.** Right-click a selected heading or use its ⋯ button. Open as split and Send message come
-first, followed by Settle finished and Mark all as read. **Organize** holds the Space choices.
+first, followed by the [bulk snooze actions](snooze-all.md), Settle finished and Mark all as read. **Organize** holds the Space choices.
 Show only these and Collapse or Expand follow. One group also has its own actions in the
 [same order](menu-order.md). The + menu in the dots row names the selected groups, "New Space from Metas" or "from 3
 groups", in place of its list of groups (dec_5n5wck3xwlcf). A permanent Space takes the groups; a
 temporary one shows them (dec_7hct5vpd4a5y).
 
 - A group's threads are the ones this sidebar lists in any section, closed ones included: not rows
-  the Space or the Filters leave out, nor a row under Other Spaces.
+  the Space or the Filters leave out, nor a row under Other Spaces. The four snooze actions are the exception. They use loaded membership across Spaces and Filters.
 - **Send message to N threads** leaves out settled and snoozed ones, which a message would bring
   back. The dialog checks again before sending, including on Retry.
   Selecting such a thread by itself still sends to it.

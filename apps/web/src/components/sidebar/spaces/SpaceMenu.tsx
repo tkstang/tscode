@@ -11,6 +11,7 @@ import {
 import { useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import { useClientSettings } from "~/hooks/useSettings";
 import { usePrimaryEnvironmentId } from "~/state/environments";
+import { availableSnoozes, runBulkSnooze } from "../bulk/bulkSnooze";
 import { SnoozeMenuButton } from "../SidebarThreadRow";
 import { SpaceSnoozeLine, changeSpaceSnooze } from "./SpaceSnooze";
 import { useNeedSnoozes } from "./needSnoozeStore";
@@ -50,7 +51,9 @@ function focusPage(page: HTMLDivElement | null) {
 /** Up and Down move between rows, as in the menus this drop-down replaced. */
 function moveBetweenRows(event: KeyboardEvent<HTMLDivElement>) {
   if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-  const rows = [...event.currentTarget.querySelectorAll<HTMLElement>("[data-space-row]")];
+  const rows = [
+    ...event.currentTarget.querySelectorAll<HTMLElement>("[data-space-row]:not(:disabled)"),
+  ];
   const index = rows.findIndex((row) => row === event.target);
   if (index < 0) return;
   event.preventDefault();
@@ -344,6 +347,7 @@ export function SpaceOptionsPage(props: {
         </>
       ) : null}
       {space.temporary ? null : <SnoozeSpace space={space} onClose={onClose} />}
+      <UnsnoozeNeeds id={space.id} onClose={onClose} />
       {/* custom: desktop only, like thread pop-outs (tkstang/space-window) */}
       {threadPopoutsSupported ? (
         <Row
@@ -373,6 +377,20 @@ export function SpaceOptionsPage(props: {
   );
 }
 
+function UnsnoozeNeeds({ id, onClose }: { id: string; onClose: () => void }) {
+  const [enabled] = useState(() => availableSnoozes({ kind: "space", id }).release);
+  return (
+    <Row
+      disabled={!enabled}
+      onClick={() => {
+        onClose();
+        void runBulkSnooze({ kind: "space", id }, "release");
+      }}
+    >
+      Unsnooze all needs you
+    </Row>
+  );
+}
 function SnoozeSpace({ space, onClose }: { space: SidebarSpace; onClose: () => void }) {
   const [open, setOpen] = useState(false);
   const primary = usePrimaryEnvironmentId();

@@ -208,7 +208,9 @@ it("clears a saved report only with fresh questions and a later user message in 
   lists[HOST] = { questions: [{ ...question("again"), snoozedUntil: "2099-01-01T00:00:00Z" }] };
   await page.look();
   expect(blocked(asks, other)).toBe(false);
-  expect(blocked({ ...asks, latestUserAuthoredMessageAt: null }, other)).toBe(true);
+  const asleep = { ...asks, latestUserAuthoredMessageAt: null };
+  expect(blocked(asleep, other)).toBe(false);
+  expect(page.replies.readReplyAsks([report, asleep, other], true).marked[0]?.replyAsks).toBe(true);
   // A malformed group can't let a second report pass as answered.
   const second = { ...report, id: other.id, latestUserAuthoredMessageAt: after };
   expect(blocked(asks, second)).toBe(true);

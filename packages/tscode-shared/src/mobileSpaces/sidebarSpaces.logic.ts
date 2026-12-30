@@ -769,19 +769,28 @@ export function heldNeeds(
   groups: Parameters<typeof resolveSpaceMemberships>[1],
   active: ReadonlyMap<string, number>,
   inside?: string,
+  awakeThrough?: (row: SpaceRow) => number | undefined,
+  entries?: Readonly<Record<string, { at: number }>>,
 ) {
   if (!active.size) return null;
   const permanent = spaces.filter((space) => !space.temporary);
   const holds = permanent.map(({ id }) => id !== inside && active.has(id));
   if (!holds.includes(true)) return null;
   const members = resolveSpaceMemberships(permanent, groups);
-  return (row: SpaceRow) => {
-    let held = false;
+  function details(row: SpaceRow) {
+    let until = 0;
+    const through = awakeThrough?.(row);
+    let start: number | undefined;
     for (const [i, includes] of members.entries()) {
       if (!includes(row)) continue;
-      if (!holds[i]) return false;
-      held = true;
+      if (!holds[i]) return;
+      const at = entries?.["space:" + permanent[i]!.id]?.at ?? 0;
+      if (through === undefined || at > through) {
+        start = Math.max(start ?? 0, at);
+        until = Math.max(until, active.get(permanent[i]!.id) ?? 0);
+      }
     }
-    return held;
-  };
+    return start === undefined ? undefined : { through: start, until };
+  }
+  return Object.assign((row: SpaceRow) => details(row) !== undefined, { details });
 }

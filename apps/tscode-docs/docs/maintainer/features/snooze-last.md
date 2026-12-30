@@ -29,7 +29,7 @@ in T3, or 11:59 PM when that would be tomorrow.
 
 `lastCustomSnooze.ts` keeps the time. `finishCustomSnooze` saves it, and `resolveSnoozePresets` in
 `Sidebar.snooze.ts` adds it after T3's presets, so every menu gets it: the clock button, the
-right-click menus of one and several threads, a group's menu, [Snooze Space](snooze-space.md) and Home's Inbox. Those menus only move
+right-click menus of one and several threads, [bulk snooze menus](snooze-all.md), [Snooze Space](snooze-space.md) and Home's Inbox. Those menus only move
 the line above **Custom…** so that **Last** sits below it.
 
 The phone keeps its own last custom instant across restarts. The shared formatter supplies the label

@@ -34,6 +34,7 @@ import {
 import { threadSpaceActions } from "../sidebar/spaces/SpaceMembershipMenu";
 import { resolveSpaceRowMembership, spaceListsThread } from "../sidebar/spaces/sidebarSpaces.logic";
 import { useSidebarSpacesStore } from "../sidebar/spaces/sidebarSpacesStore";
+import { BulkSnoozeItems } from "../sidebar/bulk/BulkSnoozeItems";
 import { keyOf } from "../sidebar/viewThreads";
 import { openThreadIcon } from "../threadIcons/dialog";
 import { useNeedSnoozes } from "../sidebar/spaces/needSnoozeStore";
@@ -365,6 +366,8 @@ function CaptainMenu({
         <EllipsisIcon aria-hidden />
       </MenuTrigger>
       <MenuPopup align="end">
+        <BulkSnoozeItems scope={{ kind: "captain", id: keyOf(thread) }} />
+        <MenuSeparator />
         <MenuItem onClick={changeIcon}>Change icon…</MenuItem>
         {spaceMenu}
         {rest && (

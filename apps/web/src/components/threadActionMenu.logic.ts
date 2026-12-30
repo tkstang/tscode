@@ -21,6 +21,7 @@ export type ThreadActionMenuId =
   | "auto-settle"
   | "auto-settle:enabled"
   | "auto-settle:disabled"
+  | `bulk-snooze:${string}`
   | "snooze"
   | `snooze:${string}`
   | "unsnooze"
@@ -385,6 +386,8 @@ export function buildSidebarThreadMenuItems<T extends string = never>(
   // custom: each addition handles its own availability, even inside Organize (tkstang/menu-order).
   local?: {
     start: ReadonlyArray<ContextMenuItem<T>>;
+    // custom: bulk snooze actions (tkstang/snooze-all)
+    snoozes?: ReadonlyArray<ContextMenuItem<T>>;
     spaces: ContextMenuItem<T>;
     nesting: ReadonlyArray<ContextMenuItem<T>>;
     // custom: (tkstang/captain-team)
@@ -569,7 +572,7 @@ export function buildSidebarThreadMenuItems<T extends string = never>(
   };
   return joinMenuGroups<ThreadActionMenuId | T>([
     local?.start ?? [],
-    prepare(status),
+    [...prepare(status), ...(local?.snoozes ?? [])],
     [
       ...sections.edit,
       ...submenuOrSingle<ThreadActionMenuId | T>(

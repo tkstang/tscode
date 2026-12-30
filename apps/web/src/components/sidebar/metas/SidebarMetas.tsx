@@ -18,6 +18,9 @@ import { Link } from "@tanstack/react-router";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { contextMenuSourceOf, openContextMenuFromKeyboard } from "~/contextMenuSource";
+import { readLocalApi } from "~/localApi";
+import { bulkSnoozeMenu } from "../bulk/BulkSnoozeItems";
 import { cn } from "~/lib/utils";
 import { MetasIcon } from "../../metas/MetasIcon";
 import { openMeta } from "../../metas/navigation";
@@ -259,7 +262,21 @@ function MetaRow({
     const beside = context.routeThreadKey ? parseScopedThreadKey(context.routeThreadKey) : null;
     return (
       <li className="list-none">
-        <div className="flex h-9 items-center gap-1.5 rounded-md px-2.5 text-sm text-sidebar-muted-foreground hover:bg-sidebar-row-hover">
+        <div
+          onContextMenu={async (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            const menu = bulkSnoozeMenu([{ kind: "meta", id: meta.id }]);
+            menu.handle(
+              await readLocalApi()?.contextMenu.show(
+                menu.items,
+                { x: event.clientX, y: event.clientY },
+                contextMenuSourceOf(event),
+              ),
+            );
+          }}
+          className="flex h-9 items-center gap-1.5 rounded-md px-2.5 text-sm text-sidebar-muted-foreground hover:bg-sidebar-row-hover"
+        >
           {arrow}
           <MetasIcon className="size-4 shrink-0 opacity-50 grayscale" />
           <KindIcon kind={meta.kind} at="before" />
@@ -268,6 +285,7 @@ function MetaRow({
             render={
               <button
                 type="button"
+                onKeyDown={openContextMenuFromKeyboard}
                 aria-disabled={beside === null}
                 onClick={() => {
                   if (beside) openMeta(beside, { id: meta.id, back: [] });

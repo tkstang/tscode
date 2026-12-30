@@ -165,7 +165,6 @@ export type AutomationAttentionInput = ThreadListRowStatusInput;
  * subagent requests), plus an unseen failure or usage limit. A ready plan may stay hidden.
  */
 export function automationThreadNeedsUser(thread: AutomationAttentionInput): boolean {
-  if (!thread.needsHeld && thread.pendingSubagentRequest != null) return true;
   const status = resolveThreadListRowStatus(thread);
   return (
     status === "approval" ||

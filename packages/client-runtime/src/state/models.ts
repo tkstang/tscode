@@ -259,6 +259,12 @@ export interface EnvironmentThreadShell {
   readonly pendingUserInputAt?: string | null;
   // custom: presentation only, never persisted on the thread (tkstang/snooze-needs)
   readonly needsHeld?: true;
+  // custom: presentation only, leaving real requests intact for commands (tkstang/snooze-all)
+  readonly heldKinds?: Readonly<
+    Partial<Record<"approval" | "input" | "subagent" | "guest" | "reply" | "failure", true>>
+  >;
+  readonly quietQuestions?: true;
+  readonly needsHeldAt?: number;
   /** Custom (tkstang/reply-asks): the last reply asks the user something in prose. Set by the web client. */
   readonly replyAsks?: true;
   /** Custom (tkstang/reply-asks): set with it to keep the thread out of Needs you; its row still says so. */

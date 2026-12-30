@@ -521,7 +521,8 @@ function SpaceSharingSection() {
         </RadioGroup>
         {localSnoozes && (
           <p className="px-2.5 py-1 text-muted-foreground">
-            Space snoozes stay on this device until the sync service supports them.
+            Space snoozes and requests put aside with Snooze all needs you stay on this device until
+            the sync service supports them. Switchboard shares question snoozes separately.
           </p>
         )}
         <details className="px-2.5 py-1 text-muted-foreground">
@@ -530,8 +531,8 @@ function SpaceSharingSection() {
             Your Spaces, project grouping, hidden items and rules, the Automations Space setting,
             groups inside groups and superpins. Temporary Spaces, the open Space and the other
             options on this page stay this Mac’s. A Mac that never had Spaces takes over the shared
-            ones when you choose Edit. Thread nests, icons and Space snoozes merge separately when
-            the service supports them.
+            ones when you choose Edit. Thread nests, icons and snoozes for Spaces and individual
+            needs merge separately when the service supports them.
           </p>
         </details>
         <div className="border-t px-2.5 pt-3 pb-1.5">

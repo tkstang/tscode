@@ -46,6 +46,13 @@ it("holds new members only outside every owning Space, ignoring temporary views 
     );
   const outside = heldNeeds(spaces, groups, active(2))!;
   expect(outside(row)).toBe(true);
+  const afterWake = (at: number) =>
+    heldNeeds(spaces, groups, active(2), undefined, (t) => (t.projectId === "p" ? 3 : undefined), {
+      "space:a": { at },
+    })!;
+  expect(afterWake(1)(row)).toBe(false);
+  expect(afterWake(1)(other)).toBe(true);
+  expect(afterWake(4)(row)).toBe(true);
   expect(outside({ ...row, group: { id: "orders" } })).toBe(false);
   expect(outside(other)).toBe(true);
   expect(heldNeeds(spaces, groups, active(2), "a")!(row)).toBe(false);

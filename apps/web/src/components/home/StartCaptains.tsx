@@ -91,7 +91,14 @@ function useCaptains() {
     const team = crews.teams.find((t) => t.captain === key);
     const crew =
       team && (team.mates.length || team.rest)
-        ? teamSections({ team, places: crews.places, threadByKey, waiting, working: [] })
+        ? teamSections({
+            now: new Date().toISOString(),
+            team,
+            places: crews.places,
+            threadByKey,
+            waiting,
+            working: [],
+          })
         : null;
     const findings = crew
       ? [crew.firstMate, ...crew.needs, ...crew.reported].flatMap(

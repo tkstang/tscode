@@ -54,6 +54,7 @@ type AwaitingUserInput = Pick<
   | "pendingSubagentRequest"
   | "replyAsks"
   | "needsHeld"
+  | "heldKinds"
   | "mateNeeds"
   | "replyAsksInPlace"
 >;
@@ -66,10 +67,16 @@ type AwaitingUserInput = Pick<
 export function isThreadAwaitingUser(thread: AwaitingUserInput): boolean {
   // custom: an awake mate can still need attention (tkstang/snooze-needs)
   if (thread.needsHeld) return !!thread.mateNeeds;
-  if (thread.hasPendingApprovals || thread.hasPendingUserInput) return true;
-  if (thread.pendingSubagentRequest != null) return true;
+  // custom: only requests in the snapshot are quiet (tkstang/snooze-all)
+  const held = thread.heldKinds;
+  if (
+    (!held?.approval && thread.hasPendingApprovals) ||
+    (!held?.input && thread.hasPendingUserInput)
+  )
+    return true;
+  if (!held?.subagent && thread.pendingSubagentRequest != null) return true;
   if (thread.replyAsks && !thread.replyAsksInPlace) return true;
-  return (thread.pendingGuestMessageCount ?? 0) > 0;
+  return !held?.guest && (thread.pendingGuestMessageCount ?? 0) > 0;
 }
 
 export type VisibleThreadListThread = Pick<

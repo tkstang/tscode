@@ -1,6 +1,14 @@
 import "~/index.css";
 import type * as Context from "effect/Context";
-import { EventId, MessageId, RunId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import { runBulkSnooze, availableSnoozes } from "../components/sidebar/bulk/bulkSnooze";
+import {
+  RuntimeRequestId,
+  EventId,
+  MessageId,
+  RunId,
+  ThreadId,
+  TurnItemId,
+} from "@t3tools/contracts/baseSchemas";
 import {
   ORCHESTRATION_V2_WS_METHODS,
   OrchestrationV2GetThreadProjectionError,
@@ -39,7 +47,7 @@ import { writeHomeReaderSettings } from "../components/home/homeReader";
 import { scopedVoiceReads } from "../components/voiceMode/voiceModeReads";
 import { saveSettings, useReader } from "../components/metas/reader";
 import { recordReplyRead } from "../replyAsks/replyAsksStore";
-import { readQuestionsNow } from "./openQuestions";
+import { readQuestionsNow, readThreadQuestions } from "./openQuestions";
 import { setOneAtATime } from "./panelView";
 
 // The socket is the only fake layer.
@@ -76,9 +84,11 @@ function standIn(initial: ReadonlyArray<ReturnType<typeof question>>) {
     /** What it answers instead, such as 500 or 0 for no answer. */
     failReads: false,
     closeStatus: 200,
+    failCloseId: undefined as string | undefined,
     holdRead: undefined as Promise<void> | undefined,
     metas: undefined as Promise<unknown> | undefined,
     holdPost: undefined as Promise<void> | undefined,
+    releasePost: () => {},
     closes: [] as Array<{ id: string; revision: number; status: string; answer?: string }>,
     [Symbol.asyncDispose]: async () => {
       globalThis.fetch = inner;
@@ -102,6 +112,7 @@ function standIn(initial: ReadonlyArray<ReturnType<typeof question>>) {
     const body = JSON.parse(String(init.body));
     server.closes.push(body);
     await server.holdPost;
+    if (body.id === server.failCloseId) return Response.json({}, { status: 500 });
     if (server.closeStatus === 200 && (body.status === "snoozed" || body.status === "open")) {
       server.questions = server.questions.map((item) =>
         item.id === body.id ? { ...item, snoozedUntil: body.until } : item,
@@ -532,6 +543,142 @@ it("leaves unrelated requests on the card as the lead's Meta arrives without los
   await readQuestionsNow();
   await expect.poll(() => panel()?.innerText).toContain("Question own?");
   expect(card()!.innerText).toContain("check the title");
+});
+
+it("pairs only open questions with a thread snooze and wakes them when a fresh request arrives", async () => {
+  const group = { id: "print", name: "Print" };
+  const proof = { ...threadWithHistory("proof", 1), group };
+  const later = "2099-04-01T00:00:00Z";
+  const other = threadWithHistory("cover", 1);
+  const settled = {
+    ...threadWithHistory("old", 1),
+    group,
+    shell: { settledOverride: "settled" as const },
+  };
+  using _env = installFakeEnvironment([proof, other, settled], {
+    acceptCommands: true,
+    settings: { threadGroupsEnabled: true },
+  });
+  await using server = standIn([
+    question("new", "proof"),
+    question("later", "proof", { snoozedUntil: later }),
+  ]);
+  await using _app = await openApp("/" + ENVIRONMENT_ID + "/cover");
+  await readQuestionsNow();
+  const scope = { kind: "groups" as const, ids: new Set(["print"]) };
+  const until = "2098-03-01T00:00:00.000Z";
+  await runBulkSnooze(scope, "sleep", until);
+  expect(dispatchedCommands().filter((c) => c.type === "thread.snooze")).toMatchObject([
+    { threadId: proof.id, snoozedUntil: until },
+  ]);
+  expect(server.closes).toMatchObject([{ id: "new", status: "snoozed", until }]);
+  const shell = {
+    snoozedAt: DateTime.makeUnsafe("2026-01-01T00:00:00Z"),
+    snoozedUntil: DateTime.makeUnsafe(until),
+  };
+  replaceFakeThreads([{ ...proof, shell }, other]);
+  await expect.poll(() => availableSnoozes(scope).wake).toBe(true);
+  replaceFakeThreads([
+    {
+      ...proof,
+      shell: {
+        ...shell,
+        pendingRuntimeRequest: {
+          kind: "command",
+          id: RuntimeRequestId.make("approve"),
+          createdAt: DateTime.makeUnsafe("2026-02-01T00:00:00Z"),
+        },
+      },
+    },
+    other,
+  ]);
+  await expect
+    .poll(() => server.closes.map((c) => [c.id, c.status]))
+    .toEqual([
+      ["new", "snoozed"],
+      ["new", "open"],
+    ]);
+
+  // A message or a pin wakes the thread by clearing its time.
+  server.questions = [question("new", "proof", { snoozedUntil: until })];
+  await readQuestionsNow();
+  replaceFakeThreads([{ ...proof, shell }, other]);
+  await expect.poll(() => availableSnoozes(scope).wake).toBe(true);
+  replaceFakeThreads([proof, other]);
+  await expect.poll(() => server.closes.length).toBe(3);
+  expect(server.closes[2]).toMatchObject({ id: "new", status: "open" });
+
+  // Woken while its question is still being put aside, the thread gets the question back.
+  await expect.poll(() => readThreadQuestions(ENVIRONMENT_ID + ":proof").length).toBe(1);
+  server.holdPost = new Promise((resolve) => (server.releasePost = resolve));
+  const asleep = runBulkSnooze(scope, "sleep", until);
+  await expect.poll(() => server.closes.length).toBe(4);
+  replaceFakeThreads([{ ...proof, shell }, other]);
+  await expect.poll(() => availableSnoozes(scope).wake).toBe(true);
+  const awake = runBulkSnooze(scope, "wake");
+  server.releasePost();
+  await Promise.all([asleep, awake]);
+  expect(server.closes.at(-1)).toMatchObject({ id: "new", status: "open" });
+  expect(server.closes).toHaveLength(5);
+});
+
+it("snoozes a nested question once, keeps the other deadline and only undoes confirmed changes", async () => {
+  await page.viewport(1400, 1000);
+  const group = { id: "press", name: "Press" };
+  const press = { ...threadWithHistory("editor", 1), group };
+  const cover = { ...threadWithHistory("cover", 1), group };
+  const key = ENVIRONMENT_ID + ":editor";
+  const child = ENVIRONMENT_ID + ":proof";
+  using _environment = installFakeEnvironment([press, cover, threadWithHistory("proof", 1)], {
+    settings: { threadGroupsEnabled: true },
+  });
+  await using server = standIn([
+    question("print", "proof"),
+    question("later", "proof", { snoozedUntil: "2099-02-01T00:00:00Z" }),
+    question("failed", "proof"),
+  ]);
+  server.failCloseId = "failed";
+  const nesting = useThreadNestingStore.getState();
+  const snoozes = useNeedSnoozes.getState();
+  using _restore = {
+    [Symbol.dispose]() {
+      useThreadNestingStore.setState(nesting);
+      useNeedSnoozes.setState(snoozes);
+    },
+  };
+  useThreadNestingStore.setState({ placed: { [child]: key } });
+  recordReplyRead(key, {
+    runId: press.runs[0]!.id,
+    asks: true,
+    needs: [{ kinds: ["do"], time: null, noRush: false, what: "Check the cover" }],
+  });
+  await using _app = await openApp("/" + ENVIRONMENT_ID + "/cover");
+  await readQuestionsNow();
+  const open = async () => {
+    page.getByRole("button", { name: "Group actions for Press" }).first().element().focus();
+    await userEvent.keyboard("{Enter}");
+    await expect
+      .element(page.getByRole("menuitem", { name: "Snooze all needs you" }))
+      .toBeVisible();
+  };
+  await open();
+  await page.getByRole("menuitem", { name: "Snooze all needs you" }).hover();
+  await expect.element(page.getByRole("menuitem", { name: /Tomorrow/ })).toBeVisible();
+  await page.getByRole("menuitem", { name: /Tomorrow/ }).click();
+  await expect.element(page.getByText("Snooze all needs you · 2 changed")).toBeVisible();
+  expect(useNeedSnoozes.getState().threads.has(key)).toBe(true);
+  expect(server.closes.map((x) => x.id).sort()).toEqual(["failed", "print"]);
+  await expect.element(page.getByText(/Skipped or incomplete: .*proof/i)).toBeVisible();
+  server.questions = [
+    question("failed", "proof"),
+    question("print", "proof", { snoozedUntil: "2099-03-01T00:00:00Z" }),
+    question("fresh", "proof"),
+  ];
+  await readQuestionsNow();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect.poll(() => useNeedSnoozes.getState().threads.has(key)).toBe(false);
+  await expect.element(page.getByText("Undid changes to 1 item")).toBeVisible();
+  expect(server.closes.map((x) => x.id).sort()).toEqual(["failed", "print"]);
 });
 
 it("keeps a lead out of Settle finished when its only listed question belongs to a sleeping Space", async () => {

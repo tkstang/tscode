@@ -1,3 +1,5 @@
+// custom: keep Switchboard questions with a thread snooze (tkstang/snooze-all)
+import { withThreadQuestions } from "~/needsYou/threadQuestionSnooze";
 import {
   composerRequiresModifier,
   composerShortcutEmpty,
@@ -3214,10 +3216,18 @@ export default function ChatView(props: ChatViewProps) {
           snoozedUntil: activeThreadShell.snoozedUntil,
           timestampFormat,
           onChange: async (limitRecovery) => {
+            const questions =
+              limitRecovery.snooze === undefined
+                ? null
+                : withThreadQuestions(
+                    { environmentId, threadId: activeThreadShell.id },
+                    limitRecovery.snooze ? limitRecovery.resetAt : null,
+                  );
             const result = await updateThreadMetadata({
               environmentId,
               input: { threadId: activeThreadShell.id, limitRecovery },
             });
+            if (result._tag === "Success") await questions?.();
             if (result._tag === "Failure") throw squashAtomCommandFailure(result);
           },
         }
