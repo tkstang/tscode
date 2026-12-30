@@ -96,12 +96,39 @@ async function openWindow(voiceRunning = () => false) {
     },
     dismiss: (id: string, delay?: number) => store.dismissQuestion(find(id), delay),
     pick: (id: string, words: string) => answers.setPick(find(id), { words }),
+    pickOption: (id: string, option: string) => answers.setPick(find(id), { option }),
+    explain: (id: string, send: () => Promise<SendOutcome>) =>
+      answers.explainQuestion(find(id), send),
+    picked: () => {
+      const { picks, explains } = answers.useAnswers.getState();
+      return { picks: Object.keys(picks), waits: answers.isExplained(find("a"), explains) };
+    },
     send: (send: (text: string, id: string) => Promise<SendOutcome>) =>
       answers.sendAnswers([{ ref, send }]),
     [Symbol.dispose]: stop,
   };
 }
 const nextRound = () => vi.advanceTimersByTimeAsync(3_000);
+
+it("takes back an option while its question's explanation is asked for, unless that fails", async () => {
+  using page = await openWindow();
+  page.pickOption("a", "Friday");
+  const failing = Promise.withResolvers<SendOutcome>();
+  const asked = page.explain("a", () => failing.promise);
+  // Another pick right now must not send the option along.
+  const sent: string[] = [];
+  page.pickOption("b", "Done");
+  expect(page.picked()).toEqual({ picks: ["b"], waits: false });
+  await page.send(async (text) => (sent.push(text), "sent"));
+  expect(sent).toEqual(["> Question b?\n\nDone"]);
+  failing.resolve("unknown");
+  expect(await asked).toBe(false);
+  expect(page.picked()).toEqual({ picks: ["a"], waits: false });
+
+  expect(await page.explain("a", async () => "sent")).toBe(true);
+  expect(page.picked()).toEqual({ picks: [], waits: true });
+  expect(await page.explain("a", async () => "sent")).toBeNull();
+});
 
 it("gives voice the threads with open questions, also with blocked threads not shown", async () => {
   using page = await openWindow();

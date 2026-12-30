@@ -55,6 +55,13 @@ conversations. T3 stays the only place where the answer is said.
   when the send stops, fails or goes unconfirmed, a toast says why, even in a lead's thread.
   A pick counts for one revision of its question only, so a changed question drops it. When Switchboard doesn't
   answer that read, or another question appears in that thread, an automatic send stops. An explicit **Send** can use the last list.
+- **Explain asks for more depth without answering** (Thomas, dec_5tpfa4wjzc6t, `tkstang/explain-question`). One click sends the thread that asked a
+  message that names his Explain Options skill and says that it is no answer. It doesn't quote the question as an answer does, because agents close
+  a question that a message quotes. The other questions go on as before: once T3 has taken the request, that question neither holds up the send after
+  the last pick nor comes next one at a time. An option picked before asking is cleared at once, and comes
+  back when the request fails. Own words stay.
+  T3 takes one such message per revision of a question, also after a reload. It always queues behind a running turn, even where the user's messages
+  join it, so the explanation is a reply of its own. The mark on the button is kept until a reload.
 - **Dismiss closes a question without telling its thread.** It waits eight seconds, so that Undo can take it back.
 - **Snooze puts off one question across devices** (dec_pz6flczwf2jw, user decision). The thread itself stays awake so that
   **Needs you** lists what the user can act on now, including a new question in the same thread.

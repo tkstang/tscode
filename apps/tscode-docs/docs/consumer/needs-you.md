@@ -82,6 +82,7 @@ Click **In your own words** to write an answer. While a field is open, that thre
 - Click the arrow (**⌄**) at the top right to fold it to one line. It stays folded in that thread, also when a new question arrives.
 - To put off one question, click the clock beside **Dismiss**. Pick a time just as you would for a thread, or choose **Custom…**. Once Switchboard confirms, your pick for that question clears. Nothing goes to the thread. If the clock can’t reach Switchboard, try again when you’re back online.
 - The question leaves **Needs you** and the Inbox on your devices until that time. A reminder in a reply won't bring it back. Other questions in the same thread still show. To bring it back early, click **Undo** or open the snoozed line above the message box in the thread that asked and click **Wake**.
+- Need more before you decide? Click the question mark beside the clock. The agent explains that question in a reply of its own, with the background, the trade-offs and what it recommends. The question stays open, and you can answer the others meanwhile. If another thread asked, click its name above the question to read the reply.
 - To close a question without an answer, click its ✕. The agent isn't told. **Undo** shows for a few seconds.
 - If a question changes after you picked, the panel says so and your pick is gone.
 - In a [captain's](captains.md#give-a-captain-a-team) thread, the questions of its whole team show here too, open.

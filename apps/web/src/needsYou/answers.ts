@@ -2,7 +2,11 @@
 // pane that closes loses nothing, and a second click finds the first already sending.
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { hashTelemetryId as sha256Hex } from "@t3tools/shared/telemetryId";
-import { answerMessage, type OpenQuestion } from "@tscode/shared/mobile-spaces/openQuestions.logic";
+import {
+  answerMessage,
+  explainMessage,
+  type OpenQuestion,
+} from "@tscode/shared/mobile-spaces/openQuestions.logic";
 import { create } from "zustand";
 
 import type { SendOutcome } from "../components/home/overviewSend";
@@ -48,6 +52,10 @@ interface Answers {
   readonly snoozing: readonly string[];
   /** Why the last send, or part of it, did not go out, by thread. */
   readonly problems: Readonly<Record<string, SendProblem>>;
+  /** Custom (tkstang/explain-question): the questions the user wants explained, and whether T3 took it. */
+  readonly explains: Readonly<
+    Record<string, { readonly revision: number; readonly isSent: boolean }>
+  >;
 }
 
 export const useAnswers = create<Answers>(() => ({
@@ -55,6 +63,7 @@ export const useAnswers = create<Answers>(() => ({
   sending: false,
   snoozing: [],
   problems: {},
+  explains: {},
 }));
 
 const without = <T>(record: Readonly<Record<string, T>>, keys: readonly string[]) =>
@@ -62,7 +71,8 @@ const without = <T>(record: Readonly<Record<string, T>>, keys: readonly string[]
 
 // Another Switchboard's questions are others, whatever their IDs.
 useOpenQuestions.subscribe((state, previous) => {
-  if (state.reader !== previous.reader) useAnswers.setState({ picks: {}, problems: {} });
+  if (state.reader !== previous.reader)
+    useAnswers.setState({ picks: {}, problems: {}, explains: {} });
   const { picks, problems } = useAnswers.getState();
   if (state.list !== previous.list) {
     const cleared = Object.keys(problems).filter((key) => !stillApplies(key, problems[key]!));
@@ -114,6 +124,48 @@ export function pickedAnswer(question: OpenQuestion, picks: Answers["picks"]): s
   if (!pick) return null;
   const answer = "option" in pick ? pick.option : pick.words;
   return answer.trim() === "" ? null : answer.trim();
+}
+
+const explainOf = ({ id, revision }: OpenQuestion, explains: Answers["explains"]) =>
+  explains[id]?.revision === revision ? explains[id] : undefined;
+
+/** Its thread has the request, so its answer can wait. */
+export const isExplained = (question: OpenQuestion, explains: Answers["explains"]) =>
+  explainOf(question, explains)?.isSent === true;
+
+/**
+ * Asks the question's thread to explain it. The question stays open. One request per revision: T3
+ * takes its ID once, so a repeat after a failure or a reload can't put it there twice. Null when
+ * the user already asked.
+ */
+export async function explainQuestion(
+  question: OpenQuestion,
+  send: (text: string, id: string) => Promise<SendOutcome>,
+): Promise<boolean | null> {
+  const { id, revision } = question;
+  const { explains: known, picks } = useAnswers.getState();
+  if (explainOf(question, known)) return null;
+  // An option picked before asking was no decision. Own words may be half written, so they stay.
+  const pick = currentPick(question, picks);
+  const cleared = pick && "option" in pick ? picks[id] : undefined;
+  const asked = { revision, isSent: false };
+  useAnswers.setState(({ explains, picks: now }) => ({
+    explains: { ...explains, [id]: asked },
+    ...(cleared ? { picks: without(now, [id]) } : {}),
+  }));
+  const outcome = await send(explainMessage(question), `needs-you-explain:${id}:${revision}`).catch(
+    () => "unknown" as const,
+  );
+  const isSent = outcome === "sent";
+  useAnswers.setState(({ explains, picks: now }) => {
+    if (explains[id] !== asked) return {};
+    if (isSent) return { explains: { ...explains, [id]: { revision, isSent } } };
+    return {
+      explains: without(explains, [id]),
+      ...(cleared && !now[id] ? { picks: { ...now, [id]: cleared } } : {}),
+    };
+  });
+  return isSent;
 }
 
 export function canSendOnPick() {

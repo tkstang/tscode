@@ -179,6 +179,61 @@ it("answers go out as one quoted message, and only then close their questions, o
   expect(panel()).toBeNull();
 });
 
+it("asks to explain one question at once, and the others go out without waiting for it", async () => {
+  using _environment = installFakeEnvironment([threadWithHistory("asks", 1)], {
+    acceptCommands: true,
+  });
+  await using server = standIn([
+    question("one", "asks", { label: "D1", options: [{ name: "Friday" }, { name: "Monday" }] }),
+    question("two", "asks", { label: "D2", kind: "do" }),
+  ]);
+  await page.viewport(1200, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/asks`);
+  await expect.poll(panel).not.toBeNull();
+  await inPanel("Friday").click();
+  await inPanel("Explain D1").click();
+  await expect.poll(sent).toHaveLength(1);
+  expect(sent()[0]![1]).toMatch(
+    /^Before I answer D1, .*"Question one\?".*explain-options.*not my answer/s,
+  );
+  await expect.element(page.getByText(/^Explanation requested/)).toBeVisible();
+  // Picked before asking, so it was no decision.
+  await expect.element(inPanel("Friday")).toHaveAttribute("aria-pressed", "false");
+  await inPanel("Explain D1").click();
+
+  await inPanel("Done").click();
+  await expect.poll(sent).toHaveLength(2);
+  expect(sent()[1]).toEqual(["asks", "> D2: Question two?\n\nDone"]);
+  await expect.poll(() => server.closes.map(({ id }) => id)).toEqual(["two"]);
+  await expect.poll(() => panel()?.innerText).toContain("Question one?");
+
+  await inPanel("Monday").click();
+  await expect.poll(sent).toHaveLength(3);
+  expect(sent()[2]).toEqual(["asks", "> D1: Question one?\n\nMonday"]);
+  await expect.poll(panel).toBeNull();
+});
+
+it("one at a time, a double click on Explain asks about one question and shows the next", async () => {
+  using _environment = installFakeEnvironment([threadWithHistory("asks", 1)], {
+    acceptCommands: true,
+  });
+  await using server = standIn([
+    question("one", "asks", { label: "D1", kind: "do" }),
+    question("two", "asks", { label: "D2", kind: "do" }),
+    question("three", "asks", { label: "D3", kind: "do" }),
+  ]);
+  await page.viewport(1200, 900);
+  setOneAtATime(true);
+  using _view = { [Symbol.dispose]: () => setOneAtATime(false) };
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/asks`);
+  await expect.poll(panel).not.toBeNull();
+  await inPanel("Explain D1").dblClick();
+  await expect.element(inPanel("Explain D2")).toBeVisible();
+  expect(sent()).toHaveLength(1);
+  expect(sent()[0]![1]).toContain("Before I answer D1,");
+  expect(server.closes).toEqual([]);
+});
+
 it("sends the last pick once, skipping folded questions without picks", async () => {
   const old = "Needs you: Approve · a few minutes\ncollect the order\n> Keep the receipt";
   const indented = "- Next steps\n    Needs you: Do · a few minutes\n    sign in";

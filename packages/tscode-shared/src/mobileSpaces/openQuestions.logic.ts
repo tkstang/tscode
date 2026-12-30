@@ -363,6 +363,19 @@ export const answerMessage = (answers: readonly QuestionAnswer[]): string =>
     .join("\n\n");
 
 /**
+ * Custom (tkstang/explain-question): asks for more depth. Not a quote, which agents take for the
+ * answer and close the question. An agent without the skill can follow the words.
+ */
+export const explainMessage = ({
+  id,
+  label,
+  question,
+}: Pick<OpenQuestion, "id" | "label" | "question">): string =>
+  `Before I answer ${label ?? "your question"}, explain it in more detail: "${question.trim().replace(/\s+/g, " ")}"
+
+Use $session:explain-options: the background, what each option means, the trade-offs, and what you recommend. This is not my answer. Leave the question (${id}) open as it is, and don't act on it yet.`;
+
+/**
  * What Switchboard says to closing a question. "open" shows it again as it is now, since a repeat
  * can't close it. "retry" is safe: it closes a question once.
  */

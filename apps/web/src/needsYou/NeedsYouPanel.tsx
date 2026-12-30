@@ -39,6 +39,8 @@ import { formatShortTimestamp, formatUpcomingTimestamp } from "../timestampForma
 import {
   canSendOnPick,
   currentPick,
+  explainQuestion,
+  isExplained,
   pickedAnswer,
   problemFor,
   sendAnswers,
@@ -214,10 +216,12 @@ function Panel(
   };
   const panelRef = useRef<HTMLDivElement>(null);
   const nextUnanswered = () => {
-    const { picks: now } = useAnswers.getState();
+    const { picks: now, explains } = useAnswers.getState();
+    const isOpen = (question: OpenQuestion) =>
+      pickedAnswer(question, now) === null && !isExplained(question, explains);
     return items
       .map((_, step) => (at + 1 + step) % items.length)
-      .find((index) => index !== at && pickedAnswer(items[index]!.question, now) === null);
+      .find((index) => index !== at && isOpen(items[index]!.question));
   };
   const focusAfterSend = useRef<Element | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- disabled buttons lose focus until the send finishes and the next question is mounted
@@ -265,19 +269,28 @@ function Panel(
       only ? "automatic" : "manual",
     );
   };
-  const afterPick = (question: OpenQuestion, isPicked: boolean) => {
-    stopAdvance();
-    if (!isPicked) return;
-    const { picks: now, sending: busy } = useAnswers.getState();
-    const thread = threads.find(({ key }) => key === questionThreadKey(question));
-    if (
-      thread &&
+  const threadOf = (question: OpenQuestion) =>
+    threads.find(({ key }) => key === questionThreadKey(question));
+  /** Its thread, once every answer it waits for is picked. */
+  const completedThread = (question: OpenQuestion) => {
+    const { picks: now, sending: busy, explains } = useAnswers.getState();
+    const thread = threadOf(question);
+    // One that waits for its explanation doesn't hold up the others (tkstang/explain-question).
+    const due = thread?.questions.filter((q) => currentPick(q, now) || !isExplained(q, explains));
+    return thread &&
       !busy &&
       canSendOnPick() &&
       !problems[thread.key] &&
       readThreadQuestions(thread.key) === thread.questions &&
-      allOptionsPicked(thread.questions, (q) => currentPick(q, now))
-    ) {
+      allOptionsPicked(due ?? [], (q) => currentPick(q, now))
+      ? thread
+      : undefined;
+  };
+  const afterPick = (question: OpenQuestion, isPicked: boolean) => {
+    stopAdvance();
+    if (!isPicked) return;
+    const thread = completedThread(question);
+    if (thread) {
       if (isOneAtATime) {
         // Wait for the sent questions to leave. A refusal keeps this one in view.
         focusAfterSend.current =
@@ -290,6 +303,37 @@ function Panel(
     }
     if (isOneAtATime)
       advanceTimer.current = window.setTimeout(() => advanceFrom(question.id), ADVANCE_MS);
+  };
+  // custom: the question stays open and the others go on (tkstang/explain-question)
+  const afterExplain = useStableCallback((question: OpenQuestion) => {
+    // Folded, dismissed or changed by now, so the picks wait for Send.
+    const isStillOpen = readThreadQuestions(questionThreadKey(question)).some(
+      ({ id, revision }) => id === question.id && revision === question.revision,
+    );
+    if (panelRef.current === null || !isStillOpen) return;
+    const shows = isOneAtATime && items[at]?.question.id === question.id;
+    const isOpen = pickedAnswer(question, useAnswers.getState().picks) === null;
+    if (shows && isOpen && nextUnanswered() !== undefined) {
+      stopAdvance();
+      advance();
+    }
+    const thread = completedThread(question);
+    if (thread) send(thread);
+  });
+  const explain = (question: OpenQuestion) => {
+    const thread = threadOf(question);
+    if (!thread) return;
+    // Queued even where the user's messages join a running turn: the explanation is its own reply.
+    void explainQuestion(question, (text, id) => sendToThread(thread.ref, text, id)).then(
+      (isSent) => {
+        if (isSent) afterExplain(question);
+        else if (isSent === false)
+          toastManager.add({
+            type: "error",
+            title: `Couldn’t ask about ${question.label ?? "the question"}. Try again.`,
+          });
+      },
+    );
   };
   const toSend = () => sendRef.current?.focus();
 
@@ -429,6 +473,7 @@ function Panel(
               heading="Needs you"
               leavesOutWant={isNarrow}
               disabled={sending}
+              onExplain={() => explain(single.question)}
             >
               {controls}
             </QuestionMeta>
@@ -471,6 +516,7 @@ function Panel(
                     question={question}
                     heading={index === 0 ? `Needs you · ${items.length}` : undefined}
                     disabled={sending}
+                    onExplain={() => explain(question)}
                   >
                     {index === 0 ? controls : null}
                   </QuestionMeta>

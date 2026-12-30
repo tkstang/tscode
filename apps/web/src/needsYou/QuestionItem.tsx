@@ -9,7 +9,7 @@ import {
   recommendationReason,
   recommendedOption,
 } from "@tscode/shared/mobile-spaces/openQuestions.logic";
-import { PencilIcon, XIcon } from "lucide-react";
+import { CircleHelpIcon, PencilIcon, XIcon } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 
 import ChatMarkdown from "../components/ChatMarkdown";
@@ -22,7 +22,7 @@ import { Button } from "../components/ui/button";
 import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
 import { toastManager } from "../components/ui/toast";
 import { cn } from "../lib/utils";
-import { setPick, useAnswers, whileSnoozing } from "./answers";
+import { isExplained, setPick, useAnswers, whileSnoozing } from "./answers";
 import { dismissQuestion, setQuestionSnooze, useOpenQuestions } from "./openQuestions";
 
 /** Dismissing waits this long, so that Undo can still take it back. */
@@ -107,10 +107,13 @@ export function QuestionMeta(props: {
   /** The body says it, where this line has no room. */
   readonly leavesOutWant?: boolean;
   readonly disabled: boolean;
+  /** Custom (tkstang/explain-question): asks its thread for more depth. */
+  readonly onExplain: () => void;
   /** Before the button that dismisses it. */
   readonly children?: ReactNode;
 }) {
   const { question, heading } = props;
+  const explained = useAnswers(({ explains }) => isExplained(question, explains));
   const dismiss = () => {
     const undo = dismissQuestion(question, DISMISS_DELAY_MS);
     const toast = toastManager.add({
@@ -141,6 +144,27 @@ export function QuestionMeta(props: {
       </span>
       <span className="flex shrink-0 items-center">
         {props.children}
+        <SharedTooltipTrigger
+          label={explained ? "Explanation requested" : "Ask for more detail"}
+          render={
+            <Button
+              size="icon-xs"
+              variant="ghost-muted"
+              aria-label={`Explain ${question.label ?? "this question"}`}
+              aria-pressed={explained}
+              disabled={props.disabled}
+              onKeyDown={(event) => {
+                if (event.repeat && event.key === "Enter") event.preventDefault();
+              }}
+              // One at a time, a second click would land on the next question.
+              onClick={(event) => {
+                if (event.detail <= 1) props.onExplain();
+              }}
+            />
+          }
+        >
+          <CircleHelpIcon />
+        </SharedTooltipTrigger>
         <SnoozeQuestion key={question.id} question={question} disabled={props.disabled} />
         <SharedTooltipTrigger
           label="Dismiss without an answer"
@@ -171,6 +195,7 @@ export function QuestionBody(props: {
 }) {
   const { question } = props;
   const { pick, isDropped } = usePick(question);
+  const explained = useAnswers(({ explains }) => isExplained(question, explains));
   const recommended = recommendedOption(question);
   const reason = recommendationReason(question);
   const choices = questionChoices(question);
@@ -190,6 +215,11 @@ export function QuestionBody(props: {
           {isDropped
             ? "This question changed, so your answer is gone."
             : "This question has changed."}
+        </div>
+      ) : null}
+      {explained ? (
+        <div role="status" className="text-xs text-muted-foreground">
+          Explanation requested. It comes as a reply in the thread that asked.
         </div>
       ) : null}
       {question.background === null ? null : (
