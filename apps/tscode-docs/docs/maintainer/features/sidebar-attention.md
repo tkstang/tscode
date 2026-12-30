@@ -91,7 +91,7 @@ Checks after a T3 update:
 | The scheduled-task lookup that identifies automations now always runs, once per connected environment with rows.                                                                                                                                                                                                                                                                                                                                                                                                                                      | The Automations Space and the counts need it even when automations are shown.                                                                                                                                                                        | agent call                                                      |
 
 **Hide captains' mates** is the one filter that also takes out threads waiting on Thomas, because their captain's row lists in their
-place ([captains-list.md](captains-list.md#teams)). It shows once Switchboard has listed its teams, even without any.
+place ([captains-list.md](captains-list.md#crews)). It shows once Switchboard has listed its crews, even without any.
 
 Rows leave after partitioning, so the Working observer and the older-Settled counts still see them.
 

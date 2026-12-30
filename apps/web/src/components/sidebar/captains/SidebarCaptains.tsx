@@ -115,7 +115,7 @@ export function SidebarCaptains({
   return (
     <>
       <p role="status" className="px-2 pt-1.5 text-xs text-sidebar-muted-foreground">
-        Switchboard isn’t answering. Teams from{" "}
+        Switchboard isn’t answering. Crews from{" "}
         <ReportTime
           at={new Date(staleSince).toISOString()}
           format={shared.context.actions.timestampFormat}
@@ -174,7 +174,7 @@ function TeamCaptain({ team, ...props }: CaptainProps & { readonly team: Captain
     <Captain
       {...props}
       summary={team.mates.length === 1 ? "1 mate" : `${team.mates.length} mates`}
-      summaryLabel="The team of"
+      summaryLabel="The crew of"
       waitingCount={sections.waitingCount}
     >
       <TeamThreads sections={sections} threads={props.threads} context={props.context} />

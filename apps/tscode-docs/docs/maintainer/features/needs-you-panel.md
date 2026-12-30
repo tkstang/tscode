@@ -30,7 +30,7 @@ conversations. T3 stays the only place where the answer is said.
   `tkstang/listed-questions`). They follow the thread’s own questions in report order and start open even in a narrow Mac window.
   When the last listed question leaves, the panel stays open for the thread’s own questions. If only folded nested questions remain,
   it folds. Each has the asking thread’s name. A thread listed twice or also nested appears once. Other nested threads keep their fold.
-- **A captain's thread shows its whole [team's](captains-list.md#teams) questions** (dec_qnm3ri2c6tvm, `tkstang/captain-team`), after its own
+- **A captain's thread shows its whole [crew's](captains-list.md#crews) questions** (dec_qnm3ri2c6tvm, `tkstang/captain-team`), after its own
   and the listed ones and open like those. They stay in the mate's thread too, and each shows once here. The answer goes to the thread
   that asked.
 - **On the Mac, the last pick sends immediately for that thread alone** (Thomas, dec_gxgapag7t3xc, updated for listed questions).

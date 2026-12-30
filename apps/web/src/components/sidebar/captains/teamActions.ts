@@ -1,5 +1,6 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
-// Custom (tkstang/captain-team): putting threads on a captain's team and taking them off, from the
+// Custom (tkstang/captain-team): putting threads on a captain's team, which the user sees as its
+// crew, and taking them off, from the
 // row's menu and by a drop, with Undo. See the maintainer page captains-list.md.
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { ContextMenuItem } from "@t3tools/contracts/ipc";
@@ -25,7 +26,7 @@ const titleOf = (key: string) => {
 };
 const teamName = (captainKey: string) => {
   const title = titleOf(captainKey);
-  return title ? `${short(captainName(title))}’s team` : "the captain’s team";
+  return title ? `${short(captainName(title))}’s crew` : "the captain’s crew";
 };
 
 export const teamDropLabel = (captainKey: string) => `Add to ${teamName(captainKey)}`;
@@ -51,10 +52,10 @@ async function change(changes: readonly TeamChange[]) {
   if (failed > 0) {
     toastManager.add({
       type: "error",
-      title: "Couldn’t change the team",
+      title: "Couldn’t change the crew",
       description:
         failed === changes.length
-          ? "Switchboard didn’t take it, so the team is as it was."
+          ? "Switchboard didn’t take it, so the crew is as it was."
           : `Switchboard didn’t take ${failed} of ${changes.length} changes.`,
     });
   }
@@ -86,7 +87,7 @@ export async function putOnTeam(keys: readonly string[], captainKey: string | nu
       ? teamName(captainKey)
       : from.size === 1 && only !== undefined
         ? teamName(only)
-        : "their teams";
+        : "their crews";
   const done = (await change(moved.map((thread) => ({ thread, captain: captainKey })))).flatMap(
     (taken) => ("thread" in taken ? [taken.thread] : []),
   );
@@ -131,7 +132,7 @@ export function teamActions(threads: readonly Thread[], captains: readonly Threa
       ? [
           {
             id: "team-add" as const,
-            label: "Add to a captain’s team",
+            label: "Add to a captain’s crew",
             children: choices.map((captain) => ({
               id: `team-add:${keyOf(captain)}` as const,
               label: short(captainName(captain.title)),
@@ -143,7 +144,7 @@ export function teamActions(threads: readonly Thread[], captains: readonly Threa
       ? [
           {
             id: "team-leave" as const,
-            label: `Leave ${teamsOf.size === 1 ? teamName(only!) : "their teams"}`,
+            label: `Leave ${teamsOf.size === 1 ? teamName(only!) : "their crews"}`,
           },
         ]
       : []),

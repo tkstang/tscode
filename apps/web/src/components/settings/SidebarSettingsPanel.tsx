@@ -71,7 +71,7 @@ function CaptainsSection() {
     <SettingsSection
       id="sidebar-captains"
       title="Captains"
-      description="Leave the threads on a captain's team, and those under them, out of the sidebar's lists. What they need shows on the captain's row in Needs you. Search still finds them, and the open thread always lists. Also in the sidebar's Filters menu."
+      description="Leave the threads in a captain's crew, and those under them, out of the sidebar's lists. What they need shows on the captain's row in Needs you. Search still finds them, and the open thread always lists. Also in the sidebar's Filters menu."
     >
       <label className="flex items-center justify-between gap-3 p-3 text-sm">
         Hide captains’ mates

@@ -11,7 +11,7 @@
   - [Home](docs/consumer/home.md) — See one thread's report, everything waiting on you, your pull requests and your automations.
   - [Split panes](docs/consumer/split-panes.md) — Open up to six threads side by side, arrange and resize them, and get back to one thread.
   - [Acting on many threads](docs/consumer/many-threads.md) — Select several threads or groups, send them all one message, and settle or mark them together.
-  - [Captains](docs/consumer/captains.md) — Keep the threads that coordinate other threads in one list, with their teams, latest reports and what needs you.
+  - [Captains](docs/consumer/captains.md) — Keep the threads that coordinate other threads in one list, with their crews, latest reports and what needs you.
   - [Metas](docs/consumer/metas.md) — See only the threads that belong to your Metas, by area and project or in your own groups.
   - [Voice mode](docs/consumer/voice.md) — Set up voice mode, ask what needs you, answer or start threads by speaking, and see what a session costs.
   - [The phone app](docs/consumer/phone.md) — What the personal iPhone app adds to T3's own: Spaces, Needs you, Blocked threads, Captains and Metas, and what it needs to work.
@@ -53,7 +53,7 @@
     - [Sidebar icons](docs/maintainer/features/sidebar-icons.md) — The order of the icons at the bottom of the sidebar and the More menu.
     - [Header logo](docs/maintainer/features/header-logo.md) — The TS logo at the top of the sidebar, and its color.
     - [Nested threads](docs/maintainer/features/thread-nesting.md) — Threads listed under the thread that started them, and dragging them in and out.
-    - [Captains](docs/maintainer/features/captains-list.md) — The hat in the footer that lists coordinating threads, with their teams and reports.
+    - [Captains](docs/maintainer/features/captains-list.md) — The hat in the footer that lists coordinating threads, with their crews and reports.
     - [Metas in the sidebar](docs/maintainer/features/metas-view.md) — A sidebar view of the threads that lead, help or were started by a Meta, by Meta or in their groups.
     - [Sidebar menu order](docs/maintainer/features/menu-order.md) — Where an action belongs when you right-click a thread, group or project.
     - [Answer from the sidebar](docs/maintainer/features/sidebar-answer.md) — Answering a question or approval from its mark in the sidebar.

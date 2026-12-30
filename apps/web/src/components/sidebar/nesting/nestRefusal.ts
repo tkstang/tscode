@@ -20,8 +20,8 @@ const REFUSALS = {
   folders: "Threads don't nest in project folders",
   "group-holds-groups": "A group with groups inside can't go inside another",
   // custom: (tkstang/captain-team)
-  captain: "A captain can't join a team",
-  "on-team": "It is already on this team",
+  captain: "A captain can't join a crew",
+  "on-team": "It is already in this crew",
 } as const;
 
 export interface NestRefusal {

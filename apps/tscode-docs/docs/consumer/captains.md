@@ -1,6 +1,6 @@
 ---
 title: "Captains"
-description: "Keep the threads that coordinate other threads in one list, with their teams, latest reports and what needs you."
+description: "Keep the threads that coordinate other threads in one list, with their crews, latest reports and what needs you."
 ---
 
 # Captains
@@ -31,25 +31,25 @@ Click the hat. The thread list is replaced by your captains: those waiting on yo
 - its title, without that mark; click it to open the thread
 - an icon for its machine
 - its status mark, which you can click to answer a question or approval, or to mark the thread read
-- the number of mates on its team, or the first line or two of its latest finished reply if it has no team
+- the number of mates in its crew, or the first line or two of its latest finished reply if it has no crew
 
 ## Open the threads in a report
 
-For a captain without a team, click the reply text to unfold it. You see when the latest report is from, and the threads it links to, with those waiting on you first. Click one to open it. The first captain starts unfolded.
+For a captain without a crew, click the reply text to unfold it. You see when the latest report is from, and the threads it links to, with those waiting on you first. Click one to open it. The first captain starts unfolded.
 
 Those rows show each thread's status as it is now. Which threads are listed changes only when the captain finishes a new reply. If the reply links to none, it says "No threads in the latest report".
 
-## Give a captain a team
+## Give a captain a crew
 
-A captain's team is the threads it looks after, its **mates**. A mate stays where it is in your list, with its group, pin and Space. Threads nested under a mate count with it. Teams need Switchboard's address and token in **Settings → TS Code → Home**, and a Switchboard that keeps teams.
+A captain's crew is the threads it looks after, its **mates**. A mate stays where it is in your list, with its group, pin and Space. Threads nested under a mate belong to the crew with it. Crews need Switchboard's address and token in **Settings → TS Code → Home**, and a Switchboard that keeps crews.
 
-- **Add a thread:** hold it over the captain's row until it says **Add to …’s team**, then let go. Or right-click it and choose **Organize → Add to a captain’s team**. Both work for several selected threads.
-- **Take one off:** choose **Organize → Leave …’s team**.
+- **Add a thread:** hold it over the captain's row until it says **Add to …’s crew**, then let go. Or right-click it and choose **Organize → Add to a captain’s crew**. Both work for several selected threads.
+- **Take one off:** choose **Organize → Leave …’s crew**.
 - **Choose a first mate:** right-click a mate and choose **Organize → Make first mate**. **No longer first mate** undoes it.
 
-A thread is on one team at a time, so adding it to another captain moves it. A captain can't join a team.
+A thread is in one crew at a time, so adding it to another captain moves it. A captain can't join a crew.
 
-Click the number of mates under a captain's name to see its team. Each mate appears once.
+Click the number of mates under a captain's name to see its crew. Each mate appears once.
 
 - **First mate**, in a row of its own
 - **Needs you**, with what each thread needs and how long it takes
@@ -58,7 +58,7 @@ Click the number of mates under a captain's name to see its team. Each mate appe
 
 A nested thread that needs you appears under its mate. Click its name to open it.
 
-In the captain's own thread, the questions of the whole team show [above the message box](needs-you.md#answer-the-questions-above-the-message-box). Your answer goes to the thread that asked.
+In the captain's own thread, the questions of the whole crew show [above the message box](needs-you.md#answer-the-questions-above-the-message-box). Your answer goes to the thread that asked.
 
 ## Hide the mates in your thread list
 
@@ -78,9 +78,9 @@ The list comes back where you had scrolled to. You can also click a Space's dot 
 
 ## Good to know
 
-- For a captain without a team, only links in the latest finished reply count. A thread the captain started but didn't link won't be listed under it.
+- For a captain without a crew, only links in the latest finished reply count. A thread the captain started but didn't link won't be listed under it.
 - Settled and archived captains, and those your **Filters** hide, are left out. Snoozed ones are listed, but their questions don't count on the hat.
-- When Switchboard can't be reached, the last teams stay and Captains says when they are from.
+- When Switchboard can't be reached, the last crews stay and Captains says when they are from.
 - The line with totals for every Space is hidden while Captains is open.
 - During a [voice](voice.md) session, Esc ends the session instead of leaving Captains.
 - A Space opened in its own window has no hat, and reloading the app goes back to the thread list.

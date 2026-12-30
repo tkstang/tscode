@@ -109,11 +109,11 @@ it("a drop on a captain joins its team instead of nesting, with Undo, and a refu
   const drop = async () => {
     const target = centerOf(rowOf("capt"));
     await dragTo(centerOf(rowOf("mine")), target);
-    await expect.element(page.getByText("Add to Harbor’s team")).toBeVisible();
+    await expect.element(page.getByText("Add to Harbor’s crew")).toBeVisible();
     await mouse("mouseReleased", target, false);
   };
   await drop();
-  await expect.element(page.getByText("Added to Harbor’s team")).toBeVisible();
+  await expect.element(page.getByText("Added to Harbor’s crew")).toBeVisible();
   expect(server.posts).toEqual([{ v: 1, thread: wire("mine"), captain: wire("capt") }]);
   expect(useThreadNestingStore.getState().placed).toEqual({});
   await page.getByRole("button", { name: "Undo" }).click();
@@ -123,11 +123,11 @@ it("a drop on a captain joins its team instead of nesting, with Undo, and a refu
 
   server.refuses = true;
   await drop();
-  await expect.element(page.getByText("Couldn’t change the team")).toBeVisible();
+  await expect.element(page.getByText("Couldn’t change the crew")).toBeVisible();
   await userEvent.click(rowOf("mine"), { button: "right" });
   await page.getByRole("menuitem", { name: "Organize" }).click();
   await expect
-    .element(page.getByRole("menuitem", { name: "Add to a captain’s team" }))
+    .element(page.getByRole("menuitem", { name: "Add to a captain’s crew" }))
     .toBeVisible();
   expect(page.getByRole("menuitem", { name: /^Leave/ }).elements()).toEqual([]);
 });
