@@ -55,7 +55,7 @@ A draft opened from a group or folder returns to Chats.
 
 The web client saves the ordered thread keys on this device. If another client pins a superpin,
 the web list ignores that server pin before partitioning. Drawing the list never clears it.
-An explicit Active reorder clears that server pin first. Pinning a snoozed thread wakes it before reordering.
+An explicit Active reorder clears that server pin first, also for a neighbor whose position it has to write. Pinning a snoozed thread wakes it before reordering.
 The sidebar takes the copies from the filtered Space before adding other Spaces'
 waiting and working threads. Only the usual rows participate in group outlines and section drops.
 
