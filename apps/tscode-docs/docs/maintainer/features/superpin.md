@@ -24,13 +24,13 @@ The filled pin in the sidebar footer opens the ordinary thread list with just su
 It follows the current Space, machines and Filters. The dot counts waiting threads across Spaces. Search
 still finds every thread. Unpinning the last superpin leaves the view open until you go back.
 Starting a thread in a group or folder goes back to the full list, since this view shows no drafts.
-An archived superpin keeps its saved key, so its open children still list here.
 As in a Space, [Pin group](pinned-only.md) pins the rows listed under the heading. Rename, New subgroup and Move act on the whole group.
 
-The `tscode` Meta records the view decisions. **Agent call** on what counts as a child. Follow the chain of
-starters at any depth, even across groups and Metas. A [nest made by hand](thread-nesting.md) takes
-precedence while its parent is present. Detach breaks the link. Delegated threads count where the list
-shows them. Turning off nesting changes only the layout. Settled children stay out, but a superpin keeps
+**A child is what the thread list nests under a superpin,** and nothing else (dec_ken67e5kd4lq in the `tscode` Meta). So it is in
+the superpin's group, or both are in none, and it has no pin of its own. A [nest made by hand](thread-nesting.md) wins over
+the thread that started it, and Detach breaks the link. The view first took every thread a superpin had ever started, at any depth
+and in any group. A few superpins that start much of the work then listed most of the sidebar (2026-12-30).
+Turning off nesting changes only the layout. Settled children stay out, but a superpin keeps
 its usual rows. Only the open view requests missing links, and never for a settled thread.
 
 On iPhone, **More › Superpins** uses the Chats list. As with [Metas](metas-view.md), More remembers the

@@ -118,7 +118,10 @@ it("lists only superpins and their children, even with nesting off, until the la
   localStorage.clear();
   const group = { id: "garden", name: "Garden" };
   const parent = { ...threadWithHistory("plans", 1), group };
-  const child = { ...threadWithHistory("mcp:seeds", 1), launchedByAgent: true as const };
+  const started = { launchedByAgent: true as const };
+  const child = { ...threadWithHistory("mcp:seeds", 1), ...started, group };
+  // Started by the superpin as well, but moved elsewhere since.
+  const away = { ...threadWithHistory("mcp:recipes", 1), ...started };
   const other = { ...threadWithHistory("tools", 1), group };
   const key = (id: string) => `${ENVIRONMENT_ID}:${id}`;
   const nesting = useThreadNestingStore.getState();
@@ -131,7 +134,7 @@ it("lists only superpins and their children, even with nesting off, until the la
   };
   useThreadNestingStore.setState({ enabled: false });
   useSuperpins.setState({ keys: [key(parent.id)] });
-  using _environment = installFakeEnvironment([parent, child, other], {
+  using _environment = installFakeEnvironment([parent, child, away, other], {
     settings: { threadGroupsEnabled: true },
   });
   using _records = answerRpc(ORCHESTRATION_V2_WS_METHODS.getThreadProjection, () =>

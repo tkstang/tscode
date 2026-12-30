@@ -1,10 +1,11 @@
-// custom: membership is independent of where, or whether, a row can nest (tkstang/superpin)
+// custom: the superpins and what the thread list nests under them (tkstang/superpin)
 import { effectiveParent } from "./threadNests.ts";
-import { threadRoots } from "../threadRoots.ts";
 
 interface Thread {
   readonly archivedAt: string | null;
   readonly settledOverride: string | null | undefined;
+  readonly group?: { readonly id: string } | null | undefined;
+  readonly pinnedAt?: string | null | undefined;
   readonly delegatedFrom?:
     | { readonly environmentId: string; readonly threadId: string }
     | null
@@ -49,18 +50,29 @@ export function superpinThreads(
   },
 ) {
   const { threadByKey } = input;
-  const members = new Set(input.superpins);
+  const superpins = new Set(input.superpins);
+  const members = new Set(superpins);
   const unknown = new Set<string>();
-  if (!members.size) return { members, unknown };
-  const candidates = input.candidates ?? threadByKey.keys();
-  const children = Array.from(candidates).filter(
-    (key) => !members.has(key) && open(threadByKey.get(key)),
-  );
-  const result = threadRoots(
-    children,
-    (key) => (members.has(key) ? key : undefined),
-    originOf(input),
-  );
-  for (const key of result.roots.keys()) members.add(key);
-  return { members, unknown: result.unknown };
+  if (!superpins.size) return { members, unknown };
+  const startedBy = originOf(input);
+  for (const key of input.candidates ?? threadByKey.keys()) {
+    const thread = threadByKey.get(key);
+    // As in the list, a pinned thread nests under none, and any other one only in its own group.
+    if (superpins.has(key) || !thread || !open(thread) || thread.pinnedAt != null) continue;
+    const seen = new Set([key]);
+    let next = startedBy(key);
+    let last = key;
+    while (next != null && !seen.has(next)) {
+      const ancestor = threadByKey.get(next);
+      if (ancestor?.archivedAt === null && ancestor.group?.id === thread.group?.id) {
+        if (superpins.has(next)) members.add(key);
+        if (superpins.has(next) || ancestor.pinnedAt != null) break;
+      }
+      seen.add(next);
+      last = next;
+      next = startedBy(next);
+    }
+    if (next === undefined) unknown.add(last);
+  }
+  return { members, unknown };
 }
