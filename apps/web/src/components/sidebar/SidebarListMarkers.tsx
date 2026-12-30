@@ -145,7 +145,8 @@ export function SidebarSpaceVisitorMarker(props: { closesNeedsInput: boolean }) 
 }
 
 export function SidebarDragBoundary(props: {
-  marker: "pinned-header" | "pinned-divider";
+  // custom: the same counted heading, outside the ordinary drop zones (tkstang/superpinned-section)
+  marker: "superpinned-header" | "pinned-header" | "pinned-divider";
   label: string;
   visible: boolean;
   isDropTarget: boolean;

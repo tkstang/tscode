@@ -604,16 +604,19 @@ describe("Working shelf (beta)", () => {
       expect(resolveSidebarDropVerb("active", "working")).toBeNull();
     });
 
-    it("keeps requests below the last pin, outside both drop zones", () => {
+    it("keeps requests outside the first and last pin slots", () => {
       const waiting: readonly SidebarListItem[] = [
-        // custom: the block takes crew drops only (tkstang/captains-section)
+        // custom: the blocks above pins take no section drops (tkstang/superpinned-section)
         marker("captains"),
-        ...items.slice(0, 2),
+        marker("superpinned-header"),
         marker("needs-input-header"),
         row("n1", "needsInput"),
-        ...items.slice(2),
+        ...items,
       ];
       expect(resolveSidebarDropTarget(waiting, "a1", "n1")).toBeNull();
+      expect(
+        resolveSidebarDropTarget(waiting, "a1", sidebarMarkerId("superpinned-header")),
+      ).toBeNull();
       expect(
         resolveSidebarDropTarget(waiting, "a1", sidebarMarkerId("pinned-header")),
       ).toMatchObject({

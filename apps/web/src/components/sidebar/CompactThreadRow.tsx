@@ -63,13 +63,13 @@ export function CompactThreadRow({
   readonly context: CompactRowContext;
 } & Pick<RowProps, "leading" | "titleNote" | "threadLine" | "nestedRows">) {
   const { actions } = context;
-  const superpins = useSuperpins((state) => state.keys);
   const storedLayout = useClientSettings((settings) => settings.sidebarRowLayout);
   const calm = useSidebarCalmStore();
   // One line each, whatever the list shows.
   const mode = calm.mode === "zen" ? "zen" : "calm";
   const layout = applySidebarCalm(resolveSidebarRowLayout(storedLayout), { ...calm, mode });
   const threadKey = scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
+  const superpinned = useSuperpins((state) => state.keys.includes(threadKey));
   const project = `${thread.environmentId}:${thread.projectId}`;
   const configLoaded = context.serverConfigs.has(thread.environmentId);
   const settled = thread.settledOverride === "settled";
@@ -88,8 +88,8 @@ export function CompactThreadRow({
       snoozeSupported={configLoaded}
       pinningSupported={configLoaded}
       multiplePullRequestsSupported={configLoaded}
-      isPinned={thread.pinnedAt != null || superpins.includes(threadKey)}
-      superpinned={superpins.includes(threadKey)}
+      isPinned={thread.pinnedAt != null || superpinned}
+      superpinned={superpinned}
       snoozedUntil={snoozed ? (thread.snoozedUntil ?? null) : null}
       wokeAt={threadWokeAt(thread, { now: context.now })}
       isActive={isActive}

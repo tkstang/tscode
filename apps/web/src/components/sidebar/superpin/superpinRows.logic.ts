@@ -4,51 +4,24 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 type Thread = EnvironmentThreadShell;
 const keyOf = (thread: Thread) => scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
 
+// A second client can still pin a superpin. Preserve row identity across unrelated edits.
+const unpinned = new WeakMap<Thread, Thread>();
+export function withoutServerPin(thread: Thread) {
+  const cached = unpinned.get(thread);
+  if (cached) return cached;
+  const row = { ...thread, pinnedAt: null, pinOrderKey: null };
+  unpinned.set(thread, row);
+  return row;
+}
+
 /** Only the held Space's own rows qualify, before Working and Needs you widen to other Spaces. */
-export function superpinRows(
-  keys: readonly string[],
-  sections: {
-    readonly searchableThreads: readonly Thread[];
-    /** The pinned threads this list shows, also those in Needs you or Working. */
-    readonly shownPins: readonly Thread[];
-    /** With the threads in Needs you or Working that belong there. */
-    readonly pinnedThreads: readonly Thread[];
-    readonly activeThreads: readonly Thread[];
-  },
-) {
-  const saved = new Set(keys);
+export function superpinRows(saved: ReadonlySet<string>, threads: readonly Thread[]) {
   const listed = new Map<string, Thread>();
-  if (saved.size) {
-    for (const thread of sections.searchableThreads) {
-      const key = keyOf(thread);
-      if (saved.has(key)) listed.set(key, thread);
-    }
+  for (const thread of threads) {
+    const key = keyOf(thread);
+    if (saved.has(key)) listed.set(key, thread);
   }
-  const rows = keys.flatMap((key) => listed.get(key) ?? []);
-  const pinnedIn = (groupId: string) =>
-    sections.shownPins.filter(({ group }) => group?.id === groupId).length;
-  // A row with no heading moves here with its children. One under its group's heading stays there.
-  const solo = new Set<string>();
-  const remaining = (threads: readonly Thread[], hasHeading: (groupId: string) => boolean) =>
-    listed.size === 0
-      ? threads
-      : threads.filter((thread) => {
-          if (!listed.has(keyOf(thread)) || (thread.group && hasHeading(thread.group.id)))
-            return true;
-          solo.add(keyOf(thread));
-          return false;
-        });
-  const pinned = remaining(sections.pinnedThreads, (groupId) => pinnedIn(groupId) > 1);
-  const active = remaining(sections.activeThreads, () => true);
-  return {
-    rows,
-    saved,
-    listed,
-    solo,
-    pinned,
-    active,
-    hosts: rows.filter((thread) => solo.has(keyOf(thread))),
-  };
+  return [...saved].flatMap((key) => listed.get(key) ?? []);
 }
 
 /** The row to rename a thread in: `wanted`, or another of its rows once that one is gone. */
@@ -58,15 +31,11 @@ export function renameRowOf(
   drawn: {
     readonly rowIds: readonly string[];
     readonly shownKeys: ReadonlySet<string>;
-    readonly superpins: Pick<ReturnType<typeof superpinRows>, "listed" | "solo">;
   },
 ): string {
-  const { rowIds, shownKeys, superpins } = drawn;
-  const rows = [
-    ...(shownKeys.has(key) && !superpins.solo.has(key) ? [key] : []),
-    ...rowIds.filter((id) => id === awayRowId(key)),
-    ...(superpins.listed.has(key) ? [`:superpin:${key}`] : []),
-  ];
+  const rows = drawn.rowIds.filter((id) =>
+    id === key ? drawn.shownKeys.has(key) : threadKeyOfRow(id) === key,
+  );
   return rows.find((id) => id === wanted) ?? rows[0] ?? key;
 }
 
@@ -85,9 +54,8 @@ export function selectionOrder(list: HTMLElement, anchorRow: string | null, targ
   const anchorKey = anchor && threadKeyOfRow(anchor);
   return rows.flatMap((id) => {
     const key = threadKeyOfRow(id);
-    if (key === targetKey && id !== target) return [];
-    if (key === anchorKey && key !== targetKey && id !== anchor) return [];
-    return [key];
+    if (id === anchor || id === target) return [key];
+    return key === anchorKey || key === targetKey ? [] : [key];
   });
 }
 

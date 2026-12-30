@@ -144,7 +144,9 @@ function createNestDrop() {
         const secondRow = row?.closest<HTMLElement>(
           'li[data-thread-item^=":superpin:"], li[data-thread-item^=":away:"]',
         )?.dataset.threadItem;
-        return { key, secondRow };
+        // A waiting parent may also have a usual row that can take a drop.
+        const waiting = !!row?.closest('li[data-sidebar-section="needsInput"]');
+        return { key, secondRow, waiting };
       }
     }
     return null;
@@ -168,7 +170,7 @@ function createNestDrop() {
   const underTarget = (point: Point): NestDropTarget | RefusedNest | null => {
     if (draggedKey === null || input === null) return null;
     const hit = rowAt(point);
-    if (hit?.key === draggedKey) return null;
+    if (hit?.waiting || hit?.key === draggedKey) return null;
     const at = hit?.key ?? null;
     if (outlineGroupId(draggedKey) !== undefined) {
       if (hit?.secondRow) return null;
@@ -224,7 +226,7 @@ function createNestDrop() {
     if (draggedKey === null || input === null || several) return null;
     if (outlineGroupId(draggedKey) !== undefined) return null;
     const hit = rowAt(point);
-    if (hit === null || hit.secondRow || hit.key === draggedKey) return null;
+    if (hit === null || hit.waiting || hit.secondRow || hit.key === draggedKey) return null;
     const heading = input.joins(draggedKey, hit.key);
     return heading === null ? null : { draggedKey, parentKey: heading, highlightKey: heading };
   };

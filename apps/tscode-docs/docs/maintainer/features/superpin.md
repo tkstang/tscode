@@ -1,30 +1,37 @@
 ---
 title: "Superpins"
-description: "Keep a thread at the top of Pinned while its usual row follows the work."
+description: "Keep a fixed row in Superpinned while the usual row follows the work."
 ---
 
 # Superpins
 
-A regular pin can move to Working. **Superpin** keeps one
-thread in a fixed place while its usual row still moves (dec_iahiy7oxh6tw).
+A thread with both kinds of pin could appear twice in Pinned and again in Needs you. On the web it now has
+one kind of pin at a time (dec_6ttwqaueomvp). The pin with a red cape marks a superpin.
 
-- Right-click a thread and choose **Superpin**, or use **Superpin thread** in its header menu or the
-  command palette. Drag superpins among themselves to set their order across Spaces.
-- A grouped thread keeps its group row, unless its only other row is a plain one in [Pinned](pinned-only.md). Folding the group leaves the superpin
-  visible. A thread without a group lists its nested threads under the superpin, and has no other row
-  while it is idle.
-- Needs you, Working, Snoozed and Settled keep their own rows. A project folder keeps the usual grouped
-  thread. A superpin follows the open Space and the sidebar filters. Archiving removes the row from view.
-- **Unpin** clears both kinds of pin. Undo restores the kinds and order the thread had before.
-  An existing regular pin remains in effect until unpinned.
+- Choose **Superpin** in a row menu or **Superpin thread** in the header menu or command palette.
+  **Superpinned** counts the fixed rows in this Space and disappears when empty. It follows Captains,
+  above [Needs you](needs-input.md), including in lists that omit the tiles. Search has no headings.
+- The usual row stays in its group, folder or the main list and follows the usual moves to Needs you,
+  Working, Snoozed and Settled. A captain keeps its tile. Children list under the usual row only.
+  Folding a group leaves the fixed row visible. Archiving hides both rows.
+- Drag fixed rows among themselves to set their order across Spaces. **Pin** or dropping the usual row
+  into [Pinned](pinned-only.md) converts the superpin. **Superpin** replaces a regular pin. **Unpin**
+  removes either. Bulk Pin converts the selected superpins. Group pin and unpin actions skip them.
+- One Undo restores a single thread’s previous pin kind and position. A drop that also changes
+  the group offers no pin Undo. The client saves the destination pin before removing the old one.
+  A refused conversion keeps the previous pin in view and reports the error.
+  A following Mac refuses superpin edits before any server write.
+
+Two accepted limits on slow connections remain. Bulk Pin can produce two Undo notices.
+Unpin during a conversion the server then refuses can show “Unpinned” while the thread stays pinned.
 
 ## Superpins view
 
-The filled pin in the sidebar footer opens the ordinary thread list with just superpins and their children.
+The cape in the sidebar footer opens the ordinary list with just superpins and their children. It omits the fixed section.
 It follows the current Space, machines and Filters. The dot counts waiting threads across Spaces. Search
 still finds every thread. Unpinning the last superpin leaves the view open until you go back.
 Starting a thread in a group or folder goes back to the full list, since this view shows no drafts.
-As in a Space, [Pin group](pinned-only.md) pins the rows listed under the heading. Rename, New subgroup and Move act on the whole group.
+As in a Space, [Pin group](pinned-only.md) skips the superpins under the heading. Rename, New subgroup and Move act on the whole group.
 
 **A child is what the thread list nests under a superpin,** and nothing else (dec_ken67e5kd4lq in the `tscode` Meta). So it is in
 the superpin's group, or both are in none, and it has no pin of its own. A [nest made by hand](thread-nesting.md) wins over
@@ -35,8 +42,9 @@ while it waits or works. One started by a superpin counts even where the list sh
 groups count here with **Show groups** off, so that switch never changes who belongs.
 
 Turning off nesting changes only the layout. Settled children stay out, but a superpin keeps
-its usual rows. Only the open view requests missing links, and never for a settled thread.
+its usual place. Only the open view requests missing links, and never for a settled thread.
 
+The iPhone keeps its existing pin rules and layout for now. The new section and conversions follow later.
 On iPhone, **More › Superpins** uses the Chats list. As with [Metas](metas-view.md), More remembers the
 page and its icon, without a waiting dot. The two pages share the launch reader and filter both the
 current Space and **Working from all Spaces**. Threads nested or detached by hand on a Mac count here too: the phone
@@ -45,8 +53,10 @@ A draft opened from a group or folder returns to Chats.
 
 ## Why the second row is separate
 
-The custom client saves the ordered thread keys on this device. Superpin alone never writes a regular
-pin to the T3 server. The sidebar takes the copies from the filtered Space before adding other Spaces'
+The web client saves the ordered thread keys on this device. If another client pins a superpin,
+the web list ignores that server pin before partitioning. Drawing the list never clears it.
+An explicit Active reorder clears that server pin first. Pinning a snoozed thread wakes it before reordering.
+The sidebar takes the copies from the filtered Space before adding other Spaces'
 waiting and working threads. Only the usual rows participate in group outlines and section drops.
 
 The copies have their own drag context and keyboard row IDs. Opening, selecting or answering either

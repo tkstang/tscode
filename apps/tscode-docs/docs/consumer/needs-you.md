@@ -5,7 +5,7 @@ description: "Find the threads that wait on you, answer them from the sidebar, a
 
 # What needs you
 
-Threads that can't go on without you list in **Needs you**, below **Pinned**. [Captains](captains.md#open-a-captain-from-the-thread-list) stay on their tiles above **Pinned**. The section shows only while it has threads to list. **Working** lists what is still running, if you have that section turned on.
+Threads that can't go on without you list in **Needs you**, below **Superpinned** and above **Pinned**. [Captains](captains.md#open-a-captain-from-the-thread-list) stay on their tiles at the top. The section shows only while it has threads to list. **Working** lists what is still running, if you have that section turned on.
 
 ## Focus on your Inbox
 

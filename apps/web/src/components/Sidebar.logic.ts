@@ -234,6 +234,7 @@ const SIDEBAR_MARKER_PREFIX = "sidebar-marker-";
 export type SidebarListMarker =
   // custom: no order slots inside the block (tkstang/captains-section)
   | "captains"
+  | "superpinned-header"
   | "needs-input-header"
   | "pinned-header"
   | "active-placeholder"
@@ -286,38 +287,8 @@ export function sidebarListItemId(item: SidebarListItem): string {
   return item.kind === "thread" && item.away ? awayRowId(item.key) : item.key;
 }
 
-/**
- * The section rows list in before any marker: Needs Input when the list opens with it, or with
- * a Space's visitor (custom, tkstang/space-visitor), which takes no drops either.
- */
-function firstSidebarSection(items: readonly SidebarListItem[]): SidebarSection {
-  const first = items[0];
-  return first?.kind === "marker" &&
-    (first.marker === "needs-input-header" || first.marker === "space-visitor")
-    ? "needsInput"
-    : "pinned";
-}
-
-// custom: one non-droppable region between the last pin and Active. Other views
-// can still show these rows above Pinned (tkstang/captains-section).
-export function requestsAfterPins(items: readonly SidebarListItem[]) {
-  const pinned = items.findIndex(
-    (item) => item.kind === "marker" && item.marker === "pinned-header",
-  );
-  return items.findIndex(
-    (item, index) =>
-      index > pinned &&
-      item.kind === "marker" &&
-      (item.marker === "needs-input-header" || item.marker === "space-visitor"),
-  );
-}
-
-function sectionAtSidebarSlot(
-  items: readonly SidebarListItem[],
-  index: number,
-  first: SidebarSection,
-): SidebarSection {
-  let section: SidebarSection = first;
+function sectionAtSidebarSlot(items: readonly SidebarListItem[], index: number): SidebarSection {
+  let section: SidebarSection = "pinned";
   for (let i = 0; i < index && i < items.length; i += 1) {
     const item = items[i]!;
     if (item.kind !== "marker") continue;
@@ -375,30 +346,25 @@ export function resolveSidebarDropTarget(
   const active = items[activeIndex];
   const over = items[overIndex];
   if (!active || !over || active.kind === "marker") return null;
-  // Needs Input takes no drops, its heading included. Its bounds come from the list as listed:
-  // the dragged block can land above the heading, where the moved list no longer opens with it.
+  // custom: fixed rows before Pinned have no drop slots (tkstang/superpinned-section)
   if (
-    over.kind === "marker" &&
-    (over.marker === "captains" ||
-      over.marker === "needs-input-header" ||
-      over.marker === "space-visitor" ||
-      over.marker === "needs-input-elsewhere" ||
-      over.marker === "working-elsewhere")
+    over.kind === "marker"
+      ? over.marker === "captains" ||
+        over.marker === "superpinned-header" ||
+        over.marker === "needs-input-header" ||
+        over.marker === "space-visitor" ||
+        over.marker === "needs-input-elsewhere" ||
+        over.marker === "working-elsewhere"
+      : over.section === "needsInput"
   )
     return null;
-  const first = firstSidebarSection(items);
   let end = activeIndex + 1;
   if (active.kind === "group") while (inGroup(items[end], active.group)) end += 1;
   const block = items.slice(activeIndex, end);
   const rest = [...items.slice(0, activeIndex), ...items.slice(end)];
   const down = overIndex > activeIndex;
   let at = down ? Math.max(activeIndex, overIndex - block.length + 1) : overIndex;
-  // custom: on the way up the divider means the last pin, before any intervening
-  // requests or visitor. On the way down it still means first Active (tkstang/captains-section).
-  if (!down && over.kind === "marker" && over.marker === "pinned-divider") {
-    const endPin = requestsAfterPins(rest);
-    if (endPin >= 0) at = endPin;
-  }
+  if (!down && over.kind === "marker" && over.marker === "pinned-header") at += 1;
   const prior = rest[at - 1];
   if (active.kind === "group") {
     const host = prior?.kind === "marker" ? undefined : prior?.group;
@@ -417,7 +383,7 @@ export function resolveSidebarDropTarget(
     while (hiddenIn(rest[at], over.group)) at += 1;
   }
   const moved = [...rest.slice(0, at), ...block, ...rest.slice(at)];
-  const section = sectionAtSidebarSlot(moved, at, first);
+  const section = sectionAtSidebarSlot(moved, at);
   if (section !== "active" && section !== "pinned" && section !== "settled") return null;
   if (active.kind === "group" && (section !== active.section || section === "settled")) return null;
   const pinnedOrder: string[] = [];
@@ -425,7 +391,7 @@ export function resolveSidebarDropTarget(
   const pinnedRows: string[] = [];
   const activeRows: string[] = [];
   let listsGroup = active.kind === "group" || active.group !== undefined;
-  let currentSection: SidebarSection = first;
+  let currentSection: SidebarSection = "pinned";
   for (const item of moved) {
     if (item.kind === "marker") {
       if (item.marker === "needs-input-header" || item.marker === "space-visitor")
@@ -479,11 +445,8 @@ export function resolveSidebarDropTarget(
     const item = moved[index];
     if (!item) return null;
     if (item.kind === "marker") {
-      // The Pinned label and the placeholders sit inside a section, before its rows. A drop on
-      // one still has the section's first row as its bound; without it the keys sort last.
-      return item.marker === "pinned-header" || item.marker.endsWith("-placeholder")
-        ? lead(index + step, step)
-        : null;
+      // A placeholder can sit between the drop and the first row of the section.
+      return item.marker.endsWith("-placeholder") ? lead(index + step, step) : null;
     }
     // In Active, a unit is bounded only by units of its own kind.
     if (section === "active" && loose(item) === (group !== null)) return lead(index + step, step);

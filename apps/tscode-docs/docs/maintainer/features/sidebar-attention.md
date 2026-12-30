@@ -41,7 +41,7 @@ It changes code from both [Spaces](spaces.md) and [Needs Input](needs-input.md).
 
 What usually conflicts on a nightly upgrade:
 
-- On 2026-12-30 Thomas put [captain tiles](captains-list.md#tiles-in-the-ordinary-list) and Pinned above Needs you. Preserve the global count from `partitionEverySpace` when merging the local partition. The Needs you heading counts its rows alone.
+- Keep [captain tiles](captains-list.md#tiles-in-the-ordinary-list) and [Superpinned](superpin.md) above Needs you, with regular pins below it. Preserve the global count from `partitionEverySpace` when merging the local partition. The Needs you heading counts its rows alone.
 - In the ordinary list, keep the status count a keyboard-accessible button when it can take you to requests. It unfolds and focuses the heading, or goes to a waiting tile if the section is absent. Keep the hairline on the boundary below the requests when the Active label is hidden.
 
 Checks after a T3 update:

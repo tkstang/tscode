@@ -14,6 +14,10 @@ import { InlineButton } from "../ui/button";
 import { SidebarMenuItem } from "../ui/sidebar";
 
 const SHORT_SUMMARY = {
+  // custom: both pin kinds can be undone (tkstang/superpinned-section)
+  Pinned: ({ count }: { count: number }) => (count === 1 ? "Pinned," : `Pinned ${count},`),
+  Superpinned: ({ count }: { count: number }) =>
+    count === 1 ? "Superpinned," : `Superpinned ${count},`,
   Settled: ({ count }: { count: number }) =>
     msg`${plural(
       { count },

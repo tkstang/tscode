@@ -65,7 +65,8 @@ export const useThreadSelectionStore = create<ThreadSelectionStore>((set, get) =
       for (const key of state.rangeThreadKeys) next.delete(key);
 
       const anchorIndex = anchor === null ? -1 : orderedThreadKeys.indexOf(anchor);
-      const targetIndex = orderedThreadKeys.indexOf(threadKey);
+      // custom: both ends can be copies of the same thread (tkstang/superpinned-section)
+      const targetIndex = orderedThreadKeys.lastIndexOf(threadKey);
       if (anchorIndex === -1 || targetIndex === -1) {
         next.add(threadKey);
         return {

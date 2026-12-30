@@ -5,7 +5,8 @@ description: "The section for threads waiting on an answer or approval, and why 
 
 # Needs Input
 
-The ordinary list opens with [captain tiles](captains-list.md#tiles-in-the-ordinary-list), then Pinned, then Needs you. Thomas changed the order on 2026-12-30 because his pins kept getting buried. This replaces the top position he asked for on 2026-12-10. A waiting thread still keeps its place in Pinned, its group or Active and returns there once answered. A captain stays on its tile.
+The web list opens with [captain tiles](captains-list.md#tiles-in-the-ordinary-list), [Superpinned](superpin.md),
+Needs you and [Pinned](pinned-only.md), skipping empty sections. A waiting thread still keeps its place in Pinned, its group or Active and returns there once answered. A captain stays on its tile.
 
 **The section is titled Needs you since 2026-12-23** and also lists threads labelled
 **Blocked**, whose last reply asks something without a question card
@@ -32,7 +33,7 @@ It shares its rows with [the Working section](working-shelf-slots.md); resolve a
 
 What usually conflicts on a nightly upgrade:
 
-- Keep the visible order, shortcut and selection order, and drag projection together. The last Pinned slot precedes `needs-input-header`. The Active label follows the requests and any Space visitor. Neither the heading nor its rows can bound a pin or take a drop. A captain tile supplies a key for navigation but no drag slot.
+- Keep the visible order, shortcut and selection order, and drag projection together. The first Pinned slot follows the requests and any Space visitor. The last is just above Active. Neither the Needs you heading nor its rows can bound a pin or take a drop. A captain tile supplies a key for navigation but no drag slot.
 - Keep the all-Space partition independent of the grid. The global count still includes waiting captains. The local heading counts only its own threads. The status button unfolds the section and scrolls to its heading.
 
 - `packages/client-runtime/src/state/threadList.ts`, when upstream changes how
@@ -48,7 +49,7 @@ What usually conflicts on a nightly upgrade:
 
 Checks after a T3 update (standard sidebar, not project folders):
 
-- A waiting thread lists below Pinned unless it has a captain tile. Answer it and
+- A waiting thread lists above Pinned unless it has a captain tile. Answer it and
   check that it returns to the exact place it left, with its group intact.
 - A working thread that needs you leaves Working. A captain stays on its tile.
 - A thread with a ready plan stays in its place with its Plan Ready label.
@@ -62,7 +63,7 @@ Checks after a T3 update (standard sidebar, not project folders):
 
 | Behavior                                                                                                                                                                                                                                                                                                                                                | Why                                                                                                                                                                                                       | Decision ID                                                     |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| In the ordinary list, Needs you follows Captains and Pinned. A captain stays on its tile. | Keep pins near the top even with many waiting threads. | Thomas, 2026-12-30, supersedes the position in mem_qgxygxvehrpd |
+| Needs you follows Captains and Superpinned, above Pinned. A captain stays on its tile.                                                                                                                                                                                                                                                                  | Keep the chosen threads within reach without pushing questions below every ordinary pin.                                                                                                                  | dec_dwhea3nhdpou, replacing the earlier order of 2026-12-30     |
 | A thread counts as waiting when it has a pending approval, a pending question, a subagent request or a pending guest message, or is Blocked on its reply. A ready plan does not count: it stays in its place with its Plan Ready label.                                                                                                                 | The server keeps any unused proposal actionable, so abandoned plans would pile up here, and a plan could arrive while background work still held the thread. Easy to add back if Thomas wants plans here. | dec_7tjdxjpzbiox (agent call); Blocked: dec_ivd3v4sgkddl        |
 | A waiting thread keeps its place in Pinned, its group or Active while it waits, and returns there once answered. The rows around it do not move.                                                                                                                                                                                                        | Thomas asked for a section that behaves like Working, and the Working shelf returns a thread to the slot it left.                                                                                         | Thomas, 2026-12-10 (mem_qgxygxvehrpd); follows dec_gwfufgoovyha |
 | Needs input takes precedence over Working: a thread that is working and waiting lists only in Needs input.                                                                                                                                                                                                                                              | not recorded                                                                                                                                                                                              | agent call                                                      |
@@ -80,7 +81,7 @@ Checks after a T3 update (standard sidebar, not project folders):
   `needsInput` section, precedence in `resolveThreadListSection`, and the place-keeping
   in `partitionThreadList`.
 - `apps/web/src/components/Sidebar.tsx`: `NEEDS_INPUT_SECTION_ENABLED`, the expanded
-  key, the list order (header and rows between the pins and `pinned-divider` in the ordinary list), the optimistic-drop
+  key, the list order (header and rows before `pinned-header`), the optimistic-drop
   section, context-only drags and the section header.
 - `apps/web/src/components/Sidebar.logic.ts`: `needs-input-header` marker and drop
   rules (`resolveSidebarDropTarget`, `resolveSidebarDropVerb`, `planSidebarThreadDrop`).
@@ -101,6 +102,8 @@ Checks after a T3 update (standard sidebar, not project folders):
   (dec_gwfufgoovyha)
 
 ## Ports
+
+The iPhone keeps its current Inbox. The web section order follows later on the phone.
 
 Conflicts that needed judgment when the feature moved to a new nightly (`fork/dry-run.sh` prints these).
 

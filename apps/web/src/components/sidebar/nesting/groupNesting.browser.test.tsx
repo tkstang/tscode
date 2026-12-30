@@ -22,6 +22,7 @@ import { centerOf, dragTo, mouse } from "../../../../test/mouseDrag";
 import { openApp } from "../../../../test/openApp";
 import { useGroupNestingStore } from "./groupNestingStore";
 import { useThreadNestingStore } from "./threadNestingStore";
+import { useSuperpins } from "../superpin/superpinStore";
 import { useSidebarSpacesStore } from "../spaces/sidebarSpacesStore";
 
 // The socket is the only fake layer.
@@ -334,6 +335,55 @@ const sent = () =>
 const rowOf = (id: string) =>
   centerOf(document.querySelector(`[data-sidebar-row="${ENVIRONMENT_ID}:${id}"]`)!);
 
+it.each(["snoozed", "active"])(
+  "moves a superpin from %s with a second client's pin",
+  async (section) => {
+    localStorage.clear();
+    localStorage.setItem("t3code:sidebar:snoozed-expanded", "true");
+    const snoozed = section === "snoozed";
+    const mine = pinned(row("mine"), "p");
+    const key = `${ENVIRONMENT_ID}:mine`;
+    useSuperpins.setState({ keys: [key] });
+    using _pins = { [Symbol.dispose]: () => useSuperpins.setState({ keys: [] }) };
+    const asleep = snoozed
+      ? {
+          snoozedAt: DateTime.makeUnsafe("2026-01-01T00:00:00Z"),
+          snoozedUntil: DateTime.makeUnsafe("2099-01-01T00:00:00Z"),
+        }
+      : {};
+    using _environment = installFakeEnvironment(
+      [row("open"), pinned(row("fixed"), "h"), { ...mine, shell: { ...mine.shell, ...asleep } }],
+      { acceptCommands: true },
+    );
+    await page.viewport(1400, 900);
+    await using _app = await openApp(`/${ENVIRONMENT_ID}/open`);
+    await expect.poll(listed).toHaveLength(4);
+    await settled();
+    expect(sent()).toEqual([]);
+    const target = rowOf(snoozed ? "fixed" : "open");
+    await dragTo(rowOf("mine"), target);
+    await mouse("mouseReleased", target, false);
+    const writes = () =>
+      dispatchedCommands().flatMap((c) =>
+        "threadId" in c && c.threadId === mine.id ? [c.type] : [],
+      );
+    await expect
+      .poll(writes)
+      .toEqual(
+        snoozed ? ["thread.pin", "thread.pin.reorder"] : ["thread.unpin", "thread.active.reorder"],
+      );
+    await expect.poll(() => useSuperpins.getState().keys).toEqual(snoozed ? [] : [key]);
+    // A snooze left on the server would keep the drop pending and block this drag.
+    if (snoozed) {
+      await settled();
+      const back = rowOf("open");
+      await dragTo(rowOf("mine"), back);
+      await mouse("mouseReleased", back, false);
+      await expect.poll(writes).toContain("thread.unpin");
+    }
+  },
+);
+
 it("lists only pinned threads in Pinned, under a heading, and leaves the rest of their groups be", async () => {
   localStorage.clear();
   useGroupNestingStore.setState({ links: { models: "compute" } });
@@ -352,6 +402,7 @@ it("lists only pinned threads in Pinned, under a heading, and leaves the rest of
   );
   await page.viewport(1400, 1000);
   await using _app = await openApp(`/${ENVIRONMENT_ID}/open`);
+  using _pins = { [Symbol.dispose]: () => useSuperpins.setState({ keys: [] }) };
   const gizmo = ["[gizmo]", "g1", "g2"];
   const compute = ["[compute]", "  [models]", "  m2", "c2"];
   const main = () => listed().slice(listed().lastIndexOf("[compute]"));
@@ -380,7 +431,9 @@ it("lists only pinned threads in Pinned, under a heading, and leaves the rest of
   await expect.poll(() => listed().slice(0, 5)).toEqual(["m1", "c1", ...gizmo]);
   await expect.poll(sent).toEqual(["thread.pin.reorder"]);
 
-  // A thread of a group in the main list keeps it when pinned by a drop.
+  // The usual row converts a superpin on drop and keeps its group.
+  useSuperpins.setState({ keys: [`${ENVIRONMENT_ID}:g3`] });
+  await expect.poll(() => listed().filter((id) => id === "g3")).toHaveLength(2);
   await settled();
   const onFirst = { ...rowOf("m1"), y: rowOf("m1").y - 8 };
   await dragTo(rowOf("g3"), onFirst);

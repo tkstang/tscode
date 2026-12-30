@@ -27,9 +27,9 @@ Switchboard lists captains even with no mates (dec_qzamhjxvpxaq). A title starti
 
 ### Tiles in the ordinary list
 
-On 2026-12-30 Thomas chose **Captains, Pinned, Needs you** so pins stay near the top. This replaces the part of dec_j6h7p3nvhi7g that left captains in their usual places. He chose pictures with names and asked to make the names optional.
+The web list starts with **Captains, Superpinned, Needs you, Pinned**. This replaces the part of dec_j6h7p3nvhi7g that left captains in their usual places. Tiles show pictures with optional names.
 
-- A captain has one tile, even while pinned, grouped, working or waiting. A superpin keeps its extra row. Snooze and settle use the usual shelves. Threads nested under a captain follow their own status and group, with the first mate exception below.
+- A captain has one tile, even while pinned, grouped, working or waiting. A superpin keeps its extra row in [Superpinned](superpin.md). Snooze and settle use the usual shelves. Threads nested under a captain follow their own status and group, with the first mate exception below.
 - **Agent call.** The first mate and its branch leave the ordinary list while the captain has a tile here. Otherwise each former folded nest would add a separate “First mate” row. Use the crew’s nearest mate and the tiles left after Space and filter rules, including widened shelves. The open thread still lists. The branch's questions and approvals and the first mate's own unseen failure count on the tile and the hat. Its unread replies don't: it answers after each check-in, and the green dot means the captain's own reply. A helper's failure is the first mate's to handle. Search and Captains still find the first mate. The explicit **Hide captains’ mates** switch retains its wider scope.
 - The grid follows the Space and Filters, also in a Space window. Search, project folders and the other views keep their lists. The captain for threads without a captain comes first, then the others by name. A held drop adds to the crew. Tiles have no reorder slots.
 - **Names under captains** starts on in Settings → TS Code → Sidebar. A tile keeps the name in its hover card and accessible label either way. A number counts the captain and its waiting crew once each. Both the tile and the footer hat use the original requests for color, amber for approvals alone and indigo otherwise. The hat counts waiting captains, even when a captain speaks for hidden mates. It takes precedence over the green unread dot. A blue ring tracks the captain’s own work.
@@ -143,7 +143,7 @@ Upstream files it edits: `Sidebar.tsx`,
 What usually conflicts on a nightly upgrade:
 
 - Keep the optional captain predicate in `threadList.ts` local to the web list. The phone and the all-Space partition used for totals must see the original statuses. Use the current Switchboard snapshot and title marks on the first draw. Apply the same rule to rows admitted from other Spaces.
-- In `Sidebar.tsx`, keep both the tile keys in keyboard order and the single marker above `pinned-header`. Keep the marker out of drop bounds in `Sidebar.logic.ts` and the projected order in `Sidebar.drag.ts` in sync. Hit-test the actual tile for crew drops. Keep the row’s own menu, reveal ref and hover card in `SidebarThreadRow.tsx`.
+- In `Sidebar.tsx`, keep both the tile keys in keyboard order and the single marker before Superpinned and Needs you. Keep the marker out of drop bounds in `Sidebar.logic.ts` and the projected order in `Sidebar.drag.ts` in sync. Hit-test the actual tile for crew drops. Keep the row’s own menu, reveal ref and hover card in `SidebarThreadRow.tsx`.
 - `captainAttention` counts from the list with hidden mates included. Read the captain’s own wait from the original shell because `mateNeeds` may already speak for those same mates.
 
 Checks after a T3 update:
@@ -161,6 +161,6 @@ Checks after a T3 update:
 - On iPhone, **More › Captains** shows the captains’ latest replies. Tap a preview to expand it and a title to open its chat.
   The phone uses the Inbox’s live waits and reads reports only while the list is visible and the app is in front.
   Both lists use `mobileSpaces/captainReport.ts` for the preview, links and order.
-- The phone still uses titles alone and doesn't show crews yet. The rules it needs are in `mobileSpaces/captainTeams.logic.ts`.
+- The new pin sections follow later on the phone. The phone still uses titles alone and doesn't show crews yet. The rules it needs are in `mobileSpaces/captainTeams.logic.ts`.
 
 - **6800** (2026-12-25), `SidebarChrome.tsx`: upstream lets footer buttons shrink when the row is tight. The hat and the voice button do the same, and the widths set by hand are gone.

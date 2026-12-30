@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { type M, msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { useSearchQueryHistoryStore } from "../searchQueryHistoryStore";
@@ -407,6 +408,7 @@ import {
 import { NestedRows } from "./sidebar/nesting/NestedRows";
 // custom: the ordinary list for superpins and their children (tkstang/superpin)
 import { onlyViewThreads, useThreadOrigins } from "./sidebar/viewThreads";
+import { refuseFollowedEdit } from "./sidebar/spaces/spaceFollow";
 import { useSuperpinsView } from "./sidebar/superpin/useSuperpinsView";
 import { SuperpinsEmpty, SuperpinIcon } from "./sidebar/superpin/SuperpinsView";
 import { SuperpinRows } from "./sidebar/superpin/SuperpinRows";
@@ -416,16 +418,11 @@ import {
   renameRowOf,
   selectionOrder,
   superpinRows,
+  withoutServerPin,
   sweepRows,
   threadKeyOfRow,
 } from "./sidebar/superpin/superpinRows.logic";
-import {
-  isSuperpinned,
-  moveSuperpin,
-  superpinRestorer,
-  superpinThread,
-  useSuperpins,
-} from "./sidebar/superpin/superpinStore";
+import { isSuperpinned, moveSuperpin, useSuperpins } from "./sidebar/superpin/superpinStore";
 import { useShownThreads, useThreadNesting } from "./sidebar/nesting/useThreadNesting";
 // custom: groups inside groups (tkstang/group-nesting)
 import {
@@ -603,7 +600,7 @@ const SETTLED_SHELF_EXPANDED_KEY = "t3code:sidebar:settled-expanded";
 const SNOOZED_SHELF_EXPANDED_KEY = "t3code:sidebar:snoozed-expanded";
 const WORKING_SHELF_EXPANDED_KEY = "t3code:sidebar:working-expanded";
 const NEEDS_INPUT_EXPANDED_KEY = "t3code:sidebar:needs-input-expanded";
-// Threads waiting on the user list in a Needs Input section below Pinned, keeping their place.
+// Threads waiting on the user list in a Needs Input section above Pinned, keeping their place.
 const NEEDS_INPUT_SECTION_ENABLED = true;
 
 // Fork: every working thread waits in Working, pinned and grouped ones too, then returns to the
@@ -786,6 +783,7 @@ function useSidebarThreads(input: {
   readonly inboxHiding: SidebarInboxHiding | null;
   /** Custom (tkstang/captain-team): mates whose captain counts for them in every Space. */
   readonly hiddenMates: ReadonlySet<string>;
+  readonly showSuperpins: boolean;
   readonly captains: ReturnType<typeof captainSection> | null;
   /** Custom (tkstang/metas-view): Metas in place of thread groups. */
   readonly metaGroups: MetasAsGroups | null;
@@ -813,7 +811,6 @@ function useSidebarThreads(input: {
     serverConfigs,
     connectedEnvironmentIds,
     optimisticDrop,
-    threads,
     delegatedUnderParent,
     routeRowThreadKey,
     departingThreadKey,
@@ -869,8 +866,19 @@ function useSidebarThreads(input: {
       ? settledTail.count
       : THREAD_LIST_SETTLED_INITIAL_COUNT;
 
-  // custom: hidden rows leave after partitioning, so observation and counts see them (tkstang/spaces-poc)
+  // custom: the local superpin takes precedence over a second client's pin (tkstang/superpinned-section)
+  const superpinKeys = useSuperpins((state) => state.keys);
+  const saved = new Set(superpinKeys);
+  if (optimisticDrop?.section === "pinned") saved.delete(optimisticDrop.key);
+  const threads = saved.size
+    ? input.threads.map((thread) =>
+        thread.pinnedAt != null && saved.has(threadShellKey(thread))
+          ? withoutServerPin(thread)
+          : thread,
+      )
+    : input.threads;
   const captains = folderGroups === null ? input.captains : null;
+  // custom: hidden rows leave after partitioning, so observation and counts see them (tkstang/spaces-poc)
   const partitioned = hideSidebarInboxRows(
     partitionSidebarThreads({
       // custom: only the sections see the stand-in groups (tkstang/metas-view)
@@ -985,7 +993,6 @@ function useSidebarThreads(input: {
     firstMates.size ? rows.filter((thread) => !firstMates.has(threadShellKey(thread))) : rows;
   const elsewhereCount = needsInputAcross.elsewhereKeys.size + workingAcross.elsewhereKeys.size;
   // custom: started threads right after the one they list under (tkstang/thread-nesting)
-  const superpinKeys = useSuperpins((state) => state.keys);
   const awayThreads = [...scopedPartition.needsInputThreads, ...scopedPartition.workingThreads];
   const awayWithPlaces = folderGroups === null ? awayThreads : EMPTY_THREADS;
   // custom: the pins this list shows, whose number gives a group its heading (tkstang/pinned-only)
@@ -993,30 +1000,32 @@ function useSidebarThreads(input: {
     ...scopedPartition.pinnedThreads,
     ...awayThreads.filter(({ pinnedAt }) => pinnedAt != null),
   ];
-  const superpinned = superpinRows(superpinKeys, {
-    searchableThreads: scopedPartition.searchableThreads,
-    shownPins,
-    pinnedThreads: withAwayRows(
-      scopedPartition.pinnedThreads,
-      scopedPartition.pinnedInOrder,
-      awayWithPlaces,
-    ),
-    activeThreads: withAwayRows(
-      scopedPartition.activeThreads,
-      scopedPartition.activeInOrder,
-      awayWithPlaces,
-    ),
-  });
-  const sorted = sortSidebarThreads(superpinned.active, sort, {
+  const superpins = {
+    saved,
+    rows:
+      input.showSuperpins && saved.size
+        ? superpinRows(saved, scopedPartition.searchableThreads)
+        : EMPTY_THREADS,
+  };
+  const pinned = withAwayRows(
+    scopedPartition.pinnedThreads,
+    scopedPartition.pinnedInOrder,
+    awayWithPlaces,
+  );
+  const active = withAwayRows(
+    scopedPartition.activeThreads,
+    scopedPartition.activeInOrder,
+    awayWithPlaces,
+  );
+  const sorted = sortSidebarThreads(active, sort, {
     places: scopedPartition.activePlaces,
     flat: folderGroups !== null,
   });
   const nesting = useThreadNesting({
-    superpins: superpinned,
     threads,
     enabled: folderGroups === null,
     filteredKeys: input.filteredKeys,
-    pinned: superpinned.pinned,
+    pinned,
     familyOf: input.metaGroups?.familyOf,
     active: input.metaGroups ? input.metaGroups.inKindOrder(sorted) : sorted,
     away: awayThreads,
@@ -1026,17 +1035,7 @@ function useSidebarThreads(input: {
     ],
     connectedEnvironmentIds,
   });
-  const [
-    threadNestedPinned = EMPTY_THREADS,
-    threadNestedActive = EMPTY_THREADS,
-    superpinHosts = EMPTY_THREADS,
-  ] = nesting.sections;
-  const superpins = {
-    ...superpinned,
-    // One away in Needs you or Working is a second row there, unless it keeps threads under it.
-    solo: new Set(superpinHosts.map(threadShellKey).filter((key) => superpinned.solo.has(key))),
-    hosts: superpinHosts,
-  };
+  const [threadNestedPinned = EMPTY_THREADS, threadNestedActive = EMPTY_THREADS] = nesting.sections;
   // custom: the threads of an inner group list inside its outer one (tkstang/group-nesting)
   const groupNesting = useGroupNesting({
     enabled: folderGroups === null,
@@ -1153,25 +1152,20 @@ function useSidebarThreads(input: {
         });
   // custom: with the rows a thread carries from another section (tkstang/thread-nesting)
   const { withBusy, withCarried } = nesting;
-  const superpinThreads = superpins.rows.flatMap((thread) =>
-    superpins.solo.has(threadShellKey(thread)) ? withCarried([thread]) : [thread],
-  );
   const shownNeedsInput = withBusy(visibleNeedsInputThreads);
   const shownWorking = withBusy(visibleWorkingThreads);
-  // custom: keep shortcut and range order in step with the drawn list (tkstang/captains-section)
-  const pinnedFirst = captains !== null;
-  const pins = [...captainThreads, ...superpinThreads, ...withCarried(pinnedThreads)];
-  const beforeNeeds = pinnedFirst ? pins : [];
+  // custom: shortcuts use the first visible copy, ranges follow physical rows (tkstang/superpinned-section)
   const afterNeeds = [
     ...(input.spaceVisitorThread ? [input.spaceVisitorThread] : []),
-    ...(pinnedFirst ? [] : pins),
+    ...withCarried(pinnedThreads),
     ...(projectFolders === null
       ? activeThreads
       : projectFolders.flatMap((folder) => folder.threads)),
   ];
   const listedAside = [...visibleSnoozedThreads, ...renderedSettledThreads];
   const orderedThreads = [
-    ...beforeNeeds,
+    ...captainThreads,
+    ...superpins.rows,
     ...shownNeedsInput,
     ...afterNeeds,
     ...shownWorking,
@@ -1179,7 +1173,6 @@ function useSidebarThreads(input: {
   ];
   const sectionByThreadKey = new Map<string, SidebarSection>();
   for (const [list, section] of [
-    [withCarried(superpins.hosts), "pinned"],
     [withCarried(pinnedThreads), "pinned"],
     [activeThreads, "active"],
     // After those: a thread with a row in both counts as away.
@@ -1210,7 +1203,6 @@ function useSidebarThreads(input: {
             ...new Set([
               ...needsInputThreads,
               ...captainThreads,
-              ...withCarried(superpins.hosts),
               ...withCarried(pinnedThreads),
               ...activeThreads,
               ...workingThreads,
@@ -1234,7 +1226,6 @@ function useSidebarThreads(input: {
     toggleSnoozedShelf: () => setSnoozedShelfExpanded((value) => !value),
     workingShelfExpanded,
     toggleWorkingShelf: () => setWorkingShelfExpanded((value) => !value),
-    pinnedFirst,
     needsInputExpanded,
     toggleNeedsInput: () => setNeedsInputExpanded((value) => !value),
     visibleNeedsInputThreads,
@@ -1257,7 +1248,8 @@ function useSidebarThreads(input: {
     /** Each thread once, though it can have two rows. */
     orderedThreadKeys: [...new Set(orderedThreads.map(threadShellKey))],
     orderedRowIds: [
-      ...beforeNeeds.map(threadShellKey),
+      ...captainThreads.map(threadShellKey),
+      ...superpins.rows.map((thread) => `:superpin:${threadShellKey(thread)}`),
       ...awayRowIds(shownNeedsInput, nesting.keptKeys),
       ...afterNeeds.map(threadShellKey),
       ...awayRowIds(shownWorking, nesting.keptKeys),
@@ -1684,6 +1676,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     snoozeThread,
     unsnoozeThread,
     pinThread,
+    superpinThread,
     unpinThread,
     confirmAndUnpinThread,
     requestThreadGroupUnpinConfirmation,
@@ -1832,6 +1825,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     readonly activeSection: SidebarSection;
     readonly occurredAt: string;
     readonly activationY: number | null;
+    readonly keepTop: boolean;
     readonly targetSection: SidebarSection | null;
     /** The group the dragged thread would join or stay in. */
     readonly targetGroup: string | null;
@@ -2288,7 +2282,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     needsInputThreads,
     visibleNeedsInputThreads,
     captainThreads,
-    pinnedFirst,
     needsInputElsewhereKeys,
     workingElsewhereKeys,
     needsInputExpanded,
@@ -2348,6 +2341,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     connectedEnvironmentIds,
     optimisticDrop,
     threads: countedThreads,
+    showSuperpins: !superpinsOpen && !searching,
     captains:
       view === "threads" && !searching
         ? captainSection(sidebarTeams.teams, sidebarTeams.places)
@@ -2473,7 +2467,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     nesting,
     threadKeys: allOrderedThreadKeys,
     rowIds: orderedRowIds,
-    superpinned: superpins.listed,
     outlines,
     openThreadKey: routeRowThreadKey,
   });
@@ -2484,7 +2477,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       : renameRowOf(renamingThreadKey, renamingRow, {
           rowIds: orderedRowIds,
           shownKeys,
-          superpins,
         });
   const hasSecondRows = superpins.rows.length + nesting.keptKeys.size > 0;
   const foldNests = (keys: readonly string[], folded: boolean) => {
@@ -2525,7 +2517,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       { section: outline.section, groupId: outline.group.id },
       outline.members,
       pinnedByGroup,
-    );
+    ).filter((thread) => !superpins.saved.has(threadShellKey(thread)));
   // Ranked across environments as the palette ranks them, so one
   // environment's list does not sit above another's better matches; rows
   // lock in place once multi-environment responses settle or the user navigates.
@@ -2893,7 +2885,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             )
           : orderedThreadKeysRef.current;
       rangeSelectTo(threadKey, order, openThreadKey);
-      if (useThreadSelectionStore.getState().anchorThreadKey === threadKey)
+      if (anchor !== threadKey && useThreadSelectionStore.getState().anchorThreadKey === threadKey)
         selectionAnchorRow.current = row;
       return;
     }
@@ -3156,11 +3148,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     // custom: the block takes crew drops, not nests or reorder slots (tkstang/captains-section)
     placeOf: (key: string) =>
       sectionByThreadKey.get(key) === "captains" ? undefined : nestPlaceOf(key),
-    // An ungrouped superpin lists on its own whatever it is put under, also once it left its group.
-    isPinned: (key: string, parentKey: string) =>
-      normalThreadByKey.get(key)?.pinnedAt != null ||
-      superpins.solo.has(key) ||
-      (superpins.saved.has(key) && !normalThreadByKey.get(parentKey)?.group),
+    isPinned: (key: string) => normalThreadByKey.get(key)?.pinnedAt != null,
     isHidden: (key: string) => sidebarFilters.filteredKeys.has(key),
     parentKeys: new Map([...nesting.parentKeys, ...groupNesting.outerIds]),
     startedBy: nesting.startedBy,
@@ -3257,7 +3245,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       return outlines.get(key)?.id === headingKey;
     },
   });
-  const runNestStep = async (
+  const runThreadStep = async (
     operation: Promise<AtomCommandResult<unknown, unknown>>,
     title: string,
   ) => {
@@ -3277,30 +3265,23 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     return false;
   };
   const setNestGroup: Parameters<typeof nestThreadsUnder>[0]["setGroup"] = (ref, { from, to }) =>
-    runNestStep(
+    runThreadStep(
       setThreadGroup({
         environmentId: ref.environmentId,
         input: { threadId: ref.threadId, group: to, expectedGroup: from },
       }),
       gt`Failed to update the thread group`,
     );
-  const nestPinChange = ({ pinnedAt, pinOrderKey, ...thread }: EnvironmentThreadShell) => {
-    const putSuperpinBack = superpinRestorer(threadShellKey(thread));
-    return {
-      remove: (ref: ScopedThreadRef) =>
-        runNestStep(unpinThread(ref, { ownUndo: true }), gt`Failed to unpin thread`),
-      restore: async (ref: ScopedThreadRef) => {
-        putSuperpinBack();
-        return (
-          pinnedAt == null ||
-          runNestStep(
-            pinThread(ref, pinOrderKey == null ? {} : { orderKey: pinOrderKey }),
-            gt`Failed to pin thread`,
-          )
-        );
-      },
-    };
-  };
+  const nestPinChange = ({ pinOrderKey }: EnvironmentThreadShell) => ({
+    remove: (ref: ScopedThreadRef) =>
+      runThreadStep(unpinThread(ref, { ownUndo: true }), gt`Failed to unpin thread`),
+    restore: async (ref: ScopedThreadRef) =>
+      isSuperpinned(scopedThreadKey(ref)) ||
+      runThreadStep(
+        pinThread(ref, { orderKey: pinOrderKey, ownUndo: true }),
+        gt`Failed to pin thread`,
+      ),
+  });
   /** Nests what still can, also a pinned thread, which loses its pin. */
   const nestUnder = useStableCallback((keys: readonly string[], parentKey: string) => {
     const nested: EnvironmentThreadShell[] = [];
@@ -3323,7 +3304,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     void nestThreadsUnder({
       threads: nested.map((thread) => ({
         key: threadShellKey(thread),
-        pin: nestRules.isPinned(threadShellKey(thread), parentKey) ? nestPinChange(thread) : null,
+        pin: nestRules.isPinned(threadShellKey(thread)) ? nestPinChange(thread) : null,
       })),
       parentKey,
       later:
@@ -3355,10 +3336,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     return {
       kind: "nest" as const,
       threads: nested,
-      pinned: keys.filter(
-        (key) => normalThreadByKey.get(key)?.pinnedAt != null || superpins.solo.has(key),
-      ).length,
-      superpinned: keys.some((key) => superpins.saved.has(key) && !superpins.solo.has(key)),
+      pinned: keys.filter(nestRules.isPinned).length,
       holders: [...normalThreadByKey].flatMap(([key, thread]) => (holds(key) ? [thread] : [])),
       onNest: (parentKey: string) => nestUnder(keys, parentKey),
     };
@@ -3800,37 +3778,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     setOptimisticDrop(null);
   }
   const attemptPin = (threadRef: ScopedThreadRef) => {
-    void (async () => {
-      const result = await pinThread(threadRef);
-      if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-        const error = squashAtomCommandFailure(result);
-        toastManager.add(
-          stackedThreadToast({
-            type: "error",
-            title: gt`Failed to pin thread`,
-            description: thrownErrorMessage(error, messages) ?? gt`An error occurred.`,
-          }),
-        );
-      }
-    })();
+    void runThreadStep(pinThread(threadRef), gt`Failed to pin thread`);
   };
   const attemptUnpin = (
     threadRef: ScopedThreadRef,
     confirmation?: ReturnType<typeof requestThreadGroupUnpinConfirmation>,
   ) => {
-    void (async () => {
-      const result = await confirmAndUnpinThread(threadRef, confirmation);
-      if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-        const error = squashAtomCommandFailure(result);
-        toastManager.add(
-          stackedThreadToast({
-            type: "error",
-            title: gt`Failed to unpin thread`,
-            description: thrownErrorMessage(error, messages) ?? gt`An error occurred.`,
-          }),
-        );
-      }
-    })();
+    void runThreadStep(confirmAndUnpinThread(threadRef, confirmation), gt`Failed to unpin thread`);
   };
   const pinThreadGroup = useStableCallback((outlineId: string) => {
     const outline = groupOutlines.get(outlineId);
@@ -3848,7 +3802,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   });
 
   // custom: what is pinned shows at rest too, and where that ends (tkstang/pinned-only)
-  const pinnedCount = new Set([...superpins.rows, ...pinnedThreads].map(threadShellKey)).size;
+  const pinnedCount = pinnedThreads.length;
   const labelsAtRest = {
     pinned: pinnedCount > 0,
     // The Metas view labels its main list by kind.
@@ -3876,9 +3830,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         Number.parseFloat(getComputedStyle(document.documentElement).fontSize)) /
       16;
     // custom: a label that shows at rest takes no room on pickup (tkstang/pinned-only)
-    const pinnedGrowth = labelsAtRest.pinned ? 0 : labelHeight;
+    const hairline = needsInputThreads.length && spaceVisitorKey === null ? labelHeight / 2 : 0;
+    const pinnedGrowth = labelsAtRest.pinned ? 0 : labelHeight - hairline;
     const labelGrowth = pinnedGrowth + (labelsAtRest.active ? 0 : labelHeight);
-    // dnd-kit compensates for the headers above the lifted row once, on pickup.
+    // custom: keep visible tiles under the pointer, but compensate label growth after scrolling (tkstang/superpinned-section)
+    const keepTop = captainThreads.length > 0 && viewport?.scrollTop === 0;
     dragScrollRef.current =
       viewport &&
       reordersRows &&
@@ -3890,11 +3846,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ? {
             viewport,
             top: viewport.scrollTop,
-            labelHeight: captainThreads.length
-              ? 0
-              : activeSection === "pinned"
-                ? pinnedGrowth
-                : labelGrowth,
+            labelHeight: keepTop ? 0 : activeSection === "pinned" ? pinnedGrowth : labelGrowth,
             outside: false,
           }
         : null;
@@ -3967,6 +3919,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     setDragState({
       activeKey,
       activeSection,
+      keepTop,
       targetSection: activeSection,
       targetGroup: outlines.get(activeKey)?.group.id ?? null,
       contextDrag: false,
@@ -4121,13 +4074,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       return [];
     }
     const items: SidebarListItem[] = [];
-    // custom: the ordinary list keeps Captains and Pinned above requests (tkstang/captains-section)
-    const pins: SidebarListItem[] = [
-      { kind: "marker", marker: "pinned-header" },
-      ...rowsOf(pinnedThreads, "pinned"),
-    ];
+    // custom: only ordinary pins take section drops (tkstang/superpinned-section)
     if (captainThreads.length > 0) items.push({ kind: "marker", marker: "captains" });
-    if (pinnedFirst) items.push(...pins);
+    if (superpins.rows.length) items.push({ kind: "marker", marker: "superpinned-header" });
     if (needsInputThreads.length > 0) {
       items.push({ kind: "marker", marker: "needs-input-header" });
       items.push(
@@ -4145,7 +4094,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       items.push({ kind: "marker", marker: "space-visitor" });
       items.push({ kind: "thread", key: spaceVisitorKey, section: "needsInput" });
     }
-    if (!pinnedFirst) items.push(...pins);
+    items.push({ kind: "marker", marker: "pinned-header" }, ...rowsOf(pinnedThreads, "pinned"));
     items.push({ kind: "marker", marker: "pinned-divider" });
     const activeRows = rowsOf(activeThreads, "active");
     items.push({ kind: "marker", marker: "active-placeholder" });
@@ -4225,12 +4174,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const listMotionLayoutKey = [
     sidebarListItemsKey,
     captainThreads.map(threadShellKey).join("\n"),
-    superpins.rows
-      .map((thread) => {
-        const key = threadShellKey(thread);
-        return superpins.solo.has(key) ? [key, ...(shownNested.get(key) ?? [])].join(">") : key;
-      })
-      .join("\n"),
+    superpins.rows.map(threadShellKey).join("\n"),
     projectFolders
       ?.map(
         (folder) =>
@@ -4324,7 +4268,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     AuthOrchestrationOperateScope,
   );
   const reorderInput = {
-    threads: listedThreads,
+    threads,
     pinnedThreads: pinnedRows,
     activeThreads: activeRows,
     pinnedPlaces,
@@ -4557,6 +4501,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       )
     )
       return;
+    if (plan.kind === "pin" && isSuperpinned(activeKey) && refuseFollowedEdit()) return;
     // custom: the held order names nested rows again, or the drop would read as already changed.
     // Those of a row that leaves its section or group stay behind (tkstang/thread-nesting).
     // A group never does.
@@ -4674,7 +4619,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           return;
         }
         case "move-active":
-          if (plan.unpin && !(await run(unpinThread(threadRef), gt`Failed to unpin thread`)))
+          if (
+            plan.unpin &&
+            !(await run(
+              unpinThread(threadRef, { ownUndo: group !== undefined }),
+              gt`Failed to unpin thread`,
+            ))
+          )
             return;
           if (
             plan.unsettle &&
@@ -4687,7 +4638,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         case "pin":
           if (
             !(await run(
-              pinThread(threadRef, plan.orderKey === undefined ? {} : { orderKey: plan.orderKey }),
+              // custom: a pin Undo alone would leave the row in its new group (tkstang/superpinned-section)
+              pinThread(threadRef, {
+                ...(plan.orderKey === undefined ? {} : { orderKey: plan.orderKey }),
+                ownUndo: group !== undefined,
+              }),
               gt`Failed to pin thread`,
             ))
           )
@@ -5053,7 +5008,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ...new Set([
           ...needsInputThreads.filter((t) => !needsInputElsewhereKeys.has(threadShellKey(t))),
           ...captainThreads.filter((t) => nestsHere(threadShellKey(t))),
-          ...nesting.withCarried(superpins.hosts),
           ...nesting.withCarried(pinnedThreads),
           ...activeThreads,
           ...workingThreads.filter((t) => !workingElsewhereKeys.has(threadShellKey(t))),
@@ -5108,6 +5062,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           actionableCount: regeneratableTitleThreads.length,
         },
         messages,
+      );
+      // custom: bulk Pin converts superpins, unlike Pin group (tkstang/superpinned-section)
+      const toPin = selectedThreads.filter(
+        (thread) =>
+          serverConfigs.has(thread.environmentId) &&
+          (thread.pinnedAt == null || isSuperpinned(threadShellKey(thread))),
       );
       const pinnedSelectedThreads = selectedThreads.filter(
         (thread) =>
@@ -5191,6 +5151,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               bulkActions.sendItem,
             ],
             [
+              ...(toPin.length
+                ? [
+                    {
+                      id: "pin",
+                      label: gt({ context: "verb, pin the thread" })`Pin`,
+                      disabled: !canOperateThreads(toPin),
+                    },
+                  ]
+                : []),
               ...(unpinMenuItem
                 ? [{ ...unpinMenuItem, disabled: !canOperateThreads(pinnedSelectedThreads) }]
                 : []),
@@ -5284,18 +5253,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         return;
       }
       const actionTargets =
-        clicked.value === "unpin"
-          ? pinnedSelectedThreads
-          : clicked.value === "regenerate-title"
-            ? regeneratableTitleThreads
-            : clicked.value === "settle"
-              ? settlingThreads.flatMap((thread) => {
-                  const current = threadByKeyRef.current.get(
-                    scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
-                  );
-                  return current && current.settledOverride !== "settled" ? [current] : [];
-                })
-              : selectedThreads;
+        clicked.value === "pin"
+          ? toPin
+          : clicked.value === "unpin"
+            ? pinnedSelectedThreads
+            : clicked.value === "regenerate-title"
+              ? regeneratableTitleThreads
+              : clicked.value === "settle"
+                ? settlingThreads.flatMap((thread) => {
+                    const current = threadByKeyRef.current.get(
+                      scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
+                    );
+                    return current && current.settledOverride !== "settled" ? [current] : [];
+                  })
+                : selectedThreads;
       if (clicked.value === "settle" && actionTargets.length === 0) return;
       if (
         clicked.value !== "mark-unread" &&
@@ -5329,6 +5300,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         if (preset) {
           await snoozeThreads(selectedThreads, preset);
         }
+        return;
+      }
+      if (
+        (clicked.value === "pin" || clicked.value === "unpin") &&
+        actionTargets.some((thread) => isSuperpinned(threadShellKey(thread))) &&
+        refuseFollowedEdit()
+      )
+        return;
+      if (clicked.value === "pin") {
+        for (const thread of toPin.toReversed())
+          attemptPin(scopeThreadRef(thread.environmentId, thread.id));
+        clearSelection();
         return;
       }
       if (clicked.value === "unpin") {
@@ -5676,7 +5659,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             attemptUnsnooze(threadRef);
             return;
           case "superpin":
-            superpinThread(threadKey);
+            void runThreadStep(superpinThread(threadRef), gt`Failed to unpin thread`);
             return;
           case "pin":
             attemptPin(threadRef);
@@ -6155,9 +6138,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 }
                 needsInputCount={everySpace.needsInputThreads.length}
                 onShowNeeds={
-                  pinnedFirst &&
-                  (needsInputThreads.length ||
-                    [...tiles.values()].some((tile) => tile.tileWaiting > 0))
+                  needsInputThreads.length ||
+                  [...tiles.values()].some((tile) => tile.tileWaiting > 0)
                     ? () => {
                         if (needsInputThreads.length && !needsInputExpanded) toggleNeedsInput();
                         ownerWindow.requestAnimationFrame(() => {
@@ -6344,7 +6326,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               autoScroll={
                 isContextDrag && !scrollsUnsorted
                   ? false
-                  : captainThreads.length
+                  : dragState?.keepTop
                     ? GRID_AUTO_SCROLL
                     : SIDEBAR_AUTO_SCROLL
               }
@@ -6428,7 +6410,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         superpin || showInbox || inAwaySection
                           ? undefined
                           : outlines.get(threadKey);
-                      const solo = superpins.solo.has(threadKey);
                       const actionSection = superpin ? sectionByThreadKey.get(threadKey) : section;
                       const renaming =
                         renamingThreadKey === threadKey && shownRenamingRow === rowId;
@@ -6459,8 +6440,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             renamingThreadKey === threadKey ||
                             (superpin
                               ? !!sidebarHost || superpins.rows.length < 2
-                              : !draggableThreadKeys.has(threadKey) ||
-                                nestedIn?.parentRow.startsWith(":superpin:") === true) ||
+                              : !draggableThreadKeys.has(threadKey)) ||
                             optimisticDrop !== null
                           }
                           thread={thread}
@@ -6473,7 +6453,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                   threadKey))
                           }
                           nest={
-                            showInbox || inAwaySection || (superpin && !solo)
+                            showInbox || inAwaySection || superpin
                               ? undefined
                               : nesting.nests.get(threadKey)
                           }
@@ -6895,6 +6875,37 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             />,
                           );
                           break;
+                        case "superpinned-header":
+                          items.push(
+                            <SidebarDragBoundary
+                              key={item.marker}
+                              marker={item.marker}
+                              label="Superpinned"
+                              visible={false}
+                              count={superpins.rows.length}
+                              isDropTarget={false}
+                            />,
+                            <SuperpinRows
+                              key="superpins"
+                              keys={superpins.rows.map(threadShellKey)}
+                              onMove={(key, over) => {
+                                listMotionRef.current?.suspend();
+                                moveSuperpin(key, over);
+                              }}
+                            >
+                              {superpins.rows.map((thread) =>
+                                renderThreadRow(
+                                  thread,
+                                  "pinned",
+                                  undefined,
+                                  undefined,
+                                  undefined,
+                                  true,
+                                ),
+                              )}
+                            </SuperpinRows>,
+                          );
+                          break;
                         case "pinned-header":
                           items.push(
                             <SidebarDragBoundary
@@ -6906,36 +6917,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               count={labelsAtRest.pinned ? pinnedCount : undefined}
                               isDropTarget={dragTargetSection === "pinned"}
                               closesNeedsInput={
-                                !pinnedFirst &&
-                                needsInputThreads.length > 0 &&
-                                spaceVisitorKey === null
+                                needsInputThreads.length > 0 && spaceVisitorKey === null
                               }
                             />,
                           );
-                          if (superpins.rows.length) {
-                            items.push(
-                              <SuperpinRows
-                                key="superpins"
-                                keys={superpins.rows.map(threadShellKey)}
-                                onMove={(key, over) => {
-                                  listMotionRef.current?.suspend();
-                                  moveSuperpin(key, over);
-                                }}
-                              >
-                                {superpins.rows.map((thread) => {
-                                  const key = threadShellKey(thread);
-                                  return renderThreadRow(
-                                    thread,
-                                    "pinned",
-                                    undefined,
-                                    superpins.solo.has(key) ? shownNested.get(key) : undefined,
-                                    undefined,
-                                    true,
-                                  );
-                                })}
-                              </SuperpinRows>,
-                            );
-                          }
                           break;
                         case "space-visitor":
                           items.push(
@@ -6954,11 +6939,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               visible={from !== null}
                               count={labelsAtRest.active ? activeThreads.length : undefined}
                               isDropTarget={dragTargetSection === "active"}
-                              closesNeedsInput={
-                                pinnedFirst &&
-                                needsInputThreads.length > 0 &&
-                                spaceVisitorKey === null
-                              }
                             />,
                           );
                           break;

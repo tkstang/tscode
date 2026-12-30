@@ -52,10 +52,11 @@ A thread that an agent started from another thread lists under that thread.
   Moving on makes it a plain drag again, and a drag that doesn't stop still reorders. It joins the
   other thread's group, or leaves its own if that one has none. This works for any thread, whoever
   started it, and wins over the recorded link while that other thread is there. Over a nested row it
-  means that row's parent. While the pointer scrolls the list from its edge, no hold begins.
+  means that row's parent. Rows in Needs you take no drops. Use the thread’s usual row or the menu.
+  While the pointer scrolls the list from its edge, no hold begins.
 - **Organize → Nest under…** in a thread's menu, also for several selected ones, lists the threads that can hold it, with search by
   name or group, so nesting doesn't depend on dragging (dec_3kfppeprh5ss in `tscode`, 2026-12-28). It can go to other groups as a hold can.
-  A pinned one has **Unpin and nest under…** in its place. One Undo takes all of them back, with their groups and pins.
+  A pinned one has **Unpin and nest under…** in its place. Undo restores their groups and pins, keeping any newer superpin.
 - **A hold that can't nest says why** (dec_3kfppeprh5ss). It did nothing, and Thomas couldn't tell that a pin was the reason. They asked
   for the pin on the thread in red, and for the same in other cases. The drag's label gives the reason. The row that is in
   the way gets a red ring, and a pin turns red on the dragged thread's own row.
@@ -84,7 +85,7 @@ A thread that an agent started from another thread lists under that thread.
 - A group's count counts every row under its heading, also a parent that waits or works and keeps
   its row there. **Send message**, **Settle finished threads**, **Open as split** and **Mark all
   as read** in a group's menu reach them too. **Pin group** acts on
-  the rows under its heading only, **Settle group** and **Snooze group** on those that don't wait or work.
+  the rows under its heading except superpins, **Settle group** and **Snooze group** on those that don't wait or work.
 - Settling a thread leaves the ones it started.
 - Dragging a thread takes the rows shown under it along but orders only that thread. One that waits
   or works can't be put in another place, from either row. A nested row
@@ -141,8 +142,8 @@ don't nest by dragging.
   comes last, so it is the reason only where taking it away is enough.
 - A refusal that leaves the drag alone must also leave the sorting alone: `moveThreadContextDrag` claims the move, and hides it
   from dnd-kit, only for a pin.
-- A superpin counts as a pin where the thread would list on its own for it: outside a group, or under a thread in no group. Undo puts it
-  back at its place among the superpins.
+- A superpin's usual row nests like any other unpinned row. Only that row can hold children.
+  Its fixed row stays visible in [Superpinned](superpin.md) when the nest folds.
 - Unpinning for a nest shows no Undo of its own (`ownUndo`), or ⌘Z would bring back the pin alone.
 - Sorting shows section labels that the list loses during a hold. The scroll position is set back by
   their height, not to where the drag began, which would jump a list that has scrolled since.
@@ -180,13 +181,12 @@ Checks after a T3 update:
 ## Known gaps
 
 - Settings doesn’t flag unsent nests. They retry on the next poll or focus. A follower that starts offline shows its own nests until the service answers.
-- A superpin's own card only moves among the superpins, in a drag of its own, so holding it over a thread says nothing. Its menu has
-  **Unpin and nest under…**.
+- A superpin's own card only moves among the superpins, in a drag of its own, so holding it over a thread says nothing. Use its usual row or **Nest under…**.
 
 ## Ports
 
 The iPhone shares the launch-link reads for [Metas](metas-view.md#ports) and keeps its own cache.
-It doesn’t nest the Chats list. Its Superpins and Metas pages read the shared choices.
+The new pin rules follow later on iPhone. It doesn’t nest the Chats list. Its Superpins and Metas pages read the shared choices.
 
 ## Key files
 

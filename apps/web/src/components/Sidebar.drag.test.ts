@@ -354,14 +354,14 @@ describe("sidebar drag projection", () => {
     thread("s1", "settled"),
   ];
 
-  // custom: a block above pins and a fixed shelf below (tkstang/captains-section)
-  it("moves requests with the end of Pinned while the captain tiles stay put", () => {
+  // custom: the blocks above pins take no section drops (tkstang/superpinned-section)
+  it("keeps captain tiles, superpins and requests still when the last pin moves", () => {
     const items = [
       marker("captains"),
-      ...pinned.slice(0, 3),
+      marker("superpinned-header"),
       marker("needs-input-header"),
       thread("needs", "needsInput"),
-      ...pinned.slice(3),
+      ...pinned,
     ];
     const result = preview(
       { items, settledOrder: [], settledExpanded: true },
@@ -369,8 +369,9 @@ describe("sidebar drag projection", () => {
       sidebarMarkerId("pinned-divider"),
     );
     expect(result.get(sidebarMarkerId("captains"))).toEqual(stationary);
-    expect(result.get(sidebarMarkerId("needs-input-header"))?.y).toBe(-83);
-    expect(result.get("needs")?.y).toBe(-83);
+    expect(result.get(sidebarMarkerId("superpinned-header"))).toEqual(stationary);
+    expect(result.get(sidebarMarkerId("needs-input-header"))).toEqual(stationary);
+    expect(result.get("needs")).toEqual(stationary);
     expect(result.get("a1")).toEqual(stationary);
   });
 
@@ -499,16 +500,17 @@ describe("sidebar drag projection", () => {
   );
 
   it("leaves room for superpins when dragging the last regular pin near the Active boundary", () => {
+    const items = [marker("superpinned-header"), ...pinned];
     const strategy = createSidebarSortingStrategy({
-      items: pinned,
+      items,
       settledOrder: [],
       settledExpanded: true,
     });
-    const args = layout(pinned, "p2", "p2");
+    const args = layout(items, "p2", "p2");
     const rects = args.rects.map((rect, i) =>
       i === 0 ? rect : { ...rect, top: rect.top + 83, bottom: rect.bottom + 83 },
     );
-    for (const index of [1, 3, 4]) {
+    for (const index of [1, 3, 4, 5]) {
       expect(strategy({ ...args, rects, activeNodeRect: rects[args.activeIndex]!, index })).toEqual(
         stationary,
       );

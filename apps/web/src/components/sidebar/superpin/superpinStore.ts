@@ -6,7 +6,6 @@ import {
 } from "@tscode/shared/mobile-spaces/superpins";
 import * as Equal from "effect/Equal";
 import { create } from "zustand";
-import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
 
 import { toastManager } from "../../ui/toast";
 import { refuseFollowedEdit } from "../spaces/spaceFollow";
@@ -70,9 +69,13 @@ function save(keys: readonly string[]) {
   }
 }
 
-export function superpinThread(key: string) {
-  if (isSuperpinned(key)) return;
-  if (save(placeSuperpin(useSuperpins.getState().keys, key))) ThreadUndo.invalidate("pin", key);
+export function superpinThread(key: string, before?: readonly string[]) {
+  return isSuperpinned(key) || save(placeSuperpin(useSuperpins.getState().keys, key, before));
+}
+
+export function removeSuperpin(key: string) {
+  const keys = useSuperpins.getState().keys;
+  return !keys.includes(key) || save(keys.filter((k) => k !== key));
 }
 
 export function moveSuperpin(key: string, over: string) {
@@ -83,28 +86,6 @@ export function moveSuperpin(key: string, over: string) {
   keys.splice(from, 1);
   keys.splice(to, 0, key);
   save(keys);
-}
-
-/** Puts a superpin back where it is now, once it was taken away with its pin (tkstang/thread-nesting). */
-export function superpinRestorer(key: string) {
-  const { keys } = useSuperpins.getState();
-  const at = keys.indexOf(key);
-  return () => {
-    if (at < 0 || isSuperpinned(key)) return;
-    const next = keys.slice(at + 1).find(isSuperpinned);
-    superpinThread(key);
-    if (next !== undefined) moveSuperpin(key, next);
-  };
-}
-
-/** Undo just this removal, even if other unpins in the same batch finish in a different order. */
-export function removeSuperpin(key: string) {
-  const before = useSuperpins.getState().keys;
-  if (!before.includes(key) || !save(before.filter((k) => k !== key))) return null;
-  return () => {
-    const keys = useSuperpins.getState().keys;
-    return keys.includes(key) || save(placeSuperpin(keys, key, before));
-  };
 }
 
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {

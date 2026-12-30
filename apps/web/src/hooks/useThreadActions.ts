@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 import {
   gitCommandErrorDetail,
   markedTextEnglish,
@@ -47,7 +48,6 @@ import {
   refreshArchivedThreadsForEnvironment,
 } from "../lib/archivedThreadsState";
 import { releaseComposerDraftUploads } from "../lib/composerDraftUploads";
-import { announce } from "../lib/announce";
 import { readNewThreadProjectRef } from "../lib/newThreadProject";
 import { readLocalApi } from "../localApi";
 import {
@@ -81,7 +81,12 @@ import {
 import { splitTakesRouteOnRemoval } from "../splitPanes/splitPanesStore";
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
 import { confirmSettleWithQuestions } from "~/needsYou/confirmSettle";
-import { isSuperpinned, removeSuperpin } from "~/components/sidebar/superpin/superpinStore";
+import {
+  isSuperpinned,
+  removeSuperpin,
+  superpinThread as saveSuperpin,
+  useSuperpins,
+} from "~/components/sidebar/superpin/superpinStore";
 import { refuseFollowedEdit } from "~/components/sidebar/spaces/spaceFollow";
 import { showThreadUndoNotice } from "./showThreadUndoNotice";
 import { useAtomCommand } from "../state/use-atom-command";
@@ -1014,7 +1019,6 @@ export function useThreadActions() {
     }
     const orderKey =
       opts.orderKey === undefined ? topOfPinnedRunOrderKey() : (opts.orderKey ?? undefined);
-    ThreadUndo.invalidate("pin", scopedThreadKey(target));
     // Pinning clears snooze, so older Settled or Snoozed undos would fight this pin.
     ThreadUndo.invalidate("settle", scopedThreadKey(target));
     ThreadUndo.invalidate("snooze", scopedThreadKey(target));
@@ -1027,16 +1031,17 @@ export function useThreadActions() {
     });
   };
 
-  const pinThread = async (target: ScopedThreadRef, opts: { orderKey?: string } = {}) => {
-    const result = await sendPin(target, opts);
-    if (result._tag === "Success") announce(m(msg("Pinned 1 thread")));
-    return result;
-  };
+  const sendUnpin = (target: ScopedThreadRef) =>
+    unpinThreadMutation({
+      environmentId: target.environmentId,
+      input: { threadId: target.threadId },
+    });
 
-  const unpinThread = async (
+  // custom: save the destination pin before giving up the old one (tkstang/superpinned-section)
+  const changePin = async (
     target: ScopedThreadRef,
-    // custom: part of a change that has one Undo for all of it (tkstang/thread-nesting)
-    custom: { ownUndo?: boolean } = {},
+    kind: "Pinned" | "Superpinned" | "Unpinned",
+    opts: { orderKey?: string | null; ownUndo?: boolean } = {},
   ) => {
     if (!readEnvironmentServerConfigLoaded(target.environmentId)) {
       return AsyncResult.failure(
@@ -1050,41 +1055,90 @@ export function useThreadActions() {
     }
     const thread = readThreadShell(target);
     const key = scopedThreadKey(target);
-    const superpinned = isSuperpinned(key);
-    if (superpinned && refuseFollowedEdit()) return AsyncResult.failure(Cause.interrupt());
-    const localOnly = superpinned && thread?.pinnedAt == null;
-    const undoPlan = ThreadUndo.planThreadUndo("unpin", thread);
-    const action = ThreadUndo.begin("pin", scopedThreadKey(target));
-    const result = localOnly
-      ? AsyncResult.success(undefined)
-      : await unpinThreadMutation({
-          environmentId: target.environmentId,
-          input: { threadId: target.threadId },
-        });
-    if (result._tag === "Success" && action.isCurrent()) {
-      const restore = superpinned ? removeSuperpin(key) : null;
-      if (localOnly && !restore) {
-        action.finish();
-        return AsyncResult.failure(Cause.interrupt());
+    const before = useSuperpins.getState().keys;
+    const wasSuper = before.includes(key);
+    const wasPinned = thread?.pinnedAt != null;
+    const interrupted = () => AsyncResult.failure(Cause.interrupt());
+    const done = () => AsyncResult.success(undefined);
+    if (kind === "Superpinned" && wasSuper) return done();
+    if ((wasSuper || kind === "Superpinned") && refuseFollowedEdit()) return interrupted();
+    const action = ThreadUndo.begin("pin", key);
+    const makeSuper = async (clearPin: boolean) => {
+      if (!saveSuperpin(key, wasSuper ? before : undefined)) return interrupted();
+      if (!clearPin) return done();
+      const result = await sendUnpin(target);
+      if (result._tag === "Failure" && action.isCurrent()) removeSuperpin(key);
+      return result;
+    };
+    const pin = async () => {
+      if (!wasPinned) return sendPin(target, opts);
+      if (thread.snoozedUntil != null || thread.settledOverride === "settled") {
+        const promoted = await sendPin(target, opts);
+        if (promoted._tag !== "Success" || !action.isCurrent()) return promoted;
       }
-      if (custom.ownUndo) {
-        action.finish();
-        return result;
-      }
-      showThreadUndoNotice({
-        action: "Unpinned",
-        claim: action,
-        undo: async () => {
-          if (restore && !restore()) return AsyncResult.failure(Cause.interrupt());
-          return localOnly ? AsyncResult.success(undefined) : runUndoPlan(target, undoPlan);
-        },
-        failureTitle: msg("Failed to undo unpin"),
+      // Pin on an already pinned thread ignores orderKey. A drop must still place it.
+      if (opts.orderKey == null) return done();
+      return reorderPinnedThreadMutation({
+        environmentId: target.environmentId,
+        input: { threadId: target.threadId, orderKey: opts.orderKey },
       });
-    } else {
+    };
+    const result =
+      kind === "Superpinned"
+        ? await makeSuper(wasPinned)
+        : kind === "Pinned"
+          ? await pin()
+          : wasSuper && !wasPinned
+            ? done()
+            : await sendUnpin(target);
+    if (result._tag !== "Success" || !action.isCurrent()) {
       action.finish();
+      return result;
     }
+    if (wasSuper && !removeSuperpin(key)) {
+      action.finish();
+      return interrupted();
+    }
+    if (opts.ownUndo || (kind === "Pinned" && wasPinned && !wasSuper)) {
+      action.finish();
+      return result;
+    }
+    const restorePin = ThreadUndo.planThreadUndo("unpin", thread);
+    showThreadUndoNotice({
+      action: kind,
+      claim: action,
+      ...(wasSuper || kind === "Superpinned" ? { refuseUndo: refuseFollowedEdit } : {}),
+      undo: async () => {
+        if (kind === "Pinned") {
+          const undone = wasSuper ? await makeSuper(true) : await sendUnpin(target);
+          if (undone._tag !== "Success") return undone;
+          if (thread?.settledOverride === "settled") {
+            return settleThreadMutation({
+              environmentId: target.environmentId,
+              input: { threadId: target.threadId, expectedLatestRunId: thread.latestRun?.runId },
+            });
+          }
+          if (thread?.snoozedUntil != null)
+            return runUndoPlan(target, ThreadUndo.planThreadUndo("snooze", thread));
+          return undone;
+        }
+        if (wasSuper) return makeSuper(false);
+        const restored = wasPinned ? await runUndoPlan(target, restorePin) : done();
+        if (kind === "Superpinned" && restored._tag === "Success" && !removeSuperpin(key))
+          return interrupted();
+        return restored;
+      },
+      failureTitle: kind === "Unpinned" ? msg("Failed to undo unpin") : "Failed to undo pin",
+    });
     return result;
   };
+  const pinThread = (
+    target: ScopedThreadRef,
+    opts?: { orderKey?: string | null; ownUndo?: boolean },
+  ) => changePin(target, "Pinned", opts);
+  const superpinThread = (target: ScopedThreadRef) => changePin(target, "Superpinned");
+  const unpinThread = (target: ScopedThreadRef, opts?: { ownUndo?: boolean }) =>
+    changePin(target, "Unpinned", opts);
 
   const settleThread = async (
     target: ScopedThreadRef,
@@ -1222,6 +1276,11 @@ export function useThreadActions() {
         ),
       );
     }
+    // custom: another client's hidden pin blocks Active reorders on the server (tkstang/superpinned-section)
+    if (isSuperpinned(scopedThreadKey(target)) && readThreadShell(target)?.pinnedAt != null) {
+      const cleared = await sendUnpin(target);
+      if (cleared._tag !== "Success") return cleared;
+    }
     return reorderActiveThreadMutation({
       environmentId: target.environmentId,
       input: { threadId: target.threadId, orderKey },
@@ -1313,6 +1372,7 @@ export function useThreadActions() {
           case "unsnooze":
             return unsnoozeThread(target);
           case "pin":
+            ThreadUndo.invalidate("pin", scopedThreadKey(target));
             return sendPin(target, step.orderKey === undefined ? {} : { orderKey: step.orderKey });
           case "reorderActive":
             return reorderActiveThread(target, step.orderKey);
@@ -1373,6 +1433,7 @@ export function useThreadActions() {
     snoozeThread,
     unsnoozeThread,
     pinThread,
+    superpinThread,
     unpinThread,
     confirmAndUnpinThread,
     requestThreadGroupUnpinConfirmation,

@@ -7,7 +7,7 @@ description: "Make the sidebar's thread list calmer, sort and nest it, hide thre
 
 Change how rows in the sidebar look, their order, which threads sit under others, and what stays hidden.
 
-[Captains](captains.md#open-a-captain-from-the-thread-list) have tiles at the top. **Pinned** comes next, then **[Needs you](needs-you.md)**. Click the count in the line above the list, such as **3 need you**, to open that section and jump to it. The line counts waiting threads across Spaces, including captains. The heading counts the threads in the section.
+[Captains](captains.md#open-a-captain-from-the-thread-list) have tiles at the top. Next come **Superpinned**, **[Needs you](needs-you.md)** and **Pinned**. Empty sections disappear. Click the count in the line above the list, such as **3 need you**, to open that section and jump to it. The line counts waiting threads across Spaces, including captains. The heading counts the threads in the section.
 
 ## Give a thread its own icon
 
@@ -33,13 +33,15 @@ A green check means finished and unread; click it to mark the thread read. An em
 
 ## Pin threads
 
-Right-click a thread and choose **Pin**. It moves to **Pinned** below the captain tiles. A captain keeps its tile when you pin it. The other threads of its group stay under **Active**. Pin several from one group and they sit together under the group's name. **Pin group**, in a group's menu, pins the threads listed under it. One that joins later starts under **Active**.
+Right-click a thread and choose **Pin**. It moves to **Pinned** below **Needs you**. A captain keeps its tile when you pin it. The other threads of its group stay under **Active**. Pin several from one group and they sit together under the group's name. **Pin group**, in a group's menu, pins the threads listed under it. Both **Pin group** and **Unpin group** leave superpins alone. One that joins later starts under **Active**.
 
 Drag pinned threads into the order you like. They stay in their group, unless you drop them on another one. Drag one down to **Active** to unpin it.
 
-Right-click a thread and choose **Superpin** to keep it at the top of Pinned even while it appears in its group or Working. Drag superpins into order. **Unpin** clears both kinds of pin.
+Choose **Superpin** to keep a row in **Superpinned** above **Needs you**. A pin with a red cape marks it. You can still find the thread in its group, among open threads or in the section where it’s working or waiting. Threads nested under it stay with that usual row.
 
-Click the filled pin at the bottom of the sidebar to see **Superpins** in this Space. You’ll also see the threads nested under them, whether an agent started them there or you put them there. A thread that you moved to another group or pinned by itself isn’t one of them. Settled ones stay out. A dot means someone needs you in any Space.
+Drag superpins into order. **Pin** changes a superpin to a regular pin. You can also drag its usual row into **Pinned**. **Superpin** changes a regular pin to a superpin. **Unpin** removes either kind. For a single thread, **Undo** restores the previous pin and its place. A drop that also changes groups has no pin Undo.
+
+Click the pin with a cape at the bottom of the sidebar to see **Superpins** in this Space, each in its usual place without the extra row. You’ll also see the threads nested under them, whether an agent started them there or you put them there. A thread that you moved to another group or pinned by itself isn’t one of them. Settled ones stay out. A dot means someone needs you in any Space.
 
 Search still finds every thread. Click the pin again or press **Escape** to go back.
 
@@ -53,7 +55,7 @@ The **Sort and fold** button, beside **Filters**, has:
 - **Show groups**: turn it off for one plain list, with no group headings. The threads stay in their groups, and the headings come back when you turn it on.
 - **Collapse all groups** and **Expand all groups**.
 
-Your own order is the default for threads and groups, and they apply to the main list only. Captains, Pinned, Needs you, Working, Snoozed and Settled keep an order of their own.
+Your own order is the default for threads and groups, and they apply to the main list only. Captains, Superpinned, Needs you, Pinned, Working, Snoozed and Settled keep an order of their own.
 
 ## Nest threads
 
@@ -120,7 +122,7 @@ In **Settings → TS Code → Sidebar**, under **Sidebar environment names**, ty
 ## Good to know
 
 - Dragging to reorder is off unless both sorts are set to Your own order and groups show. Dragging to nest still works.
-- A pinned thread only nests once you take its pin off. Nests are one level deep.
+- A regular pin prevents nesting. A superpin can still nest. Nests are one level deep.
 - Folding a nest never hides a thread that waits or works. It lists in **Needs you** or **Working**.
 - A captain with a tile can’t nest or take nested rows. You can still detach an existing nest. Drop a thread on the tile to add it to the crew. The [first mate](captains.md#give-a-captain-a-crew) and its branch stay off the list unless open. Other nested threads follow their own status and group.
 - A thread that waits or works shows twice while finished ones are nested under it: in **Needs you** or **Working**, and in its usual place with those under it.

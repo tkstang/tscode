@@ -17,7 +17,7 @@ A title starting with `[Capt]` or `[Captain]` also makes a captain, even without
 
 ## Open a captain from the thread list
 
-Your [Space](spaces.md) shows its captains above **Pinned**. The one looking after threads without a captain comes first, then the others by name. They stay there while they work or wait. Snooze or settle one and it moves to that shelf. A superpin keeps a row in **Pinned** too.
+Your [Space](spaces.md) shows its captains above **Superpinned**, **Needs you** and **Pinned**. The one looking after threads without a captain comes first, then the others by name. They stay there while they work or wait. Snooze or settle one and it moves to that shelf. A superpinned captain also keeps a row in **Superpinned**.
 
 - A number counts the threads that need you, including the captain and its crew. Amber means only approvals are waiting. Indigo means someone needs another kind of answer.
 - A green dot means an unread reply from the captain itself. The number takes its place when someone needs you.

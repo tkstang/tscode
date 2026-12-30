@@ -168,7 +168,9 @@ it("moves a waiting thread on promotion and demotion, and opens folded Needs you
   const waiting = page.getByTestId("sidebar-needs-input-shelf-toggle");
   const section = page.getByTestId("sidebar-captains-section");
   const organize = async (action: string) => {
-    await userEvent.click(rowOf("capt"), { button: "right" });
+    // A newly arrived request can move this row under the pointer (tkstang/superpinned-section).
+    rowOf("capt").focus();
+    await userEvent.keyboard("{Shift>}{F10}{/Shift}");
     await page.getByRole("menuitem", { name: "Organize" }).click();
     await page.getByRole("menuitem", { name: action }).click();
   };
@@ -178,9 +180,9 @@ it("moves a waiting thread on promotion and demotion, and opens folded Needs you
   await expect.element(section.getByText("Harbor")).toBeVisible();
   rowOf("capt").focus();
   await userEvent.keyboard("{ArrowDown}");
-  expect(document.activeElement).toBe(rowOf("pin"));
-  await userEvent.keyboard("{ArrowDown}");
   await expect.element(waiting).toHaveFocus();
+  await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+  expect(document.activeElement).toBe(rowOf("pin"));
   await waiting.click();
   await expect.element(waiting).toHaveAttribute("aria-expanded", "false");
   const status = page.getByRole("button", { name: "2 need you", exact: true });

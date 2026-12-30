@@ -105,7 +105,11 @@ export function useCommandPaletteThreadActions(input: {
         groups: [{ value: shared.value, label: item.label, items: children }],
       };
     }
-    const shortcutCommand = THREAD_ACTION_SHORTCUTS[item.id];
+    // custom: the shortcut removes a superpin (tkstang/superpinned-section)
+    const shortcutCommand =
+      item.id === "pin" && menu.items.some((entry) => entry.id === "unpin")
+        ? undefined
+        : THREAD_ACTION_SHORTCUTS[item.id];
     return {
       ...shared,
       kind: "action",

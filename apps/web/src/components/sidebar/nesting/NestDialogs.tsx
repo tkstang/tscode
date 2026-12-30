@@ -29,6 +29,8 @@ import {
 import { Input } from "../../ui/input";
 import { PickerRowContent } from "../../ui/picker-row-content";
 import { countOf } from "../bulk/bulkSend.logic";
+import { SuperpinIcon } from "../superpin/SuperpinsView";
+import { useSuperpins } from "../superpin/superpinStore";
 import { createSubgroup } from "./groupMenuActions";
 
 type Thread = EnvironmentThreadShell;
@@ -40,8 +42,6 @@ interface NestRequest {
   readonly threads: readonly Thread[];
   /** How many of them are pinned, and lose their pin. */
   readonly pinned: number;
-  /** One of them is a superpin in a group, which stays one only under a thread in a group. */
-  readonly superpinned: boolean;
   /** The threads that can hold all of them, in list order. */
   readonly holders: readonly Thread[];
   readonly onNest: (parentKey: string) => void;
@@ -105,9 +105,6 @@ function NestUnderDialog({ request, close }: { request: NestRequest; close: () =
             ) : (
               `Pick the thread that ${what} lists under, in that one's group.`
             )}
-            {request.superpinned
-              ? ` Under a thread in no group, ${threads.length === 1 ? "it is" : "a superpinned one is"} no longer superpinned.`
-              : null}
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
@@ -157,6 +154,7 @@ function NestUnderDialog({ request, close }: { request: NestRequest; close: () =
 }
 
 function SubgroupDialog({ request, close }: { request: SubgroupRequest; close: () => void }) {
+  const superpins = useSuperpins((state) => state.keys);
   const { group, members } = request;
   const [name, setName] = useState("");
   const [picked, setPicked] = useState<ReadonlySet<string>>(
@@ -240,7 +238,12 @@ function SubgroupDialog({ request, close }: { request: SubgroupRequest; close: (
                     <span className="min-w-0 flex-1 truncate" dir={textDirection(thread.title)}>
                       {titleOf(thread)}
                     </span>
-                    {thread.pinnedAt == null ? null : (
+                    {superpins.includes(key) ? (
+                      <SuperpinIcon
+                        aria-label="Superpinned"
+                        className="size-3 shrink-0 text-muted-foreground"
+                      />
+                    ) : thread.pinnedAt == null ? null : (
                       <PinIcon aria-label="Pinned" className="size-3 shrink-0 opacity-65" />
                     )}
                   </label>

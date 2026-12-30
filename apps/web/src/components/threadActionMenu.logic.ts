@@ -274,6 +274,8 @@ function withShortcutDetails(
 ): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
   if (!shortcutLabel) return items;
   return items.map((item) => {
+    // custom: on a superpin the shortcut unpins, while Pin converts it (tkstang/superpinned-section)
+    if (item.id === "pin" && items.some((entry) => entry.id === "unpin")) return item;
     const command = THREAD_ACTION_SHORTCUTS[item.id];
     const label = command ? shortcutLabel(command) : null;
     return label ? { ...item, detail: label } : item;
@@ -398,12 +400,22 @@ export function buildSidebarThreadMenuItems<T extends string = never>(
   const status: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
     ...(state.supports.pinning
       ? [
-          state.isPinned || state.superpinned
-            ? {
-                id: "unpin" as const,
-                label: resolve(msg({ context: "verb, unpin the thread" })`Unpin`),
-              }
-            : { id: "pin" as const, label: resolve(msg({ context: "verb, pin the thread" })`Pin`) },
+          ...(state.isPinned || state.superpinned
+            ? [
+                {
+                  id: "unpin" as const,
+                  label: resolve(msg({ context: "verb, unpin the thread" })`Unpin`),
+                },
+              ]
+            : []),
+          ...(!state.isPinned || state.superpinned
+            ? [
+                {
+                  id: "pin" as const,
+                  label: resolve(msg({ context: "verb, pin the thread" })`Pin`),
+                },
+              ]
+            : []),
           // oxlint-disable-next-line t3code/no-untranslated-copy -- English-only fork
           ...(state.superpinned === false ? [{ id: "superpin" as const, label: "Superpin" }] : []),
         ]
@@ -616,9 +628,12 @@ export function buildThreadActionMenuItems(
       : []),
     ...(state.supports.pinning
       ? [
-          state.isPinned || state.superpinned
-            ? { id: "unpin" as const, label: resolve(msg("Unpin thread")), icon: "pin-off" }
-            : { id: "pin" as const, label: resolve(msg("Pin thread")), icon: "pin" },
+          ...(state.isPinned || state.superpinned
+            ? [{ id: "unpin" as const, label: resolve(msg("Unpin thread")), icon: "pin-off" }]
+            : []),
+          ...(!state.isPinned || state.superpinned
+            ? [{ id: "pin" as const, label: resolve(msg("Pin thread")), icon: "pin" }]
+            : []),
           ...(state.superpinned === false
             ? // oxlint-disable-next-line t3code/no-untranslated-copy -- English-only fork
               [{ id: "superpin" as const, label: "Superpin thread", icon: "pin" }]

@@ -28,10 +28,9 @@ export function useThreadNesting(input: {
   readonly enabled: boolean;
   /** Filtered rows that list only while they are open. Rows nested there would go with them. */
   readonly filteredKeys: ReadonlySet<string>;
-  /** Pinned, the main list and the superpins, with the `away` threads that belong there. */
+  /** Pinned and the main list, with the `away` threads that belong there. */
   readonly pinned: readonly Thread[];
   readonly active: readonly Thread[];
-  readonly superpins: { readonly hosts: readonly Thread[]; readonly solo: ReadonlySet<string> };
   /** The same Space's rows in Needs input and Working. */
   readonly away: readonly Thread[];
   /** Those of them whose section is open, by section. */
@@ -48,7 +47,7 @@ export function useThreadNesting(input: {
   const links = enabled ? knownLinks : NO_LINKS;
   const connected = new Set(input.connectedEnvironmentIds);
   const unread = enabled
-    ? [...new Set([...input.pinned, ...input.active, ...input.away, ...input.superpins.hosts])]
+    ? [...new Set([...input.pinned, ...input.active, ...input.away])]
         .filter((thread) => mayHaveLaunchLink(thread) && connected.has(thread.environmentId))
         .map(keyOf)
         .filter((key) => knownLinks[key] === undefined)
@@ -80,16 +79,14 @@ export function useThreadNesting(input: {
       (parent) => present.has(parent),
       (child) => (links as Readonly<Record<string, string | null>>)[child] ?? null,
     );
-  const awayKeys = new Set(input.away.map(keyOf));
   const nesting = nestThreads<Thread>({
-    sections: [input.pinned, input.active, input.superpins.hosts],
+    sections: [input.pinned, input.active],
     away: input.away,
     hosts: input.hosts,
     holdsNoRows: input.filteredKeys,
     familyOf: input.familyOf,
     keyOf,
-    startedBy: (key) =>
-      input.superpins.solo.has(key) && !awayKeys.has(key) ? null : startedBy(key),
+    startedBy,
   });
   return {
     ...nesting,
@@ -107,7 +104,6 @@ export function useShownThreads(input: {
   readonly threadKeys: readonly string[];
   /** Their rows in order. A thread can have a second one. */
   readonly rowIds: readonly string[];
-  readonly superpinned: ReadonlyMap<string, Thread>;
   readonly outlines: ReadonlyMap<string, { readonly collapsed: boolean }>;
   readonly openThreadKey: string | null;
 }) {
@@ -137,11 +133,11 @@ export function useShownThreads(input: {
     ),
   );
   return {
-    // A folded group can hide a thread's row, but never the one in Pinned, Needs you or Working.
+    // A folded group can hide a thread's row, but never the one in Superpinned, Needs you or Working.
     orderedThreadKeys: [
       ...new Set(
         input.rowIds
-          .filter((id) => isAwayRow(id) || shown.has(id) || input.superpinned.has(id))
+          .filter((id) => isAwayRow(id) || id.startsWith(":superpin:") || shown.has(id))
           .map(threadKeyOfRow),
       ),
     ],

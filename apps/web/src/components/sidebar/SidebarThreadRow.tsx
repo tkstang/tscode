@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { useSharedThreadPullRequestBadge } from "~/state/pullRequests";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
@@ -203,6 +204,7 @@ import {
   useKindTitle,
 } from "./metas/MetaKindMark";
 import { ThreadNestArrow } from "./nesting/ThreadNestArrow";
+import { SuperpinIcon } from "./superpin/SuperpinsView";
 import { awayRowId } from "./superpin/superpinRows.logic";
 import { useIsPinRefused } from "./nesting/nestRefusal";
 import type { ThreadNest } from "./nesting/threadNesting.logic";
@@ -1679,6 +1681,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     props.isPinned &&
     (pinRefused || !oneLine || props.superpinned || sortable?.isDragging) &&
     (pinRefused || !sortable?.isDragging || (props.dragOverPinned && props.dropVerb === null));
+  // custom: both copies keep their cape until the user hovers to unpin (tkstang/superpinned-section)
+  const PinMark = props.superpinned ? SuperpinIcon : PinIcon;
   const pinIndicator = showPin ? (
     pinRefused ? (
       <PinIcon
@@ -1695,7 +1699,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             type="button"
             aria-label={gt`Unpin thread`}
             onClick={handleUnpinClick}
-            className="group/unpin inline-flex cursor-pointer items-center rounded-sm text-muted-foreground/65 outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            className={cn(
+              "group/unpin inline-flex cursor-pointer items-center rounded-sm outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+              props.superpinned ? "text-sidebar-foreground/80" : "text-muted-foreground/65",
+            )}
           />
         }
         label={
@@ -1704,9 +1711,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           </>
         }
       >
-        <PinIcon
+        <PinMark
           aria-hidden
-          fill={props.superpinned ? "currentColor" : "none"}
           className="size-3 shrink-0 group-hover/unpin:hidden group-focus-visible/unpin:hidden"
         />
         <PinOffIcon
@@ -1715,8 +1721,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         />
       </SharedTooltipTrigger>
     ) : (
-      <PinIcon
-        aria-label={gt`Pinned`}
+      <PinMark
+        aria-label={props.superpinned ? "Superpinned" : gt`Pinned`}
         role="img"
         className="size-3 shrink-0 text-muted-foreground/65"
       />
@@ -2196,7 +2202,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     return (
       <li
         data-thread-item={rowKey}
-        data-sidebar-section={props.section}
+        data-sidebar-section={props.superpin ? "superpinned" : props.section}
         data-unread={isUnreadDone ? "true" : undefined}
         data-hidden={props.filteredHidden ? "true" : undefined}
         {...sortableRootProps}
@@ -2510,7 +2516,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   return (
     <li
       data-thread-item={rowKey}
-      data-sidebar-section={props.section}
+      data-sidebar-section={props.superpin ? "superpinned" : props.section}
       data-unread={isUnreadDone ? "true" : undefined}
       data-hidden={props.filteredHidden ? "true" : undefined}
       {...sortableRootProps}

@@ -21,7 +21,18 @@ type UndoResult =
 
 type UndoOptions = {
   unconfirmed?: boolean;
-  action: "Settled" | "Snoozed" | "Unpinned" | "Archived" | "Discarded" | "Read" | "Unread";
+  // custom: conversions share one Undo with their server change (tkstang/superpinned-section)
+  action:
+    | "Pinned"
+    | "Superpinned"
+    | "Settled"
+    | "Snoozed"
+    | "Unpinned"
+    | "Archived"
+    | "Discarded"
+    | "Read"
+    | "Unread";
+  refuseUndo?: () => boolean;
   undo: () => Promise<UndoResult>;
   failureTitle: string;
   claim: ReturnType<typeof ThreadUndo.begin>;
@@ -38,6 +49,9 @@ type UndoNotice = {
 export const useThreadUndoNotice = create<{ notice: UndoNotice | null }>(() => ({ notice: null }));
 
 const SUMMARY = {
+  Pinned: ({ count }: { count: number }) => `Pinned ${count} ${count === 1 ? "thread" : "threads"}`,
+  Superpinned: ({ count }: { count: number }) =>
+    `Superpinned ${count} ${count === 1 ? "thread" : "threads"}`,
   Settled: ({ count }: { count: number }) =>
     msg`Settled ${plural(
       { count },
@@ -86,6 +100,10 @@ const SUMMARY = {
 } satisfies Record<UndoOptions["action"], (values: { count: number }) => string | Msg>;
 
 const UNDONE = {
+  Pinned: ({ count }: { count: number }) =>
+    `Undid pin of ${count} ${count === 1 ? "thread" : "threads"}`,
+  Superpinned: ({ count }: { count: number }) =>
+    `Undid superpin of ${count} ${count === 1 ? "thread" : "threads"}`,
   Settled: ({ count }: { count: number }) =>
     msg`Undid settle of ${plural(
       { count },
@@ -213,7 +231,8 @@ function refreshNotice() {
     unconfirmed: group.some((entry) => entry.unconfirmed),
     undo: async () => {
       const current = group.filter((entry) => liveUndos.includes(entry) && entry.claim.isCurrent());
-      if (current.length === 0) return;
+      // A Mac may have started following another since the selection was pinned.
+      if (current.length === 0 || current.some((entry) => entry.refuseUndo?.())) return;
       // Remove before awaiting to prevent repeated actions restoring a group twice.
       liveUndos = liveUndos.filter((entry) => !group.includes(entry));
       refreshNotice();

@@ -1,7 +1,6 @@
 import { closestCenter, type CollisionDetection, type Modifier } from "@dnd-kit/core";
 import type { SortingStrategy } from "@dnd-kit/sortable";
 import {
-  requestsAfterPins,
   resolveSidebarDropTarget,
   sidebarListItemId,
   sidebarMarkerId,
@@ -37,10 +36,7 @@ const isCardSection = (section: SidebarSection) =>
 
 const endsSection = (item: SidebarListItem) =>
   item.kind === "marker" &&
-  (item.marker === "pinned-divider" ||
-    item.marker === "needs-input-header" ||
-    item.marker === "space-visitor" ||
-    isShelfHeader(item));
+  (item.marker === "pinned-divider" || item.marker === "pinned-header" || isShelfHeader(item));
 
 /**
  * The row a dragged group is over. A heading and its member rows move as one block, which can be
@@ -121,8 +117,9 @@ export function createSidebarCollisionDetection(
   const validity = new Map<string, boolean>();
   const { items, activationY } = options;
   const dividerId = sidebarMarkerId("pinned-divider");
-  // custom: requests sit between the two drop zones only in the ordinary list (tkstang/captains-section)
-  const gap = items?.[requestsAfterPins(items)];
+  // custom: all fixed sections precede the first pin slot (tkstang/superpinned-section)
+  const pinned =
+    items?.findIndex((item) => sidebarListItemId(item) === sidebarMarkerId("pinned-header")) ?? -1;
   const divider = items?.findIndex((item) => sidebarListItemId(item) === dividerId) ?? -1;
   const shelf = items?.findIndex(isShelfHeader) ?? -1;
   const shelfId = items && shelf >= 0 ? sidebarListItemId(items[shelf]!) : null;
@@ -149,39 +146,23 @@ export function createSidebarCollisionDetection(
       validity.set(id, known);
       return known;
     };
+    const top = rects.get(sidebarMarkerId("pinned-header"))?.top ?? 0;
+    if (pinned > 0 && pointer && pointer.y < top) return [{ id: active.id }];
     if (items && source?.kind === "group")
       return [{ id: groupDragOver(items, source, args, valid) }];
     if (items && pointer && boundary && source && divider >= 0) {
       section ??= source.section === "pinned" ? "pinned" : "active";
       // Scroll moves the pointer through the list too. Opening a gap moves only the label.
-      const top = rects.get(sidebarMarkerId("pinned-header"))?.top ?? 0;
-      // The card is clamped below the grid, but a hold uses the real pointer. A quick
-      // release there must not pin the dragged thread (tkstang/captains-section).
-      if (pointer.y < top && rects.has(sidebarMarkerId("captains"))) return [{ id: active.id }];
       const delta = pointer.y - (previousY ?? pointer.y) - (top - (previousTop ?? top));
       previousY = pointer.y;
       previousTop = top;
       if (delta < 0 && pointer.y <= boundary.bottom) section = "pinned";
       else if (delta > 0 && pointer.y >= boundary.top) section = "active";
 
-      if (gap) {
-        const start = rects.get(sidebarListItemId(gap))?.top;
-        const end = rects.get(dividerId)?.top;
-        if (start !== undefined && end !== undefined) {
-          if (pointer.y >= start && pointer.y < end) return [{ id: active.id }];
-          section = pointer.y < start ? "pinned" : "active";
-          if (
-            source.section !== "pinned" &&
-            pointer.y < start &&
-            pointer.y >= start - collisionRect.height / 2
-          )
-            return [{ id: valid(dividerId) ? dividerId : active.id }];
-        }
-      }
       const shelfTop = shelfId === null ? undefined : liveTop(shelfId);
       // The divider itself is a slot on the far side of the source.
       const firstActive = divider + (source.section === "pinned" ? 0 : 1);
-      const from = section === "pinned" ? 0 : firstActive;
+      const from = section === "pinned" ? Math.max(0, pinned) : firstActive;
       const fromShelf = source.section === "settled" || source.section === "snoozed";
       const to = section === "pinned" ? firstActive : shelf + (fromShelf ? 1 : 0);
       if (section === "pinned" || (shelfTop !== undefined && pointer.y < shelfTop)) {
@@ -229,13 +210,16 @@ export function createSidebarSortingStrategy(input: {
   if (input.enabled === false) return () => stationary;
   const { items } = input;
   const indices = new Map(items.map((item, index) => [sidebarListItemId(item), index]));
+  // custom: fixed rows above Pinned never set the height of a drop slot (tkstang/superpinned-section)
+  const pinned = indices.get(sidebarMarkerId("pinned-header")) ?? 0;
   let previous: Pick<Layout, "rects" | "activeIndex" | "overIndex"> | undefined;
   let transforms: ReturnType<SortingStrategy>[] = [];
 
   function project({ rects, activeIndex, overIndex }: Layout) {
     const active = items[activeIndex];
     const over = items[overIndex] ?? active;
-    if (!active || active.kind === "marker" || !over || !rects[0]) return [];
+    const start = rects[pinned];
+    if (!active || active.kind === "marker" || !over || !start) return [];
     const target = resolveSidebarDropTarget(items, active.key, sidebarListItemId(over));
     if (!target) return [];
     // A heading drags its members with it.
@@ -259,6 +243,7 @@ export function createSidebarSortingStrategy(input: {
     let slimHeight = input.slimHeight;
     let headerScale: number | undefined;
     for (const [index, item] of items.entries()) {
+      if (index < pinned) continue;
       if (item.kind === "marker") {
         if (isShelfHeader(item)) {
           const height = rects[index]?.height;
@@ -344,17 +329,8 @@ export function createSidebarSortingStrategy(input: {
       if (groups[name].length > 0) projected.push(...groups[name]);
       else marker(`${name}-placeholder`);
     };
-    // custom: everything above Pinned stays put, including the whole Captains block
-    // and the Space visitor (tkstang/captains-section).
-    const pinned = items.findIndex(
-      (item) => item.kind === "marker" && item.marker === "pinned-header",
-    );
-    if (pinned > 0) projected.push(...items.slice(0, pinned));
     marker("pinned-header");
     projected.push(...groups.pinned);
-    const gap = requestsAfterPins(items);
-    if (gap >= 0)
-      projected.push(...items.slice(gap, indices.get(sidebarMarkerId("pinned-divider"))));
     marker("pinned-divider");
     section("active");
     if (items.some((item) => item.kind === "marker" && item.marker === "working-header")) {
@@ -380,20 +356,11 @@ export function createSidebarSortingStrategy(input: {
           : slimHeight;
       const moved =
         item.kind === "thread" && item.key === active.key && active.section !== item.section;
-      // A draft can sit between the grid and Pinned. Include it and the grid's bottom margin.
-      if (item.kind === "marker" && item.marker === "captains" && rect && index !== undefined) {
-        const next = rects[index + 1];
-        if (next) return next.top - rect.top - 1;
-      }
       if (
         item.kind === "marker" &&
         (item.marker === "pinned-header" || item.marker === "pinned-divider")
       ) {
-        // Superpins have their own sortable list between this header and the next measured item.
-        const next =
-          item.marker === "pinned-header" && index !== undefined ? rects[index + 1] : undefined;
-        // Each boundary cancels the list's 1px gap with a negative margin.
-        return (rect && next ? next.top - rect.top : (rect?.height ?? 0)) - 1;
+        return (rect?.height ?? 0) - 1;
       }
       // A group drag shows no drop hints, so its placeholders keep their empty height.
       return item.kind === "marker" && item.marker.endsWith("placeholder")
@@ -413,11 +380,11 @@ export function createSidebarSortingStrategy(input: {
       shelfRect && beforeShelf && lastRect && shelfRect.top > beforeShelf.bottom + 1
         ? Math.max(
             0,
-            lastRect.bottom - rects[0].top - heights.reduce((sum, height) => sum + height + 1, -1),
+            lastRect.bottom - start.top - heights.reduce((sum, height) => sum + height + 1, -1),
           )
         : 0;
-    const result = items.map(() => hidden);
-    let top = rects[0].top;
+    const result = items.map((_, index) => (index < pinned ? stationary : hidden));
+    let top = start.top;
     for (const [projectedIndex, item] of projected.entries()) {
       if (isShelfHeader(item)) {
         top += shelfSpace;

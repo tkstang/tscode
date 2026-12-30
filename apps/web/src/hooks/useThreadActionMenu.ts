@@ -5,7 +5,7 @@ import {
   useSetThreadGroups,
 } from "../components/ThreadGroupDialog";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { isSuperpinned, superpinThread } from "~/components/sidebar/superpin/superpinStore";
+import { isSuperpinned } from "~/components/sidebar/superpin/superpinStore";
 import { scopedThreadKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
 // custom: thread icon overrides (tkstang/thread-icons)
 import { openThreadIcon } from "../components/threadIcons/dialog";
@@ -101,6 +101,7 @@ export function useThreadActionMenu(input: {
     snoozeThread,
     unsnoozeThread,
     pinThread,
+    superpinThread,
     confirmAndUnpinThread,
     setThreadAutoSettle,
     archiveThread,
@@ -303,7 +304,8 @@ export function useThreadActionMenu(input: {
           await reportFailure(m(msg("Failed to wake thread")), () => unsnoozeThread(threadRef));
           return;
         case "superpin":
-          superpinThread(scopedThreadKey(threadRef));
+          // custom: switching from a regular pin can fail on the server (tkstang/superpinned-section)
+          await reportFailure(m(msg("Failed to unpin thread")), () => superpinThread(threadRef));
           return;
         case "pin":
           await reportFailure(m(msg("Failed to pin thread")), () => pinThread(threadRef));

@@ -32,7 +32,7 @@ to check after an update. Read the page before changing the feature, and change 
 - [Follow your other Macs](follow-spaces.md) - How a desktop only shows the shared Spaces.
 - [Edit Spaces on each Mac](edit-spaces.md) - How several Macs change the same Spaces, also offline.
 - [Pinned](pinned-only.md) - A heading for Pinned, and only the pinned threads under it.
-- [Superpins](superpin.md) - Keep a thread at the top of Pinned while its usual row follows the work.
+- [Superpins](superpin.md) - Keep a fixed row in Superpinned while the usual row follows the work.
 - [Groups inside groups](group-nesting.md) - Two levels of thread groups: how they list, fold and move, and where the link is kept.
 - [Proposed Spaces in chat](space-proposals.md) - A box in a chat message that lists Space changes an agent suggests, with Apply and Undo.
 - [Space dots](space-dots.md) - The Space drop-down and dots: switching, styling, ordering and temporary Spaces.

@@ -16,7 +16,7 @@ should show there at all for one pinned thread.
 
 ## Behavior
 
-- **Pinned lists only pinned threads** (dec_kufnjx3hlakn in `tscode`). The other threads of their groups stay in the main list, where a
+- **Pinned lists only regular pins** (dec_kufnjx3hlakn in `tscode`). The other threads of their groups stay in the main list, where a
   [subgroup](group-nesting.md) stays inside its outer group.
 - **One pinned thread of a group lists as a plain row. Several list under the group's name.** So a group can have a heading in
   Pinned and one in the main list. A thread away in Needs you or Working still counts, so its heading stays while others list there. One that the Space or the
@@ -24,9 +24,9 @@ should show there at all for one pinned thread.
 - **A subgroup with a heading in Pinned is inside its outer group there too.** The outer heading then shows even when none of its own
   threads are pinned, and moves by the pinned ones inside it.
 - **Pinned has a heading at rest, with a count** (dec_fmaxruk3sj7z). **Active** marks where it ends. Neither shows while nothing is pinned. The
-  Metas view labels its main list itself, so there only Pinned has one.
+  Metas view labels its main list itself. [Superpinned](superpin.md) has its own count above Needs you.
 - **Pin group** pins the threads listed under a heading, not those away in Needs you or Working. One that joins the group later isn't pinned, so it lists in the main list.
-  **Unpin group** takes off every pin in the group.
+  **Unpin group** takes off every regular pin in the group. Both actions skip superpins.
 
 Agent calls, not decided by Thomas:
 
@@ -35,7 +35,6 @@ Agent calls, not decided by Thomas:
   which a row without a heading wouldn't show.
 - A grouped thread dragged from Pinned to the threads of no group is unpinned and goes back to its place in its group, not to where it was
   dropped.
-- A superpinned thread that is also the only pinned one of its group lists once, as an ungrouped one does.
 - The headings don't fold their section.
 - An unpinned thread dropped on a subgroup in Pinned only joins that group, as the drag says ("Move to …"). It isn't pinned, so it lists in the main list.
 
@@ -52,7 +51,7 @@ Agent calls, not decided by Thomas:
 
 ## Ports
 
-The iPhone follows the same rules (Thomas, 2026-12-28: "Same as the Mac"). `PINNED_THREADS_ONLY` in `apps/mobile/src/lib/pinnedThreadsOnly.ts` goes to
+The iPhone uses the same rules for regular pins. The new superpin rules follow later. `PINNED_THREADS_ONLY` in `apps/mobile/src/lib/pinnedThreadsOnly.ts` goes to
 everything that must agree: the list (`buildThreadListItems`), the places moves are planned from (`getThreadListOrderedSection`), the hold on a move
 (`createPendingThreadOrderHold`) and the arrange sheet's preview (`threadArrangementPreviewTops`). T3's own rule stays the default, for `apps/mobile-nitro`.
 

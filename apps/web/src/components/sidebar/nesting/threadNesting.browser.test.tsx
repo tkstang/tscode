@@ -208,7 +208,7 @@ const savedPlaces = () =>
 const sent = () =>
   dispatchedCommands().flatMap(({ type }) => (type === "thread.visit" ? [] : [type]));
 
-it("moves a superpin past an unfolded nest even when dropped on its last child", async () => {
+it("reorders superpins independently of a nest under the usual row", async () => {
   localStorage.clear();
   const parent = `${ENVIRONMENT_ID}:parent`;
   const child = `${ENVIRONMENT_ID}:child`;
@@ -230,7 +230,8 @@ it("moves a superpin past an unfolded nest even when dropped on its last child",
   await using _app = await openApp(`/${ENVIRONMENT_ID}/open`);
   const card = () => document.querySelector<HTMLElement>(`[data-superpin="${later}"]`)!;
   await vi.waitFor(() => expect(rowOf("child")?.closest("[data-nested-rows]")).toBeTruthy());
-  const target = centerOf(rowOf("child"));
+  expect(rowOf("child").closest("[data-superpin]")).toBeNull();
+  const target = centerOf(document.querySelector<HTMLElement>(`[data-superpin="${parent}"]`)!);
   await dragTo(centerOf(card()), target);
   await mouse("mouseReleased", target, false);
   await expect.poll(() => useSuperpins.getState().keys).toEqual([parent, later]);
@@ -495,6 +496,14 @@ it("a pinned thread held over another says why it stays, and can be unpinned and
   await vi.waitFor(() => expect(sent()).toEqual(["thread.unpin"]));
   await vi.waitFor(() => expect(rowOf(mine.id)?.closest("[data-nested-rows]")).toBeTruthy());
   expect(redPin()).toBeNull();
+
+  const key = `${ENVIRONMENT_ID}:${mine.id}`;
+  using _pins = { [Symbol.dispose]: () => useSuperpins.setState({ keys: [] }) };
+  useSuperpins.setState({ keys: [key] });
+  await page.getByRole("button", { name: "Undo" }).click();
+  await vi.waitFor(() => expect(savedPlaces()).toEqual({}));
+  expect(useSuperpins.getState().keys).toEqual([key]);
+  expect(sent()).toEqual(["thread.unpin"]);
 });
 
 it("Nest under… in the menu finds a thread by name, and offers a pinned one the way out", async () => {
