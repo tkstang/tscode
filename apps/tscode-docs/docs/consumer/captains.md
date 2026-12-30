@@ -20,7 +20,7 @@ A title starting with `[Capt]` or `[Captain]` also makes a captain, even without
 Your [Space](spaces.md) shows its captains above **Pinned**. The one looking after threads without a captain comes first, then the others by name. They stay there while they work or wait. Snooze or settle one and it moves to that shelf. A superpin keeps a row in **Pinned** too.
 
 - A number counts the threads that need you, including the captain and its crew. Amber means only approvals are waiting. Indigo means someone needs another kind of answer.
-- A green dot means an unread reply. The number takes its place when someone needs you.
+- A green dot means an unread reply from the captain itself. The number takes its place when someone needs you.
 - A blue ring means the captain is working.
 
 Click a tile to open the thread, or right-click for the thread menu. With a tile focused, the arrow keys move one thread at a time. To show just the pictures, turn off **Names under captains** in **Settings → TS Code → Sidebar**. Point at a tile or focus it to see the name and crew counts.
@@ -61,7 +61,7 @@ A captain's crew is the threads it looks after, its **mates**. A mate stays wher
 - **Take one off:** choose **Organize → Leave …’s crew**.
 - **Choose a first mate:** right-click a mate and choose **Organize → Promote to first mate**. **Demote first mate** undoes it.
 
-While the captain has a tile in your list, the first mate and the threads nested under it stay out of the way. Their questions, approvals and unseen failures count on the tile. Find the first mate in search or in **Captains**. Its row appears while you have it open. When the captain has no tile in this Space, the first mate follows the usual list rules.
+While the captain has a tile in your list, the first mate and the threads nested under it stay out of the way. Their questions and approvals count on the tile, and so does a run of the first mate that failed. Find the first mate in search or in **Captains**. Its row appears while you have it open. When the captain has no tile in this Space, the first mate follows the usual list rules.
 
 A thread is in one crew at a time, so adding it to another captain moves it. A captain can't join a crew.
 

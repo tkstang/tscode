@@ -278,7 +278,10 @@ it("hides only the first mate and its branch while its captain has a tile here",
   expect(rowOf("helper")).not.toBeNull();
 });
 
-it("shows a hidden mate’s approval on the tile and the footer hat", async () => {
+it.each([
+  { who: "a mate’s with mates hidden", more: {}, hides: "true" },
+  { who: "a first mate’s", more: { firstMate: wire("mate") }, hides: "false" },
+])("shows $who approval on the tile and the footer hat", async ({ more, hides }) => {
   using _environment = installFakeEnvironment([
     captain,
     {
@@ -292,8 +295,8 @@ it("shows a hidden mate’s approval on the tile and the footer hat", async () =
       },
     },
   ]);
-  await using _server = standIn([team("capt", ["mate"])]);
-  localStorage.setItem("tkstang:captain-team:hide-mates", "true");
+  await using _server = standIn([team("capt", ["mate"], more)]);
+  localStorage.setItem("tkstang:captain-team:hide-mates", hides);
   await page.viewport(1400, 900);
   await using _app = await openApp(`/${ENVIRONMENT_ID}/capt`);
   await expect

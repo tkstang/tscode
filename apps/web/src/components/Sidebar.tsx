@@ -2413,7 +2413,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     now: snoozeNow,
   });
   const captains = resolveCaptains({
-    onlyApprovals: (key) => attention.get(key)?.onlyApprovals === true,
+    attention,
     // custom: include captains named by Switchboard (tkstang/captain-team)
     teams: sidebarTeams.teams,
     listed: captainSource.openThreads,

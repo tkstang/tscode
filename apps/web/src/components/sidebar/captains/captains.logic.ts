@@ -77,12 +77,13 @@ export function captainAttention(input: {
   readonly firstMates: ReadonlySet<string>;
   readonly now: string;
 }) {
-  const needs = new Map<string, { count: number; onlyApprovals: boolean }>();
+  const needs = new Map<string, { count: number; onlyApprovals: boolean; forFirstMate: boolean }>();
   const add = (key: string, approval: boolean) => {
     const captain = input.places.get(key)?.captain ?? key;
-    const current = needs.get(captain) ?? { count: 0, onlyApprovals: true };
+    const current = needs.get(captain) ?? { count: 0, onlyApprovals: true, forFirstMate: false };
     current.count++;
     current.onlyApprovals &&= approval;
+    current.forFirstMate ||= input.firstMates.has(key);
     needs.set(captain, current);
   };
   for (const item of input.waiting) {
@@ -90,9 +91,10 @@ export function captainAttention(input: {
     const thread = item.mateNeeds ? (input.original.get(key) ?? item) : item;
     if (isThreadAwaitingUser(thread)) add(key, resolveThreadListRowStatus(thread) === "approval");
   }
-  // An unseen failure normally keeps a row visible even though it isn't in Needs you.
+  // Its own unseen failure would have shown on its row. One of its helpers is its to handle.
   for (const key of input.firstMates) {
     const thread = input.original.get(key);
+    if (input.places.get(key)?.mate !== key) continue;
     if (!thread || thread.settledOverride === "settled" || effectiveSnoozed(thread, input))
       continue;
     const status = resolveThreadListRowStatus(thread);
