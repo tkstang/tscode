@@ -30,6 +30,10 @@ As in a Space, [Pin group](pinned-only.md) pins the rows listed under the headin
 the superpin's group, or both are in none, and it has no pin of its own. A [nest made by hand](thread-nesting.md) wins over
 the thread that started it, and Detach breaks the link. The view first took every thread a superpin had ever started, at any depth
 and in any group. A few superpins that start much of the work then listed most of the sidebar (2026-12-30).
+**Agent call:** three cases stay simpler than the list on purpose. A thread started by a pinned one belongs to that pin, also
+while it waits or works. One started by a superpin counts even where the list shows both under an older thread. And
+groups count here with **Show groups** off, so that switch never changes who belongs.
+
 Turning off nesting changes only the layout. Settled children stay out, but a superpin keeps
 its usual rows. Only the open view requests missing links, and never for a settled thread.
 
