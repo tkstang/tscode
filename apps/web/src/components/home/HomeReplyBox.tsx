@@ -26,7 +26,7 @@ export function HomeReplyBox(props: {
   readonly superseded: boolean;
   /** Custom (tkstang/home-recaps): replies a recap suggests. */
   readonly steps: ReadonlyArray<string>;
-  readonly onSendEnd: (outcome: SendOutcome) => void;
+  readonly onSendEnd: (outcome: SendOutcome, shown: boolean) => void;
 }) {
   const { row } = props;
   const { text, state } = useReplyDraft(row.id);
@@ -35,7 +35,7 @@ export function HomeReplyBox(props: {
   const send = async (via: "enter" | "button") => {
     if (!props.canReply || !props.asDrawn()) return;
     const outcome = await sendReplyDraft(row, via);
-    if (outcome !== undefined) props.onSendEnd(outcome);
+    if (outcome !== undefined) props.onSendEnd(outcome, formRef.current?.isConnected === true);
   };
   const problem = !props.canReply
     ? "You can’t reply from here."

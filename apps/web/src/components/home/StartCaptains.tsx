@@ -1,24 +1,27 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
-import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   filterVisibleThreadListThreads,
   partitionThreadList,
 } from "@t3tools/client-runtime/state/thread-list";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import { reportThreads } from "@tscode/shared/mobile-spaces/captainReport";
 import { teamSections, type ReportItem } from "@tscode/shared/mobile-spaces/captainTeams.logic";
 import { ArrowRightIcon, ArrowUpRightIcon } from "lucide-react";
-import { clearSidebarSelection } from "~/groupSelectionStore";
 import { useCaptainTeams } from "~/needsYou/captainTeams";
 import { useSidebarThreadsWithReplyAsks } from "~/replyAsks/replyAsksStore";
 import { useDelegatedUnderParent, useQuietThreadShells } from "~/state/entities";
 import { useEnvironmentScope } from "~/state/session";
 import { textDirection } from "~/textDirection";
 import { useUiStateStore } from "~/uiStateStore";
-import { HatIcon } from "../sidebar/captains/CaptainsHat";
-import { captainName, resolveCaptains } from "../sidebar/captains/captains.logic";
+import { captainPicture } from "../sidebar/captains/CaptainsSection";
+import {
+  captainAttention,
+  captainName,
+  captainSection,
+  captainTiles,
+  resolveCaptains,
+} from "../sidebar/captains/captains.logic";
 import { useSidebarTeams } from "../sidebar/captains/useSidebarTeams";
-import { useSidebarViewStore } from "../sidebar/sidebarViewStore";
+import { openSidebarView } from "../sidebar/useSidebarView";
 import { keyOf, useThreadOrigins } from "../sidebar/viewThreads";
 import { useSidebar } from "../ui/sidebar";
 import { stackedThreadToast, toastManager } from "../ui/toast";
@@ -28,7 +31,6 @@ import { OverviewChangeMenu } from "./HomeOverviewMenu";
 import { useOverviewThread } from "./homePreferences";
 import { HomeReplyBox } from "./HomeReplyBox";
 import { ReportButton } from "./ReportButton";
-import { useLatestThreadReply } from "./latestThreadReply";
 
 function useCaptains() {
   const { filteredKeys, now } = useHome();
@@ -52,18 +54,37 @@ function useCaptains() {
     sortSettled: (rows) => rows,
   });
   const waiting = partition.needsInputThreads;
+  const section = captainSection(crews.teams, crews.places);
+  const listed = partition.visibleThreads.filter((thread) => thread.settledOverride !== "settled");
+  const candidates = listed.filter((thread) => !filteredKeys.has(keyOf(thread)));
+  const attention = captainAttention({
+    waiting,
+    places: crews.places,
+    original: origins.threadByKey,
+    firstMates: section.hiddenFirstMates(candidates, partition.visibleThreads, null) ?? new Set(),
+    now,
+  });
   const captains = resolveCaptains({
+    attention,
     teams: crews.teams,
-    listed: partition.visibleThreads.filter((thread) => thread.settledOverride !== "settled"),
+    listed,
     waiting,
     filteredKeys,
     keyOf,
   });
-  const listed = threads.filter((thread) => !filteredKeys.has(keyOf(thread)));
-  const threadByKey = new Map(listed.map((thread) => [keyOf(thread), thread]));
-  const waitingKeys = new Set(waiting.map(keyOf));
-  const known = listed.map((thread) => scopeThreadRef(thread.environmentId, thread.id));
-  return captains.threads.map((thread) => {
+  const tiles = captainTiles(
+    captains.threads,
+    captains.threads,
+    attention,
+    crews.teams,
+    origins.threadByKey,
+  );
+  const threadByKey = new Map(
+    threads
+      .filter((thread) => !filteredKeys.has(keyOf(thread)))
+      .map((thread) => [keyOf(thread), thread]),
+  );
+  return captains.threads.toSorted(section.compare).map((thread) => {
     const key = keyOf(thread);
     const team = crews.teams.find((t) => t.captain === key);
     const crew =
@@ -75,7 +96,7 @@ function useCaptains() {
           (row) => row?.entries.flatMap((entry) => entry.items) ?? [],
         )
       : [];
-    return { thread, findings, reported: team?.report?.at, crew, known, waitingKeys };
+    return { thread, findings, reported: team?.report?.at, tile: tiles.get(key)! };
   });
 }
 
@@ -91,8 +112,7 @@ export function StartCaptains() {
       (thread) => thread.environmentId === picked.environmentId && thread.id === picked.threadId,
     );
   function showCaptains() {
-    clearSidebarSelection();
-    useSidebarViewStore.setState({ view: "captains" });
+    openSidebarView("captains");
     if (sidebar.isMobile) sidebar.setOpenMobile(true);
     else sidebar.setOpen(true);
   }
@@ -109,7 +129,9 @@ export function StartCaptains() {
             <ArrowRightIcon aria-hidden className="size-3.5 text-muted-foreground" />
           </button>
         </h2>
-        {picked && selected && <ReportButton picked thread={picked} title={selected.title} />}
+        {picked && selected && (
+          <ReportButton key={keyOf(selected)} picked thread={picked} title={selected.title} />
+        )}
         <OverviewChangeMenu environmentLabel={home.environmentLabel} />
       </header>
       {stale !== null && (
@@ -137,27 +159,6 @@ export function StartCaptains() {
 }
 
 type Card = ReturnType<typeof useCaptains>[number];
-function LinkedCount({
-  thread,
-  known,
-  waitingKeys,
-}: Pick<Card, "thread" | "known" | "waitingKeys">) {
-  const { query, reply } = useLatestThreadReply(scopeThreadRef(thread.environmentId, thread.id));
-  if (!reply && (query.isPending || query.error)) return null;
-  const links = reportThreads(
-    reply?.text ?? "",
-    thread.environmentId,
-    keyOf(thread),
-    known,
-    waitingKeys,
-  );
-  return (
-    <WaitingCount
-      count={links.filter((link) => waitingKeys.has(scopedThreadKey(link.ref))).length}
-    />
-  );
-}
-
 function WaitingCount({ count }: { count: number }) {
   return (
     <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
@@ -166,7 +167,7 @@ function WaitingCount({ count }: { count: number }) {
   );
 }
 
-function CaptainCard({ thread, crew, findings, reported, known, waitingKeys }: Card) {
+function CaptainCard({ thread, tile, findings, reported }: Card) {
   const home = useHome();
   const { environmentId, id: threadId } = thread;
   const canSend = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
@@ -185,17 +186,15 @@ function CaptainCard({ thread, crew, findings, reported, known, waitingKeys }: C
           aria-label={`Open thread ${name}`}
           onClick={() => home.openThread(environmentId, threadId)}
         >
-          <HatIcon className="size-4 shrink-0" />
+          <span className="size-7 shrink-0 [&_svg]:size-4">
+            {captainPicture(thread, tile.tileColor)}
+          </span>
           <span className="truncate" dir={textDirection(name)}>
             {name}
           </span>
           <ArrowUpRightIcon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
         </button>
-        {crew ? (
-          <WaitingCount count={crew.waitingCount} />
-        ) : (
-          <LinkedCount thread={thread} known={known} waitingKeys={waitingKeys} />
-        )}
+        <WaitingCount count={tile.tileWaiting} />
       </h3>
       {label && <p className="truncate text-xs text-muted-foreground">{label}</p>}
       {items.length > 0 && (
@@ -221,9 +220,20 @@ function CaptainCard({ thread, crew, findings, reported, known, waitingKeys }: C
           asDrawn={() => true}
           superseded={false}
           steps={[]}
-          onSendEnd={(outcome) => {
+          onSendEnd={(outcome, shown) => {
             if (outcome === "sent")
               toastManager.add(stackedThreadToast({ type: "success", title: `Sent to ${name}` }));
+            else if (!shown)
+              toastManager.add(
+                stackedThreadToast({
+                  type: "error",
+                  title: `Message to ${name}`,
+                  description:
+                    outcome === "failed"
+                      ? "The message wasn’t sent. Your draft is saved."
+                      : "T3 didn’t confirm it. Check the thread before sending again.",
+                }),
+              );
           }}
         />
       )}

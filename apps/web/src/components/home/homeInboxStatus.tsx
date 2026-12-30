@@ -9,7 +9,9 @@ import { resolveThreadStatusPresentation, TopStatusIcon } from "../sidebar/Sideb
 import { needName } from "@tscode/shared/mobile-spaces/replyNeeds.logic";
 import type { InboxReason, InboxRow } from "./homeInbox.logic";
 import { WAITING_LABEL } from "./HomePage";
-import { kindLabel } from "./homeReader.logic";
+import { useOpenQuestions } from "../../needsYou/openQuestions";
+import { useHomeReader, useHomeReaderSettings } from "./homeReader";
+import { kindLabel, deriveReaderRows, readerNotes } from "./homeReader.logic";
 import { KEPT_MARK } from "./homeStatusColors";
 
 const REASON_STATUS: Record<InboxReason, ThreadListStatus> = {
@@ -113,4 +115,50 @@ export function InboxMark(props: { readonly status: ReturnType<typeof useInboxSt
       {props.status.icon}
     </span>
   );
+}
+
+export const formatClock = (ms: number) =>
+  new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
+/** Start and Inbox can only say all clear once both Switchboard lists have answered. */
+export function useInboxReader() {
+  const reader = useHomeReader();
+  const { placement, recaps: recapsShown, configured, hasToken } = useHomeReaderSettings();
+  const questionsReader = useOpenQuestions((state) => (state.list === null ? null : state.reader));
+  const staleSince = useOpenQuestions((state) => state.staleSince);
+  const apps = deriveReaderRows(reader.answer, {
+    placement,
+    hidden: reader.hidden,
+    unreachable: reader.failure !== null,
+  });
+  const notes =
+    placement === "hidden" && recapsShown === "off"
+      ? []
+      : readerNotes({
+          answer: placement === "hidden" ? null : reader.answer,
+          failure: reader.failure,
+          answeredAt: reader.answeredAt,
+          formatTime: formatClock,
+        });
+  const switchboardNotes =
+    staleSince === null
+      ? notes
+      : [...notes, `Showing saved questions from ${formatClock(staleSince)}.`];
+  function coverage(): "ready" | "loading" | "missing" {
+    if (!configured || !hasToken) return "ready";
+    if (staleSince !== null) return "missing";
+    if (questionsReader === null) return reader.failure === null ? "loading" : "missing";
+    if (placement === "hidden") return "ready";
+    if (notes.length > 0) return "missing";
+    return reader.answer === null ? "loading" : "ready";
+  }
+  return {
+    reader,
+    placement,
+    recapsShown,
+    questionsReader,
+    apps,
+    switchboardNotes,
+    coverage: coverage(),
+  };
 }

@@ -8,7 +8,7 @@ import { flushSync } from "react-dom";
 import { isEditableFocused } from "../../lib/editableFocus";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { openFirstAnswer, type QuestionsHandle } from "../../needsYou/NeedsYouPanel";
-import { useOpenQuestions } from "../../needsYou/openQuestions";
+import { toastManager } from "../ui/toast";
 import { registerCommands } from "../../shortcuts/dispatcher";
 import { environmentThreadStateAtom } from "../../state/threads";
 import { HomeInboxBar } from "./HomeInboxBar";
@@ -51,16 +51,12 @@ import { HomeInboxPreview } from "./HomeInboxPreview";
 import { releaseSettledKeeps, useKeptKeys } from "./homeKept";
 import { homeKeysAllowed } from "./homeKeys";
 import { coverageNotes, THREAD_COVERAGE_NOTES, useHome } from "./HomePage";
-import { useHomeReader, useHomeReaderSettings } from "./homeReader";
-import { deriveReaderRows, readerNotes } from "./homeReader.logic";
+import { useInboxReader, formatClock } from "./homeInboxStatus";
 import { HomeReaderPreview } from "./HomeReaderPreview";
 import type { ShownRecap } from "./HomeRecap";
 import { recapFor, rowLine } from "./homeRecaps.logic";
 import type { RequestCardKeys } from "./RequestCards";
 import type { Turn } from "./useCardSwipe";
-
-const formatClock = (ms: number) =>
-  new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
 /** Switchboard counts as one more machine to hear from, once for each of its two lists. */
 const READER_SOURCE = "reader";
@@ -75,10 +71,9 @@ export function HomeInboxPage() {
   const home = useHome();
   const pass = useInboxPass();
   const messages = useMessages();
-  const reader = useHomeReader();
-  const { placement, recaps: recapsShown, configured, hasToken } = useHomeReaderSettings();
+  const { reader, placement, recapsShown, questionsReader, apps, switchboardNotes, coverage } =
+    useInboxReader();
   const keptKeys = useKeptKeys();
-  const questionsReader = useOpenQuestions((state) => (state.list === null ? null : state.reader));
   const filterRef = useRef<HTMLInputElement>(null);
   const deckRef = useRef<HTMLElement>(null);
   const questionsRef = useRef<QuestionsHandle>(null);
@@ -89,11 +84,7 @@ export function HomeInboxPage() {
   const live = deriveLiveInbox({
     threads: home.threads,
     waiting: home.waiting,
-    apps: deriveReaderRows(reader.answer, {
-      placement,
-      hidden: reader.hidden,
-      unreachable: reader.failure !== null,
-    }),
+    apps,
     keptKeys,
     held: pass.rows,
     now: home.now,
@@ -152,7 +143,8 @@ export function HomeInboxPage() {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mounting the page is what makes a visit; it folds what was finished before
   useLayoutEffect(() => {
     enterInbox();
-    openRequestedCards();
+    if (openRequestedCards() === "missing")
+      toastManager.add({ type: "info", title: "That request is no longer open." });
   }, []);
 
   const connected = home.liveEnvironmentIds.join(" ");
@@ -313,17 +305,6 @@ export function HomeInboxPage() {
   );
 
   const notes = coverageNotes(home.threadCoverage, THREAD_COVERAGE_NOTES);
-  const switchboardNotes =
-    placement === "hidden" && recapsShown === "off"
-      ? []
-      : readerNotes({
-          // What couldn't be read of other apps matters only while their sessions are shown.
-          answer: placement === "hidden" ? null : reader.answer,
-          failure: reader.failure,
-          answeredAt: reader.answeredAt,
-          formatTime: formatClock,
-        });
-
   const noticeLines =
     notes.length > 0 || switchboardNotes.length > 0 ? (
       <div role="status" className="border-b px-3 py-1.5 text-xs text-warning-foreground">
@@ -426,21 +407,7 @@ export function HomeInboxPage() {
                 view={view}
                 live={live}
                 coverage={home.threadCoverage}
-                apps={
-                  !configured || !hasToken
-                    ? "ready"
-                    : questionsReader === null
-                      ? reader.failure === null
-                        ? "loading"
-                        : "missing"
-                      : placement === "hidden"
-                        ? "ready"
-                        : switchboardNotes.length > 0
-                          ? "missing"
-                          : reader.answer === null
-                            ? "loading"
-                            : "ready"
-                }
+                apps={coverage}
                 filtering={filtering}
               />
             )

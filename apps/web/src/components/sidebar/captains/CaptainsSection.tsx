@@ -37,7 +37,7 @@ export function CaptainsSection(props: {
   );
 }
 
-function captainPicture(captain: EnvironmentThreadShell, color: string) {
+export function captainPicture(captain: EnvironmentThreadShell, color: string) {
   return (
     <span
       className={cn(

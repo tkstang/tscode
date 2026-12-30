@@ -24,14 +24,13 @@ import {
   type LiveInbox,
 } from "./homeInbox.logic";
 import { requestInboxCards } from "./homeInboxPass";
-import { InboxMark, useInboxStatus } from "./homeInboxStatus";
+import { InboxMark, useInboxStatus, useInboxReader } from "./homeInboxStatus";
 import { coverageNotes, TASK_COVERAGE_NOTES, THREAD_COVERAGE_NOTES, useHome } from "./HomePage";
-import { formatAgo, type FeedCoverage } from "./homePage.logic";
+import type { FeedCoverage } from "./homePage.logic";
 import { usePullRequestFilter } from "./homePullRequestFilter";
 import { pullRequestOrganizations, showsPullRequest } from "./homePullRequestFilter.logic";
 import { readyToMerge } from "./homePullRequests.logic";
-import { useHomeReader, useHomeReaderSettings } from "./homeReader";
-import { deriveReaderRows, readerNotes } from "./homeReader.logic";
+import { useInboxMeta } from "./HomeInboxList";
 import { PullRequestFilterBar } from "./PullRequestFilterBar";
 import { StartCaptains } from "./StartCaptains";
 import { useOpenHomePullRequest } from "./useOpenHomePullRequest";
@@ -44,13 +43,7 @@ const column =
 export function HomeStartPage() {
   const home = useHome();
   const messages = useMessages();
-  const reader = useHomeReader();
-  const { placement } = useHomeReaderSettings();
-  const apps = deriveReaderRows(reader.answer, {
-    placement,
-    hidden: reader.hidden,
-    unreachable: reader.failure !== null,
-  });
+  const { apps, coverage, switchboardNotes } = useInboxReader();
   const live = deriveLiveInbox({
     threads: home.threads,
     waiting: home.waiting,
@@ -62,9 +55,7 @@ export function HomeStartPage() {
   const notes = [
     ...coverageNotes(home.threadCoverage, THREAD_COVERAGE_NOTES).map((note) => messages(note.text)),
     ...coverageNotes(home.taskCoverage, TASK_COVERAGE_NOTES).map((note) => messages(note.text)),
-    ...(placement === "hidden"
-      ? []
-      : readerNotes({ ...reader, formatTime: (ms) => new Date(ms).toLocaleTimeString() })),
+    ...switchboardNotes,
   ];
   return (
     <div
@@ -80,7 +71,7 @@ export function HomeStartPage() {
           </div>
         )}
         <div className={column}>
-          <Needs rows={live.work.filter(needsAnswer)} />
+          <Needs rows={live.work.filter(needsAnswer)} coverage={coverage} />
           <ReadyToMerge />
         </div>
         <div className={column}>
@@ -143,7 +134,13 @@ function EmptyStart({ coverage, children }: { coverage: FeedCoverage; children: 
   );
 }
 
-function Needs({ rows }: { rows: readonly InboxRow[] }) {
+function Needs({
+  rows,
+  coverage,
+}: {
+  rows: readonly InboxRow[];
+  coverage: ReturnType<typeof useInboxReader>["coverage"];
+}) {
   const home = useHome();
   const navigate = useNavigate();
   const [chosen, setChosen] = useState<NeedKind | null>(null);
@@ -162,8 +159,8 @@ function Needs({ rows }: { rows: readonly InboxRow[] }) {
       return { row, need };
     })
     .sort((a, b) => quickness(a.need) - quickness(b.need));
-  function go(key?: string) {
-    requestInboxCards(kind, key);
+  function go(row?: InboxRow) {
+    requestInboxCards(kind, row);
     void navigate({ to: "/home/inbox" });
   }
   return (
@@ -195,14 +192,20 @@ function Needs({ rows }: { rows: readonly InboxRow[] }) {
         </div>
       )}
       {needs.length === 0 ? (
-        <EmptyStart coverage={home.threadCoverage}>Nothing needs you.</EmptyStart>
+        <EmptyStart coverage={home.threadCoverage}>
+          {coverage === "loading"
+            ? "Loading…"
+            : coverage === "missing"
+              ? "Some requests may be missing."
+              : "Nothing needs you."}
+        </EmptyStart>
       ) : (
         <ShortList key={kind ?? "all"} limit={6}>
           {needs.map(({ row, need }) => (
             <NeedRow
               key={row.id}
               row={need && row.kind === "thread" ? { ...row, needs: [need] } : row}
-              onOpen={() => go(row.key)}
+              onOpen={() => go(row)}
             />
           ))}
         </ShortList>
@@ -213,12 +216,13 @@ function Needs({ rows }: { rows: readonly InboxRow[] }) {
 
 function NeedRow({ row, onOpen }: { row: InboxRow; onOpen: () => void }) {
   const status = useInboxStatus(row, null);
-  const { nowMs } = useHome();
+  const metaOf = useInboxMeta();
   const need = row.kind === "thread" ? row.needs?.[0] : null;
-  const time = need?.time ?? formatAgo(row.at, nowMs);
+  const time = need?.time ?? metaOf(row, true);
+  const stale = row.kind === "app" && row.reader.dimmed;
   const activity = row.group === "working" || row.group === "stopped";
   return (
-    <li>
+    <li className={stale ? "text-muted-foreground" : undefined}>
       <button
         type="button"
         className={activity ? `${rowClass} py-1` : `${rowClass} py-2`}
@@ -235,7 +239,8 @@ function NeedRow({ row, onOpen }: { row: InboxRow; onOpen: () => void }) {
           <span className="min-w-0 flex-1 truncate font-medium" dir={textDirection(row.title)}>
             {row.title}
           </span>
-          <span className="text-xs text-muted-foreground">
+          <span className="text-xs text-muted-foreground wrap-anywhere">
+            {stale && "Saved · "}
             {row.kind === "thread" && row.running ? (
               <>
                 <span className="sr-only">Working for </span>
@@ -273,11 +278,18 @@ function ReadyToMerge() {
           />
         </div>
       )}
-      {shown.length === 0 ? (
+      {home.unsyncedPullRequests > 0 && (
+        <p role="status" className="px-3 py-2 text-xs text-muted-foreground">
+          Waiting for status on {home.unsyncedPullRequests} linked{" "}
+          {home.unsyncedPullRequests === 1 ? "pull request" : "pull requests"}.
+        </p>
+      )}
+      {shown.length === 0 && home.unsyncedPullRequests === 0 && (
         <EmptyStart coverage={home.threadCoverage}>
           {ready.length ? "None match the filter." : "Nothing is ready to merge."}
         </EmptyStart>
-      ) : (
+      )}
+      {shown.length > 0 && (
         <ShortList limit={6}>
           {shown.map((item) => (
             <li key={item.key}>

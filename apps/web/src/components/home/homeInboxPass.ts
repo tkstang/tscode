@@ -156,26 +156,45 @@ export const toggleInboxOld = () =>
   change((pass) => ({ ...pass, showOld: !pass.showOld, touched: true }));
 
 // Start can open the Inbox before its first visit. Wait for its live rows and filters to mount.
-let requestedCards: (Pick<Pass.InboxFilter, "kind"> & { readonly key?: string }) | null = null;
+let requestedCards: (Pick<Pass.InboxFilter, "kind"> & { readonly row?: InboxRow }) | null = null;
 
-export function requestInboxCards(kind: Pass.InboxFilter["kind"], key?: string) {
-  requestedCards = { kind, ...(key ? { key } : {}) };
+export function requestInboxCards(kind: Pass.InboxFilter["kind"], row?: InboxRow) {
+  requestedCards = { kind, ...(row ? { row } : {}) };
 }
 
 export function openRequestedCards() {
-  if (!requestedCards) return;
-  const { kind, key } = requestedCards;
+  if (!requestedCards || !current) return;
+  const { kind, row: requested } = requestedCards;
   requestedCards = null;
   admitInboxArrivals();
   filterInbox({ query: "", kind });
-  change((pass, now) => {
-    const matches = matching(pass, now);
-    const rows = Pass.viewPass(pass, now.live).rows;
-    const open = rows.filter(
-      ({ row, outcome }) => outcome === null && matches(row) && needsAnswer(row),
+  const pass = useInboxPass.getState();
+  const matches = matching(pass, current);
+  const open = Pass.viewPass(pass, current.live).rows.filter(
+    ({ row, outcome }) => outcome === null && matches(row) && needsAnswer(row),
+  );
+  // The Inbox keeps a row's original id as individual questions come and go.
+  const found =
+    requested &&
+    open.find(({ row }) =>
+      requested.kind === "thread" && requested.questions !== undefined
+        ? row.kind === "thread" &&
+          row.key === requested.key &&
+          row.questions === requested.questions
+        : row.id === requested.id,
     );
-    const first = open.find(({ row }) => row.key === key) ?? open[0];
-    return { ...pass, ended: null, selected: first?.row.id ?? null };
-  });
-  showInboxCards(true);
+  const first = found ?? open[0];
+  if (first) {
+    useInboxPass.setState({ selected: first.row.id, ended: null });
+    showInboxCards(true);
+  } else {
+    // The ordinary Cards button would restart on the first unread result.
+    useInboxPass.setState({
+      full: true,
+      selected: null,
+      ended: requested?.id ?? null,
+      touched: true,
+    });
+  }
+  return requested && !found ? "missing" : "opened";
 }

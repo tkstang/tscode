@@ -13,9 +13,9 @@ Click the house icon at the bottom of the sidebar, or press ⌘⇧0. The four ta
 
 ## Start
 
-**Needs you** lists threads by how long an answer will take. Choose a kind to narrow the list, then **Go through them** to open those [Inbox cards](#go-through-it-as-cards). Click a row to start with that thread. The question itself appears on the card.
+**Needs you** lists threads by how long an answer will take. Choose a kind to narrow the list, then **Go through them** to open those [Inbox cards](#go-through-it-as-cards). Click a row to start with that thread. The question itself appears on the card. If it closes on the way there, you’ll see a notice and the next open card or the end of the list.
 
-**Captains** shows how many threads need you, what each first mate reported and when. Click a name to open its thread or use the box to message that captain directly. Click the heading to see the [crews](captains.md).
+**Captains** matches the order, pictures and counts in the sidebar. The captain looking after threads without a captain comes first, then the others by name. Each card shows what the first mate reported and when. Click a name to open its thread or use the box to message that captain directly. Click the heading to see the [crews](captains.md).
 
 **Now and next** shows how long work has been running, the next automations and anything that stopped or couldn't start. **Ready to merge** shows pull requests waiting only for you. It shares the filter on **Pull requests**. A thread still working on one keeps it off Start.
 

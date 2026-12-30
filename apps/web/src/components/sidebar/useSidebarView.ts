@@ -14,6 +14,15 @@ import {
 const viewportOf = (content: HTMLElement | null) =>
   content?.closest<HTMLElement>("[data-slot=scroll-area-viewport]") ?? null;
 
+// The search and its highlight belong to the mounted sidebar, even when Home opens a view.
+let endSearch: (() => void) | undefined;
+
+export function openSidebarView(view: Exclude<SidebarView, "threads">) {
+  clearSidebarSelection();
+  useSidebarViewStore.setState({ view });
+  endSearch?.();
+}
+
 export function useSidebarView(input: {
   readonly contentRef: RefObject<HTMLElement | null>;
   readonly view: SidebarView;
@@ -53,11 +62,19 @@ export function useSidebarView(input: {
     return registerCommands({}, { when: homeKeysAllowed, onKeyDown });
   }, [view, isSearching]);
 
+  const clearSearch = useStableCallback(input.onEndSearch);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- let other entry points end the active sidebar search
+  useLayoutEffect(() => {
+    if (!enabled || !isSearching) return;
+    endSearch = clearSearch;
+    return () => {
+      if (endSearch === clearSearch) endSearch = undefined;
+    };
+  }, [enabled, isSearching, clearSearch]);
+
   const toggle = (next: Exclude<SidebarView, "threads">) => {
     if (view === next && !isSearching) return returnToThreads();
-    clearSidebarSelection();
-    useSidebarViewStore.setState({ view: next });
-    if (isSearching) input.onEndSearch();
+    openSidebarView(next);
   };
   return {
     toggleCaptains: useStableCallback(() => toggle("captains")),

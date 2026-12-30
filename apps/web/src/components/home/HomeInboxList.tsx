@@ -40,7 +40,7 @@ const countOf = (count: number, one: string, many = `${one}s`) =>
 export function useInboxMeta() {
   const home = useHome();
   const messages = useMessages();
-  return (row: InboxRow): string => {
+  return (row: InboxRow, compact = false): string => {
     const ago = formatAgo(
       row.at,
       row.kind === "app" ? home.nowMs : toServerClock(row.environmentId, home.nowMs),
@@ -52,10 +52,12 @@ export function useInboxMeta() {
             row.reader.session.project,
             row.reader.session.machine,
           ]
-        : [
-            home.projectTitle(row.environmentId, row.projectId),
-            home.environmentLabel(row.environmentId),
-          ];
+        : compact
+          ? []
+          : [
+              home.projectTitle(row.environmentId, row.projectId),
+              home.environmentLabel(row.environmentId),
+            ];
     const when =
       row.group === "snoozed" && row.at !== null
         ? `wakes ${snoozeWakeLabel(row.at, { now: home.now }, messages)}`

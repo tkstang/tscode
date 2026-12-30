@@ -1,5 +1,13 @@
 import "~/index.css";
-import { EventId, NodeId, RuntimeRequestId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
+import * as Effect from "effect/Effect";
+import {
+  EventId,
+  MessageId,
+  NodeId,
+  RuntimeRequestId,
+  TurnItemId,
+} from "@t3tools/contracts/baseSchemas";
 import type * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import { expect, it, vi } from "vite-plus/test";
@@ -8,6 +16,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 import { useCommandPaletteStore } from "~/commandPaletteStore";
 import { homeKeysAllowed } from "./homeKeys";
 import {
+  answerRpc,
   dispatchedCommands,
   ENVIRONMENT_ID,
   type FakeDriver,
@@ -20,6 +29,7 @@ import {
 } from "../../../test/fakeEnvironment";
 import { openApp } from "../../../test/openApp";
 import { useInboxPass } from "./homeInboxPass";
+import { setOverviewThread } from "./homePreferences";
 import { EMPTY_PASS } from "./homeInboxPass.logic";
 
 // The socket is the only fake layer.
@@ -395,4 +405,57 @@ it("puts a suggested reply in the box without sending it, and asks before replac
   } finally {
     localStorage.removeItem("tkstang:home:reader");
   }
+});
+
+it("closes the inline answer when another window switches the picked report", async () => {
+  const first = threadWithHistory("garden", 1);
+  const second = threadWithHistory("harbor", 1);
+  using _environment = installFakeEnvironment([first, second]);
+  using _reads = answerRpc(
+    ORCHESTRATION_V2_WS_METHODS.getThreadProjection,
+    ({ threadId }: { threadId: string }) => {
+      const thread = threadId === first.id ? first : second;
+      return Effect.succeed({
+        runs: thread.runs,
+        plans: [],
+        runtimeRequests: [],
+        turnItems: [],
+        messages: [
+          {
+            id: MessageId.make(thread.id),
+            role: "assistant",
+            runId: thread.runs[0]!.id,
+            streaming: false,
+            text: `- **A:** Choose ${thread.id}`,
+            createdAt: ago(5),
+            updatedAt: ago(5),
+          },
+        ],
+      });
+    },
+  );
+  const pick = (thread: FakeThread) =>
+    setOverviewThread({ environmentId: ENVIRONMENT_ID, threadId: thread.id });
+  using _reset = { [Symbol.dispose]: () => setOverviewThread(null) };
+  pick(second);
+  await using app = await openApp("/home");
+  const open = (thread: FakeThread) =>
+    app.getByRole("button", { name: `Latest reply from ${thread.title}` }).click();
+  // Both replies must be cached. A loading state would unmount the answer by itself.
+  await open(second);
+  await expect.element(page.getByText(/Choose harbor/)).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  pick(first);
+  await open(first);
+  const choice = page.getByText(/Choose garden/);
+  await expect.element(choice).toBeVisible();
+  choice.element().dispatchEvent(new MouseEvent("click", { metaKey: true, bubbles: true }));
+  const answer = page.getByRole("textbox", { name: `Message to ${first.title}` }).first();
+  await expect.element(answer).toHaveValue("A");
+  pick(second);
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  await open(second);
+  await expect.element(page.getByText(/Choose harbor/)).toBeVisible();
+  expect(answer.query()).toBeNull();
 });
