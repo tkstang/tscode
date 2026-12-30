@@ -197,12 +197,16 @@ export function useHomeThreadFilter(): {
 }
 
 /** Custom (tkstang/captain-team): which listed threads `rest` takes, by the sidebar's automation rules. */
-export function useRestCandidates(enabled: boolean): ReadonlyMap<string, boolean> {
+export function useRestCandidates(enabled: boolean) {
   const shells = useQuietThreadShells();
   const delegatedUnderParent = useDelegatedUnderParent();
   const list = restThreadList(enabled ? shells : [], delegatedUnderParent);
   const now = new Date(useSnoozeWakeClock(list.threads)).toISOString();
   const projectNamesOf = useSidebarProjectNamesOf();
   const { rows } = useSidebarFilterRows({ threads: list.threads, projectNamesOf });
-  return restCandidates(list, rows, now);
+  return {
+    rest: restCandidates(list, rows, now),
+    /** With the snoozed ones, for the bulk snoozes alone (tkstang/snooze-all). */
+    restWithSnoozed: () => restCandidates(list, rows, null),
+  };
 }

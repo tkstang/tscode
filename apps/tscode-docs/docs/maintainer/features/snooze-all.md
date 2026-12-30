@@ -27,6 +27,11 @@ A fold, a filter, a Space window or an extra copy of a row must never change the
 - A captain includes its crew and nested threads, and ends where another captain or a mate of
   one begins. Include the captain's own needs. Exclude the captain from both thread actions
   so its tile stays available.
+- The crew of the captain for threads without one includes those it would look after if they were awake, or nothing could wake them all again.
+  Only the bulk snoozes count them. Lists and numbers leave them out. A settled captain’s snoozed threads belong here too, as its awake ones do.
+- The captain for threads without one takes a thread only once every starter above it is known. Until then the thread can
+  be another captain’s, also when the machine that knows is offline. Leave it alone and name it as skipped. Opening the menu
+  reads the missing links, so the pick usually knows them. A deleted starter can never tell, so snooze its threads by hand.
 - Snoozing threads leaves out settled ones, which would come back when they wake, and subagents,
   which have no row of their own.
 - A Meta includes the threads that belong to it and its descendants. A project includes

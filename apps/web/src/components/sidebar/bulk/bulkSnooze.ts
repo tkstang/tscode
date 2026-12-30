@@ -5,6 +5,7 @@ import { canSnooze, effectiveSnoozed } from "@t3tools/client-runtime/state/threa
 import { isListedThreadLineage } from "@t3tools/contracts/orchestrationV2";
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
 import { needIdentities } from "@tscode/shared/mobile-spaces/threadNeeds";
+import { readLaunchLinksOf } from "~/needsYou/leadQuestions";
 import { useOpenQuestions } from "~/needsYou/openQuestions";
 import {
   applyQuestions,
@@ -38,6 +39,7 @@ export const bulkLabels = {
   wake: "Unsnooze all threads",
 };
 export type BulkAction = keyof typeof bulkLabels;
+const BULK_ACTIONS = Object.keys(bulkLabels) as BulkAction[];
 interface ThreadEdit {
   thread: Thread;
   expected: string | null;
@@ -50,6 +52,8 @@ interface Batch {
   threads: ThreadEdit[];
   names: Map<string, string>;
   skipped: Set<string>;
+  /** It would change a thread that can still be another captain's. */
+  unsure: boolean;
 }
 const empty = (names = new Map<string, string>()): Batch => ({
   entries: [],
@@ -57,6 +61,13 @@ const empty = (names = new Map<string, string>()): Batch => ({
   threads: [],
   names,
   skipped: new Set(),
+  unsure: false,
+});
+const emptyPlan = (): Record<BulkAction, Batch> => ({
+  hold: empty(),
+  release: empty(),
+  sleep: empty(),
+  wake: empty(),
 });
 const count = (batch: Batch) =>
   batch.entries.length + batch.questions.length + batch.threads.length;
@@ -75,10 +86,7 @@ function permitted(thread: Thread, sleep: boolean, now: string) {
 
 // Read again at the pick, then keep the exact requests and question revisions for the batch.
 function plan(scope: SnoozeScope, until: string) {
-  const hold = empty(),
-    release = empty(),
-    sleep = empty(),
-    wake = empty();
+  const plans = emptyPlan();
   const now = new Date().toISOString();
   const state = useNeedSnoozes.getState();
   const outside = readHeldNeeds(appAtomRegistry);
@@ -90,11 +98,11 @@ function plan(scope: SnoozeScope, until: string) {
     useSidebarSpacesStore.getState().spaces.find((s) => s.id === scope.id && !s.temporary);
   if (space) {
     const key = "space:" + space.id;
-    release.entries.push({ key, choice: null, expected: state.document.entries[key] });
-    release.names.set(key, space.name);
+    plans.release.entries.push({ key, choice: null, expected: state.document.entries[key] });
+    plans.release.names.set(key, space.name);
   }
 
-  for (const thread of scopeThreads(scope)) {
+  const include = (thread: Thread, { hold, release, sleep, wake }: typeof plans) => {
     const key = keyOf(thread);
     const asleep = effectiveSnoozed(thread, { now });
     const remembered = state.threads.get(key);
@@ -122,7 +130,7 @@ function plan(scope: SnoozeScope, until: string) {
       if (asleep) addThread(wake, null, questionEdits(key, null, thread.snoozedUntil));
       else if (sleeps(thread)) addThread(sleep, until, questionEdits(key, until, null));
     }
-    if (!hasNeeds) continue;
+    if (!hasNeeds) return;
     // Also in a snoozed Space, where he can still see and put aside what one group needs.
     if (!asleep) {
       addQuestions(hold, questionEdits(key, until, null));
@@ -147,24 +155,38 @@ function plan(scope: SnoozeScope, until: string) {
       });
       release.names.set(entryKey, thread.title);
     }
+  };
+  const { threads, unsure, unread } = scopeThreads(scope);
+  for (const thread of threads) include(thread, plans);
+  for (const thread of unsure) {
+    // Named only where the action would have changed it.
+    const own = emptyPlan();
+    include(thread, own);
+    for (const action of BULK_ACTIONS) {
+      if (!count(own[action]) && !own[action].skipped.size) continue;
+      plans[action].skipped.add(thread.title);
+      plans[action].unsure = true;
+    }
   }
+  if (unread.size) readLaunchLinksOf(unread);
   const { following, takingOver } = useSpaceFollow.getState();
   if (takingOver || (following && !state.localOnly)) {
-    for (const batch of [hold, release]) {
+    for (const batch of [plans.hold, plans.release]) {
       for (const entry of batch.entries) batch.skipped.add(batch.names.get(entry.key)!);
       batch.entries = [];
     }
   }
-  return { hold, release, sleep, wake };
+  return plans;
 }
 
 export function availableSnoozes(scope: SnoozeScope) {
   const plans = plan(scope, new Date(Date.now() + 60000).toISOString());
+  const has = (batch: Batch) => !!count(batch) || batch.unsure;
   return {
-    hold: !!count(plans.hold),
-    release: !!count(plans.release),
-    sleep: !!count(plans.sleep),
-    wake: !!count(plans.wake),
+    hold: has(plans.hold),
+    release: has(plans.release),
+    sleep: has(plans.sleep),
+    wake: has(plans.wake),
   };
 }
 

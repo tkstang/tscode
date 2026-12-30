@@ -5,6 +5,8 @@ import { create } from "zustand";
 export const useQuestionSources = create<
   QuestionSources & {
     readonly metasPending: boolean;
+    /** `rest` with the snoozed threads, worked out when a bulk snooze asks (tkstang/snooze-all). */
+    readonly restWithSnoozed: () => QuestionSources["rest"];
     readonly parentOf: (
       key: string,
       lead: string,
@@ -14,6 +16,7 @@ export const useQuestionSources = create<
 >(() => ({
   shells: new Map(),
   metasPending: true,
+  restWithSnoozed: () => undefined,
   parentOf: () => null,
   teams: [],
 }));

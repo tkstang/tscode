@@ -1,5 +1,6 @@
 import "~/index.css";
 import { useNeedSnoozes } from "../spaces/needSnoozeStore";
+import { runBulkSnooze } from "../bulk/bulkSnooze";
 import { scopeThreads } from "../bulk/snoozeScope";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { refreshArchivedThreadsForEnvironment } from "~/lib/archivedThreadsState";
@@ -44,7 +45,9 @@ import { __setClientSettingsForTests, getClientSettings } from "~/hooks/useSetti
 import { writeHomeReaderSettings } from "../../home/homeReader";
 import { startCaptainTeamReads } from "~/needsYou/captainTeams";
 import { readQuestionsNow } from "~/needsYou/openQuestions";
+import { useQuestionSources } from "~/needsYou/questionSources";
 import { closeSpaceWindow, openSpaceWindow } from "~/spaceWindowStore";
+import { useLaunchLinksStore } from "../nesting/launchLinks";
 import { useThreadNestingStore } from "../nesting/threadNestingStore";
 import { useSidebarSpacesStore } from "../spaces/sidebarSpacesStore";
 import { returnToThreads } from "../sidebarViewStore";
@@ -448,9 +451,95 @@ it("ends a captain's snooze where another crew begins", async () => {
   await using _app = await openApp("/" + ENVIRONMENT_ID + "/capt");
   const ids = () =>
     scopeThreads({ kind: "captain", id: key("capt") })
-      .map((thread) => String(thread.id))
+      .threads.map((thread) => String(thread.id))
       .sort();
   await expect.poll(ids).toEqual(["below", "capt", "mate"]);
+});
+
+it("still reaches the threads without a captain once they are snoozed", async () => {
+  const snoozed = {
+    snoozedAt: DateTime.makeUnsafe(AT),
+    snoozedUntil: DateTime.makeUnsafe("2099-01-01T00:00:00Z"),
+  };
+  using _environment = installFakeEnvironment([
+    captain,
+    threadWithHistory("awake", 1),
+    { ...threadWithHistory("asleep", 1), shell: snoozed },
+  ]);
+  await using _server = standIn([team("capt", [], { rest: true })]);
+  await using _app = await openApp("/" + ENVIRONMENT_ID + "/capt");
+  const ids = () =>
+    scopeThreads({ kind: "captain", id: ENVIRONMENT_ID + ":capt" })
+      .threads.map((thread) => String(thread.id))
+      .sort();
+  await expect.poll(ids).toEqual(["asleep", "awake", "capt"]);
+  // Lists and numbers still leave it out.
+  expect(useQuestionSources.getState().rest?.get(ENVIRONMENT_ID + ":asleep")).toBe(false);
+});
+
+it("leaves alone and names threads that can still be another captain's, and learns whose they are", async () => {
+  const key = (id: string) => ENVIRONMENT_ID + ":" + id;
+  const until = "2099-01-01T00:00:00.000Z";
+  // The list lacks `gone`, which started one of these. Nested under that one is a settled thread,
+  // which has no place of its own. A settled captain ends the way up.
+  const settled = { settledOverride: "settled" as const };
+  using _environment = installFakeEnvironment(
+    [
+      captain,
+      { ...threadWithHistory("reef", 1), title: "[Capt] Reef" },
+      { ...threadWithHistory("old", 1), title: "[Capt] Old", shell: settled },
+      { ...threadWithHistory("under", 1), shell: settled },
+      ...["loose", "started", "olds"].map((id) => threadWithHistory(id, 1)),
+    ],
+    { acceptCommands: true },
+  );
+  const asked: string[] = [];
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  using _record = answerRpc(
+    ORCHESTRATION_V2_WS_METHODS.getThreadProjection,
+    ({ threadId }: { threadId: string }) => {
+      // The app also reads the threads it knows.
+      if (threadId !== "gone" && threadId !== "lost") return Effect.never;
+      asked.push(threadId);
+      const launchedFrom = { threadId: ThreadId.make("reef") };
+      return Effect.promise(() => answered).pipe(Effect.as({ thread: { launchedFrom } }));
+    },
+  );
+  await using _server = standIn([team("capt", [], { rest: true }), team("reef", [])]);
+  const before = { links: useLaunchLinksStore.getState(), nests: useThreadNestingStore.getState() };
+  using _restore = {
+    [Symbol.dispose]() {
+      useLaunchLinksStore.setState(before.links);
+      useThreadNestingStore.setState(before.nests);
+    },
+  };
+  useThreadNestingStore.setState({ placed: { [key("under")]: key("started") } });
+  useLaunchLinksStore.setState({
+    links: { [key("started")]: key("gone"), [key("olds")]: key("old"), [key("old")]: key("lost") },
+  });
+  await using _app = await openApp("/" + ENVIRONMENT_ID + "/capt");
+  const scope = { kind: "captain" as const, id: key("capt") };
+  const crew = () => {
+    const { threads, unsure } = scopeThreads(scope);
+    return [threads, unsure].map((list) => list.map(({ id }) => String(id)).sort());
+  };
+  await expect.poll(crew).toEqual([
+    ["capt", "loose", "olds"],
+    ["started", "under"],
+  ]);
+  await runBulkSnooze(scope, "sleep", until);
+  const slept = () =>
+    dispatchedCommands()
+      .flatMap((command) => (command.type === "thread.snooze" ? [String(command.threadId)] : []))
+      .sort();
+  expect(slept()).toEqual(["loose", "olds"]);
+  await expect
+    .element(page.getByText("Skipped or incomplete: Thread started", { exact: true }))
+    .toBeVisible();
+  expect(asked).toEqual(["gone"]);
+  answer();
+  await expect.poll(crew).toEqual([["capt", "loose", "olds"], []]);
 });
 
 it("keeps a first mate and its branch with their captain even outside its Space", async () => {

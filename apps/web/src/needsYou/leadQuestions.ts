@@ -21,6 +21,7 @@ import { useThreadNestingStore } from "../components/sidebar/nesting/threadNesti
 import { useRestCandidates } from "../components/sidebar/spaces/useSidebarInboxThreads";
 import { isCurrentRecord } from "../replyAsks/replyAsks.logic";
 import { useReplyAsksStore } from "../replyAsks/replyAsksStore";
+import { appAtomRegistry } from "../rpc/atomRegistry";
 import { useQuietThreadShells } from "../state/entities";
 import { liveShellEnvironmentIdsAtom } from "../state/shell";
 import { useCaptainTeams } from "./captainTeams";
@@ -33,7 +34,7 @@ export function QuestionSourcesObserver() {
   const metasPending = reader.hasToken && !reader.refused && !index.data && !index.failure;
   const metas = index.data ? questionMetas(index.data) : undefined;
   const teams = useCaptainTeams((state) => state.teams);
-  const rest = useRestCandidates(teams.some((team) => team.rest));
+  const { rest, restWithSnoozed } = useRestCandidates(teams.some((team) => team.rest));
   const links = useLaunchLinksStore((state) => state.links);
   const placed = useThreadNestingStore((state) => state.placed);
   const detached = useThreadNestingStore((state) => state.detached);
@@ -81,8 +82,16 @@ export function QuestionSourcesObserver() {
   useUnreadLaunchLinks(unread);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- voice reads the same snapshot outside React
   useLayoutEffect(() => {
-    useQuestionSources.setState({ shells: shellByKey, parentOf, teams, rest, metas, metasPending });
-  }, [shellByKey, parentOf, teams, rest, metas, metasPending]);
+    useQuestionSources.setState({
+      shells: shellByKey,
+      parentOf,
+      teams,
+      rest,
+      restWithSnoozed,
+      metas,
+      metasPending,
+    });
+  }, [shellByKey, parentOf, teams, rest, restWithSnoozed, metas, metasPending]);
   return null;
 }
 
@@ -99,16 +108,24 @@ export function useLeadQuestions(leadKey: string | null) {
   return groups;
 }
 
+function canReadLink(key: string, live: ReadonlySet<string>) {
+  const ref = parseScopedThreadKey(key);
+  return ref !== null && live.has(ref.environmentId) && !wasThreadDeleted(key);
+}
+
+/** For an action that needs them now, also of threads that no list shows. */
+export function readLaunchLinksOf(keys: ReadonlySet<string>) {
+  const live = appAtomRegistry.get(liveShellEnvironmentIdsAtom);
+  requestLaunchLinks([...keys].filter((key) => canReadLink(key, live)));
+}
+
 function useUnreadLaunchLinks(unread: ReadonlySet<string>) {
   const retries = useLaunchLinksStore((state) => state.retries);
   const live = useAtomValue(liveShellEnvironmentIdsAtom);
   // Text, so the effect runs when the threads change and not on each list. The retry count asks again
   // once a failed machine's wait ends.
   // A read that must fail would hold up the sidebar's own.
-  const readable = [...unread].filter((key) => {
-    const ref = parseScopedThreadKey(key);
-    return ref !== null && live.has(ref.environmentId) && !wasThreadDeleted(key);
-  });
+  const readable = [...unread].filter((key) => canReadLink(key, live));
   const asking = readable.length === 0 ? null : JSON.stringify([retries, ...readable]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- asks the servers who started threads the sidebar doesn't list
   useEffect(() => {

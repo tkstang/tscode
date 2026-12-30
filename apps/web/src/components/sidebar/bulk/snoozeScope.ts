@@ -53,8 +53,34 @@ function descendants(
   for (const key of roots) for (const below of children.get(key) ?? []) roots.add(below);
 }
 
+export interface ScopeThreads {
+  readonly threads: readonly Thread[];
+  /** Those that can turn out to be another captain's, since a link above them isn't read. */
+  readonly unsure: readonly Thread[];
+  /** The threads with those links. */
+  readonly unread: ReadonlySet<string>;
+}
+const NONE_UNSURE = { unsure: [], unread: new Set<string>() } as const;
+
+/** The first thread from this one up whose starter isn't known, or null. A captain settles it. */
+function unreadAbove(
+  key: string,
+  parent: (key: string) => string | null | undefined,
+  settles: (key: string) => boolean,
+) {
+  const seen = new Set<string>();
+  let next: string | null = key;
+  while (next !== null && !seen.has(next) && !settles(next)) {
+    seen.add(next);
+    const above = parent(next);
+    if (above === undefined) return next;
+    next = above;
+  }
+  return null;
+}
+
 /** Resolve against the loaded shells before the sidebar applies Space, Filters and folds. */
-export function scopeThreads(scope: SnoozeScope) {
+export function scopeThreads(scope: SnoozeScope): ScopeThreads {
   const threads = readThreadShells().filter((t) => t.archivedAt === null && t.deletedAt == null);
   if (scope.kind === "project" || scope.kind === "space") {
     const groups = readSpaceGroups(appAtomRegistry);
@@ -66,25 +92,29 @@ export function scopeThreads(scope: SnoozeScope) {
     );
     if (scope.kind === "project") {
       const projects = new Set(members.get(scope.id));
-      return threads.filter((t) => projects.has(t.environmentId + ":" + t.projectId));
+      return {
+        threads: threads.filter((t) => projects.has(t.environmentId + ":" + t.projectId)),
+        ...NONE_UNSURE,
+      };
     }
     const { spaces } = useSidebarSpacesStore.getState();
     const space = spaces.find((s) => s.id === scope.id);
-    return space
-      ? threads.filter(
-          resolveSpaceRowMembership({
-            space,
-            spaces,
-            pickableKeys: [...members.keys()],
-            memberProjectKeys: (key) => members.get(key) ?? [],
-          }),
-        )
-      : [];
+    const includes =
+      space &&
+      resolveSpaceRowMembership({
+        space,
+        spaces,
+        pickableKeys: [...members.keys()],
+        memberProjectKeys: (key) => members.get(key) ?? [],
+      });
+    return { threads: includes ? threads.filter(includes) : [], ...NONE_UNSURE };
   }
   const sources = useQuestionSources.getState();
   const parent = (key: string) => sources.parentOf(key, "");
   const keys = threads.map(keyOf);
   const roots = new Set<string>();
+  const unsure = new Set<string>();
+  const unread = new Set<string>();
   let stops: Parameters<typeof descendants>[3];
   if (scope.kind === "captain") {
     roots.add(scope.id);
@@ -93,10 +123,20 @@ export function scopeThreads(scope: SnoozeScope) {
       keys,
       parent,
       (key) => sources.shells.get(key)?.title,
-      sources.rest,
+      sources.restWithSnoozed(),
       (key) => isClosedThread(sources.shells.get(key)),
     );
-    for (const [key, place] of places) if (place.captain === scope.id) roots.add(key);
+    const isAnyCaptain = (key: string) =>
+      isCaptain(key, sources.shells.get(key)?.title ?? "", sources.teams);
+    for (const [key, place] of places) {
+      if (place.captain !== scope.id) continue;
+      const missing = place.rest ? unreadAbove(key, parent, isAnyCaptain) : null;
+      if (missing === null) roots.add(key);
+      else {
+        unsure.add(key);
+        unread.add(missing);
+      }
+    }
     // Another captain, or a mate of one, begins a crew of its own.
     stops = (t, key) =>
       isCaptain(key, t.title, sources.teams) || (places.get(key)?.captain ?? scope.id) !== scope.id;
@@ -107,6 +147,7 @@ export function scopeThreads(scope: SnoozeScope) {
         roots.add(keyOf(t));
   }
   descendants(roots, threads, parent, stops);
+  descendants(unsure, threads, parent, stops);
   if (scope.kind === "meta" || (scope.kind === "groups" && [...scope.ids].some(isMetaGroup))) {
     const metas = useReader.getState().index.store.getState().data;
     if (metas) {
@@ -126,5 +167,9 @@ export function scopeThreads(scope: SnoozeScope) {
         roots.add(key);
     }
   }
-  return threads.filter((t) => roots.has(keyOf(t)));
+  return {
+    threads: threads.filter((t) => roots.has(keyOf(t))),
+    unsure: threads.filter((t) => unsure.has(keyOf(t)) && !roots.has(keyOf(t))),
+    unread,
+  };
 }
