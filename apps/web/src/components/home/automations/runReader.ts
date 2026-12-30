@@ -32,6 +32,9 @@ const projectionQuery = () =>
     tag: ORCHESTRATION_V2_WS_METHODS.getThreadProjection,
     idleTtlMs: 0,
   });
+/** Pages read in order for one answer before jumping to it, and before giving up on it. */
+const JUMP_AFTER = 3;
+const GIVE_UP_AFTER = 20;
 const history = createEnvironmentQueryAtomFamily(connectionAtomRuntime, {
   label: "automation-answers",
   execute: readAutomationHistory,
@@ -45,9 +48,13 @@ interface Feed extends RunSource {
   cursor: string | null;
   failed: boolean;
   newestDay: number;
+  /** Pages read in order for this run so far. */
+  search: { readonly id: string; readonly pages: number };
   request?: AbortController;
 }
 interface View {
+  /** Runs whose answer is too far away or too long to find here. */
+  missing: ReadonlySet<string>;
   records: readonly RunRecord[];
   answers: ReadonlyMap<string, ReadAnswer | null>;
   pending: number;
@@ -57,7 +64,14 @@ interface View {
 function makeRunReader(registry: AtomRegistry.AtomRegistry) {
   const cache = runCache();
   const { answers, save } = cache;
-  const store = createStore<View>(() => ({ records: [], answers, pending: 0, errors: [] }));
+  const missing = new Set<string>();
+  const store = createStore<View>(() => ({
+    records: [],
+    answers,
+    pending: 0,
+    errors: [],
+    missing,
+  }));
   const feeds = new Map<string, Feed>();
   const visible = new Set<string>();
   // Even a replacement feed must wait for the old query on the same machine and thread.
@@ -71,6 +85,7 @@ function makeRunReader(registry: AtomRegistry.AtomRegistry) {
       answers: new Map(answers),
       pending: all.filter((feed) => !feed.records && !feed.failed).length,
       errors: all.filter((feed) => feed.failed),
+      missing: new Set(missing),
     });
   };
   const current = (feed: Feed) => feeds.get(feed.key) === feed;
@@ -94,8 +109,11 @@ function makeRunReader(registry: AtomRegistry.AtomRegistry) {
     } else if (target) {
       const request = new AbortController();
       feed.request = request;
+      const pages = feed.search.id === target.id ? feed.search.pages : 0;
       const throughEntryId =
-        feed.cursor && !feed.partial.has(target.id) && target.day < feed.newestDay
+        feed.cursor &&
+        !feed.partial.has(target.id) &&
+        (target.day < feed.newestDay || pages >= JUMP_AFTER)
           ? target.userMessageId
           : undefined;
       const result = await executeAtomQuery(
@@ -114,14 +132,17 @@ function makeRunReader(registry: AtomRegistry.AtomRegistry) {
         // A detached page leaves a gap. Do not carry fragments or its cursor across that gap.
         const found = collectAnswers(feed.records, detached ? new Map() : feed.partial, items);
         for (const [id, answer] of found) {
-          if (!detached || answer || id === target.id)
-            cache.set(environmentId, feed.records.get(id)!, answer);
+          if (!detached || answer) cache.set(environmentId, feed.records.get(id)!, answer);
         }
         if (detached) {
-          if (!found.has(target.id)) feed.failed = true;
+          // The page can end before a long run's answer, so its absence proves nothing.
+          if (!found.get(target.id)) missing.add(target.answerKey);
           publish();
           return;
         }
+        feed.search = { id: target.id, pages: pages + 1 };
+        const gaveUp = pages + 1 >= GIVE_UP_AFTER && !found.has(target.id);
+        if (gaveUp) missing.add(target.answerKey);
         const done = !nextCursor || nextCursor === feed.cursor;
         feed.cursor = nextCursor;
         if (done) {
@@ -131,7 +152,7 @@ function makeRunReader(registry: AtomRegistry.AtomRegistry) {
           }
           feed.partial.clear();
         }
-        if (!done && !found.size) return;
+        if (!done && !found.size && !gaveUp) return;
       }
     }
     publish();
@@ -149,6 +170,7 @@ function makeRunReader(registry: AtomRegistry.AtomRegistry) {
       if (!feed.refresh && feed.records) {
         for (const run of feed.records.values()) {
           if (!run.finished || run.hidden || answers.has(run.answerKey)) continue;
+          if (missing.has(run.answerKey)) continue;
           if (!cache.live.has(run.taskKey)) continue;
           if (run.key === selected) {
             target = run;
@@ -202,8 +224,14 @@ function makeRunReader(registry: AtomRegistry.AtomRegistry) {
     const sources = new Map<string, RunSource>();
     const add = (environmentId: RunSource["environmentId"], threadId: ThreadId) => {
       const key = `${environmentId}:${threadId}`;
-      const latest = threads.get(key)?.latestRun;
-      const revision = JSON.stringify([latest?.runId, latest?.status, latest?.completedAt]);
+      const { latestRun, runtime } = threads.get(key) ?? {};
+      // With several runs queued, the one that works moves on while the latest stays the same.
+      const revision = JSON.stringify([
+        latestRun?.runId,
+        latestRun?.status,
+        latestRun?.completedAt,
+        runtime?.activeRunId,
+      ]);
       sources.set(key, { key, threadId, environmentId, revision });
     };
     for (const { key, task, environmentId } of rows)
@@ -230,6 +258,7 @@ function makeRunReader(registry: AtomRegistry.AtomRegistry) {
         cursor: null,
         failed: false,
         newestDay: 0,
+        search: { id: "", pages: 0 },
       });
       changed = true;
     }

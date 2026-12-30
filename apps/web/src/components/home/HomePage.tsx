@@ -177,6 +177,8 @@ function useHomeData() {
     automationHosts,
     tasksByEnvironment,
     threadCoverage,
+    // custom: Start says when automations are missing (tkstang/home-start)
+    taskCoverage: summarizeFeedCoverage(taskFeeds),
     taskFeeds,
     waiting,
     pullRequests,

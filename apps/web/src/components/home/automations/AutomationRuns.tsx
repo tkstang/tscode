@@ -138,6 +138,7 @@ function RunAnswer({
   now,
   close,
   failed,
+  missing,
   retry,
 }: {
   run: Run;
@@ -145,6 +146,7 @@ function RunAnswer({
   now: number;
   close: () => void;
   failed: boolean;
+  missing: boolean;
   retry: () => void;
 }) {
   const panel = useRef<HTMLElement>(null);
@@ -224,6 +226,8 @@ function RunAnswer({
                 "The run hasn’t finished yet."
               ) : answer === null ? (
                 "No answer"
+              ) : missing ? (
+                "This answer is too far back or too long to show here. Open the thread to read it."
               ) : failed ? (
                 <>
                   <p>Couldn’t load the answer.</p>
@@ -647,7 +651,12 @@ function History({ task }: { task: string }) {
           format={format}
           now={nowMs}
           close={close}
-          failed={reader.errors.some((source) => source.key === current.sourceKey)}
+          failed={
+            reader.errors.some((source) => source.key === current.sourceKey) ||
+            automationHosts.find((host) => host.environmentId === current.row.environmentId)?.query
+              ._tag !== "Success"
+          }
+          missing={reader.missing.has(current.answerKey)}
           retry={reader.retry}
         />
       )}
