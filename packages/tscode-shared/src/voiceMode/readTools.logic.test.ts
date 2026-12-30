@@ -95,8 +95,8 @@ describe("get_attention", () => {
     expect(result).toMatchObject({
       // The longest wait first.
       needsYou: [{ title: "Grok bot", handle: "t1" }, { title: "Retry webhooks" }],
-      blocked: [],
-      counts: { needsYou: 2, blocked: 1, finished: 1, working: 1 },
+      failedOrLimited: [],
+      counts: { needsYou: 2, failedOrLimited: 1, finished: 1, working: 1 },
       coverage: "partial",
       // A machine that is normally off isn't named.
       coverageSentence: "Coverage is partial: couldn't reach Laptop.",
@@ -141,8 +141,8 @@ describe("get_attention", () => {
         },
         { title: "Layout", needs: [{ kinds: ["decide"], noRush: true, what: "Pick one" }] },
       ],
-      blocked: [],
-      counts: { needsYou: 1, statedNeeds: 2, blocked: 1, finished: 1 },
+      failedOrLimited: [],
+      counts: { needsYou: 1, statedNeeds: 2, failedOrLimited: 1, finished: 1 },
       coverageSentence: expect.stringMatching(/haven't been checked yet/u),
     });
     // Only here: elsewhere a thread is as it was.
@@ -192,8 +192,8 @@ describe("get_attention", () => {
         // Settled, it may have failed: it isn't called finished.
         { title: "e", status: "quiet" },
       ],
-      blocked: [],
-      counts: { needsYou: 1, statedNeeds: 4, blocked: 0, working: 1 },
+      failedOrLimited: [],
+      counts: { needsYou: 1, statedNeeds: 4, failedOrLimited: 0, working: 1 },
     });
   });
 
@@ -206,8 +206,8 @@ describe("get_attention", () => {
     const result = getAttention({}, reads, new HandleTable());
     expect(result).toMatchObject({
       needsYou: [{ title: "Voice notes", askedBy: [{ handle: "t2", title: "Check retention" }] }],
-      blocked: [],
-      counts: { needsYou: 1, blocked: 0 },
+      failedOrLimited: [],
+      counts: { needsYou: 1, failedOrLimited: 0 },
     });
   });
 });
