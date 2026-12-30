@@ -55,12 +55,19 @@ Click the number of mates under a captain's name to see its crew. Each mate appe
 
 - **First mate**, in a row of its own
 - **Needs you**, with what each thread needs and how long it takes
+- **From the first mate**, with new and changed findings first
 - **Working**
 - **Quiet**, folded with a count
 
 A nested thread that needs you appears under its mate. Click its name to open it.
 
 In the captain's own thread, the questions of the whole crew show [above the message box](needs-you.md#answer-the-questions-above-the-message-box). Your answer goes to the thread that asked.
+
+## Read the first mate’s report
+
+Under the captain’s name you can see when the first mate last reported and how many findings are new. A finding about a thread that needs you appears with that thread in **Needs you**. Look in **From the first mate** for the rest.
+
+Click a headline marked **Asked in text**, **Stuck**, **At risk** or **Finished** to see the evidence, what the first mate did, what comes next and how old the finding is. A finding can be older than the latest report. Settled and archived threads lose their findings here. Open questions still come from the threads themselves.
 
 ## Look after threads without a captain
 
@@ -88,7 +95,7 @@ The list comes back where you had scrolled to. You can also click a Space's dot 
 
 - For a captain without a crew, only links in the latest finished reply count. A thread the captain started but didn't link won't be listed under it.
 - Settled and archived captains, and those your **Filters** hide, are left out. Snoozed ones are listed, but their questions don't count on the hat.
-- When Switchboard can't be reached, the last crews stay on this device across reloads and Captains says when they are from. Changing the Switchboard address clears them.
+- When Switchboard can't be reached, the last crews and first mate reports stay on this device across reloads and Captains says when they are from. Changing the Switchboard address clears them.
 - The line with totals for every Space is hidden while Captains is open.
 - During a [voice](voice.md) session, Esc ends the session instead of leaving Captains.
 - A Space opened in its own window has no hat, and reloading the app goes back to the thread list.

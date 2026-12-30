@@ -72,8 +72,9 @@ Macs and the phone read one copy. A crew gives no permission to act.
 - **Holding a drag over a captain's row adds to its crew** and no longer nests, also for a selection and for pinned threads, with
   Undo. Nests made earlier under a captain stay. **Nest under…** can still make one.
 - **A change shows at once.** If Switchboard doesn't take it, the old crew comes back and a toast says so.
-- **In the Captains view** the mate count unfolds to First mate, Needs you, Working and Quiet. Quiet starts folded with a count.
+- **In the Captains view** the mate count unfolds to First mate, Needs you, From the first mate, Working and Quiet. Quiet starts folded with a count.
   A mate has one row, in the first section that fits. A nested thread that waits on the user shows by name under its mate.
+- **From the first mate** lists new and changed findings before unchanged ones, using the first mate’s judgement. A thread in Needs you keeps its findings there instead. A click unfolds evidence, what was done, the next step and the finding’s own age. The report line gives the age of the last report and counts visible new findings only. Without a report both disappear.
 - **The captain's own thread asks the whole crew's questions** in the [panel](needs-you-panel.md), open.
 - **Hide captains' mates**, off by default and per device, is in the Filters menu, the Inbox's filters and Settings › TS Code ›
   Sidebar. Mates and what is under them leave the lists and counts, even when they wait on the user. Their captain then lists in
@@ -92,6 +93,7 @@ follow the listed ones, the quickest first.
 
 - `captainTeams.ts` in `needsYou/` reads `GET <endpoint>/reader/captains` with the address and token of the open questions, at most every 15 seconds while a window
   shows. A validated snapshot keeps only this address’s list and time in local storage, never the token. Changing addresses drops it. Its own changes lie over the last list until each is answered. A read from before a change is read again.
+- A report can update just some threads. Read each item’s own time and change. Reject a broken item on its own. Match by scoped thread key and show findings only for loaded threads still on the crew that are neither settled nor archived. A nested thread keeps its findings with its live needs under its mate.
 - Only `rest` goes to Switchboard. Moving it posts off then on in one turn of the queue, and restores the old captain on failure. Both the panel and the list use the sidebar's automation rules and wake clock. Unknown launch links wait for a read before a thread can count as top-level.
 - `teamPlaces` decides whose crew a thread counts with, for the lists and the panel alike. `hiddenMates` and `countOnCaptains` must see the same
   threads: whatever the first leaves out, the second has to put on a captain, or a request goes missing.
@@ -134,7 +136,7 @@ Checks after a T3 update:
 
 ## Ports
 
-- On iPhone, **More › Captains** shows the same reports. Tap a preview to expand it and a title to open its chat.
+- On iPhone, **More › Captains** shows the captains’ latest replies. Tap a preview to expand it and a title to open its chat.
   The phone uses the Inbox’s live waits and reads reports only while the list is visible and the app is in front.
   Both lists use `mobileSpaces/captainReport.ts` for the preview, links and order.
 - The phone still uses titles alone and doesn't show crews yet. The rules it needs are in `mobileSpaces/captainTeams.logic.ts`.

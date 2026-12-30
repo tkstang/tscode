@@ -21,6 +21,7 @@ import { threadEnvironment } from "~/state/threads";
 import { textDirection } from "~/textDirection";
 import { formatDayAwareTimestamp } from "~/timestampFormat";
 import { useUiStateStore } from "~/uiStateStore";
+import { RelativeTime } from "../../RelativeTime";
 import { EnvironmentMachineIcon } from "../../EnvironmentMachineIcon";
 import { useLatestThreadReply } from "../../home/latestThreadReply";
 import { reportThreads } from "@tscode/shared/mobile-spaces/captainReport";
@@ -85,6 +86,7 @@ export function SidebarCaptains({
       </p>
     );
   }
+  const threadByKey = new Map(shared.threads.map((thread) => [keyOf(thread), thread]));
   const list = (
     <ul
       aria-label="Captains"
@@ -103,8 +105,8 @@ export function SidebarCaptains({
           expanded,
           onToggle: () => setToggled((current) => new Map(current).set(key, !expanded)),
         };
-        return team && (team.mates.length || team.rest) ? (
-          <TeamCaptain key={key} {...props} team={team} />
+        return team && (team.mates.length || team.rest || team.report) ? (
+          <TeamCaptain key={key} {...props} team={team} threadByKey={threadByKey} />
         ) : (
           <ReportingCaptain key={key} {...props} />
         );
@@ -168,18 +170,41 @@ function ReportingCaptain(props: CaptainProps) {
   );
 }
 
-function TeamCaptain({ team, ...props }: CaptainProps & { readonly team: CaptainTeam }) {
-  const sections = teamSections({ ...props.teamThreads, team, places: props.teams.places });
+function TeamCaptain({
+  team,
+  threadByKey,
+  ...props
+}: CaptainProps & {
+  readonly team: CaptainTeam;
+  readonly threadByKey: ReadonlyMap<string, EnvironmentThreadShell>;
+}) {
+  const sections = teamSections({
+    ...props.teamThreads,
+    team,
+    threadByKey,
+    places: props.teams.places,
+  });
   const mates = team.mates.length === 1 ? "1 mate" : `${team.mates.length} mates`;
   const others = sections.others === 1 ? "1 other" : `${sections.others} others`;
   return (
     <Captain
       {...props}
-      summary={team.rest ? `${mates} and ${others}` : mates}
+      summary={
+        <>
+          {team.rest ? `${mates} and ${others}` : mates}
+          {team.report && (
+            <span className="mt-0.5 -me-5 block @max-[14rem]:text-2xs">
+              First mate <span className="sr-only">reported </span>
+              <RelativeTime timestamp={team.report.at} /> ·{" "}
+              <span className="whitespace-nowrap">{sections.newCount} new</span>
+            </span>
+          )}
+        </>
+      }
       summaryLabel="The crew of"
       waitingCount={sections.waitingCount}
     >
-      <TeamThreads sections={sections} threads={props.threads} context={props.context} />
+      <TeamThreads sections={sections} threadByKey={threadByKey} context={props.context} />
     </Captain>
   );
 }
@@ -195,7 +220,7 @@ function Captain({
   waitingCount,
   children,
 }: CaptainProps & {
-  readonly summary: string;
+  readonly summary: ReactNode;
   /** What unfolds, before the captain's name. */
   readonly summaryLabel: string;
   /** How many threads of its team wait on the user. */
@@ -306,7 +331,10 @@ function Captain({
             className="mt-0.5 flex w-full cursor-pointer items-start gap-1.5 rounded-sm text-start text-xs text-sidebar-muted-foreground outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           >
             <span className="sr-only">{`${summaryLabel} ${name}.`}</span>
-            <span className="line-clamp-2 min-w-0 flex-1" dir="auto">
+            <span
+              className={cn("min-w-0 flex-1", waitingCount === undefined && "line-clamp-2")}
+              dir="auto"
+            >
               {summary}
             </span>
             <ChevronDownIcon

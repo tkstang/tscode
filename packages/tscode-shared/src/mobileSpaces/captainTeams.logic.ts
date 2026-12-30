@@ -10,10 +10,31 @@ import { isCaptain } from "./captains.logic.ts";
 import { quickestNeedsFirst } from "./inboxSections.ts";
 import { needUrgency } from "./replyNeeds.logic.ts";
 
+export const REPORT_KINDS = ["asks-in-text", "stuck", "risk", "finished"] as const;
+export type ReportKind = (typeof REPORT_KINDS)[number];
+
+export interface ReportItem {
+  readonly thread: string;
+  readonly kind: ReportKind;
+  readonly headline: string;
+  readonly at: string;
+  readonly evidence: string;
+  readonly next: string | null;
+  readonly done: string | null;
+  readonly change: "new" | "changed" | "same";
+}
+
+export interface CaptainReport {
+  readonly at: string;
+  readonly items: readonly ReportItem[];
+  readonly unreachable: readonly string[];
+}
+
 /** Threads go by their scoped key everywhere here, as in the lists. */
 export interface CaptainTeam {
   readonly captain: string;
   readonly firstMate: string | null;
+  readonly report?: CaptainReport;
   readonly rest?: boolean;
   /** With the first mate. */
   readonly mates: readonly string[];
@@ -42,6 +63,46 @@ type Fields = Readonly<Record<string, unknown>>;
 const fields = (value: unknown): Fields | null =>
   typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Fields) : null;
 const list = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : []);
+const text = (value: unknown) => (typeof value === "string" && value.trim() !== "" ? value : null);
+const time = (value: unknown) => {
+  const written = text(value);
+  return written !== null && Number.isFinite(Date.parse(written)) ? written : null;
+};
+
+function readItem(value: unknown): ReportItem[] {
+  const item = fields(value);
+  const thread = readKey(item?.thread);
+  const headline = text(item?.headline);
+  const at = time(item?.at);
+  const evidence = text(item?.evidence);
+  const kind = REPORT_KINDS.find((known) => known === item?.kind);
+  if (
+    !item ||
+    !thread ||
+    !headline ||
+    !kind ||
+    !at ||
+    !evidence ||
+    [...headline].length > 160 ||
+    [...evidence].length > 240
+  )
+    return [];
+  const { change } = item;
+  if (change !== "new" && change !== "changed" && change !== "same") return [];
+  return [
+    {
+      thread,
+      kind,
+      headline,
+      at,
+      evidence,
+      next: text(item.next),
+      done: text(item.done),
+      change,
+    },
+  ];
+}
+
 /** Switchboard's teams, checked field by field, or null when it isn't a version 1 answer. */
 export function parseCaptainTeams(body: unknown): readonly CaptainTeam[] | null {
   const answer = fields(body);
@@ -59,9 +120,18 @@ export function parseCaptainTeams(body: unknown): readonly CaptainTeam[] | null 
       return [key];
     });
     const firstMate = readKey(team.firstMate);
+    const report = fields(team.report);
+    const at = time(report?.at);
+    const unreachable = list(report?.unreachable).flatMap((value) => {
+      const key = readKey(value);
+      return key ? [key] : [];
+    });
     return [
       {
         captain,
+        ...(at
+          ? { report: { at, unreachable, items: list(report?.items).flatMap(readItem) } }
+          : {}),
         ...(team.rest === true ? { rest: true } : {}),
         firstMate: firstMate !== null && mates.includes(firstMate) ? firstMate : null,
         mates,
@@ -74,11 +144,16 @@ export function parseCaptainTeams(body: unknown): readonly CaptainTeam[] | null 
 export function teamSnapshot(teams: readonly CaptainTeam[]) {
   return {
     v: 1,
-    teams: teams.map(({ captain, firstMate, mates, rest }) => ({
+    teams: teams.map(({ captain, firstMate, mates, rest, report }) => ({
       captain: switchboardKey(captain),
       firstMate: firstMate && switchboardKey(firstMate),
       mates: mates.map((key) => ({ key: switchboardKey(key) })),
       rest,
+      report: report && {
+        at: report.at,
+        unreachable: report.unreachable.map(switchboardKey),
+        items: report.items.map((item) => ({ ...item, thread: switchboardKey(item.thread) })),
+      },
     })),
   };
 }
@@ -190,15 +265,23 @@ export function teamPlaces(
   return { places, unknown };
 }
 
+interface TeamEntry {
+  readonly key: string;
+  waiting: Shell | null;
+  readonly items: ReportItem[];
+}
+
 export interface TeamRow {
   readonly key: string;
-  /** The mate and any threads under it that need the user. */
-  readonly waiting: readonly EnvironmentThreadShell[];
+  /** One note per thread, including its live need and all the findings about it. */
+  readonly entries: readonly TeamEntry[];
 }
 
 export interface TeamSections {
   readonly firstMate: TeamRow | null;
   readonly needs: readonly TeamRow[];
+  readonly reported: readonly TeamRow[];
+  readonly newCount: number;
   readonly working: readonly TeamRow[];
   readonly quiet: readonly TeamRow[];
   /** Threads that wait on the user, the first mate's included. */
@@ -213,6 +296,7 @@ const keyOf = (thread: Pick<Shell, "environmentId" | "id">) =>
 /** Each mate lists once, with the first mate always in its own row. */
 export function teamSections(input: {
   readonly team: CaptainTeam;
+  readonly threadByKey: ReadonlyMap<string, Shell>;
   readonly places: ReadonlyMap<string, TeamPlace>;
   /** Every thread that waits on the user, or works, whatever the filters leave out. */
   readonly waiting: readonly Shell[];
@@ -223,19 +307,40 @@ export function teamSections(input: {
     const place = places.get(key);
     return place?.captain === team.captain ? place.mate : team.mates.includes(key) ? key : null;
   };
+  const rows = new Map<string, Map<string, TeamEntry>>();
+  const entry = (key: string) => {
+    const mate = rowOf(key)!;
+    const entries = rows.get(mate) ?? new Map<string, TeamEntry>();
+    rows.set(mate, entries);
+    const note = entries.get(key) ?? { key, waiting: null, items: [] };
+    entries.set(key, note);
+    return note;
+  };
+  const items = (team.report?.items ?? [])
+    .filter((item) => {
+      const thread = input.threadByKey.get(item.thread);
+      return (
+        item.thread !== team.captain &&
+        item.thread !== team.firstMate &&
+        rowOf(item.thread) !== null &&
+        thread?.archivedAt === null &&
+        thread.settledOverride !== "settled"
+      );
+    })
+    .sort((a, b) => Number(a.change === "same") - Number(b.change === "same"));
   const waiting = quickestNeedsFirst(
     input.waiting.filter((thread) => rowOf(keyOf(thread)) !== null),
   );
-  const byMate = new Map<string, Shell[]>();
-  for (const thread of waiting) {
-    const key = keyOf(thread);
-    const mate = rowOf(key)!;
-    const group = byMate.get(mate);
-    if (!group) byMate.set(mate, [thread]);
-    else if (key === mate) group.unshift(thread);
-    else group.push(thread);
-  }
-  const row = (key: string): TeamRow => ({ key, waiting: byMate.get(key) ?? [] });
+  for (const thread of waiting) entry(keyOf(thread)).waiting = thread;
+  const needs = new Set(rows.keys());
+  for (const item of items) entry(item.thread).items.push(item);
+  const row = (key: string): TeamRow => ({
+    key,
+    entries: [...(rows.get(key)?.values() ?? [])].sort(
+      (a, b) =>
+        Number(b.key === key && b.waiting !== null) - Number(a.key === key && a.waiting !== null),
+    ),
+  });
   const working = new Set(input.working.map((thread) => rowOf(keyOf(thread))));
   const others = team.rest
     ? [...places].flatMap(([key, place]) =>
@@ -243,11 +348,13 @@ export function teamSections(input: {
       )
     : [];
   const rest = [...team.mates, ...others]
-    .filter((key) => key !== team.firstMate && !byMate.has(key))
+    .filter((key) => key !== team.firstMate && !rows.has(key))
     .map(row);
   return {
     firstMate: team.firstMate === null ? null : row(team.firstMate),
-    needs: [...byMate.keys()].filter((key) => key !== team.firstMate).map(row),
+    needs: [...needs].filter((key) => key !== team.firstMate).map(row),
+    reported: [...rows.keys()].filter((key) => key !== team.firstMate && !needs.has(key)).map(row),
+    newCount: items.filter((item) => item.change === "new").length,
     working: rest.filter(({ key }) => working.has(key)),
     quiet: rest.filter(({ key }) => !working.has(key)),
     waitingCount: waiting.length,

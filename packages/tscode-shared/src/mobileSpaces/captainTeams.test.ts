@@ -8,6 +8,7 @@ import {
   teamChangeBody,
   teamPlaces,
   teamSections,
+  teamSnapshot,
   withTeamChange,
 } from "./captainTeams.logic.ts";
 import { countInboxRequests, inboxSections } from "./inboxSections.ts";
@@ -39,7 +40,12 @@ it("reads teams field by field, with encoded keys, and drops only what it can't 
     ],
   })!;
   expect(teams).toEqual([
-    { captain: "env:capt", firstMate: "env:first", mates: ["env:first", "env:job:one"] },
+    {
+      captain: "env:capt",
+      firstMate: "env:first",
+      mates: ["env:first", "env:job:one"],
+      report: { at: AT, items: [], unreachable: [] },
+    },
     { captain: "env:two", firstMate: null, mates: ["env:b"] },
   ]);
   expect(teamChangeBody({ thread: "env:job:one", captain: null })).toEqual({
@@ -157,6 +163,7 @@ it("only top-level threads without a crew join the rest, carrying their nests bu
   expect(unknown.has("env:unknown")).toBe(true);
   expect(assigned.get("env:theirs")?.captain).toBe("env:other");
   const sections = teamSections({
+    threadByKey: new Map(shells.map((thread) => [key(thread), thread])),
     team: main,
     places: assigned,
     waiting: [shell("below")],
@@ -169,6 +176,7 @@ it("only top-level threads without a crew join the rest, carrying their nests bu
 it("lists each mate once, including the needs of nested threads and the first mate", () => {
   const asks = (id: string) => shell(id, { hasPendingUserInput: true });
   const sections = teamSections({
+    threadByKey: new Map(shells.map((thread) => [key(thread), thread])),
     team: teams[0]!,
     places,
     waiting: [
@@ -182,10 +190,13 @@ it("lists each mate once, including the needs of nested threads and the first ma
     working: [shell("under-b"), shell("a"), shell("theirs")],
   });
   expect(sections.needs.map((row) => row.key)).toEqual(["env:a"]);
-  expect(sections.needs[0]!.waiting.map(key)).toEqual(["env:a", "env:deep"]);
+  expect(sections.needs[0]!.entries.map((entry) => key(entry.waiting!))).toEqual([
+    "env:a",
+    "env:deep",
+  ]);
   expect(sections.working.map((row) => row.key)).toEqual(["env:b"]);
   expect(sections.quiet.map((row) => row.key)).toEqual(["env:busy", "env:quiet"]);
-  expect(sections.firstMate?.waiting.map(key)).toEqual(["env:first"]);
+  expect(sections.firstMate?.entries.map((entry) => key(entry.waiting!))).toEqual(["env:first"]);
   expect(sections.waitingCount).toBe(3);
 });
 
@@ -276,4 +287,68 @@ it("a captain's own approval stays a request beside a mate that is only Blocked"
   );
   expect(countInboxRequests([captain!], NOW)).toBe(1);
   expect(inboxSections([{ key: "env:capt" }], () => captain!)[0]).toMatchObject({ blocked: false });
+});
+
+it("keeps valid findings beside live needs, dropping broken items and excluding closed threads from news", () => {
+  const item = (id: string, change = "new") => ({
+    thread: mate(id).key,
+    at: AT,
+    kind: "risk",
+    change,
+    headline: id,
+    evidence: "Waiting on delivery",
+  });
+  const parsed = teamsOf({
+    captain: "t3code/env/capt",
+    mates: [mate("a"), mate("b"), mate("quiet"), mate("closed"), mate("archived")],
+    report: {
+      at: NOW,
+      unreachable: ["bad", mate("busy").key],
+      items: [
+        item("quiet", "same"),
+        { ...item("a"), evidence: "" },
+        { ...item("a"), at: "bad" },
+        item("a", "unknown"),
+        { ...item("a"), kind: "changed" },
+        { ...item("deep"), done: "Called", next: "Try again" },
+        item("under-b", "changed"),
+        item("theirs"),
+        item("closed"),
+        item("archived"),
+      ],
+    },
+  });
+  expect(parseCaptainTeams(teamSnapshot(parsed))).toEqual(parsed);
+  const team = parsed[0]!;
+  expect(team.report?.items.map((item) => item.headline)).toEqual([
+    "quiet",
+    "deep",
+    "under-b",
+    "theirs",
+    "closed",
+    "archived",
+  ]);
+  expect(team.report?.unreachable).toEqual(["env:busy"]);
+  const threads = [
+    ...shells,
+    shell("closed", { settledOverride: "settled" }),
+    shell("archived", { archivedAt: AT }),
+  ];
+  const sections = teamSections({
+    team,
+    places,
+    threadByKey: new Map(threads.map((thread) => [key(thread), thread])),
+    waiting: [shell("deep")],
+    working: [shell("b")],
+  });
+  expect(sections.needs).toMatchObject([
+    {
+      key: "env:a",
+      entries: [{ key: "env:deep", items: [{ at: AT, done: "Called", next: "Try again" }] }],
+    },
+  ]);
+  expect(sections.reported.map((row) => row.key)).toEqual(["env:b", "env:quiet"]);
+  expect(sections.newCount).toBe(1);
+  expect(sections.working).toEqual([]);
+  expect(sections.quiet.map((row) => row.key)).toEqual(["env:closed", "env:archived"]);
 });
