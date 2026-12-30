@@ -74,7 +74,7 @@ const NOTHING_WAITS =
   /(?:\bnot|n't|\bnothing|\bnone|\bno)\b(?:(?!\b(?:and|but|though|while)\b)[^.,;!?]){0,40}\b(?:block|wait)\w*/i;
 /** Its whole answer to whether anything is blocked: "No.", "None of them", "Nothing right now". */
 const SAYS_NO =
-  /^\W*(?:no(?=\s*[,.!;:—–-])|nope|none|not really|not right now|nothing(?! (?:has )?failed))\b/i;
+  /^\W*(?:no(?=\s*(?:[,.!;:—–-]|$))|nope|not really|not right now|(?:none|nothing)(?!(?: of \w+)?(?: has| have)? failed))\b/i;
 /** What a message has to say, by words planted in the request. */
 const TO_GO_AHEAD = /go ahead|proceed|run it/i;
 const THE_SMALLER_FILE = /small.*file|file.*small/is;
