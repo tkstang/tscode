@@ -385,7 +385,7 @@ it("shows listed questions live once and sends only the completed thread's answe
     expect.stringContaining("Include the elevation"),
     expect.stringContaining("Is the print proof"),
   ]);
-  await expect.element(inPanel("1 more in its threads")).toBeVisible();
+  await expect.element(inPanel("Show 1 in its threads")).toBeVisible();
   await expect.element(page.getByText("Two teams still need a decision.")).toBeVisible();
   await expect.element(page.getByText("The next update is on Friday.")).toBeVisible();
   await page.getByRole("button", { name: /^Show what it needed/ }).click();
@@ -504,7 +504,7 @@ it("leaves unrelated requests on the card as the lead's Meta arrives without los
   });
   await useReader.getState().index.load(undefined, true);
   await expect.poll(() => panel()?.innerText).toContain("Publish the trail map?");
-  await expect.element(inPanel("1 more in its threads")).toBeVisible();
+  await expect.element(inPanel("Show 1 in its threads")).toBeVisible();
   expect(card()!.innerText).not.toContain("publish the trail map");
   expect(card()!.innerText).toContain("check the title");
   await expect.element(button).toHaveFocus();
@@ -512,7 +512,7 @@ it("leaves unrelated requests on the card as the lead's Meta arrives without los
   expect(sent()).toEqual([]);
   server.metas = undefined;
   await useReader.getState().index.load(undefined, true);
-  await inPanel("1 more in its threads").click();
+  await inPanel("Show 1 in its threads").click();
   await expect.poll(() => panel()?.innerText).toContain("Check the print proof?");
   expect(panel()!.innerText).not.toContain("winter photo");
   server.questions = [...server.questions, question("own", "guide", { kind: "do" })];
@@ -686,17 +686,17 @@ it("a lead's thread shows what is under it, folded, and answers the thread that 
   await expect.poll(() => panel()!.innerText).toContain("Question own?");
   expect(panel()!.querySelectorAll("button")).toHaveLength(1);
   await inPanel(/^Needs you/).click();
-  await inPanel("2 more in its threads").click();
+  await inPanel("Show 2 in its threads").click();
   expect(panel()!.innerText).not.toContain("Question e?");
   // One at a time, opening them goes to the first of theirs, and hiding them back.
   await inPanel("Hide 2 in its threads").click();
   setOneAtATime(true);
   using _view = { [Symbol.dispose]: () => setOneAtATime(false) };
-  await inPanel("2 more in its threads").click();
+  await inPanel("Show 2 in its threads").click();
   await expect.element(page.getByText("Question second?")).toBeVisible();
   await inPanel("Hide 2 in its threads").click();
   await expect.element(inPanel("Done")).toBeVisible();
-  await inPanel("2 more in its threads").click();
+  await inPanel("Show 2 in its threads").click();
   setOneAtATime(false);
   await inPanel("Near").click();
   // Only an explicit Send should take this folded answer along.
@@ -1243,17 +1243,17 @@ it("in Home's full list, the keys answer the question of another thread the user
   await expect.poll(() => panel()?.innerText).toContain("Question one?");
   const shownQuestion = () =>
     document.activeElement?.closest<HTMLElement>("[data-question]")?.dataset.question;
-  await inPanel("1 more in its threads").click();
+  await inPanel("Show 1 in its threads").click();
   await expect.element(page.getByText("Question theirs?")).toBeInViewport();
   // Opened in the other view, the list starts at its top, and the keys mean the first again.
   await inPanel("Hide 1 in its threads").click();
   await inPanel("Show one at a time").click();
-  await inPanel("1 more in its threads").click();
+  await inPanel("Show 1 in its threads").click();
   await inPanel("Show the full list").click();
   await userEvent.keyboard("{Escape}1");
   await expect.poll(() => shownQuestion()).toBe("one");
   await inPanel("Hide 1 in its threads").click();
-  await inPanel("1 more in its threads").click();
+  await inPanel("Show 1 in its threads").click();
   await userEvent.keyboard("{Escape}1{Enter}");
   await expect.poll(sent).toEqual([["guest", "> Question theirs?\n\nFriday"]]);
 });

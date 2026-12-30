@@ -16,6 +16,8 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   ClockIcon,
+  EyeIcon,
+  EyeOffIcon,
   GalleryVerticalIcon,
   ListIcon,
 } from "lucide-react";
@@ -597,7 +599,8 @@ function Panel(
     </>
   );
   const openFrom = (from: (typeof under)[number]) => (
-    <div className="ps-6.5 text-xs">
+    <div className="ps-6.5 text-xs text-muted-foreground">
+      {"Asked by "}
       <InlineButton onClick={() => props.onOpenThread(from.ref.threadId, from.ref.environmentId)}>
         {from.title || "A thread that isn’t loaded"}
       </InlineButton>
@@ -620,21 +623,19 @@ function Panel(
     if (row && list && panelRef.current?.contains(list))
       list.scrollTop += row.getBoundingClientRect().top - list.getBoundingClientRect().top;
   };
+  // Not a chevron: nothing opens below the line, the questions join the others (Thomas, 2026-12-30).
+  const UnderIcon = isUnderFolded ? EyeIcon : EyeOffIcon;
   const underToggle =
     main.length === 0 || underCount === 0 ? null : (
       <button
         type="button"
-        aria-expanded={!isUnderFolded}
         onClick={toggleUnder}
         className="flex w-full cursor-pointer items-center gap-2.5 rounded-md py-1 text-start text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <span className="flex w-4 shrink-0 justify-center">
-          <ChevronDownIcon
-            aria-hidden
-            className={cn("size-3 shrink-0", isUnderFolded && "-rotate-90")}
-          />
+          <UnderIcon aria-hidden className="size-3 shrink-0" />
         </span>
-        {isUnderFolded ? inItsThreads : `Hide ${underCount} in its threads`}
+        {`${isUnderFolded ? "Show" : "Hide"} ${underCount} in its threads`}
       </button>
     );
   // Switchboard isn't answering, so this can be out of date. It can still be answered.
