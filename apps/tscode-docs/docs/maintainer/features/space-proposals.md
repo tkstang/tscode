@@ -58,7 +58,7 @@ refused, so an older build never applies half of a newer format.
   the others, as one made from a group does. An edit only adds. A block cannot both add a group to a permanent Space
   and take it for a new permanent Space, in either order.
 
-The `t3-organize` skill writes these blocks. Change its instructions together with the format.
+The `tscode-organize` skill writes these blocks. Change its instructions together with the format.
 
 ## Not covered
 
