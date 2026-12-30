@@ -19,7 +19,15 @@ import {
   GalleryVerticalIcon,
   ListIcon,
 } from "lucide-react";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { flushSync } from "react-dom";
 
 import { ComposerBanner } from "../components/chat/ComposerBanner";
@@ -34,6 +42,7 @@ import { useNowMinute } from "../hooks/useNowMinute";
 import { useClientSettings } from "../hooks/useSettings";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { useStableCallback } from "../hooks/useStableCallback";
+import { readThreadShell } from "../state/entities";
 import { cn } from "../lib/utils";
 import { formatShortTimestamp, formatUpcomingTimestamp } from "../timestampFormat";
 import {
@@ -70,6 +79,23 @@ interface PanelProps {
   readonly detached?: boolean;
   /** Custom (tkstang/home-needs-you): answers went out, and none of the questions shown is left. */
   readonly onAllAnswered?: () => void;
+  /** Custom (tkstang/home-cards): the question to answer next, whenever it is another one. */
+  readonly onShown?: (question: OpenQuestion | null) => void;
+  /** Custom (tkstang/home-cards): for the card in front. Null once another one is. */
+  readonly handleRef?: Ref<QuestionsHandle>;
+}
+
+/** Custom (tkstang/home-cards): what a card's keys do to its questions. */
+export interface QuestionsHandle {
+  /** Sends the options just picked here, as the card goes. */
+  readonly leave: () => void;
+  /**
+   * To an option of the question to answer, by its number. Enter then picks it: a pick can send, and
+   * one stray key never may (Thomas, S1). False without such a question.
+   */
+  readonly toOption: (number: number) => boolean;
+  readonly toOwnWords: () => boolean;
+  readonly isSending: () => boolean;
 }
 
 export function NeedsYouPanel(props: PanelProps) {
@@ -107,6 +133,8 @@ function QuestionsPanel(props: PanelProps & { readonly rest?: ReadonlyMap<string
       onOpenThread={props.onOpenThread}
       detached={props.detached ?? false}
       onAllAnswered={props.onAllAnswered}
+      onShown={props.onShown}
+      handleRef={props.handleRef}
     />
   );
 }
@@ -121,7 +149,7 @@ export function openFirstAnswer(panel: HTMLElement) {
   focusFirstAnswer(panel);
 }
 
-export function focusFirstAnswer(panel: HTMLElement) {
+function focusFirstAnswer(panel: HTMLElement) {
   const option = panel.querySelector<HTMLElement>(
     // Explain, a button of the shared kind, is pressed or not as well.
     '[role="listitem"]:not([inert]) button[aria-pressed]:not([data-slot])',
@@ -139,15 +167,17 @@ function Panel(
     readonly onOpenThread: (threadId: ThreadId, environmentId?: EnvironmentId) => void;
     readonly detached: boolean;
     readonly onAllAnswered: (() => void) | undefined;
+    readonly onShown: PanelProps["onShown"];
+    readonly handleRef: PanelProps["handleRef"];
   },
 ) {
   const { threadRef, threadKey, own, listed, under, detached, onAllAnswered } = props;
   const isNarrow = useMediaQuery("max-sm");
   const folds = usePanelFolds((state) => state.folds);
-  const prefersOne = usePanelView((state) => state.oneAtATime);
+  const prefersOne = usePanelView((state) => (detached ? state.inInbox : state.oneAtATime));
   const staleSince = useOpenQuestions((state) => state.staleSince);
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  const { picks, sending, snoozing, problems } = useAnswers();
+  const { picks, sending: sendingThreads, snoozing, problems } = useAnswers();
   const underKey = `${threadKey}|under`;
   const isUnderFolded = folds[underKey] ?? true;
   const main = mainQuestions(own, listed);
@@ -158,10 +188,11 @@ function Panel(
     main.length > 0
       ? (folds[threadKey] ?? (isNarrow && !hadListed))
       : folds[threadKey] === true || isUnderFolded;
-  const advanceTimer = useRef<number | null>(null);
+  /** The question a pick was just made on, until the next one takes its place. */
+  const advancing = useRef<{ readonly timer: number; readonly from: string } | null>(null);
   const stopAdvance = () => {
-    if (advanceTimer.current !== null) window.clearTimeout(advanceTimer.current);
-    advanceTimer.current = null;
+    if (advancing.current !== null) window.clearTimeout(advancing.current.timer);
+    advancing.current = null;
   };
   /** Folding swaps the button that was used for another one, which then takes the focus. */
   const movesFocus = useRef(false);
@@ -188,6 +219,8 @@ function Panel(
       send: (text: string, id: string) => sendToThread(ref, text, id),
     })),
   ];
+  const isBusy = (question: OpenQuestion) => sendingThreads.includes(questionThreadKey(question));
+  const sending = threads.some(({ key }) => sendingThreads.includes(key));
   const isAnswered = (question: OpenQuestion) => pickedAnswer(question, picks) !== null;
   const answered = threads.flatMap(({ questions }) => questions.filter(isAnswered));
   const count = answered.length;
@@ -238,7 +271,7 @@ function Panel(
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a pick's timer must not fire once the panel is gone
   useEffect(
     () => () => {
-      if (advanceTimer.current !== null) window.clearTimeout(advanceTimer.current);
+      if (advancing.current !== null) window.clearTimeout(advancing.current.timer);
     },
     [],
   );
@@ -290,6 +323,7 @@ function Panel(
   };
   /** Only while the question that was picked still shows, with that pick. */
   const advanceFrom = useStableCallback((id: string) => {
+    advancing.current = null;
     const question = items[at]?.question;
     if (!isOneAtATime || question?.id !== id) return;
     if (pickedAnswer(question, useAnswers.getState().picks) !== null) advance();
@@ -311,6 +345,95 @@ function Panel(
       only ? "automatic" : "manual",
     ).then(finish);
   };
+  // custom: the card this panel is on (tkstang/home-cards). Only a pick made on it just now can go
+  // out as it leaves: the very same one, still in sight, and never own words, which can be half written.
+  const freshPicks = useRef(new Map<string, unknown>());
+  const { handleRef } = props;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a card that comes back to the front starts without fresh picks
+  useEffect(() => {
+    if (!handleRef) freshPicks.current.clear();
+  }, [handleRef]);
+  const leave = useStableCallback(() => {
+    const { picks: now, problems: known } = useAnswers.getState();
+    const isReady = (question: OpenQuestion) => {
+      const pick = currentPick(question, now);
+      return (
+        pick !== null &&
+        "option" in pick &&
+        freshPicks.current.get(question.id) === now[question.id] &&
+        !isBusy(question) &&
+        !known[questionThreadKey(question)]
+      );
+    };
+    const ready = (isFolded ? [] : items).map(({ question }) => question).filter(isReady);
+    if (ready.length === 0) return;
+    stopAdvance();
+    const keys = new Set(ready.map(questionThreadKey));
+    void sendAnswers(
+      threads.filter(({ key }) => keys.has(key)),
+      undefined,
+      "automatic",
+      new Set(ready.map(({ id }) => id)),
+    ).then((isSent) => {
+      finish(isSent);
+      const failed = useAnswers.getState().problems;
+      if (isSent && ![...keys].some((key) => failed[key])) return;
+      toastManager.add({
+        type: "warning",
+        title: `Not all answers to “${readThreadShell(threadRef)?.title ?? "the thread"}” went out`,
+        description: "They are still picked there.",
+      });
+    });
+  });
+  /** The question the card's keys mean, once a pick's step to the next one is done. */
+  const questionForKeys = () => {
+    if (isFolded) return undefined;
+    if (!isOneAtATime)
+      return (items.find((item) => !isAnswered(item.question)) ?? items[0])?.question;
+    const shown = items[at]?.question;
+    const from = advancing.current?.from;
+    const next = from !== undefined && from === shown?.id ? nextUnanswered() : undefined;
+    if (next === undefined) return shown;
+    flushSync(() => goTo(next));
+    return items[next]?.question;
+  };
+  const elementOf = (question: OpenQuestion) =>
+    panelRef.current?.querySelector(`[data-question="${CSS.escape(question.id)}"]`);
+  const toOption = useStableCallback((number: number) => {
+    const question = questionForKeys();
+    if (question === undefined) return false;
+    // Picking an option would replace what the user wrote.
+    const pick = currentPick(question, useAnswers.getState().picks);
+    if (pick !== null && "words" in pick && pick.words.trim() !== "") return false;
+    const options = elementOf(question)?.querySelectorAll<HTMLElement>('[role="group"] button');
+    const option = options?.[number - 1];
+    option?.focus();
+    return option !== undefined;
+  });
+  const toOwnWords = useStableCallback(() => {
+    const question = questionForKeys();
+    if (question === undefined) return false;
+    const words =
+      elementOf(question)?.querySelector("[data-question-words]") ??
+      panelRef.current?.querySelector("[data-question-words]");
+    const field = words?.querySelector<HTMLElement>("input, textarea");
+    if (field) field.focus();
+    else words?.querySelector<HTMLElement>("button")?.click();
+    return words != null;
+  });
+  const isSendingNow = useStableCallback(() => sending);
+  useImperativeHandle(handleRef, () => ({ leave, toOption, toOwnWords, isSending: isSendingNow }), [
+    leave,
+    toOption,
+    toOwnWords,
+    isSendingNow,
+  ]);
+  const nextToAnswer = items[at]?.question ?? null;
+  const reportShown = useStableCallback((question: OpenQuestion | null) =>
+    props.onShown?.(question),
+  );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the conversation above scrolls to where the question comes from
+  useEffect(() => reportShown(nextToAnswer), [nextToAnswer, reportShown]);
   const threadOf = (question: OpenQuestion) =>
     threads.find(({ key }) => key === questionThreadKey(question));
   /** Its thread, once every answer it waits for is picked. */
@@ -320,7 +443,7 @@ function Panel(
     // One that waits for its explanation doesn't hold up the others (tkstang/explain-question).
     const due = thread?.questions.filter((q) => currentPick(q, now) || !isExplained(q, explains));
     return thread &&
-      !busy &&
+      !busy.includes(thread.key) &&
       canSendOnPick() &&
       !problems[thread.key] &&
       readThreadQuestions(thread.key) === thread.questions &&
@@ -330,6 +453,9 @@ function Panel(
   };
   const afterPick = (question: OpenQuestion, isPicked: boolean) => {
     stopAdvance();
+    // As for the send after a last pick: one made on an old list waits for Send.
+    if (canSendOnPick() && !problems[questionThreadKey(question)])
+      freshPicks.current.set(question.id, useAnswers.getState().picks[question.id]);
     if (!isPicked) return;
     const thread = completedThread(question);
     if (thread) {
@@ -344,7 +470,10 @@ function Panel(
       return;
     }
     if (isOneAtATime)
-      advanceTimer.current = window.setTimeout(() => advanceFrom(question.id), ADVANCE_MS);
+      advancing.current = {
+        timer: window.setTimeout(() => advanceFrom(question.id), ADVANCE_MS),
+        from: question.id,
+      };
   };
   // custom: the question stays open and the others go on (tkstang/explain-question)
   const afterExplain = useStableCallback((question: OpenQuestion) => {
@@ -430,7 +559,7 @@ function Panel(
               onClick={() => {
                 if (!isOneAtATime) goTo(firstOpen);
                 stopAdvance();
-                setOneAtATime(!prefersOne);
+                setOneAtATime(!prefersOne, detached);
               }}
             />
           }
@@ -515,7 +644,7 @@ function Panel(
               question={single.question}
               heading="Needs you"
               leavesOutWant={isNarrow}
-              disabled={sending}
+              disabled={isBusy(single.question)}
               onExplain={() => explain(single.question)}
             >
               {controls}
@@ -525,6 +654,7 @@ function Panel(
               {(isOneAtATime ? items : [single]).map(({ question, from }) => (
                 <div
                   key={question.id}
+                  data-question={question.id}
                   role="listitem"
                   inert={question.id !== single.question.id}
                   className={cn(
@@ -537,7 +667,7 @@ function Panel(
                     <QuestionBody
                       question={question}
                       saysWant={isNarrow}
-                      disabled={sending}
+                      disabled={isBusy(question)}
                       onPick={(isPicked) => afterPick(question, isPicked)}
                     />
                   </ComposerBanner.Scroll>
@@ -552,13 +682,14 @@ function Panel(
               {items.map(({ question, from }, index) => (
                 <div
                   key={question.id}
+                  data-question={question.id}
                   role="listitem"
                   className="flex flex-col gap-1 py-1.5 first:pt-0"
                 >
                   <QuestionMeta
                     question={question}
                     heading={index === 0 ? `Needs you · ${items.length}` : undefined}
-                    disabled={sending}
+                    disabled={isBusy(question)}
                     onExplain={() => explain(question)}
                   >
                     {index === 0 ? controls : null}
@@ -568,10 +699,10 @@ function Panel(
                     : null}
                   <QuestionBody
                     question={question}
-                    disabled={sending}
+                    disabled={isBusy(question)}
                     onPick={(isPicked) => afterPick(question, isPicked)}
                   />
-                  <QuestionWords question={question} disabled={sending} onDone={toSend} />
+                  <QuestionWords question={question} disabled={isBusy(question)} onDone={toSend} />
                 </div>
               ))}
             </div>
@@ -587,7 +718,7 @@ function Panel(
             <QuestionWords
               key={single.question.id}
               question={single.question}
-              disabled={sending}
+              disabled={isBusy(single.question)}
               onToggle={stopAdvance}
               onDone={isOneAtATime ? advance : toSend}
             />
@@ -610,10 +741,10 @@ function Panel(
               if (event.repeat && event.key === "Enter") event.preventDefault();
             }}
             size="xs"
-            disabled={count === 0 || sending || answered.some(({ id }) => snoozing.includes(id))}
+            disabled={answered.every(isBusy) || answered.some(({ id }) => snoozing.includes(id))}
             onClick={() => send()}
           >
-            {sending ? "Sending…" : "Send"}
+            {sending && answered.every(isBusy) ? "Sending…" : "Send"}
           </Button>
         </div>
       </div>

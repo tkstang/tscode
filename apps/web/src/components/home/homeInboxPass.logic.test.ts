@@ -19,8 +19,11 @@ import {
   isSuperseded,
   openSide,
   reopenRow,
+  restartCards,
+  showCards,
   stepPass,
   syncPass,
+  tallyPass,
   viewPass,
   withLines,
 } from "./homeInboxPass.logic";
@@ -381,5 +384,54 @@ describe("the next visit", () => {
     const view = viewPass(enterPass(pass, live, { fold: false }), live);
     expect(view.done).toEqual([]);
     expect(view.rows).toHaveLength(4);
+  });
+});
+
+describe("as cards", () => {
+  const live = inbox(everything);
+  const cards = (selected: string) => ({ ...used(live), full: true, selected });
+  const step = (pass: InboxPass, by: -1 | 1) => stepPass(pass, viewPass(pass, live), by);
+
+  it("ends after what waits, before the unread results, and goes back to the last card", () => {
+    const end = step(step(cards("question|1"), 1), 1);
+    expect(end.selected).toBeNull();
+    expect(step(end, 1)).toBe(end);
+    expect(step(end, -1).selected).toBe("failed|1");
+    const results = restartCards(end, viewPass(end, live), ({ group }) => group === "results");
+    expect(results.selected).toBe("fresh|1");
+    expect(step(results, -1).selected).toBe("fresh|1");
+    expect(step(step(results, 1), 1).selected).toBeNull();
+  });
+
+  it("goes to the end after the last answer, although one was skipped, and counts both", () => {
+    const pass = finishRow(cards("failed|1"), live, "failed|1", ANSWERED);
+    expect(pass.selected).toBeNull();
+    expect(tallyPass(pass, viewPass(pass, live))).toEqual({
+      answered: 1,
+      snoozed: 0,
+      settled: 0,
+      kept: 0,
+      open: 1,
+      unread: 2,
+    });
+    // Under a filter the page counts and offers only what the filter shows.
+    const matches = ({ key }: InboxRow) => key === "failed" || key === "older";
+    expect(tallyPass(pass, viewPass(pass, live), matches)).toMatchObject({ open: 0, unread: 1 });
+    // The last card is done, so back is the one before it, and the list opens on what is left.
+    expect(step(pass, -1).selected).toBe("question|1");
+    expect(showCards(pass, viewPass(pass, live), false).selected).toBe("question|1");
+  });
+
+  it("keeps the walk that ended after a new visit, and counts a section's own rows", () => {
+    const read = finishRow(cards("older|1"), live, "older|1", KEPT);
+    const again = enterPass(read, live, { fold: true });
+    expect(viewPass(again, live).done.map(({ row: { id } }) => id)).toEqual(["older|1"]);
+    expect(step(again, -1).selected).toBe("fresh|1");
+
+    const working = inbox(everything, { sides: { working: [row("busy", "working")] } });
+    const side = { ...openSide(used(working), working, "working"), full: true };
+    const end = stepPass(side, viewPass(side, working), 1);
+    expect(end.selected).toBeNull();
+    expect(tallyPass(end, viewPass(end, working))).toMatchObject({ open: 1, unread: 0 });
   });
 });

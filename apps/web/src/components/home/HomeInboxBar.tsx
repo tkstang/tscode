@@ -1,8 +1,9 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 // Custom (tkstang/inbox-list): the bar above the Inbox: what is left by kind, what came in since,
 // and the way to everything that isn't on the work list.
-import { ChevronDownIcon } from "lucide-react";
+import { ChevronDownIcon, GalleryHorizontalIcon, ListIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { flushSync } from "react-dom";
 
 import { cn } from "../../lib/utils";
 import { TopStatusIcon } from "../sidebar/SidebarThreadRow";
@@ -14,6 +15,7 @@ import {
   MenuItemDetail,
   MenuPopup,
   MenuSeparator,
+  MenuShortcut,
   MenuTrigger,
 } from "../ui/menu";
 import { HomeInboxKinds } from "./HomeInboxKinds";
@@ -23,6 +25,7 @@ import {
   jumpInInbox,
   openInboxSide,
   setDoneUnfolded,
+  showInboxCards,
   useDoneUnfolded,
 } from "./homeInboxPass";
 import { QUESTION_CARD } from "./homeStatusColors";
@@ -100,6 +103,22 @@ export function HomeInboxBar(props: {
           </MenuCheckboxItem>
         </MenuPopup>
       </Menu>
+      {/* custom: one card at a time, without the list (tkstang/home-cards) */}
+      <Button
+        variant="ghost"
+        size="compact"
+        onClick={() => {
+          flushSync(() => showInboxCards(!props.pass.full));
+          // Else ⏎ would press this button again instead of opening the thread.
+          document
+            .querySelector<HTMLElement>("[data-inbox-card]:not([inert]) [data-card-focus]")
+            ?.focus({ preventScroll: true });
+        }}
+      >
+        {props.pass.full ? <ListIcon /> : <GalleryHorizontalIcon />}
+        {props.pass.full ? "List" : "Cards"}
+        {props.pass.full ? <MenuShortcut>Esc</MenuShortcut> : null}
+      </Button>
     </div>
   );
 }

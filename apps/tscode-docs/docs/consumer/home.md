@@ -33,6 +33,7 @@ The Inbox is one list, most urgent first: questions and approvals, then manual s
 Select a thread to read its latest reply and act on it:
 
 - **Answer.** For a question, press a number to pick an option, then ⏎ to send. Text you type goes along with your pick, or is the answer if you pick nothing ([more](needs-you.md#add-a-note-or-answer-in-your-own-words)).
+- **Answer what an agent left open.** The [open questions](needs-you.md) of a thread show above its message box, one at a time. The conversation goes to the place a question comes from. Your pick on the last one sends the answers and opens the next thread.
 - **Reply.** Blocked threads, stopped runs and results have a message box. Press R to go to it. If a thread isn't really blocked, choose **Not blocked on me**.
 - **Keep** (E) marks a result read and leaves it under **Kept**, where T3 won't settle it by itself. **Mark unread** brings it back.
 - **Settle** (S) closes it. **Open**, **Snooze** and **Pin** work as elsewhere.
@@ -42,6 +43,16 @@ A finished row stays where it is and says what happened, and the next one opens.
 New work never moves the list. It waits behind the **new** button at the top until you click it.
 
 **Working**, **Snoozed** and **Kept** are folded below the list and can be opened from the bar. All the Inbox keys are in [Shortcuts and settings](shortcuts.md).
+
+### Go through it as cards
+
+Click **Cards** at the top right to hide the list and see one thread at a time. **List** or Esc brings the list back.
+
+- Swipe sideways with two fingers, or press ← or →, to go to the previous or next thread. Swiping also works beside the list.
+- Options you picked on a card go out when you turn it. Text you typed waits until you send it. **Skip** sends nothing.
+- Press a number to go to an option and ⏎ to pick it, or W to answer in your own words.
+
+After the last card you see what you answered, snoozed and left open, and can go through the open ones again, or on to finished threads you haven't read.
 
 ## Check pull requests
 

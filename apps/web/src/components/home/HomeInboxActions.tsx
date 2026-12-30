@@ -242,6 +242,8 @@ export function InboxActions(props: {
   readonly snoozeMenuOpen: boolean;
   readonly onSnoozeMenuOpenChange: (open: boolean) => void;
   readonly onOpen: () => void;
+  /** Custom (tkstang/home-cards): on the card of a finished thread, that is the main step. */
+  readonly settleFirst: boolean;
 }) {
   const messages = useMessages();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
@@ -251,7 +253,11 @@ export function InboxActions(props: {
     : [];
   return (
     <div className="flex flex-wrap items-center gap-1.5" data-custom="home-inbox-actions">
-      <Button size="compact" onClick={props.onOpen}>
+      <Button
+        variant={props.settleFirst ? "outline" : "default"}
+        size="compact"
+        onClick={props.onOpen}
+      >
         <SquareArrowOutUpRightIcon />
         Open
         <MenuShortcut>⏎</MenuShortcut>
@@ -321,7 +327,7 @@ export function InboxActions(props: {
             </Menu>
           )}
           <Button
-            variant="outline"
+            variant={props.settleFirst ? "default" : "outline"}
             size="compact"
             disabled={!actions.canSettle}
             onClick={actions.toggleSettle}

@@ -2,23 +2,34 @@
 // Custom (tkstang/home-inbox, tkstang/inbox-list): Home's Inbox, a list to work through. What
 // could be listed comes from `homeInbox.logic.ts`; `homeInboxPass.ts` holds the list still.
 import { useMessages } from "gt-react";
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { type Ref, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { isEditableFocused } from "../../lib/editableFocus";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
-import { openFirstAnswer } from "../../needsYou/NeedsYouPanel";
+import { openFirstAnswer, type QuestionsHandle } from "../../needsYou/NeedsYouPanel";
 import { useOpenQuestions } from "../../needsYou/openQuestions";
 import { registerCommands } from "../../shortcuts/dispatcher";
 import { environmentThreadStateAtom } from "../../state/threads";
 import { HomeInboxBar } from "./HomeInboxBar";
-import { deriveLiveInbox, type InboxRow, matchesInboxFilter, needsKind } from "./homeInbox.logic";
+import {
+  deriveLiveInbox,
+  type InboxRow,
+  type LiveInbox,
+  matchesInboxFilter,
+  needsKind,
+  type ThreadInboxRow,
+} from "./homeInbox.logic";
 import { InboxActions, useRowActions } from "./HomeInboxActions";
+import { currentCard, HomeInboxDeck } from "./HomeInboxDeck";
 import { HomeInboxEmpty } from "./HomeInboxEmpty";
+import { HomeInboxEnd } from "./HomeInboxEnd";
 import { HomeInboxList } from "./HomeInboxList";
 import {
   enterInbox,
   filterInbox,
   finishInboxRow,
+  showInboxCards,
   stepInbox,
   syncInbox,
   touchInbox,
@@ -28,8 +39,11 @@ import {
   type InboxFilter,
   isFiltering,
   NO_FILTER,
+  type PassRow,
   rowAfter,
+  rowBeside,
   selectedRow,
+  tallyPass,
   viewPass,
 } from "./homeInboxPass.logic";
 import { HomeInboxPreview } from "./HomeInboxPreview";
@@ -39,8 +53,10 @@ import { coverageNotes, THREAD_COVERAGE_NOTES, useHome } from "./HomePage";
 import { useHomeReader, useHomeReaderSettings } from "./homeReader";
 import { deriveReaderRows, readerNotes } from "./homeReader.logic";
 import { HomeReaderPreview } from "./HomeReaderPreview";
+import type { ShownRecap } from "./HomeRecap";
 import { recapFor, rowLine } from "./homeRecaps.logic";
 import type { RequestCardKeys } from "./RequestCards";
+import type { Turn } from "./useCardSwipe";
 
 const formatClock = (ms: number) =>
   new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -51,6 +67,8 @@ const QUESTIONS_SOURCE = "questions";
 
 const isInQuestions = ({ target }: KeyboardEvent) =>
   target instanceof Element && target.closest("[data-needs-you-panel]") !== null;
+/** Those of a card. The Inbox's others stay out of the panel, which has buttons of its own. */
+const isCardKey = ({ key }: KeyboardEvent) => /^([1-9]|w|ArrowLeft|ArrowRight)$/i.test(key);
 
 export function HomeInboxPage() {
   const home = useHome();
@@ -61,7 +79,8 @@ export function HomeInboxPage() {
   const keptKeys = useKeptKeys();
   const questionsReader = useOpenQuestions((state) => (state.list === null ? null : state.reader));
   const filterRef = useRef<HTMLInputElement>(null);
-  const previewRef = useRef<HTMLDivElement>(null);
+  const deckRef = useRef<HTMLElement>(null);
+  const questionsRef = useRef<QuestionsHandle>(null);
   const previewKeys = useRef<RequestCardKeys | null>(null);
   // Per row, so a selection that moves never carries the open menu to another thread.
   const [snoozeMenuFor, setSnoozeMenuFor] = useState<string | null>(null);
@@ -103,14 +122,15 @@ export function HomeInboxPage() {
   const view = viewPass(pass, live);
   const entry = selectedRow(pass, view);
   const actions = useRowActions(entry, live);
-  const recap = entry === null ? undefined : recapFor(entry.row, recaps);
-  const shownRecap =
-    recap === undefined
+  const shownRecapOf = (row: InboxRow) => {
+    const recap = recapFor(row, recaps);
+    return recap === undefined
       ? null
       : {
           recap,
           from: recapsOld && reader.answeredAt !== null ? formatClock(reader.answeredAt) : null,
         };
+  };
   const next = entry === null ? null : (rowAfter(pass, view, entry.row.id, matches)?.row ?? null);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the held list outlives the page and must know what T3 has now, before the page paints
@@ -158,6 +178,16 @@ export function HomeInboxPage() {
     if (row?.kind === "thread") home.openThread(row.environmentId, row.threadId);
   };
 
+  const besideCard = (turn: Turn) =>
+    entry === null && !pass.full ? null : rowBeside(pass, view, turn, matches);
+  /** Custom (tkstang/home-cards): on to another card. What was picked on this one goes out. */
+  const turnCard = (turn: Turn) => {
+    const hasEnd = pass.full && turn === 1 && entry !== null;
+    if (besideCard(turn) === null && !hasEnd) return;
+    questionsRef.current?.leave();
+    stepInbox(turn);
+  };
+
   const onSettleKey = useEffectEvent((event: KeyboardEvent) => {
     if (actions === null || !actions.canSettle) return false;
     if (!event.repeat) actions.toggleSettle();
@@ -201,7 +231,13 @@ export function HomeInboxPage() {
       case "k":
         stepInbox(-1);
         break;
+      case "ArrowRight":
+      case "ArrowLeft":
+        turnCard(key === "ArrowRight" ? 1 : -1);
+        break;
       case "Enter":
+        // Meant for an answer whose card is still on its way out.
+        if (questionsRef.current?.isSending()) break;
         once(() => open(entry?.row ?? null));
         break;
       case "e":
@@ -213,32 +249,42 @@ export function HomeInboxPage() {
         once(actions.toggleSettle);
         break;
       case "r": {
-        const field = previewRef.current?.querySelector<HTMLTextAreaElement>("textarea:enabled");
+        const field = currentCard(deckRef.current)?.querySelector<HTMLTextAreaElement>(
+          "textarea:enabled",
+        );
         if (!field) return false;
         field.focus();
         break;
       }
       // Custom (tkstang/home-needs-you): to the questions its agent left open.
       case "a": {
-        const panel = previewRef.current?.querySelector<HTMLElement>("[data-needs-you-panel]");
-        if (!panel) return false;
-        openFirstAnswer(panel);
+        const questions = currentCard(deckRef.current)?.querySelector<HTMLElement>(
+          "[data-needs-you-panel]",
+        );
+        if (!questions) return false;
+        openFirstAnswer(questions);
         break;
       }
+      // Custom (tkstang/home-cards): the first open question in one's own words.
+      case "w":
+        if (!questionsRef.current?.toOwnWords()) return false;
+        break;
       case "z":
         if (actions === null || !actions.canSnoozeNow) return false;
         if (actions.snoozed) once(actions.unsnooze);
         else setSnoozeMenuFor(entry?.row.id ?? null);
         break;
       case "/":
+        if (pass.full) flushSync(() => showInboxCards(false));
         filterRef.current?.focus();
         break;
       case "Escape":
-        if (!filtering) return false;
-        filterInbox(NO_FILTER);
+        if (pass.full) showInboxCards(false);
+        else if (filtering) filterInbox(NO_FILTER);
+        else return false;
         break;
       default:
-        return false;
+        if (!/^[1-9]$/.test(key) || !questionsRef.current?.toOption(Number(key))) return false;
     }
     event.preventDefault();
     return true;
@@ -253,7 +299,9 @@ export function HomeInboxPage() {
           // Also keeps ⇧⌘S and ⇧⌘P out of text fields: a key `onKey` declines goes on to those.
           // The same holds in the panel of open questions, which has buttons of its own.
           when: (event) =>
-            homeKeysAllowed(event) && !isEditableFocused(event.target) && !isInQuestions(event),
+            homeKeysAllowed(event) &&
+            !isEditableFocused(event.target) &&
+            (!isInQuestions(event) || isCardKey(event)),
           onKeyDown: onKey,
         },
       ),
@@ -272,114 +320,168 @@ export function HomeInboxPage() {
           formatTime: formatClock,
         });
 
+  const noticeLines =
+    notes.length > 0 || switchboardNotes.length > 0 ? (
+      <div role="status" className="border-b px-3 py-1.5 text-xs text-warning-foreground">
+        {notes.map((note) => (
+          <p key={note.kind}>{messages(note.text)}</p>
+        ))}
+        {switchboardNotes.map((note) => (
+          <p key={note}>{note}</p>
+        ))}
+      </div>
+    ) : null;
+  const tally = pass.full && entry === null ? tallyPass(pass, view, matches) : null;
+
+  const renderCard = ({ row, outcome }: PassRow, isCurrent: boolean) =>
+    row.kind === "app" ? (
+      <HomeReaderPreview
+        row={row.reader}
+        nowMs={home.nowMs}
+        onHide={() => finishInboxRow(row.id, { label: "Hidden", holds: false, sent: false })}
+      />
+    ) : (
+      <InboxCard
+        entry={{ row, outcome }}
+        live={live}
+        recap={shownRecapOf(row)}
+        newer={view.arrivals.find((other) => other.key === row.key) ?? null}
+        isCurrent={isCurrent}
+        keysRef={isCurrent ? previewKeys : null}
+        questionsRef={isCurrent ? questionsRef : null}
+        settleFirst={pass.full && row.reason === "finished"}
+        snoozeMenuOpen={isCurrent && snoozeMenuFor === row.id}
+        onSnoozeMenuOpenChange={(isOpen) => setSnoozeMenuFor(isOpen ? row.id : null)}
+        onOpen={() => open(row)}
+      />
+    );
+
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-custom="home-inbox">
       <HomeInboxBar pass={pass} view={view} appsGroup={placement === "own"} />
-      <div className="grid min-h-0 flex-1 max-md:auto-rows-max max-md:overflow-y-auto md:grid-cols-[minmax(18rem,26rem)_minmax(0,1fr)]">
-        <div className="flex min-h-0 min-w-0 flex-col md:border-r" onWheelCapture={touchInbox}>
-          <div className="border-b px-3 py-2">
-            <input
-              ref={filterRef}
-              type="search"
-              value={pass.query}
-              placeholder="Filter by title or project  /"
-              aria-label="Filter the inbox"
-              onChange={(event) => filterInbox({ query: event.target.value })}
-              onKeyDown={(event) => {
-                if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-                  event.preventDefault();
-                  stepInbox(event.key === "ArrowDown" ? 1 : -1);
-                } else if (event.key === "Enter") {
-                  event.preventDefault();
-                  if (!event.repeat) open(entry?.row ?? null);
-                } else if (event.key === "Escape") {
-                  event.preventDefault();
-                  if (filtering) filterInbox(NO_FILTER);
-                  else event.currentTarget.blur();
-                }
-              }}
-              className="w-full rounded-md border bg-background px-2 py-1 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      <div
+        className={
+          pass.full
+            ? "flex min-h-0 flex-1 flex-col"
+            : "grid min-h-0 flex-1 max-md:auto-rows-max max-md:overflow-y-auto md:grid-cols-[minmax(18rem,26rem)_minmax(0,1fr)]"
+        }
+      >
+        {pass.full ? (
+          noticeLines
+        ) : (
+          <div className="flex min-h-0 min-w-0 flex-col md:border-r" onWheelCapture={touchInbox}>
+            <div className="border-b px-3 py-2">
+              <input
+                ref={filterRef}
+                type="search"
+                value={pass.query}
+                placeholder="Filter by title or project  /"
+                aria-label="Filter the inbox"
+                onChange={(event) => filterInbox({ query: event.target.value })}
+                onKeyDown={(event) => {
+                  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                    event.preventDefault();
+                    stepInbox(event.key === "ArrowDown" ? 1 : -1);
+                  } else if (event.key === "Enter") {
+                    event.preventDefault();
+                    if (!event.repeat) open(entry?.row ?? null);
+                  } else if (event.key === "Escape") {
+                    event.preventDefault();
+                    if (filtering) filterInbox(NO_FILTER);
+                    else event.currentTarget.blur();
+                  }
+                }}
+                className="w-full rounded-md border bg-background px-2 py-1 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              />
+            </div>
+            {noticeLines}
+            <HomeInboxList
+              pass={pass}
+              view={view}
+              matches={matches}
+              onOpen={open}
+              showLines={recapsShown === "both"}
+              recapsOld={recapsOld}
             />
           </div>
-          {notes.length > 0 || switchboardNotes.length > 0 ? (
-            <div role="status" className="border-b px-3 py-1.5 text-xs text-warning-foreground">
-              {notes.map((note) => (
-                <p key={note.kind}>{messages(note.text)}</p>
-              ))}
-              {switchboardNotes.map((note) => (
-                <p key={note}>{note}</p>
-              ))}
-            </div>
-          ) : null}
-          <HomeInboxList
-            pass={pass}
-            view={view}
-            matches={matches}
-            onOpen={open}
-            showLines={recapsShown === "both"}
-            recapsOld={recapsOld}
-          />
-        </div>
-        <div
-          ref={previewRef}
-          className="flex min-h-0 min-w-0 flex-col max-md:border-t"
-          onPointerDownCapture={touchInbox}
-          onWheelCapture={touchInbox}
-          onKeyDownCapture={touchInbox}
-        >
-          {entry === null ? (
-            <HomeInboxEmpty
-              view={view}
-              live={live}
-              coverage={home.threadCoverage}
-              apps={
-                !configured || !hasToken
-                  ? "ready"
-                  : questionsReader === null
-                    ? reader.failure === null
-                      ? "loading"
-                      : "missing"
-                    : placement === "hidden"
-                      ? "ready"
-                      : switchboardNotes.length > 0
-                        ? "missing"
-                        : reader.answer === null
-                          ? "loading"
-                          : "ready"
-              }
-              filtering={filtering}
-            />
-          ) : entry.row.kind === "app" ? (
-            <HomeReaderPreview
-              key={entry.row.id}
-              row={entry.row.reader}
-              nowMs={home.nowMs}
-              onHide={() =>
-                finishInboxRow(entry.row.id, { label: "Hidden", holds: false, sent: false })
-              }
-            />
-          ) : (
-            <HomeInboxPreview
-              key={entry.row.id}
-              entry={{ row: entry.row, outcome: entry.outcome }}
-              rowActions={actions}
-              recap={shownRecap}
-              newer={view.arrivals.find((row) => row.key === entry.row.key) ?? null}
-              keysRef={previewKeys}
-              actions={
-                <InboxActions
-                  actions={actions}
-                  environmentId={entry.row.environmentId}
-                  now={home.now}
-                  snoozeMenuOpen={snoozeMenuFor === entry.row.id}
-                  onSnoozeMenuOpenChange={(open) => setSnoozeMenuFor(open ? entry.row.id : null)}
-                  onOpen={() => open(entry.row)}
-                />
-              }
-            />
-          )}
-        </div>
+        )}
+        <HomeInboxDeck
+          ref={deckRef}
+          full={pass.full}
+          previous={besideCard(-1)}
+          current={entry}
+          next={besideCard(1)}
+          renderCard={renderCard}
+          onTurn={turnCard}
+          end={
+            tally !== null &&
+            (pass.ended !== null || Object.values(tally).some((count) => count > 0)) ? (
+              <HomeInboxEnd tally={tally} arrivals={view.arrivals.length} />
+            ) : (
+              <HomeInboxEmpty
+                view={view}
+                live={live}
+                coverage={home.threadCoverage}
+                apps={
+                  !configured || !hasToken
+                    ? "ready"
+                    : questionsReader === null
+                      ? reader.failure === null
+                        ? "loading"
+                        : "missing"
+                      : placement === "hidden"
+                        ? "ready"
+                        : switchboardNotes.length > 0
+                          ? "missing"
+                          : reader.answer === null
+                            ? "loading"
+                            : "ready"
+                }
+                filtering={filtering}
+              />
+            )
+          }
+        />
       </div>
     </div>
+  );
+}
+
+/** A thread's preview with its own actions, since a card beside the current one is drawn as well. */
+function InboxCard(props: {
+  readonly entry: PassRow & { readonly row: ThreadInboxRow };
+  readonly live: LiveInbox;
+  readonly recap: ShownRecap | null;
+  readonly newer: InboxRow | null;
+  readonly isCurrent: boolean;
+  readonly keysRef: Ref<RequestCardKeys | null>;
+  readonly questionsRef: Ref<QuestionsHandle>;
+  readonly settleFirst: boolean;
+  readonly snoozeMenuOpen: boolean;
+  readonly onSnoozeMenuOpenChange: (open: boolean) => void;
+  readonly onOpen: () => void;
+}) {
+  const actions = useRowActions(props.entry, props.live);
+  return (
+    <HomeInboxPreview
+      entry={props.entry}
+      rowActions={actions}
+      recap={props.recap}
+      newer={props.newer}
+      isCurrent={props.isCurrent}
+      keysRef={props.keysRef}
+      questionsRef={props.questionsRef}
+      actions={
+        <InboxActions
+          actions={actions}
+          environmentId={props.entry.row.environmentId}
+          now={props.live.now}
+          settleFirst={props.settleFirst}
+          snoozeMenuOpen={props.snoozeMenuOpen}
+          onSnoozeMenuOpenChange={props.onSnoozeMenuOpenChange}
+          onOpen={props.onOpen}
+        />
+      }
+    />
   );
 }

@@ -124,6 +124,20 @@ const sent = () =>
 const replying = (thread: FakeThread, text: string): FakeThread => ({
   ...thread,
   items: thread.items.map((item) => (item.type === "assistant_message" ? { ...item, text } : item)),
+  messages: thread.runs.map((run) => ({
+    createdBy: "agent",
+    creationSource: "provider",
+    id: MessageId.make(`${run.id}-reply`),
+    threadId: thread.id,
+    runId: run.id,
+    nodeId: null,
+    role: "assistant",
+    text,
+    attachments: [],
+    streaming: false,
+    createdAt: run.requestedAt,
+    updatedAt: run.requestedAt,
+  })),
 });
 
 it("answers go out as one quoted message, and only then close their questions, once", async () => {
@@ -1072,4 +1086,113 @@ it("in Home's Inbox, a question asked since waits for its newer row, and drafts 
   await expect.poll(() => panel()?.innerText).toContain("Question two?");
   await inPanel("Blue").click();
   await expect.poll(sent).toHaveLength(2);
+});
+
+it("in Home's Inbox, cards turn by swipe and by answer, and send the options picked on them", async () => {
+  useInboxPass.setState(EMPTY_PASS, true);
+  const long = [
+    ...Array.from({ length: 40 }, (_, index) => `Paragraph ${index} about the plan.`),
+    "## Which day (D1)",
+    "Friday is quieter.",
+    ...Array.from({ length: 40 }, (_, index) => `Detail ${index}.`),
+  ].join("\n\n");
+  using _environment = installFakeEnvironment(
+    [
+      replying(threadWithHistory("first", 1), long),
+      threadWithHistory("second", 1),
+      threadWithHistory("third", 1),
+    ],
+    { acceptCommands: true },
+  );
+  // After the runs of the fake threads.
+  const days = {
+    askedAt: "2026-04-01T10:00:00.000Z",
+    options: [{ name: "Friday" }, { name: "Monday" }],
+  };
+  await using _server = standIn([
+    question("one", "first", { ...days, label: "D1" }),
+    question("two", "first", { ...days, label: "D2" }),
+    question("three", "second", { ...days, time: "10+ minutes" }),
+    question("four", "third", { ...days, time: "30+ minutes" }),
+    question("five", "third", {
+      ...days,
+      time: "30+ minutes",
+      askedAt: "2026-04-01T10:01:00.000Z",
+    }),
+  ]);
+  await page.viewport(1300, 900);
+  await using _app = await openApp("/home/inbox");
+  const reader = (name: string) => page.getByRole("article", { name: `Thread ${name}` });
+  await expect.element(reader("first")).toBeVisible();
+  await expect.poll(() => panel()?.innerText).toContain("Question one?");
+
+  // The conversation shows the passage that the question comes from.
+  const heading = page.getByRole("heading", { name: "Which day (D1)" });
+  await expect.element(heading).toBeInViewport();
+
+  await page.getByRole("button", { name: "Cards" }).click();
+  await expect.element(page.getByRole("list", { name: "Work list" })).not.toBeInTheDocument();
+  await expect.element(reader("first")).toHaveFocus();
+
+  // A number goes to an option and sends nothing. Enter picks it, and the next question shows.
+  await userEvent.keyboard("2");
+  const current = () =>
+    page.elementLocator(document.querySelector("[data-inbox-card]:not([inert])")!);
+  await expect.element(current().getByRole("button", { name: "Monday" })).toHaveFocus();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(current().getByText("2 of 2")).toBeVisible();
+  expect(sent()).toEqual([]);
+
+  // A turn with nowhere to go sends nothing. Skip keeps the pick, which is an old one after that.
+  await userEvent.keyboard("{ArrowLeft}");
+  await expect.element(reader("first")).toBeVisible();
+  await userEvent.keyboard("{Escape}j");
+  await expect.element(reader("second")).toBeVisible();
+  await userEvent.keyboard("k");
+  await expect.element(reader("first")).toBeVisible();
+  await userEvent.keyboard("{ArrowRight}");
+  await expect.element(reader("second")).toBeVisible();
+  await userEvent.keyboard("k");
+  await expect.element(reader("first")).toBeVisible();
+  expect(sent()).toEqual([]);
+  await current().getByRole("button", { name: "Previous question" }).click();
+  await current().getByRole("button", { name: "Friday" }).click();
+
+  // One swipe with its run-out is one card, and takes the picked option along.
+  const swipe = (deltas: readonly number[]) => {
+    const target = document.querySelector("[data-custom=home-cards]")!;
+    for (const deltaX of deltas)
+      target.dispatchEvent(new WheelEvent("wheel", { deltaX, bubbles: true }));
+  };
+  swipe([30, 60, 80, 60, 40, 20, 10, 5]);
+  await expect.element(reader("second")).toBeVisible();
+  await expect.poll(sent).toEqual([["first", "> D1: Question one?\n\nFriday"]]);
+
+  // A short one follows the fingers and springs back.
+  const track = document.querySelector<HTMLElement>("[data-custom=home-cards] > div")!;
+  // The first gesture ends with a pause, so each try waits for one.
+  await expect
+    .poll(
+      () => {
+        swipe([20, 30]);
+        return track.style.translate;
+      },
+      { interval: 300 },
+    )
+    .toBe("-50px");
+  await expect.poll(() => track.style.translate).toBe("");
+  await expect.element(reader("second")).toBeVisible();
+
+  await userEvent.keyboard("1{Enter}");
+  await expect.element(reader("third")).toBeVisible();
+  // Typed faster than the next question shows, each number still means its own question.
+  await userEvent.keyboard("1{Enter}2{Enter}");
+  await expect.element(page.getByText("That was the last one.")).toBeVisible();
+  expect(sent().at(-1)![1]).toMatch(/Question four\?\n\nFriday[^]*Question five\?\n\nMonday/);
+  await expect.element(page.getByText("2 answered · 1 still open")).toBeVisible();
+  await page.getByRole("button", { name: "Go to the open one" }).click();
+  await expect.element(reader("first")).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByRole("list", { name: "Work list" })).toBeVisible();
+  await expect.element(reader("first")).toBeVisible();
 });

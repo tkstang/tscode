@@ -47,7 +47,8 @@ const stillApplies = (key: string, problem: SendProblem) =>
 
 interface Answers {
   readonly picks: Readonly<Record<string, Picked>>;
-  readonly sending: boolean;
+  /** Threads whose answers are on their way. Others can go on, as with cards (tkstang/home-cards). */
+  readonly sending: readonly string[];
   /** Questions whose snooze is being saved. Send waits, so an answer can't overtake it. */
   readonly snoozing: readonly string[];
   /** Why the last send, or part of it, did not go out, by thread. */
@@ -60,7 +61,7 @@ interface Answers {
 
 export const useAnswers = create<Answers>(() => ({
   picks: {},
-  sending: false,
+  sending: [],
   snoozing: [],
   problems: {},
   explains: {},
@@ -90,7 +91,7 @@ useOpenQuestions.subscribe((state, previous) => {
 export function setPick(question: OpenQuestion, pick: Pick | null): void {
   const { id, revision } = question;
   const { picks, sending } = useAnswers.getState();
-  if (sending) return;
+  if (sending.includes(questionThreadKey(question))) return;
   const rest = without(picks, [id]);
   useAnswers.setState({
     picks:
@@ -200,15 +201,17 @@ export async function sendAnswers(
   /** Says it where the panel can't: it has no question of that thread left. */
   onMissing?: (message: string) => void,
   mode: "manual" | "automatic" = "manual",
+  /** Custom (tkstang/home-cards): the answers to these questions, and no others. */
+  only?: ReadonlySet<string>,
 ): Promise<boolean> {
   const { sending, picks } = useAnswers.getState();
-  if (sending) return false;
   // What the user sees now, before the list is read again.
   const seen = threads.flatMap(({ ref, send }) => {
     const key = threadKeyOf(ref);
+    if (sending.includes(key)) return [];
     const shown = readThreadQuestions(key);
     const answers = shown.flatMap((question) => {
-      const answer = pickedAnswer(question, picks);
+      const answer = only?.has(question.id) === false ? null : pickedAnswer(question, picks);
       return answer === null ? [] : [{ question, answer }];
     });
     return answers.length === 0
@@ -218,7 +221,10 @@ export async function sendAnswers(
   if (seen.length === 0) return false;
   let isSent = false;
   const keys = seen.map(({ key }) => key);
-  useAnswers.setState(({ problems }) => ({ sending: true, problems: without(problems, keys) }));
+  useAnswers.setState((state) => ({
+    sending: [...state.sending, ...keys],
+    problems: without(state.problems, keys),
+  }));
   try {
     await readQuestionsNow();
     for (const { key, send, shown, answers, taken } of seen) {
@@ -266,7 +272,9 @@ export async function sendAnswers(
       }));
     }
   } finally {
-    useAnswers.setState({ sending: false });
+    useAnswers.setState((state) => ({
+      sending: state.sending.filter((key) => !keys.includes(key)),
+    }));
   }
   return isSent;
 }

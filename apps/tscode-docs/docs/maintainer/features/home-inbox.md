@@ -110,7 +110,7 @@ panel, the half of the height and the split of the keys; the rest are agent call
   answer there would finish the wrong one.
 - **An ordinary reply doesn't finish the row for good.** The reader goes on, but a message closes no question, so the row
   lists on until its agent does.
-- **Keys.** While the focus is in the panel, none of the Inbox's keys act: a Z or S meant for nothing would snooze or settle
+- **Keys.** While the focus is in the panel, none of the Inbox's keys act except those of a [card](home-cards.md): a Z or S meant for nothing would snooze or settle
   the thread. Enter and Space work its buttons, Escape goes back to the reader, and in the field for own words Escape first
   closes that. Everywhere else the keys are the Inbox's. **A** goes to the first answer, R still to the reply box.
 - A thread still at work shows the last thing its agent wrote, since the question can come before a reply.
@@ -135,7 +135,7 @@ through `useHome()`, and renders the tabs and an `<Outlet />`. `HomeOverview.tsx
 the `/home/inbox` page. `homeInbox.logic.ts` derives what could be listed now, `homeInboxPass.logic.ts` holds the
 list against it, and `homeInboxPass.ts` keeps that pass for the window, so it ends on reload. A pass also ends when
 its last row is finished and new work is taken in. `HomeInboxPreview.tsx` subscribes only the selected thread, and
-the page loads one more ahead, never the list. `RequestCards.tsx` answers through
+the page loads one more ahead, never the list. As [cards](home-cards.md) it loads one on each side. `RequestCards.tsx` answers through
 `respondToUserInput` and `respondToApproval`, keeps drafts in memory keyed by request, and is shared
 with the sidebar ([sidebar-answer.md](sidebar-answer.md)).
 

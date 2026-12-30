@@ -36,8 +36,11 @@ export function resolveSpaceShortcut(
   return digit === undefined ? null : { kind: "pick", index: Number(digit) };
 }
 
-/** True when something between the event target and the sidebar can itself scroll sideways. */
-function insideHorizontalScroller(target: EventTarget | null, container: HTMLElement): boolean {
+/** True when something between the event target and the container can itself scroll sideways. */
+export function insideHorizontalScroller(
+  target: EventTarget | null,
+  container: HTMLElement,
+): boolean {
   let node = target instanceof Element ? target : null;
   while (node && node !== container) {
     if (node instanceof HTMLElement && node.scrollWidth > node.clientWidth + 1) {

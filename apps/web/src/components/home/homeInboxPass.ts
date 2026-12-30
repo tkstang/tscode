@@ -94,6 +94,23 @@ export const stepInbox = (step: -1 | 1) =>
     Pass.stepPass(pass, Pass.viewPass(pass, now.live), step, matching(pass, now)),
   );
 
+/** Custom (tkstang/home-cards): cards in place of the list, or the list again. */
+export const showInboxCards = (full: boolean) =>
+  change((pass, now) =>
+    Pass.showCards(pass, Pass.viewPass(pass, now.live), full, matching(pass, now)),
+  );
+
+/** Custom (tkstang/home-cards): from the end page to the open cards, or to the unread results. */
+export const restartInboxCards = (results: boolean) =>
+  change((pass, now) =>
+    Pass.restartCards(
+      pass,
+      Pass.viewPass(pass, now.live),
+      (row) => (row.group === "results") === results,
+      matching(pass, now),
+    ),
+  );
+
 export const finishInboxRow = (id: string, outcome: Pass.RowOutcome | null) =>
   change((pass, now) => Pass.finishRow(pass, now.live, id, outcome, matching(pass, now)));
 

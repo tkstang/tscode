@@ -103,8 +103,8 @@ async function openWindow(voiceRunning = () => false) {
       const { picks, explains } = answers.useAnswers.getState();
       return { picks: Object.keys(picks), waits: answers.isExplained(find("a"), explains) };
     },
-    send: (send: (text: string, id: string) => Promise<SendOutcome>) =>
-      answers.sendAnswers([{ ref, send }]),
+    send: (send: (text: string, id: string) => Promise<SendOutcome>, only?: string) =>
+      answers.sendAnswers([{ ref, send }], undefined, "manual", only ? new Set([only]) : undefined),
     [Symbol.dispose]: stop,
   };
 }
@@ -563,4 +563,30 @@ it("doesn’t let an old Wake undo a later snooze or touch another reader", asyn
   await page.look();
   await wake(null);
   expect(posts).toEqual([]);
+});
+
+it("sends only the answers asked for, and holds up no other thread meanwhile", async () => {
+  const other = { ...question("c"), threadId: "other" };
+  lists[HOST] = { questions: [question("a"), question("b"), other] };
+  using page = await openWindow();
+  const { readThreadQuestions } = await import("./openQuestions");
+  const { setPick, useAnswers } = await import("./answers");
+  page.pickOption("a", "Yes");
+  page.pick("b", "Half a thou");
+  let answer!: (outcome: SendOutcome) => void;
+  const texts: string[] = [];
+  const sending = page.send((text) => {
+    texts.push(text);
+    return new Promise((resolve) => (answer = resolve));
+  }, "a");
+  await vi.waitFor(() => expect(answer).toBeDefined());
+  expect(texts).toEqual(["> Question a?\n\nYes"]);
+  setPick(readThreadQuestions("env:other")[0]!, { option: "Now" });
+  page.pick("b", "Too late");
+  answer("sent");
+  expect(await sending).toBe(true);
+  expect(useAnswers.getState()).toMatchObject({
+    sending: [],
+    picks: { b: { pick: { words: "Half a thou" } }, c: { pick: { option: "Now" } } },
+  });
 });

@@ -2,23 +2,27 @@
 import { create } from "zustand";
 
 const VIEW_KEY = "tkstang:needs-you:one-at-a-time:v1";
+/** Custom (tkstang/home-cards): in Home's Inbox, where they start one at a time. */
+const INBOX_KEY = "tkstang:home:one-question-at-a-time";
 
-function read(): boolean {
+function read(key: string, start: boolean): boolean {
   try {
-    return window.localStorage.getItem(VIEW_KEY) === "true";
+    const saved = window.localStorage.getItem(key);
+    return saved === null ? start : saved === "true";
   } catch {
-    return false;
+    return start;
   }
 }
 
-export const usePanelView = create<{ readonly oneAtATime: boolean }>(() => ({
-  oneAtATime: read(),
+export const usePanelView = create(() => ({
+  oneAtATime: read(VIEW_KEY, false),
+  inInbox: read(INBOX_KEY, true),
 }));
 
-export function setOneAtATime(oneAtATime: boolean): void {
-  usePanelView.setState({ oneAtATime });
+export function setOneAtATime(oneAtATime: boolean, isInbox = false): void {
+  usePanelView.setState(isInbox ? { inInbox: oneAtATime } : { oneAtATime });
   try {
-    window.localStorage.setItem(VIEW_KEY, String(oneAtATime));
+    window.localStorage.setItem(isInbox ? INBOX_KEY : VIEW_KEY, String(oneAtATime));
   } catch {
     // The choice still holds until reload.
   }

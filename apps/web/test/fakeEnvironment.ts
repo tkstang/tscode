@@ -264,6 +264,8 @@ export interface FakeThread {
   readonly runs: ReadonlyArray<OrchestrationV2Run>;
   readonly items: ReadonlyArray<OrchestrationV2TurnItem>;
   readonly runtimeRequests?: OrchestrationV2ThreadProjection["runtimeRequests"];
+  /** custom: Home reads a reply from the messages, not from the items (tkstang/home-cards) */
+  readonly messages?: OrchestrationV2ThreadProjection["messages"];
   /** custom: how its list row differs, such as when its run ended (tkstang/inbox-list) */
   readonly shell?: Partial<OrchestrationV2ThreadShell>;
 }
@@ -393,7 +395,7 @@ function projectionOf(thread: FakeThread): OrchestrationV2ThreadProjection {
     providerThreads: [...(thread.providerThreads ?? [])],
     providerTurns: [],
     runtimeRequests: [...(thread.runtimeRequests ?? [])],
-    messages: [],
+    messages: [...(thread.messages ?? [])],
     plans: [],
     turnItems: [...thread.items],
     checkpointScopes: [],

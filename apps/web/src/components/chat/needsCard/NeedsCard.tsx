@@ -19,6 +19,7 @@ import ChatMarkdown from "../../ChatMarkdown";
 import type { SendBoxState } from "../../home/overviewSend.logic";
 import { Button } from "../../ui/button";
 import { toastManager } from "../../ui/toast";
+import { explanationOf, markExplanation } from "./explanation";
 import { NeedRow } from "./NeedRow";
 import type { NeedsReply } from "./needsReply";
 
@@ -61,17 +62,6 @@ const PROBLEMS: Partial<Record<SendBoxState, string>> = {
   unknown: "T3 didn’t confirm it. Check the thread before sending again.",
 };
 
-/** The element of the message that starts with a need's label, a heading before anything else. */
-function explanationOf(label: string, card: HTMLElement): HTMLElement | null {
-  const starts = new RegExp(`^\\s*${label}(?![\\w-])`, "i");
-  const found = [
-    ...(card
-      .closest(".chat-markdown")
-      ?.querySelectorAll<HTMLElement>("h1,h2,h3,h4,h5,h6,p,li,td") ?? []),
-  ].filter((element) => !card.contains(element) && starts.test(element.textContent));
-  return found.find((element) => element.tagName.startsWith("H")) ?? found[0] ?? null;
-}
-
 const labelOf = ({ short, name }: CardNeed["choices"][number]) =>
   name === null ? short : `${short} · ${name}`;
 
@@ -103,19 +93,14 @@ export function NeedsCard(props: {
 
   const explain = (label: string) => {
     const element = cardRef.current;
-    const target = element && explanationOf(label, element);
+    const message = element?.closest(".chat-markdown");
+    const target = element && message && explanationOf(label, message, element);
     if (!element || !target) return;
     // The way back is drawn beside it, from the same corner the card is placed from.
     const frame = element.offsetParent?.getBoundingClientRect().top ?? 0;
     setVisit({ label, top: target.getBoundingClientRect().top - frame });
     props.scrollTo(target);
-    target.animate(
-      [
-        { backgroundColor: "color-mix(in srgb, var(--primary) 20%, transparent)" },
-        { backgroundColor: "transparent" },
-      ],
-      { duration: 1600 },
-    );
+    markExplanation(target);
   };
   const goBack = (label: string) => {
     const row = cardRef.current?.querySelector<HTMLElement>(

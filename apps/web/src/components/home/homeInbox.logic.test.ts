@@ -10,6 +10,7 @@ import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  askingReply,
   deriveLiveInbox,
   matchesInboxFilter,
   nextToWake,
@@ -332,6 +333,38 @@ it("never shows another run's reply for the run on a row", () => {
     messages: projection.messages.map((message) => ({ ...message, runId: "new" })),
   } as unknown as typeof projection;
   expect(replyUpToRun(later, "old")).toBeNull();
+});
+
+it("finds the reply of the run that asked, not of one that only waited then", () => {
+  const at = (minute: number) => DateTime.makeUnsafe(Date.parse(NOW) + minute * 60_000);
+  const run = (id: string, ordinal: number, from: number | null, to: number | null) => ({
+    id,
+    ordinal,
+    status: to === null ? "running" : "completed",
+    requestedAt: at(0),
+    startedAt: from === null ? null : at(from),
+    completedAt: to === null ? null : at(to),
+  });
+  const asked = (runs: ReadonlyArray<object>, minute: number) =>
+    askingReply(
+      {
+        runs,
+        messages: [
+          { id: "m", runId: "first", role: "assistant", text: "D2 is open", streaming: false },
+        ],
+        turnItems: [],
+      } as unknown as Parameters<typeof askingReply>[0],
+      DateTime.formatIso(at(minute)),
+    );
+  const first = run("first", 1, 0, 10);
+  const found = { text: "D2 is open", isDone: true };
+  expect(asked([first, run("later", 2, 20, 30)], 5)).toEqual(found);
+  expect(asked([first, run("queued", 2, null, null)], 5)).toEqual(found);
+  // Another run's D2 is another question, also before the run that asked has written anything.
+  expect(asked([first, run("later", 2, 20, null)], 25)).toBeNull();
+  expect(asked([first, run("later", 2, 20, 30)], 25)).toBeNull();
+  expect(asked([run("first", 1, 0, null)], 5)).toEqual({ ...found, isDone: false });
+  expect(asked([first], -5)).toBeNull();
 });
 
 it("matches every word of the filter against the title or project", () => {

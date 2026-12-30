@@ -474,6 +474,28 @@ export function replyOfRun(
   return runs.length === 1 ? latestReply({ ...projection, runs }).reply : null;
 }
 
+/**
+ * Custom (tkstang/home-cards): what the run that asked has written, found by the question's time,
+ * since threads use a label like D2 again later. Null while it has written nothing, or isn't loaded.
+ */
+export function askingReply(
+  projection: Pick<OrchestrationV2ThreadProjection, "runs" | "messages" | "turnItems">,
+  askedAt: string,
+): { readonly text: string; readonly isDone: boolean } | null {
+  const at = Date.parse(askedAt);
+  const run = projection.runs
+    .filter(({ startedAt }) => startedAt !== null && startedAt.epochMilliseconds <= at)
+    .toSorted((a, b) => b.ordinal - a.ordinal)[0];
+  if (run === undefined) return null;
+  const isDone = run.completedAt !== null;
+  const text = isDone
+    ? replyOfRun(projection, run.id)?.text
+    : projection.messages
+        .findLast(({ role, runId }) => role === "assistant" && runId === run.id)
+        ?.text.trim();
+  return text ? { text, isDone } : null;
+}
+
 /** The last thing the agent wrote up to the end of a run, never what a later run wrote. */
 export function replyUpToRun(
   projection: Pick<OrchestrationV2ThreadProjection, "runs" | "messages">,

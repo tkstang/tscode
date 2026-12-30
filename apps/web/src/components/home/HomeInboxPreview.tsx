@@ -8,7 +8,7 @@ import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 import { useMessages } from "gt-react";
 import * as Option from "effect/Option";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
-import { type ReactNode, type Ref, useEffect, useRef } from "react";
+import { type ReactNode, type Ref, useRef, useState } from "react";
 
 import { cn } from "../../lib/utils";
 import { environmentThreadDetails, useEnvironmentThread } from "../../state/threads";
@@ -18,8 +18,11 @@ import { answerableRequests, canAnswerInPlace } from "../sidebar/answer/sidebarA
 import { Button } from "../ui/button";
 import { MenuShortcut } from "../ui/menu";
 import { stackedThreadToast, toastManager } from "../ui/toast";
-import { NeedsYouPanel } from "../../needsYou/NeedsYouPanel";
+import type { OpenQuestion } from "@tscode/shared/mobile-spaces/openQuestions.logic";
+import { NeedsYouPanel, type QuestionsHandle } from "../../needsYou/NeedsYouPanel";
+import { questionThreadKey } from "../../needsYou/openQuestions";
 import {
+  askingReply,
   type InboxReason,
   type InboxRow,
   replyOfRun,
@@ -45,12 +48,16 @@ import {
   type RequestSendOutcome,
   UnsentDraft,
 } from "./RequestCards";
+import { useAskedPassage } from "./useAskedPassage";
 import { useBoundRequest } from "./useBoundRequest";
 
 const MESSAGE_SENT = "Message sent";
 
+// A card beside the current one is out of reach, and mostly out of sight.
 const isShown = (rowId: string) =>
-  document.querySelector(`[data-inbox-preview="${CSS.escape(rowId)}"]`) !== null;
+  document.querySelector(
+    `[data-inbox-card]:not([inert]) [data-inbox-preview="${CSS.escape(rowId)}"]`,
+  ) !== null;
 
 /** Says a send went wrong when its row is no longer in the reader to say it. */
 function reportUnseen(row: ThreadInboxRow, description: string) {
@@ -66,20 +73,20 @@ function InboxPreviewFrame(props: {
   readonly actions: ReactNode;
   readonly footer?: ReactNode;
   readonly children: ReactNode;
+  readonly bodyRef: Ref<HTMLDivElement>;
+  /** He moved the conversation himself. */
+  readonly onScrolled: () => void;
 }) {
   const { row, outcome } = props.entry;
   const status = useInboxStatus(row, outcome);
   const metaOf = useInboxMeta();
   const ref = useRef<HTMLElement>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a finished row takes its focused control with it; without this, focus and the reading place fall back to the top of the page
-  useEffect(() => {
-    if (document.activeElement === document.body) ref.current?.focus({ preventScroll: true });
-  }, []);
   return (
     <article
       ref={ref}
       tabIndex={-1}
       aria-label={row.title}
+      data-card-focus=""
       data-inbox-preview={row.id}
       data-custom="home-inbox-preview"
       className="flex min-h-0 flex-1 flex-col outline-none"
@@ -122,7 +129,14 @@ function InboxPreviewFrame(props: {
         </div>
         {props.actions}
       </header>
-      <div className="flex min-h-0 flex-1 flex-col gap-4 px-4 pb-4 md:overflow-y-auto">
+      <div
+        ref={props.bodyRef}
+        className="flex min-h-0 flex-1 flex-col gap-4 px-4 pb-4 md:overflow-y-auto in-data-[full-cards]:overflow-y-auto"
+        onPointerDown={props.onScrolled}
+        onWheel={(event) => {
+          if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) props.onScrolled();
+        }}
+      >
         {props.children}
       </div>
       {props.footer ? (
@@ -141,6 +155,10 @@ export function HomeInboxPreview(props: {
   readonly recap: ShownRecap | null;
   readonly actions: ReactNode;
   readonly keysRef: Ref<RequestCardKeys | null>;
+  /** Custom (tkstang/home-cards): false for a card that only peeks in beside the current one. */
+  readonly isCurrent: boolean;
+  /** Custom (tkstang/home-cards): the open questions, for the keys and as the card goes. */
+  readonly questionsRef: Ref<QuestionsHandle>;
 }) {
   const { rowActions, recap } = props;
   const { row, outcome } = props.entry;
@@ -176,6 +194,20 @@ export function HomeInboxPreview(props: {
         : latest
           ? { text: latest.text, streaming: latest.streaming }
           : null;
+  // Custom (tkstang/home-cards): the conversation goes to where the question comes from.
+  const [asked, setAsked] = useState<OpenQuestion | null>(null);
+  const isOwn = asked !== null && questionThreadKey(asked) === row.key;
+  const asking = isOwn && projection !== null ? askingReply(projection, asked.askedAt) : null;
+  // Only an earlier reply needs a place of its own.
+  const earlier = asking !== null && asking.text !== reply?.text.trim() ? asking.text : null;
+  const latestSource = asking === null ? "start" : asking.isDone ? "latest" : "writing";
+  const { bodyRef, sourceRef, onScrolled } = useAskedPassage({
+    question: asked,
+    // Without the reply that asked, a label can be an older question's.
+    label: asking === null ? null : (asked?.label ?? null),
+    source: earlier ?? (reply?.text ? latestSource : null),
+    isCurrent: props.isCurrent,
+  });
   const stopped = stopReason(row, rowActions?.superseded ?? true);
 
   const { text: draft } = useReplyDraft(row.id);
@@ -226,6 +258,8 @@ export function HomeInboxPreview(props: {
   return (
     <InboxPreviewFrame
       entry={props.entry}
+      bodyRef={bodyRef}
+      onScrolled={onScrolled}
       actions={props.actions}
       // One place for both: a result can turn out to be Blocked while a reply is being typed.
       footer={
@@ -243,6 +277,8 @@ export function HomeInboxPreview(props: {
             onOpenThread={(threadId, environmentId) =>
               home.openThread(environmentId ?? row.environmentId, threadId)
             }
+            onShown={setAsked}
+            handleRef={props.questionsRef}
             onAllAnswered={() => {
               // A result can show questions of the threads under it, and is still unread itself.
               if (row.questions !== undefined)
@@ -293,6 +329,21 @@ export function HomeInboxPreview(props: {
           {replyBox("Send new instructions")}
         </Box>
       ) : null}
+      {earlier === null ? null : (
+        <section className="flex flex-col gap-1.5">
+          <h3 className="text-xs font-medium text-muted-foreground">
+            {`The reply ${asked?.label ?? "this question"} comes from`}
+          </h3>
+          <div ref={sourceRef} className="text-sm">
+            <ChatMarkdown
+              text={earlier}
+              cwd={undefined}
+              environmentId={row.environmentId}
+              threadRef={ref}
+            />
+          </div>
+        </section>
+      )}
       {reply === null ? (
         <p className="text-xs text-muted-foreground">
           {projection !== null
@@ -312,7 +363,7 @@ export function HomeInboxPreview(props: {
                 : "No reply to show for this run. Open the thread to see it."}
             </p>
           ) : (
-            <div className="text-sm">
+            <div ref={earlier === null ? sourceRef : undefined} className="text-sm">
               <ChatMarkdown
                 text={reply.text}
                 cwd={undefined}

@@ -43,6 +43,7 @@ conversations. T3 stays the only place where the answer is said.
   If the user switches threads during the last read, the message queues in the original thread.
 - **Only a fresh pick can send.** Reopening with picks, a failed or unconfirmed send, a snooze being saved or a stale list
   leaves the picks for **Send**. The pick handler uses the same `allOptionsPicked` check as the [reply card](needs-card.md).
+- **In Home's Inbox, turning a [card](home-cards.md) also sends** the options picked on it, under the same rule.
 - **A pencil opens the field for own words,** as on the card (dec_bqrbdi5t7453). At first each question had an open field, which Thomas found too much.
 - **First the message, then the close.** A question closed without its message would be lost, so a failed or unconfirmed message closes
   nothing. A failed close is tried again, also after a restart, and never sends the message again.

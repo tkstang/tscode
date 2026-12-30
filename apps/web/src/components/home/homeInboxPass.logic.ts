@@ -54,6 +54,10 @@ export interface InboxPass {
   readonly lines: Readonly<Record<string, RowLine>>;
   /** Null shows the empty page. */
   readonly selected: string | null;
+  /** Custom (tkstang/home-cards): one card at a time in place of the list. */
+  readonly full: boolean;
+  /** Custom (tkstang/home-cards): the last card before the end page, for the way back. */
+  readonly ended: string | null;
   /** Nothing re-sorts once Thomas has used the list. */
   readonly touched: boolean;
   /** Machines, and Switchboard, that have answered since the pass began. */
@@ -75,6 +79,8 @@ export const EMPTY_PASS: InboxPass = {
   kind: null,
   lines: {},
   selected: null,
+  full: false,
+  ended: null,
   touched: false,
   heard: new Set(),
   apps: "",
@@ -278,32 +284,111 @@ function walkable(pass: InboxPass, view: PassView): ReadonlyArray<PassRow> {
   ];
 }
 
+/** The rows a row lists with. As cards, unread results come only after everything that waits. */
+function rowsWith(pass: InboxPass, view: PassView, id: string | null): ReadonlyArray<PassRow> {
+  const lists = [view.rows, ...view.sides.map((side) => side.rows)];
+  const rows = lists.find((list) => list.some(({ row }) => row.id === id)) ?? view.rows;
+  if (!pass.full || rows !== view.rows) return rows;
+  // It can have folded into what was done before this visit.
+  const shown = [...view.rows, ...view.done].find(({ row }) => row.id === id);
+  const isResult = shown?.row.group === "results";
+  return rows.filter(({ row }) => (row.group === "results") === isResult);
+}
+
 const reveal = (pass: InboxPass, view: PassView, selected: string | null): InboxPass => ({
   ...pass,
   selected,
+  ended: selected === null ? pass.selected : null,
   touched: true,
   // The fold of old results opens once the walk reaches it.
   showOld: pass.showOld || view.rows.some(({ row }) => row.id === selected && row.old),
 });
 
-/** The next or previous open row; finished ones are passed over. Stays put at either end. */
+/** The next or previous open row; finished ones are passed over. */
+export function rowBeside(
+  pass: InboxPass,
+  view: PassView,
+  step: -1 | 1,
+  matches: Matches = everything,
+): PassRow | null {
+  const isAtEnd = pass.full && pass.selected === null;
+  if (isAtEnd && step === 1) return null;
+  const at = isAtEnd ? pass.ended : pass.selected;
+  const rows = pass.full ? rowsWith(pass, view, at) : walkable(pass, view);
+  const from = rows.findIndex(({ row }) => row.id === at);
+  const before = () => rows.slice(0, from < 0 ? rows.length : from + (isAtEnd ? 1 : 0));
+  const candidates =
+    from < 0 && !isAtEnd ? rows : step === 1 ? rows.slice(from + 1) : before().toReversed();
+  return candidates.find(({ row, outcome }) => outcome === null && matches(row)) ?? null;
+}
+
+/** Stays put at either end. Only cards have an end page after the last one. */
 export function stepPass(
   pass: InboxPass,
   view: PassView,
   step: -1 | 1,
   matches: Matches = everything,
 ): InboxPass {
-  const rows = walkable(pass, view);
-  const from = rows.findIndex(({ row }) => row.id === pass.selected);
-  const candidates =
-    from < 0 ? rows : step === 1 ? rows.slice(from + 1) : rows.slice(0, from).toReversed();
-  const next = candidates.find(({ row, outcome }) => outcome === null && matches(row));
-  return next ? reveal(pass, view, next.row.id) : pass;
+  const next = rowBeside(pass, view, step, matches);
+  if (next !== null) return reveal(pass, view, next.row.id);
+  return pass.full && step === 1 && pass.selected !== null ? reveal(pass, view, null) : pass;
+}
+
+/** Custom (tkstang/home-cards): the list and back, at the same thread. */
+export function showCards(
+  pass: InboxPass,
+  view: PassView,
+  full: boolean,
+  matches: Matches = everything,
+): InboxPass {
+  const next = { ...pass, full, touched: true };
+  return pass.selected === null ? restartCards(next, view, () => true, matches) : next;
+}
+
+/** Custom (tkstang/home-cards): what the end page speaks of: a section it ended, else the list. */
+const rowsAtEnd = (pass: InboxPass, view: PassView, matches: Matches) =>
+  (
+    view.sides.find((side) => side.rows.some(({ row }) => row.id === pass.ended))?.rows ?? view.rows
+  ).filter(({ row }) => matches(row));
+
+/** Custom (tkstang/home-cards): from the end page back to the first open card of some kind. */
+export function restartCards(
+  pass: InboxPass,
+  view: PassView,
+  isWanted: (row: InboxRow) => boolean,
+  matches: Matches = everything,
+): InboxPass {
+  const first = rowsAtEnd(pass, view, matches).find(
+    ({ row, outcome }) => outcome === null && isWanted(row),
+  );
+  return first ? reveal(pass, view, first.row.id) : pass;
+}
+
+const ANSWERS: ReadonlySet<string> = new Set([
+  "Answered",
+  "Approved",
+  "Declined",
+  "Cancelled",
+  "Message sent",
+]);
+
+/** Custom (tkstang/home-cards): what came of the cards on this visit. */
+export function tallyPass(pass: InboxPass, view: PassView, matches: Matches = everything) {
+  const tally = { answered: 0, snoozed: 0, settled: 0, kept: 0, open: 0, unread: 0 };
+  for (const { row, outcome } of rowsAtEnd(pass, view, matches)) {
+    if (outcome === null) tally[row.group === "results" ? "unread" : "open"] += 1;
+    else if (ANSWERS.has(outcome)) tally.answered += 1;
+    else if (outcome === "Snoozed") tally.snoozed += 1;
+    else if (outcome === "Settled") tally.settled += 1;
+    else if (outcome === "Kept") tally.kept += 1;
+  }
+  return tally;
 }
 
 /**
  * The row that takes the reader after `id` is finished: the next open one in its own list, then
  * what was skipped before it. After a section's last row the reader returns to the work list.
+ * As cards, the end page comes instead: it says what was skipped.
  */
 export function rowAfter(
   pass: InboxPass,
@@ -311,11 +396,11 @@ export function rowAfter(
   id: string,
   matches: Matches = everything,
 ): PassRow | null {
-  const lists = [view.rows, ...view.sides.map((side) => side.rows)];
-  const rows = lists.find((list) => list.some(({ row }) => row.id === id)) ?? view.rows;
+  const rows = rowsWith(pass, view, id);
   const from = rows.findIndex(({ row }) => row.id === id);
+  const skipped = pass.full ? [] : [...rows.slice(0, Math.max(0, from)), ...view.rows];
   return (
-    [...rows.slice(from + 1), ...rows.slice(0, Math.max(0, from)), ...view.rows].find(
+    [...rows.slice(from + 1), ...skipped].find(
       ({ row, outcome }) => outcome === null && row.id !== id && matches(row),
     ) ?? null
   );
