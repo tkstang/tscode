@@ -174,11 +174,15 @@ it("clears a saved report only with fresh questions and a later user message in 
   );
   lists[HOST] = null;
   using page = await openWindow();
+  const { useQuestionSources } = await import("./questionSources");
+
   const blocked = (...targets: Array<typeof asks>) =>
     page.replies.readReplyAsks([report, ...targets]).marked[0]!.replyAsks === true;
   expect(blocked(asks, other)).toBe(true);
   lists[HOST] = { questions: [] };
   await page.look();
+  expect(blocked(asks, other)).toBe(true);
+  useQuestionSources.setState({ parentOf: (key) => (key === "env:report" ? null : "env:report") });
   expect(blocked(asks)).toBe(true);
   expect(blocked(asks, { ...other, latestUserAuthoredMessageAt: null })).toBe(true);
   expect(blocked(asks, { ...other, latestUserAuthoredMessageAt: "2026-01-01T09:59:00.000Z" })).toBe(
@@ -215,6 +219,9 @@ it("clears a saved report only with fresh questions and a later user message in 
       "env:other": { ...records["env:other"]!, listed: [["env:report"], ["env:asks"]] },
     },
   }));
+  useQuestionSources.setState({
+    parentOf: (key) => (key === "env:report" ? "env:other" : "env:report"),
+  });
   const cycle = [{ ...report, latestUserAuthoredMessageAt: after }, second, asks];
   expect(
     page.replies

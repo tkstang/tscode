@@ -64,6 +64,31 @@ export function attachedThreads(metas: Iterable<MetaEntry>): ReadonlyMap<string,
   return found;
 }
 
+/** Every lead above each attached thread. The sidebar's single display parent would miss other leads. */
+export function questionMetas(metas: ReadonlyMap<string, MetaEntry>) {
+  const attached = new Map<string, ReadonlyMap<string, MetaPlace>>();
+  for (const meta of metas.values()) {
+    if (!meta.closed) attached.set(meta.id, attachedThreads([meta]));
+  }
+  const owners = new Map<string, Set<string>>();
+  for (const [id, threads] of attached) {
+    const above = new Set([id]);
+    const leads = new Set<string>();
+    for (const next of above) {
+      const sessions = attached.get(next);
+      if (!sessions) continue;
+      for (const [key, { role }] of sessions) if (role === "lead") leads.add(key);
+      for (const parent of metas.get(next)!.parents) above.add(parent);
+    }
+    for (const key of threads.keys()) {
+      const all = owners.get(key) ?? new Set<string>();
+      for (const lead of leads) all.add(lead);
+      owners.set(key, all);
+    }
+  }
+  return owners;
+}
+
 /** The kind of Meta that each leading thread leads. */
 export function leadKinds(metas: ReadonlyMap<string, MetaEntry>): ReadonlyMap<string, MetaKind> {
   return new Map(

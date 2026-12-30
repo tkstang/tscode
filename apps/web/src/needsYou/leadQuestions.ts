@@ -6,48 +6,42 @@ import {
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
 import { wasThreadDeleted } from "@t3tools/client-runtime/state/deleted-threads";
-import { leadQuestions } from "@tscode/shared/mobile-spaces/listedNeeds";
-import { useEffect } from "react";
+import { leadQuestions, relatedQuestionThreads } from "@tscode/shared/mobile-spaces/listedNeeds";
+import { questionMetas } from "@tscode/shared/metas-view";
+import { useEffect, useLayoutEffect } from "react";
 
 import { useListedNeeds } from "../components/chat/needsCard/newestNeeds";
+import { useMetasIndex } from "../components/metas/useMetas";
 import {
   mayHaveLaunchLink,
   requestLaunchLinks,
   useLaunchLinksStore,
 } from "../components/sidebar/nesting/launchLinks";
 import { useThreadNestingStore } from "../components/sidebar/nesting/threadNestingStore";
+import { useRestCandidates } from "../components/sidebar/spaces/useSidebarInboxThreads";
+import { isCurrentRecord } from "../replyAsks/replyAsks.logic";
+import { useReplyAsksStore } from "../replyAsks/replyAsksStore";
 import { useQuietThreadShells } from "../state/entities";
 import { liveShellEnvironmentIdsAtom } from "../state/shell";
 import { useCaptainTeams } from "./captainTeams";
 import { useOpenQuestions } from "./openQuestions";
+import { useQuestionSources } from "./questionSources";
 
-/**
- * Listed threads come first, even when detached, then a captain's team. Other threads under the lead
- * keep their fold.
- */
-export function useLeadQuestions(
-  leadKey: string | null,
-  /** Custom (tkstang/captain-team): for the captain that looks after the others. */
-  rest?: ReadonlyMap<string, boolean>,
-) {
-  const byThread = useOpenQuestions((state) => state.byThread);
-  const report = useListedNeeds(leadKey)?.listed ?? null;
+/** Build the index once per window, independently of Switchboard's question updates. */
+export function QuestionSourcesObserver() {
+  const { reader, index } = useMetasIndex(false);
+  const metasPending = reader.hasToken && !reader.refused && !index.data && !index.failure;
+  const metas = index.data ? questionMetas(index.data) : undefined;
+  const teams = useCaptainTeams((state) => state.teams);
+  const rest = useRestCandidates(teams.some((team) => team.rest));
   const links = useLaunchLinksStore((state) => state.links);
   const placed = useThreadNestingStore((state) => state.placed);
   const detached = useThreadNestingStore((state) => state.detached);
   const shells = useQuietThreadShells();
-  const retries = useLaunchLinksStore((state) => state.retries);
-  const live = useAtomValue(liveShellEnvironmentIdsAtom);
-  const hasOthers = byThread.size > (leadKey && byThread.has(leadKey) ? 1 : 0);
   const shellByKey = new Map(
-    (hasOthers ? shells : []).map((shell) => [
-      scopedThreadKey(scopeThreadRef(shell.environmentId, shell.id)),
-      shell,
-    ]),
+    shells.map((shell) => [scopedThreadKey(scopeThreadRef(shell.environmentId, shell.id)), shell]),
   );
-  // Threads the server must be asked about: one in the middle can be unknown here too.
-  const unread = new Set<string>();
-  const parentOf = (key: string) => {
+  const parentOf = (key: string, leadKey: string, unread?: Set<string>) => {
     const place = placed[key];
     // As in the lists, a place under an archived thread doesn't count.
     if (place !== undefined && (place === leadKey || shellByKey.get(place)?.archivedAt === null))
@@ -55,7 +49,8 @@ export function useLeadQuestions(
     if (detached.includes(key)) return null;
     if (links[key]) return links[key];
     const shell = shellByKey.get(key);
-    if (links[key] === undefined && (!shell || mayHaveLaunchLink(shell))) unread.add(key);
+    const unknown = links[key] === undefined && (!shell || mayHaveLaunchLink(shell));
+    if (unknown) unread?.add(key);
     const from = shell?.delegatedFrom;
     if (from) return scopedThreadKey(scopeThreadRef(from.environmentId, from.threadId));
     // Not a fork: that is a thread of its own.
@@ -63,13 +58,50 @@ export function useLeadQuestions(
       shell?.lineage.relationshipToParent === "subagent" ? shell.lineage.parentThreadId : null;
     return shell && parentId
       ? scopedThreadKey(scopeThreadRef(shell.environmentId, parentId))
-      : unread.has(key)
+      : unknown
         ? undefined
         : null;
   };
-  // custom: a captain also shows what its team asks (tkstang/captain-team)
-  const teams = useCaptainTeams((state) => state.teams);
-  const groups = leadQuestions(leadKey, byThread, report, shellByKey, parentOf, teams, rest);
+  // A settled thread in a saved report can be absent from both the sidebar and the open questions.
+  const records = useReplyAsksStore((state) => state.records);
+  const unread = new Set<string>();
+  for (const [lead, record] of Object.entries(records)) {
+    if (!record.listed || record.dismissed) continue;
+    const shell = shellByKey.get(lead);
+    if (!shell || !isCurrentRecord(shell, record)) continue;
+    const keys = record.listed.flat().filter((key) => shellByKey.has(key));
+    relatedQuestionThreads(lead, keys, {
+      shells: shellByKey,
+      parentOf: (key, lead) => parentOf(key, lead, unread),
+      teams,
+      rest,
+      metas,
+    });
+  }
+  useUnreadLaunchLinks(unread);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- voice reads the same snapshot outside React
+  useLayoutEffect(() => {
+    useQuestionSources.setState({ shells: shellByKey, parentOf, teams, rest, metas, metasPending });
+  }, [shellByKey, parentOf, teams, rest, metas, metasPending]);
+  return null;
+}
+
+export function useLeadQuestions(leadKey: string | null) {
+  const byThread = useOpenQuestions((state) => state.byThread);
+  const report = useListedNeeds(leadKey)?.listed ?? null;
+  const sources = useQuestionSources();
+  const unread = new Set<string>();
+  const groups = leadQuestions(leadKey, byThread, report, {
+    ...sources,
+    parentOf: (key, lead) => sources.parentOf(key, lead, unread),
+  });
+  useUnreadLaunchLinks(unread);
+  return groups;
+}
+
+function useUnreadLaunchLinks(unread: ReadonlySet<string>) {
+  const retries = useLaunchLinksStore((state) => state.retries);
+  const live = useAtomValue(liveShellEnvironmentIdsAtom);
   // Text, so the effect runs when the threads change and not on each list. The retry count asks again
   // once a failed machine's wait ends.
   // A read that must fail would hold up the sidebar's own.
@@ -84,5 +116,4 @@ export function useLeadQuestions(
     const [, ...keys] = JSON.parse(asking) as [number, ...string[]];
     requestLaunchLinks(keys);
   }, [asking]);
-  return groups;
 }

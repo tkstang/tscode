@@ -16,6 +16,7 @@ import { startReplyAskReads } from "./replyAsks/replyAsksReader";
 import { startGoneThreadChecks } from "./needsYou/goneThreads";
 import { voiceModeRunning } from "./components/voiceMode/voiceModeController";
 import { startOpenQuestionReads } from "./needsYou/openQuestions";
+import { QuestionSourcesObserver } from "./needsYou/leadQuestions";
 import { startCaptainTeamReads } from "./needsYou/captainTeams";
 import { appAtomRegistry } from "./rpc/atomRegistry";
 
@@ -107,6 +108,8 @@ export function AppRoot({ router }: { readonly router: AppRouter }) {
     <I18nProvider>
       <AppAtomRegistryProvider>
         <AppNotifications router={router} />
+        {/* custom: share thread relationships with voice and all panes (tkstang/related-questions) */}
+        <QuestionSourcesObserver />
         <RouterProvider router={router} />
         <ElectronBrowserHost />
         <QuitHoldOverlay />

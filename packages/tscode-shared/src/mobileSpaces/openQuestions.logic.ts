@@ -2,6 +2,7 @@
 // list, their order, and the message that answers them. The contract is Switchboard's needs-you page.
 import type { EnvironmentThreadShell, ThreadNeed } from "@t3tools/client-runtime/state/models";
 
+import { threadRoots } from "../threadRoots.ts";
 import type { SendOutcome } from "./bulkSendTargets.ts";
 import { type NeedKind, NEED_KINDS, type NeedTime, NEED_TIMES } from "./replyNeeds.logic.ts";
 
@@ -387,20 +388,27 @@ export function closeOutcome(status: number, body?: unknown): "closed" | "open" 
   return "retry";
 }
 
-/** Of `keys`, the threads somewhere under `leadKey`. `parentOf` can lead in a circle. */
+/** The nearest attachment stops inheritance, unless it's directly under the lead. */
 export function threadsUnder(
   leadKey: string,
   keys: readonly string[],
-  parentOf: (key: string) => string | null,
+  parentOf: (key: string) => string | null | undefined,
+  metas?: ReadonlyMap<string, ReadonlySet<string>>,
 ): string[] {
-  return keys.filter((key) => {
-    const seen = new Set([key]);
-    for (let next = parentOf(key); next !== null && !seen.has(next); next = parentOf(next)) {
-      if (next === leadKey) return true;
-      seen.add(next);
-    }
-    return false;
-  });
+  const { roots } = threadRoots(
+    keys,
+    (key) => (key === leadKey || metas?.has(key) ? key : undefined),
+    parentOf,
+  );
+  const under: string[] = [];
+  for (const [key, root] of roots) {
+    if (
+      key !== leadKey &&
+      (root === leadKey || metas?.get(root)?.has(leadKey) || parentOf(root) === leadKey)
+    )
+      under.push(key);
+  }
+  return under;
 }
 
 const markedThreads = new WeakMap<

@@ -26,10 +26,11 @@ conversations. T3 stays the only place where the answer is said.
   without an answer, and the arrows go back and forth. The choice is per device. A narrow window always shows one at a time, as the phone does.
 - **Open on a computer** and normally folded to one line on a narrow window (D7). Folding is remembered per thread on the
   device, also when only the threads under it need something. A new question never overrides that choice.
-- **On the Mac and iPhone, a report shows the live questions of the threads it lists** (Thomas, dec_f6laq2mqfjoa and dec_pietkxxvnlr2,
-  `tkstang/listed-questions`). They follow the thread’s own questions in report order and start open even in a narrow Mac window.
-  When the last listed question leaves, the panel stays open for the thread’s own questions. If only folded nested questions remain,
-  it folds. Each has the asking thread’s name. A thread listed twice or also nested appears once. Other nested threads keep their fold.
+- **On the web, a link alone never brings in questions** (dec_4gxqatqri4fj, `tkstang/related-questions`). A report used to pull in every open question of a thread it mentioned, including work the reporting thread had nothing to do with.
+  A leading link with a machine and thread in the newest list brings a related thread's questions into the main panel once, in report order, after the lead's own. They start open even in a narrow window.
+  An unrelated request stays answerable on the [reply card](needs-card.md). Answering the linked thread cannot clear that report's Blocked mark.
+- **A lead sees its own Meta's contributors and the leads and contributors of every open Meta below it.** Contributing alone gives no such view. Every open parent counts. A closed Meta stops that path.
+  A helper follows its nearest attached thread, so an attachment elsewhere stops inheritance. A thread nested or started under the lead itself still counts, regardless of its Meta.
 - **A captain's thread shows its whole [crew's](captains-list.md#crews) questions** (dec_qnm3ri2c6tvm, `tkstang/captain-team`), after its own
   and the listed ones and open like those. They stay in the mate's thread too, and each shows once here. The answer goes to the thread
   that asked. This includes the other threads of a captain looking after threads without a captain.
@@ -71,14 +72,12 @@ conversations. T3 stays the only place where the answer is said.
   all counts, including a lead's folded line and the settle warning. Archive and deletion still dismiss it.
 - **While Switchboard doesn't answer,** the last list stays, dimmed, with its time. Without an address or token nothing shows and nothing
   complains.
-- **A lead's thread also shows what the threads under it need** (D9), as one folded line, "3 more in its threads". Under it are the threads
-  it started or delegated to and those the user nested there, at any depth. A detached one is not, and neither is a fork. The answer goes straight to the
-  thread that asked, and the lead isn't told.
+- **Other related questions start folded** under “3 more in its threads” in the question list's order. This includes threads started by the lead, delegated to or nested by hand, at any depth (D9), and helpers under a Meta's threads. Detaching breaks that chain. Forks start their own. Answers go straight to the thread that asked.
 - **A thread with an open question lists in Needs you,** with its kind and time. The Inbox orders by the quickest first, as before, and the
   section in the regular sidebar does too when the user picks that ([sidebar-sort.md](sidebar-sort.md)). A settled thread lists too, unlike with other
   requests: the question is still open. The questions take the place of the needs its last reply wrote as text, so nothing
   counts twice. **Not blocked on me** is gone while one is open, as it would hide a question that nobody closed.
-- **The text lines step aside** while the thread has any questions, including snoozed ones. Otherwise a later reminder would put the same need back in the list and
+- **The thread’s own reminders step aside** while it has any questions, including snoozed ones. Unrelated links stay on the card. Otherwise a later reminder would put the same need back in the list and
   show the card again. A new open question still lists the thread. The hand among the message's actions shows the lines
   ([needs-card.md](needs-card.md)). Without questions here they stay.
 - **Settling by hand asks first** while a thread has open questions. They stay open.
@@ -118,10 +117,9 @@ time, all of them take the room of the tallest, so the arrows stay under the poi
 - `createListedNeedsAtom` shares one read of the newest closing needs between the panel and the [reply card](needs-card.md).
   `readListedNeeds` in `packages/tscode-shared` reads leading v2 thread links before the card sorts the items.
   A link later in the request is only a mention. The answer stays with the thread that wrote it.
-  The shared `leadQuestions` looks up those keys in `byThread` at each change. It tries the ID as written first, then the
-  decoded ID if the first has no open questions. A percent escape can be part of the actual ID.
-  Listed and nested questions use the same sender. The [Blocked mark](reply-asks.md) can leave a report
-  once all its listed threads are handled, without another reply in the report itself.
+  `QuestionSourcesObserver` shares one snapshot with the panel, card, lists and voice. It follows the existing Metas index without polling. Until the first read, nesting and crews work alone. A failed refresh keeps the last index.
+  `questionMetas` follows all open parents with a visited set, independently of the Metas view's single display parent. Question updates reuse that index.
+  `relatedQuestionThreads` checks the live relationships, including for [Blocked](reply-asks.md) reports saved before a move. Resolve the written ID before trying the decoded one. A percent escape can be part of the ID.
 - Home's Inbox shows the same panel as a card of its own (`detached`) and hears when nothing is left
   (`onAllAnswered`). [home-inbox.md](home-inbox.md#open-questions) has what is different there.
 - `QuestionItem.tsx` has the parts of one question, which `NeedsYouPanel.tsx` puts together for both views. `WriteInField` and T3's `OptionRadio` are shared with
@@ -142,7 +140,7 @@ time, all of them take the room of the tallest, so the arrows stay under the poi
 
 ## Updating T3
 
-Upstream files it edits: `ChatView.tsx` (the panel), `AppRoot.tsx` (starts the reader), `Sidebar.tsx`, `useThreadActions.ts`
+Upstream files it edits: `ChatView.tsx` (the panel), `AppRoot.tsx` (starts the reader and shares relationships), `Sidebar.tsx`, `useThreadActions.ts`
 (settling), `SidebarThreadRow.tsx` (the shared snooze menu), and `models.ts`, `threadList.ts` and `environmentShells.ts` (deletions) in client-runtime. After an update, run `needsYouPanel.browser.test.tsx` and `answers.test.ts`, which has what several windows and late answers can
 do. Both answer from a stand-in for Switchboard. Never test sending against the real one: it holds real questions.
 
@@ -158,6 +156,8 @@ question keeps the asking thread’s name in view and names it for VoiceOver. If
 **Open this thread to answer** replaces the choices.
 
 ### Where the phone differs from the Mac
+
+- **Leading links still bring in any listed thread on the phone** (dec_f6laq2mqfjoa and dec_pietkxxvnlr2).
 
 - **The last pick sends immediately for the thread that asked** (Thomas, 2026-12-29). Only that thread’s
   open questions count. Picks in other threads stay put, even when their questions are visible in the same panel.

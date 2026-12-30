@@ -35,6 +35,7 @@ import { useInboxPass } from "../components/home/homeInboxPass";
 import { EMPTY_PASS } from "../components/home/homeInboxPass.logic";
 import { writeHomeReaderSettings } from "../components/home/homeReader";
 import { scopedVoiceReads } from "../components/voiceMode/voiceModeReads";
+import { saveSettings, useReader } from "../components/metas/reader";
 import { recordReplyRead } from "../replyAsks/replyAsksStore";
 import { readQuestionsNow } from "./openQuestions";
 import { setOneAtATime } from "./panelView";
@@ -74,6 +75,7 @@ function standIn(initial: ReadonlyArray<ReturnType<typeof question>>) {
     failReads: false,
     closeStatus: 200,
     holdRead: undefined as Promise<void> | undefined,
+    metas: undefined as Promise<unknown> | undefined,
     holdPost: undefined as Promise<void> | undefined,
     closes: [] as Array<{ id: string; revision: number; status: string; answer?: string }>,
     [Symbol.asyncDispose]: async () => {
@@ -86,6 +88,7 @@ function standIn(initial: ReadonlyArray<ReturnType<typeof question>>) {
   globalThis.fetch = async (input, init) => {
     const url = input instanceof Request ? input.url : String(input);
     if (!url.startsWith(HOST)) return inner(input, init);
+    if (url === `${HOST}/reader/v1/metas` && server.metas) return Response.json(await server.metas);
     if (url !== `${HOST}/reader/needs-you`) return Response.json({}, { status: 404 });
     expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer made-up");
     if (init?.method !== "POST") {
@@ -345,7 +348,11 @@ it("shows listed questions live once and sends only the completed thread's answe
   );
   const lead = `${ENVIRONMENT_ID}:report`;
   useThreadNestingStore.setState({
-    placed: { [`${ENVIRONMENT_ID}:${maps}`]: lead, [`${ENVIRONMENT_ID}:unlisted`]: lead },
+    placed: {
+      [`${ENVIRONMENT_ID}:${maps}`]: lead,
+      [`${ENVIRONMENT_ID}:${print}`]: lead,
+      [`${ENVIRONMENT_ID}:unlisted`]: lead,
+    },
   });
   using _nesting = { [Symbol.dispose]: () => useThreadNestingStore.setState({ placed: {} }) };
   await using server = standIn([
@@ -446,12 +453,121 @@ it("shows listed questions live once and sends only the completed thread's answe
   await expect.element(inPanel("Fold the questions")).toHaveFocus();
 });
 
+it("leaves unrelated requests on the card as the lead's Meta arrives without losing a pick", async () => {
+  const report = [
+    "The trail guide is ready for review.",
+    `Needs you: Approve · under a minute\n[Route](t3-thread://v2/${ENVIRONMENT_ID}/route) publish the trail map`,
+    `Needs you: Do · 1-5 minutes\n[Cover](t3-thread://v2/${ENVIRONMENT_ID}/cover) check the title`,
+  ].join("\n\n");
+  using _environment = installFakeEnvironment([
+    replying({ ...threadWithHistory("guide", 1), title: "Trail guide" }, report),
+    { ...threadWithHistory("route", 1), title: "Trail map" },
+    { ...threadWithHistory("cover", 1), title: "Cover design" },
+    { ...threadWithHistory("print", 1), title: "Print proof" },
+  ]);
+  await using server = standIn([
+    question("route", "route", { question: "Publish the trail map?", kind: "approve" }),
+    question("cover", "cover", { question: "Use the winter photo?", kind: "approve" }),
+    question("print", "print", { question: "Check the print proof?", kind: "do" }),
+  ]);
+  const waiting = Promise.withResolvers<unknown>();
+  server.metas = waiting.promise;
+  saveSettings(HOST, "metas_reader_test");
+  using _settings = { [Symbol.dispose]: () => saveSettings("") };
+  await page.viewport(1200, 950);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/guide`);
+  const card = () => document.querySelector<HTMLElement>("[data-needs-card]");
+  await expect.poll(() => card()?.innerText).toContain("publish the trail map");
+  expect(panel()).toBeNull();
+  expect(card()!.querySelector("[aria-pressed]")).toBeNull();
+  waiting.resolve(null);
+  const button = page.elementLocator(card()!).getByRole("button", { name: "Done", exact: true });
+  await button.click();
+  button.element().focus();
+  const at = "2026-01-01T00:00:00Z";
+  const meta = (id: string, parents: string[]) => ({
+    id,
+    parents,
+    kind: parents.length ? "project" : "area",
+    alias: id,
+    name: id,
+    description: "",
+    revision: 1,
+    lastActivityAt: at,
+    closed: null,
+    children: [],
+    sessions: [{ role: "lead", since: at, threadLink: `t3-thread://v2/${ENVIRONMENT_ID}/${id}` }],
+  });
+  server.metas = Promise.resolve({
+    generatedAt: at,
+    metas: [meta("guide", []), meta("route", ["guide"]), meta("print", ["guide"])],
+  });
+  await useReader.getState().index.load(undefined, true);
+  await expect.poll(() => panel()?.innerText).toContain("Publish the trail map?");
+  await expect.element(inPanel("1 more in its threads")).toBeVisible();
+  expect(card()!.innerText).not.toContain("publish the trail map");
+  expect(card()!.innerText).toContain("check the title");
+  await expect.element(button).toHaveFocus();
+  await expect.element(button).toHaveAttribute("aria-pressed", "true");
+  expect(sent()).toEqual([]);
+  server.metas = undefined;
+  await useReader.getState().index.load(undefined, true);
+  await inPanel("1 more in its threads").click();
+  await expect.poll(() => panel()?.innerText).toContain("Check the print proof?");
+  expect(panel()!.innerText).not.toContain("winter photo");
+  server.questions = [...server.questions, question("own", "guide", { kind: "do" })];
+  await readQuestionsNow();
+  await expect.poll(() => panel()?.innerText).toContain("Question own?");
+  expect(card()!.innerText).toContain("check the title");
+});
+
+it("clears a saved report after reading who launched its settled thread", async () => {
+  const lead = threadWithHistory("atlas", 1);
+  const target = {
+    ...threadWithHistory("map-key", 1),
+    launchedByAgent: true as const,
+    shell: { settledOverride: "settled" as const, settledAt: DateTime.makeUnsafe("2026-01-01") },
+  };
+  using _environment = installFakeEnvironment([lead, target]);
+  await using _server = standIn([]);
+  recordReplyRead(`${ENVIRONMENT_ID}:atlas`, {
+    runId: lead.runs[0]!.id,
+    asks: true,
+    needs: [{ kinds: ["do"], time: null, noRush: false, what: "Check the key" }],
+    listed: [[`${ENVIRONMENT_ID}:map-key`]],
+  });
+  const launch = Promise.withResolvers<void>();
+  using _reads = answerRpc(ORCHESTRATION_V2_WS_METHODS.getThreadProjection, () =>
+    Effect.promise(async () => {
+      await launch.promise;
+      return {
+        thread: { launchedFrom: { threadId: lead.id } },
+        runs: [],
+        messages: [],
+        turnItems: [],
+      };
+    }),
+  );
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/atlas`);
+  const blocked = () =>
+    document.querySelector(
+      `li[data-sidebar-section="needsInput"][data-thread-item="${ENVIRONMENT_ID}:atlas"]`,
+    );
+  await expect.poll(blocked).not.toBeNull();
+  launch.resolve();
+  await expect.poll(blocked).toBeNull();
+});
+
 it("keeps an unrecognized need as text when the only card row moves to the panel", async () => {
   const report = [
     `Needs you: Do · under a minute\n[Maps](t3-thread://v2/${ENVIRONMENT_ID}/remote) check the map`,
     "Needs you: Please confirm the printer",
   ].join("\n\n");
   using _environment = installFakeEnvironment([replying(threadWithHistory("printer", 1), report)]);
+  useThreadNestingStore.setState({
+    placed: { [`${ENVIRONMENT_ID}:remote`]: `${ENVIRONMENT_ID}:printer` },
+  });
+  using _nesting = { [Symbol.dispose]: () => useThreadNestingStore.setState({ placed: {} }) };
   await using _server = standIn([question("map", "remote", { kind: "do" })]);
   await page.viewport(1200, 950);
   await using _app = await openApp(`/${ENVIRONMENT_ID}/printer`);
@@ -468,6 +584,10 @@ it("keeps a report's own needs and page while its listed questions come and go",
     "Needs you: answer on the page with Send: [Review](https://example.com/review)",
   ].join("\n\n");
   using _environment = installFakeEnvironment([replying(threadWithHistory("mixed", 1), report)]);
+  useThreadNestingStore.setState({
+    placed: { [`${ENVIRONMENT_ID}:remote`]: `${ENVIRONMENT_ID}:mixed` },
+  });
+  using _nesting = { [Symbol.dispose]: () => useThreadNestingStore.setState({ placed: {} }) };
   await using server = standIn([question("one", "remote", { kind: "do" })]);
   server.failReads = true;
   await page.viewport(1200, 950);

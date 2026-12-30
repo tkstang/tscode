@@ -1,10 +1,10 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { needsReplacement, readListedNeeds } from "./listedNeeds.ts";
+import { needsReplacement, readListedNeeds, relatedListedNeeds } from "./listedNeeds.ts";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { canDeliverNeedsReply, createNeedsDraft, pendingReplySettings } from "./needsCardDraft.ts";
 import { expect, it } from "vite-plus/test";
 
-import { acceptAnswerTap, allOptionsPicked } from "./allOptionsPicked.ts";
+import { acceptAnswerTap, allCardOptionsPicked, allOptionsPicked } from "./allOptionsPicked.ts";
 import { cardRows, type CardNeed, readNeedsCard, replyFor } from "./needsCard.logic.ts";
 
 const buttons = (need: CardNeed | undefined) =>
@@ -343,6 +343,42 @@ it("only takes the report’s own pick and names it even with the other approval
   expect(draft.answer(needs, shown[0]!.index, { reply: "yes" })).toBe(
     "May I email the printer?: yes",
   );
+});
+
+it("keeps unrelated links answerable and excludes a pick that moved to the panel", () => {
+  const text = [
+    "Needs you: Approve · under a minute\n[Print](t3-thread://v2/env/print) release",
+    "Needs you: Do · a few minutes\n[Maps](t3-thread://v2/env/maps) review",
+  ].join("\n\n");
+  const report = readListedNeeds(text, {
+    environmentId: EnvironmentId.make("env"),
+    threadId: ThreadId.make("lead"),
+  });
+  const listed = relatedListedNeeds(
+    report,
+    new Map(),
+    {
+      shells: new Map(),
+      teams: [],
+      parentOf: (key) => (key === "env:print" ? "env:lead" : null),
+    },
+    "env:lead",
+  );
+  const { mixed, replaced } = needsReplacement(text, listed, true, false);
+  expect(replaced).toBe(false);
+  const { needs } = readNeedsCard(text, undefined, listed?.details)!;
+  const { shown } = cardRows(needs, mixed);
+  expect(shown.map(({ index }) => index)).toEqual([1]);
+  expect(buttons(shown[0]!.need)).toEqual(["Done"]);
+  expect(replyFor(needs, { 0: { reply: "yes" }, 1: { reply: "done" } })).toBe(
+    "[Maps](t3-thread://v2/env/maps) review: done",
+  );
+  const done = { 1: { reply: "done" } };
+  expect(allCardOptionsPicked(needs, done)).toBe(true);
+  // The first row may turn out to be unrelated. Sending now would leave it without buttons.
+  const undecided = new Set([report!.links[0]!.detail]);
+  const pending = readNeedsCard(text, undefined, undefined, undecided)!.needs;
+  expect(allCardOptionsPicked(pending, done)).toBe(false);
 });
 
 it("requires words when nothing identifies an approval beside a listed one", () => {

@@ -13,6 +13,7 @@ import {
   isFinishedReply,
   needsReplacement,
   readListedNeeds,
+  relatedListedNeeds,
 } from "@tscode/shared/mobile-spaces/listedNeeds";
 import type { LegendListRef } from "@legendapp/list/react";
 import { HandIcon } from "lucide-react";
@@ -20,6 +21,7 @@ import { type ReactNode, useState } from "react";
 import { create } from "zustand";
 
 import { threadKeyOf, useAllThreadQuestions, useOpenQuestions } from "~/needsYou/openQuestions";
+import { useQuestionSources } from "~/needsYou/questionSources";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useThreadStructureValue } from "~/state/entities";
@@ -65,17 +67,24 @@ function useReplacedNeeds(chat: Chat, message: Message, status: string | undefin
   const isNewest = chat.newestNeedsId === message.id;
   const newest = useListedNeeds(isNewest ? key : null);
   // A remembered timeline can appear before its rows load. Its links must already be read-only.
-  const listed =
+  const report =
     newest?.messageId === message.id
       ? newest.listed
       : isNewest && key && chat.threadRef
         ? readListedNeeds(message.text, chat.threadRef)
         : null;
+  const sources = useQuestionSources((state) => (report ? state : null));
+  const byThread = useOpenQuestions((state) => (report ? state.byThread : null));
+  const listed =
+    sources && byThread && key !== null
+      ? relatedListedNeeds(report, byThread, sources, key, hasQuestions)
+      : null;
   const ready = useOpenQuestions((state) => listed !== null && state.list !== null);
   const replaced =
     isFinishedReply(message.streaming, status) &&
-    (hasQuestions || (chat.newestNeedsId != null && !isNewest));
-  return { ...needsReplacement(message.text, listed, ready, replaced), listed };
+    ((hasQuestions && !report) || (chat.newestNeedsId != null && !isNewest));
+  const pending = sources?.metasPending ? report?.details : undefined;
+  return { ...needsReplacement(message.text, listed, ready, replaced), listed, pending };
 }
 
 /** Through the list, which would take a scroll of the element's own back. */
@@ -133,7 +142,11 @@ export function useMessageNeeds(
   hasActions: boolean,
 ): { readonly text: string; readonly footer: ReactNode } {
   const { text } = message;
-  const { replaced, around, listed, mixed, canToggle } = useReplacedNeeds(chat, message, status);
+  const { replaced, around, listed, pending, mixed, canToggle } = useReplacedNeeds(
+    chat,
+    message,
+    status,
+  );
   const key = keyOf(chat, message);
   const view = useNeedsViews((views) => views[key]);
   // Hold the same rows in sight when a newer reply replaces this one, or the text would jump.
@@ -182,6 +195,7 @@ export function useMessageNeeds(
             message,
           ),
         hiddenRows ?? listed?.details,
+        pending,
       )
     : null;
   return {

@@ -40,10 +40,11 @@ them to, so for those this is a safety net.
 - Like any waiting thread it lists even when the Filters would hide it (dec_qaklr4zcd3ht), so an automation
   that ends on a question shows with Show automations off.
 - A new run or settling clears it. Snoozing moves the thread out until it wakes.
-- **On the Mac and phone, a report stops counting once every listed thread is handled.** This was an agent call after
+- **A report stops counting once every listed thread qualifies and is handled.** This was an agent call after
   the user asked “You mean even if I answered everything?” All `Needs you:` lines must form one block, each
-  with a detail that starts with a link to another thread, as in the [panel](needs-you-panel.md). A separate
-  need of the report's own, a page item, a second linked line under one heading or a request detected after
+  with a detail that starts with a v2 link to another thread. On the phone the link suffices. On the web every target
+  must also meet the [panel's relationship rule](needs-you-panel.md#behavior). An unrelated request keeps the mark.
+  A separate need of the report's own, a page item, a second linked line under one heading or a request detected after
   the block keeps the mark. A plain request on a continuation line can look like a wrapped description.
   - A loaded, settled thread is handled. Otherwise the user must have written there after the report's run
     ended, and it must have no open question, question card, approval, pending guest message or Blocked reply
@@ -137,6 +138,7 @@ finds no reply is tried three times, 30 seconds apart, and again after a reconne
 reply.
 
 For a report made entirely of links, the v3 record also keeps the candidate thread keys for each need.
+The web app includes those targets in its batched launch-link reads, since a settled thread may have no visible row or question.
 Older records keep their verdict until the next reply. `answeredLists` looks up the shells by key and compares
 `latestUserAuthoredMessageAt` with the report's run completion time. Wakes and other agents' messages don't count.
 

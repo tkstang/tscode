@@ -72,7 +72,9 @@ Only the newest **Needs you** in a thread shows. To see an older one again, poin
 
 An agent can leave a question open and go on working. It joins the top of the thread's message box until you deal with it, however far the chat has moved on.
 
-When an item in a reply’s **Needs you** list starts with a thread link that names both the machine and the thread, that thread’s open questions appear here in list order. Older links without a machine and links later in a sentence leave the item on the reply card. Click a thread’s name to open it. The questions update as you work. Once Switchboard answers, the listed items leave the reply card. Click the hand below the reply to read them again, even if the thread has no open questions.
+On the web, a thread can also show questions from threads it started, delegated to or has nested under it, however deep. A thread that leads an open [Meta](metas.md) also shows questions from its contributors and from threads that lead or help with open Metas below it. Those threads’ helpers count too. A captain sees its whole [crew](captains.md#give-a-captain-a-crew).
+
+When an item in the latest **Needs you** list starts with a link to one of those threads, its questions open in list order. Click a thread’s name to open it. Once Switchboard answers, those items leave the reply card. Click the hand below the reply to read them again. **A link to an unrelated thread leaves the item on the card**, as do older links without a machine and links later in a sentence.
 
 **Picking the last answer for a thread sends just that thread’s answers.** They go straight to the thread that asked, in one message with each question quoted above its answer. Those questions then close. Your picks for other threads stay where they are.
 
@@ -85,8 +87,7 @@ Click **In your own words** to write an answer. While a field is open, that thre
 - Need more before you decide? Click the question mark beside the clock. The agent explains that question in a reply of its own, with the background, the trade-offs and what it recommends. The question stays open, and you can answer the others meanwhile. If another thread asked, click its name above the question to read the reply.
 - To close a question without an answer, click its ✕. The agent isn't told. **Undo** shows for a few seconds.
 - If a question changes after you picked, the panel says so and your pick is gone.
-- In a [captain's](captains.md#give-a-captain-a-crew) thread, the questions of its whole crew show here too, open.
-- Listed questions start open. Other questions from threads under a lead start folded under a line such as **3 more in its threads**. The count beside **Send** tells you how many folded answers it will include. Unfold the line to change them.
+- The rest of a captain’s crew starts open. Other related questions start folded under a line such as **3 more in its threads**. The count beside **Send** tells you how many folded answers it will include. Unfold the line to change them.
 - A thread with an open question stays in **Needs you**, even when you settle it.
 - When Switchboard can't be reached, the list is dimmed and shows when it was last read. Your picks wait for **Send**.
 

@@ -13,7 +13,7 @@ import * as Schema from "effect/Schema";
 
 import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { useCaptainTeams } from "~/needsYou/captainTeams";
-import { useRestCandidates } from "../spaces/useSidebarInboxThreads";
+import { useQuestionSources } from "~/needsYou/questionSources";
 import { useThreadNestingStore } from "../nesting/threadNestingStore";
 import { type ThreadOrigins, useViewLaunchLinks } from "../viewThreads";
 
@@ -40,7 +40,7 @@ export function useSidebarTeams(input: {
   const { origins } = input;
   const teams = useCaptainTeams((state) => state.teams);
   const detached = useThreadNestingStore((state) => state.detached);
-  const rest = useRestCandidates(teams.some((team) => team.rest));
+  const rest = useQuestionSources((state) => state.rest);
   const { places, unknown } = teamPlaces(
     teams,
     origins.threadByKey.keys(),

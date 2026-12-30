@@ -9,6 +9,7 @@ import { create } from "zustand";
 import type { SectionMenu } from "../components/sidebar/bulk/openAsSplit";
 import { decodeNeeds } from "@tscode/shared/mobile-spaces/replyNeeds.logic";
 import { environmentThreadShells } from "../state/threads";
+import { useQuestionSources } from "../needsYou/questionSources";
 import { readLocalApi } from "../localApi";
 import {
   useAllThreadQuestions,
@@ -151,9 +152,16 @@ export function useThreadsWithReplyAsks(
   const questions = useOpenQuestions((state) => state.byThread);
   const all = useOpenQuestions((state) => state.allByThread);
   const ready = useOpenQuestions(fresh);
+  const sources = useQuestionSources();
   const answered =
     ready && records
-      ? answeredLists(threads, records, { byThread: questions, allByThread: all })
+      ? answeredLists(
+          threads,
+          records,
+          { byThread: questions, allByThread: all },
+          undefined,
+          sources,
+        )
       : undefined;
   const marked = threads.map((thread) => {
     const key = replyAskKey(thread);
@@ -168,7 +176,9 @@ export function readReplyAsks(threads: ReadonlyArray<EnvironmentThreadShell>) {
   const questions = useOpenQuestions.getState();
   const { byThread, allByThread, reader, list, staleSince } = questions;
   const answered =
-    shown && fresh(questions) ? answeredLists(threads, records, questions) : undefined;
+    shown && fresh(questions)
+      ? answeredLists(threads, records, questions, undefined, useQuestionSources.getState())
+      : undefined;
   return {
     questionsStale: staleSince !== null || (reader !== null && list === null),
     marked: threads.map((thread) => {
@@ -209,7 +219,9 @@ export function useThreadWithReplyAsk(thread: EnvironmentThreadShell | null) {
   const groups = useOpenQuestions((state) => (record?.listed && fresh(state) ? state : undefined));
   const records = useReplyAsksStore((state) => (groups ? state.records : undefined));
   const threads = useAtomValue(groups ? environmentThreadShells.quietThreadShellsAtom : noThreads);
-  const answered = groups && records ? answeredLists(threads, records, groups) : undefined;
+  const sources = useQuestionSources((state) => (groups ? state : undefined));
+  const answered =
+    groups && records ? answeredLists(threads, records, groups, undefined, sources) : undefined;
   return thread === null
     ? null
     : markThread(thread, record, all.length > 0, questions, !shown, answered);

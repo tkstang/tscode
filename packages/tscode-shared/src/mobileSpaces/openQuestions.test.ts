@@ -13,6 +13,7 @@ import {
   type PanelAnswers,
 } from "./allOptionsPicked.ts";
 import { leadQuestions, mainQuestions, readListedNeeds } from "./listedNeeds.ts";
+import { questionMetas, type MetaEntry } from "../metasView.ts";
 import { deriveWaitingForYou } from "../waitingForYou.ts";
 import {
   answerMessage,
@@ -438,6 +439,7 @@ it("routes each listed question once to the asking thread as its open questions 
   const owner = { environmentId: EnvironmentId.make("env"), threadId: ThreadId.make("lead") };
   const report = readListedNeeds(
     [
+      "Needs you: Do · under a minute\n[Elsewhere](t3-thread://v2/env/other)",
       "Needs you: Do · 10+ minutes\n[Print](t3-thread://v2/laptop/job%3Aprint)",
       "Needs you: Do · under a minute\n[Maps](t3-thread://v2/env/maps)",
       "Needs you: Do · under a minute\n[Again](t3-thread://v2/env/maps)",
@@ -449,6 +451,7 @@ it("routes each listed question once to the asking thread as its open questions 
     const questions = read(
       raw("own", { threadId: "lead" }),
       raw("map", { threadId: "maps" }),
+      raw("elsewhere", { threadId: "other" }),
       raw("child"),
       ...changes,
     );
@@ -461,13 +464,11 @@ it("routes each listed question once to the asking thread as its open questions 
       () => false,
       0,
     );
-    const { listed, under } = leadQuestions(
-      "env:lead",
-      byThread,
-      report,
-      new Map([["env:maps", { title: "Trail maps" }]]),
-      (key) => (key.startsWith("env:") ? "env:lead" : null),
-    );
+    const { listed, under } = leadQuestions("env:lead", byThread, report, {
+      shells: new Map([["env:maps", { title: "Trail maps" }]]),
+      parentOf: (key) => (key === "env:other" ? null : "env:lead"),
+      teams: [],
+    });
     const main = mainQuestions(byThread.get("env:lead")!, listed);
     return { main, under, byThread };
   };
@@ -498,6 +499,64 @@ it("routes each listed question once to the asking thread as its open questions 
     raw("again", print),
   );
   expect(updated.main.map(({ question }) => question.id)).toEqual(["own", "again", "map"]);
+});
+
+it("follows every open Meta parent for leads, stopping inheritance at another attachment", () => {
+  const meta = (id: string, parents: string[], helper?: string, closed = false): MetaEntry => ({
+    id,
+    name: id,
+    kind: "project",
+    closed,
+    lastActivityAt: null,
+    parents,
+    sessions: [id, ...(helper ? [helper] : [])].map((key) => ({
+      role: key === id ? "lead" : "contributor",
+      since: "2026-01-01T00:00:00Z",
+      threadLink: `t3-thread://v2/env/${key}`,
+    })),
+  });
+  const entries = [
+    meta("lead", [], "helper"),
+    meta("other", [], "outside"),
+    meta("shared", ["other", "lead", "mission"]),
+    meta("mission", ["shared"], "writer"),
+    meta("closed", ["lead"], undefined, true),
+    meta("below", ["closed"]),
+  ];
+  const metas = questionMetas(new Map(entries.map((entry) => [entry.id, entry])));
+  const parents = new Map([
+    ["env:child", "env:middle"],
+    ["env:middle", "env:writer"],
+    ["env:outside", "env:writer"],
+    ["env:lost", "env:outside"],
+    ["env:other", "env:lead"],
+    ["env:direct", "env:other"],
+  ]);
+  const byThread = new Map(
+    ["helper", "mission", "child", "outside", "lost", "other", "direct", "closed", "below"].map(
+      (threadId) => [`env:${threadId}`, read(raw(threadId, { threadId }))],
+    ),
+  );
+  const panel = (key: string) =>
+    leadQuestions(key, byThread, null, {
+      shells: new Map(),
+      teams: [],
+      parentOf: (key) => parents.get(key),
+      metas,
+    }).under.map(({ key }) => key);
+  expect(panel("env:lead")).toEqual([
+    "env:helper",
+    "env:mission",
+    "env:child",
+    "env:other",
+    "env:direct",
+  ]);
+  expect(panel("env:helper")).toEqual([]);
+  parents.set("env:helper", "env:lead");
+  parents.set("env:other", "env:helper");
+  expect(panel("env:lead")).toEqual(["env:helper", "env:mission", "env:child"]);
+  parents.delete("env:middle");
+  expect(panel("env:lead")).not.toContain("env:child");
 });
 
 it("shows a team's questions once on its captain, after the listed ones, also when nested there", () => {
@@ -536,10 +595,11 @@ it("shows a team's questions once on its captain, after the listed ones, also wh
     "env:theirs": "env:mate",
   };
   const panel = (leadKey: string) =>
-    leadQuestions(leadKey, byThread, report, new Map(), (key) => parents[key] ?? null, [
-      team("env:capt", "env:mate", "env:listed"),
-      team("env:other", "env:theirs"),
-    ]);
+    leadQuestions(leadKey, byThread, report, {
+      shells: new Map(),
+      parentOf: (key) => parents[key] ?? null,
+      teams: [team("env:capt", "env:mate", "env:listed"), team("env:other", "env:theirs")],
+    });
   const { listed, under } = panel("env:capt");
   expect(listed.map(({ key }) => key)).toEqual(["env:listed", "env:under", "env:mate"]);
   // What isn't on the team keeps its fold.

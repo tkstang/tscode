@@ -154,7 +154,7 @@ export function NeedsCard(props: {
               }
             : null
         }
-        quiet={active === null || need.listed === true}
+        quiet={active === null || !!need.listed}
         disabled={frozen || state === "sending"}
       />
     );

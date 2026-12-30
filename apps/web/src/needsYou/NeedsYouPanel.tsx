@@ -55,8 +55,6 @@ import {
   sendAnswers,
   useAnswers,
 } from "./answers";
-import { useCaptainTeams } from "./captainTeams";
-import { useRestCandidates } from "../components/sidebar/spaces/useSidebarInboxThreads";
 import { useLeadQuestions } from "./leadQuestions";
 import {
   questionThreadKey,
@@ -100,22 +98,9 @@ export interface QuestionsHandle {
 
 export function NeedsYouPanel(props: PanelProps) {
   const threadKey = props.threadRef && threadKeyOf(props.threadRef);
-  // custom: only this one captain pays for sorting every thread (tkstang/captain-team)
-  const hasRest = useCaptainTeams(({ teams }) =>
-    teams.some((team) => team.rest === true && team.captain === threadKey),
-  );
-  return hasRest ? <RestPanel {...props} /> : <QuestionsPanel {...props} />;
-}
-
-function RestPanel(props: PanelProps) {
-  return <QuestionsPanel {...props} rest={useRestCandidates(true)} />;
-}
-
-function QuestionsPanel(props: PanelProps & { readonly rest?: ReadonlyMap<string, boolean> }) {
-  const threadKey = props.threadRef && threadKeyOf(props.threadRef);
   const own = useThreadQuestions(threadKey);
   const all = useAllThreadQuestions(threadKey);
-  const { listed, under } = useLeadQuestions(threadKey, props.rest);
+  const { listed, under } = useLeadQuestions(threadKey);
   if (threadKey === null || props.reply === null) return null;
   if (all.length === 0 && listed.length === 0 && under.length === 0) return null;
   const snoozed = snoozedQuestions(all);

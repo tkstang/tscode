@@ -35,6 +35,8 @@ export function allCardOptionsPicked(
   needs: readonly CardNeed[],
   answers: Readonly<Record<number, NeedAnswer>>,
 ) {
+  // A row that waits for its thread's place may still want an answer here.
+  if (needs.some((need) => need.listed === "pending")) return false;
   const own = needs.filter((need) => !need.listed);
   return allOptionsPicked(own, (need) => answers[needs.indexOf(need)]);
 }

@@ -21,8 +21,8 @@ export interface NeedChoice {
 }
 
 export interface CardNeed {
-  /** Another thread takes this answer in the panel. */
-  readonly listed?: boolean;
+  /** Another thread takes this answer in the panel, or we're waiting to find out. */
+  readonly listed?: boolean | "pending";
   readonly kinds: readonly NeedKind[];
   readonly time: NeedTime | null;
   readonly noRush: boolean;
@@ -254,6 +254,7 @@ export function readNeedsCard(
   message: string,
   readEarlier: () => readonly string[] = () => [],
   listedDetails?: ReadonlySet<string>,
+  pendingDetails?: ReadonlySet<string>,
 ): NeedsCard | null {
   if (!/needs you/i.test(message)) return null;
   let earlier: readonly string[] = [];
@@ -272,7 +273,8 @@ export function readNeedsCard(
     needs: needs
       .map((need) => {
         const row = cardNeed(need, needs, before, linesBefore);
-        return listedDetails?.has(need.detail) ? { ...row, listed: true } : row;
+        if (listedDetails?.has(need.detail)) return { ...row, listed: true };
+        return pendingDetails?.has(need.detail) ? { ...row, listed: "pending" as const } : row;
       })
       .sort((a, b) => Number(a.noRush) - Number(b.noRush) || speed(a) - speed(b)),
   };
@@ -281,7 +283,7 @@ export function readNeedsCard(
 /** Hiding a listed approval must never renumber the picks or shorten the context for replyFor. */
 export function cardRows(needs: readonly CardNeed[], hideListed = false) {
   const shown = needs.flatMap((need, index) =>
-    hideListed && need.listed ? [] : [{ need, index }],
+    hideListed && need.listed === true ? [] : [{ need, index }],
   );
   const answerable = needs.some(
     (need) => !need.listed && (need.choices.length > 0 || need.takesWords),
@@ -300,6 +302,8 @@ export function replyFor(
   answers: Readonly<Record<number, NeedAnswer>>,
 ): string {
   const given = needs.flatMap((need, index) => {
+    // A late attachment can move a row to the panel after the user made a pick.
+    if (need.listed) return [];
     const answer = answers[index];
     const text = answer && (isWords(answer) ? answer.words : answer.reply).trim();
     if (!answer || !text) return [];

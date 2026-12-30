@@ -12,7 +12,7 @@ import {
 import * as DateTime from "effect/DateTime";
 
 import { isReplyInText } from "../answerNotes.ts";
-import { readListedNeeds } from "./listedNeeds.ts";
+import { readListedNeeds, relatedQuestionThreads, type QuestionSources } from "./listedNeeds.ts";
 import {
   markOpenQuestions,
   type OpenQuestion,
@@ -349,6 +349,7 @@ export function answeredLists(
     | ((key: string, thread: EnvironmentThreadShell) => ReplyAskRecord | undefined),
   { byThread, allByThread }: QuestionGroups,
   onUnread?: UnreadTarget,
+  sources?: QuestionSources,
 ): Answered {
   const known = new Map<EnvironmentThreadShell, boolean>();
   const answered: Answered = (thread, record) => {
@@ -363,13 +364,17 @@ export function answeredLists(
       index = new Map(threads.map((item) => [`${item.environmentId}:${item.id}`, item]));
       indexes.set(threads, index);
     }
+    // Saved reports keep the original links. Moving a thread can change who may answer it here.
+    const related =
+      sources &&
+      relatedQuestionThreads(`${thread.environmentId}:${thread.id}`, record.listed.flat(), sources);
     const end = Date.parse(at);
     const handledTarget = (keys: readonly string[]) => {
       // The panel looks for open questions as written, then under the decoded ID.
       const key =
         keys.find((candidate) => byThread.has(candidate)) ??
         keys.find((candidate) => index.has(candidate));
-      if (!key) return false;
+      if (!key || (related && !related.has(key))) return false;
       const target = index.get(key);
       if (!target) return false;
       if (target.archivedAt != null || target.settledOverride === "settled") return true;
