@@ -25,6 +25,7 @@ import {
 } from "../../../../test/fakeEnvironment";
 import { centerOf, dragTo, mouse } from "../../../../test/mouseDrag";
 import { openApp } from "../../../../test/openApp";
+import { __setClientSettingsForTests, getClientSettings } from "~/hooks/useSettings";
 import { writeHomeReaderSettings } from "../../home/homeReader";
 import { startCaptainTeamReads } from "~/needsYou/captainTeams";
 import { readQuestionsNow } from "~/needsYou/openQuestions";
@@ -113,6 +114,38 @@ function standIn(teams: readonly object[], questions: readonly object[] = []) {
 const rowOf = (id: string) =>
   document.querySelector<HTMLElement>(`[data-sidebar-row="${ENVIRONMENT_ID}:${id}"]`)!;
 const captain = { ...threadWithHistory("capt", 1), title: "[Capt] Harbor" };
+
+it("keeps a captain and its waiting first mate out of the project folder's preview and count", async () => {
+  using _environment = installFakeEnvironment([
+    captain,
+    threadWithHistory("first", 1),
+    ...Array.from({ length: 7 }, (_, i) => threadWithHistory(`boat-${i}`, 1)),
+  ]);
+  await using _server = standIn(
+    [team("capt", ["first"], { firstMate: wire("first") })],
+    [question("first")],
+  );
+  await page.viewport(1400, 900);
+  await using app = await openApp(`/${ENVIRONMENT_ID}/capt`, () => {
+    __setClientSettingsForTests({ ...getClientSettings(), boringSidebarEnabled: true });
+  });
+  const folder = page.getByTestId("sidebar-project-folder");
+  await expect.element(folder).toBeVisible();
+  await vi.waitFor(() =>
+    expect(rowOf("capt")?.closest("li")?.dataset.sidebarSection).toBe("captains"),
+  );
+  await vi.waitFor(() =>
+    expect(rowOf("capt").getAttribute("aria-label")).toContain("1 needs you · 1 mate"),
+  );
+  expect(rowOf("first")).toBeNull();
+  await page.getByText("Show 1 more", { exact: true }).click();
+  expect(document.querySelectorAll(`[data-sidebar-row="${ENVIRONMENT_ID}:capt"]`)).toHaveLength(1);
+  expect(rowOf("first")).toBeNull();
+  await folder.getByRole("button", { name: "render", exact: true }).click();
+  await expect.element(folder.getByText("7")).toBeInTheDocument();
+  await app.router.navigate({ href: `/${ENVIRONMENT_ID}/first` });
+  await vi.waitFor(() => expect(rowOf("first")?.getAttribute("aria-current")).toBe("page"));
+});
 
 it("a drop on a captain joins its team instead of nesting, with Undo, and a refusal puts it back", async () => {
   using _environment = installFakeEnvironment(

@@ -814,6 +814,7 @@ function useSidebarThreads(input: {
     delegatedUnderParent,
     routeRowThreadKey,
     departingThreadKey,
+    captains,
     folderGroups,
     keepEmptyFolders: keepEmpty,
   } = input;
@@ -871,7 +872,6 @@ function useSidebarThreads(input: {
   const saved = new Set(superpinKeys);
   if (optimisticDrop?.section === "pinned") saved.delete(optimisticDrop.key);
   const threads = withoutServerPins(input.threads, saved);
-  const captains = folderGroups === null ? input.captains : null;
   // custom: hidden rows leave after partitioning, so observation and counts see them (tkstang/spaces-poc)
   const partitioned = hideSidebarInboxRows(
     partitionSidebarThreads({
@@ -3123,12 +3123,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // custom: a heading, or a thread of an inner group, can go to a group that is out of sight, so it
   // scrolls the list also while nothing sorts (tkstang/group-nesting)
   const scrollsUnsorted =
-    projectFolders === null &&
     dragState?.contextDrag === false &&
-    (groupOutlines.has(dragState.activeKey) ||
-      groupNesting.innerKeys.has(dragState.activeKey) ||
-      // custom: even an unsorted thread can join an offscreen crew (tkstang/captains-section)
-      captainThreads.length > 0);
+    // custom: even a thread in a project folder can join an offscreen crew (tkstang/captains-section)
+    (captainThreads.length > 0 ||
+      (projectFolders === null &&
+        (groupOutlines.has(dragState.activeKey) ||
+          groupNesting.innerKeys.has(dragState.activeKey))));
   const dragTargetSection = isContextDrag ? null : (dragState?.targetSection ?? null);
   // custom: a drag held over a thread nests under it, one out of a nest leaves it (tkstang/thread-nesting)
   const nestPlaceOf = (key: string): NestPlace | undefined => {
