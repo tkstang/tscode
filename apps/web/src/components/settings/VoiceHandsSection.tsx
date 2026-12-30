@@ -8,7 +8,13 @@ import { useEnvironmentScope } from "../../state/session";
 import { useSidebarSpacesStore } from "../sidebar/spaces/sidebarSpacesStore";
 import { Button } from "../ui/button";
 import { Select, SelectTrigger, SelectItem, SelectPopup, SelectValue } from "../ui/select";
-import { handsArgs, handsId, locked, setupHands } from "../voiceMode/voiceHands";
+import {
+  handsArgs,
+  handsCommands,
+  handsEntry,
+  handsEntryUses,
+  setupHands,
+} from "../voiceMode/voiceHands";
 import {
   type HandsRef,
   readVoiceModeSettings,
@@ -57,6 +63,7 @@ export function VoiceHandsSection() {
   const projects = useProjects();
   const [machine, setMachine] = useState<string | null>(null);
   const [project, setProject] = useState<string | null>(null);
+  const [command, setCommand] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const connected = environments.filter((e) => e.connection.phase === "connected");
@@ -67,17 +74,21 @@ export function VoiceHandsSection() {
   const canAdd = useEnvironmentScope(id, AuthProvidersManageScope);
   const canSend = useEnvironmentScope(id, AuthOrchestrationOperateScope);
   const config = host?.serverConfig;
-  const instance = config?.settings.providerInstances[handsId];
+  const instances = config?.settings.providerInstances ?? {};
+  const commands = handsCommands(instances);
+  const signIn = commands.find((c) => c.value === command) ?? commands[0];
   const choices = projects.filter((p) => p.environmentId === id && !p.archivedAt && !p.isScratch);
   const selected =
     choices.find((p) => p.id === project) ?? (project === null ? choices[0] : undefined);
-  const fallback = failed || (instance === undefined ? !canAdd : !locked(instance));
-  const threads = useVisibleThreadShells(!hands && fallback).filter(
+  const fallback =
+    failed || (signIn && !canAdd && handsEntry(instances, signIn.value) === undefined);
+  const threads = useVisibleThreadShells(!hands && !!fallback).filter(
     (t) =>
       t.environmentId === id &&
       t.projectId === selected?.id &&
       t.worktreePath === null &&
-      locked(config?.settings.providerInstances[t.providerInstanceId]),
+      signIn &&
+      handsEntryUses(instances[t.providerInstanceId], signIn.value),
   );
   const save = (ref: HandsRef) => {
     writeVoiceModeSettings({ hands: ref });
@@ -90,9 +101,11 @@ export function VoiceHandsSection() {
       .setThreadHidden(scopedThreadKey(scopeThreadRef(ref.environmentId, ref.threadId)), true);
   };
   const setup = async () => {
-    if (!selected || busy) return;
+    if (!selected || !signIn || busy) return;
     setBusy(true);
-    const ref = await setupHands(selected.environmentId, selected.id).catch(() => undefined);
+    const ref = await setupHands(selected.environmentId, selected.id, signIn.value).catch(
+      () => undefined,
+    );
     setBusy(false);
     if (ref) save(ref);
     else setFailed(true);
@@ -104,7 +117,7 @@ export function VoiceHandsSection() {
     <SettingsSection
       id="voice-mode-hands"
       title="Voice Hands"
-      description="Ask a longer question and keep talking. A read-only Claude thread gets the question, six lines of the call and the end of the threads you ask about. It can read all files in the project you choose except files whose names start with .env and files in attachments folders."
+      description="Ask a longer question and keep talking. A separate Claude helper that can only read gets the question, six lines of the call and the end of the threads you ask about. It can read all files in the project you choose except files whose names start with .env and files in attachments folders."
     >
       <div className="flex flex-col items-start gap-2 p-3 text-sm">
         {hands ? (
@@ -131,6 +144,7 @@ export function VoiceHandsSection() {
               choose={(value) => {
                 setMachine(value);
                 setProject(null);
+                setCommand(null);
                 setFailed(false);
               }}
               disabled={busy}
@@ -142,20 +156,34 @@ export function VoiceHandsSection() {
               choose={setProject}
               disabled={busy}
             />
+            {commands.length > 1 && (
+              <Picker
+                label="Claude entry"
+                choices={commands}
+                value={signIn?.value ?? null}
+                choose={setCommand}
+                disabled={busy}
+              />
+            )}
             {!host ? (
               <p>Connect a machine first.</p>
             ) : !canSend ? (
               <p>This connection cannot send questions.</p>
             ) : !config?.environment.capabilities.freshContext ? (
               <p>Update T3 on this machine to start each question with a fresh context.</p>
+            ) : !signIn ? (
+              <p>
+                Turn on a Claude entry without a config folder or environment variables on this
+                machine first.
+              </p>
             ) : fallback ? (
               <>
                 <p>
                   {failed
                     ? "Setup could not finish. "
                     : "This connection cannot safely add the provider. "}
-                  Use a dedicated Claude entry with the default command. Copy these launch
-                  arguments, then create a Voice Hands thread with that entry in this project.
+                  Add a separate Claude entry with the command {signIn.value} and these launch
+                  arguments. Then create a Voice Hands thread with that entry in this project.
                 </p>
                 <code className="max-w-full select-all text-xs break-all">{handsArgs}</code>
                 <Picker
@@ -177,7 +205,10 @@ export function VoiceHandsSection() {
               </>
             ) : (
               <>
-                <p>Use a dedicated provider and a hidden thread with Sonnet 5.6 at low effort.</p>
+                <p>
+                  The helper runs the same command as {signIn.label}, without that entry's launch
+                  arguments. It uses Sonnet 5.6 at low effort in a hidden thread.
+                </p>
                 <Button size="sm" disabled={busy || !selected} onClick={() => void setup()}>
                   Set up Voice Hands
                 </Button>

@@ -9,7 +9,11 @@ import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
-import type { ProviderInstanceMutation } from "@t3tools/contracts/providerInstance";
+import {
+  ProviderDriverKind,
+  ProviderInstanceId,
+  type ProviderInstanceMutation,
+} from "@t3tools/contracts/providerInstance";
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import {
   answerRpc,
@@ -22,6 +26,7 @@ import {
   PROJECT_ID,
 } from "../../../test/fakeEnvironment";
 import { openApp } from "../../../test/openApp";
+import { handsArgs, locked } from "../voiceMode/voiceHands";
 import { readVoiceModeSettings } from "../voiceMode/voiceModeSettings";
 
 // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- the app's fake environment replaces only its connection driver
@@ -148,19 +153,86 @@ it("creates a dedicated locked entry and an empty helper, then refuses to send o
   expect(readVoiceModeSettings().hands).toBeUndefined();
 });
 
-it("offers the launch arguments and thread picker instead of replacing another entry", async () => {
+it("offers the launch arguments and thread picker when the machine refuses a new entry", async () => {
   localStorage.clear();
-  using _env = installFakeEnvironment([], {
-    capabilities: { freshContext: true },
-    settings: {
-      providerInstances: { "voice-hands": { driver: "claudeAgent", enabled: true, config: {} } },
-    },
-  });
+  using _env = installFakeEnvironment([], { capabilities: { freshContext: true } });
+  using _config = answerRpc(WS_METHODS.serverGetSettings, () =>
+    Effect.succeed(DEFAULT_SERVER_SETTINGS),
+  );
+  using _update = answerRpc(WS_METHODS.serverUpdateSettings, () =>
+    Effect.fail(
+      new EnvironmentRpcUnavailableError({ environmentId: ENVIRONMENT_ID, message: "Refused." }),
+    ),
+  );
   await using _app = await openApp("/settings/voice-mode");
-  await expect.element(page.getByText(/cannot safely add the provider/)).toBeVisible();
+  await page.getByRole("button", { name: "Set up Voice Hands" }).click();
+  await expect.element(page.getByText(/Setup could not finish.*command claude/)).toBeVisible();
   await expect
     .element(page.getByText(/--restricted --permission-mode.*Read\(\*\*\/\.env\*\)/u))
     .toBeVisible();
   await expect.element(page.getByLabelText("Choose a locked thread")).toBeDisabled();
   expect(dispatchedCommands().some((command) => command.type === "thread.create")).toBe(false);
+});
+
+it("runs the helper with the command of his own Claude entry, beside an earlier helper", async () => {
+  localStorage.clear();
+  const claude = ProviderDriverKind.make("claudeAgent");
+  const proxy = {
+    driver: claude,
+    displayName: "Claude Proxy",
+    config: { binaryPath: "/example/claude-proxy", launchArgs: "" },
+  };
+  const plainHelper = { driver: claude, config: { launchArgs: handsArgs } };
+  const before = {
+    [ProviderInstanceId.make("claude_proxy")]: proxy,
+    [ProviderInstanceId.make("voice-hands")]: plainHelper,
+  };
+  let settings: typeof DEFAULT_SERVER_SETTINGS = {
+    ...DEFAULT_SERVER_SETTINGS,
+    providerInstances: before,
+  };
+  using _env = installFakeEnvironment([], {
+    acceptCommands: true,
+    capabilities: { freshContext: true },
+    settings: { providerInstances: before },
+  });
+  using _update = answerRpc(
+    WS_METHODS.serverUpdateSettings,
+    ({
+      providerInstanceMutation: change,
+    }: {
+      providerInstanceMutation: ProviderInstanceMutation;
+    }) => {
+      if (change.operation !== "create") throw new Error("Must not overwrite providers");
+      settings = {
+        ...settings,
+        providerInstances: { ...settings.providerInstances, [change.instanceId]: change.instance },
+      };
+      return Effect.succeed(settings);
+    },
+  );
+  using _config = answerRpc(WS_METHODS.serverGetSettings, () => Effect.succeed(settings));
+  await using _app = await openApp("/settings/voice-mode");
+  await expect.element(page.getByLabelText("Claude entry")).toHaveTextContent("Claude Proxy");
+  await page.getByRole("button", { name: "Set up Voice Hands" }).click();
+  await expect.element(page.getByRole("button", { name: "Disconnect Voice Hands" })).toBeVisible();
+  const { instanceId } = readVoiceModeSettings().hands!;
+  expect(before).not.toHaveProperty(instanceId);
+  const helper = settings.providerInstances[instanceId]!;
+  expect(helper.config).toEqual({ binaryPath: "/example/claude-proxy", launchArgs: handsArgs });
+  expect(settings.providerInstances).toEqual({ ...before, [instanceId]: helper });
+});
+
+it("trusts a helper's command only while another Claude entry on the machine uses it", () => {
+  const driver = ProviderDriverKind.make("claudeAgent");
+  const plain = { driver, config: { launchArgs: handsArgs } };
+  const custom = { driver, config: { binaryPath: "/example/proxy", launchArgs: handsArgs } };
+  const proxy = { driver, config: { binaryPath: "/example/proxy" } };
+  expect(locked(custom, { custom, proxy })).toBe(true);
+  expect(locked(custom, { custom })).toBe(false);
+  expect(locked(custom, { custom, proxy: { ...proxy, enabled: false } })).toBe(false);
+  // T3 adds its default Claude entry when the settings leave it out.
+  expect(locked(plain, { plain })).toBe(true);
+  expect(locked(plain, { plain, claudeAgent: { driver, enabled: false } })).toBe(false);
+  expect(locked(plain, { plain, claudeAgent: proxy })).toBe(false);
 });

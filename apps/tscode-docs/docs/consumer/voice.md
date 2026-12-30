@@ -75,9 +75,10 @@ joins that work too, unless the agent is waiting for you or can't take one yet.
 ## Ask a longer question
 
 On the Mac, open **Settings › TS Code › Voice mode › Voice Hands**. Choose a connected machine with Claude
-and a project whose files you want it to read. Click **Set up Voice Hands**. If this connection cannot add
-the provider, copy the launch arguments shown into a separate Claude entry on that machine. Create a thread
-with that entry in the project, then choose it here.
+and a project whose files you want it to read. If the machine has more than one Claude entry, such as a
+proxy, also choose which **Claude entry** the helper takes its command from. Click **Set up Voice Hands**. If this
+connection cannot add the provider, copy the launch arguments shown into a separate Claude entry on that
+machine. Create a thread with that entry in the project, then choose it here.
 
 Start a call and ask why a thread chose an approach, or ask to compare two named threads. In a call about
 one thread you can ask about that thread alone. Voice handles quick questions itself. For a longer one it
@@ -87,9 +88,10 @@ After 90 seconds it tells you how things stand. After four minutes it stops wait
 
 The hidden helper thread keeps a copy of the question, up to six recent lines of the call and the ends of
 the threads you asked about. It can read all files in the chosen project except files whose names start
-with `.env` and files in `attachments` folders. The work uses your Claude account
-separately from the voice cost shown below. Each question starts fresh. Forgetting conversations in voice
-settings stops the call's lines going to the helper. What it already received stays in its thread.
+with `.env` and files in `attachments` folders. The helper runs the command of the Claude entry you
+chose, without that entry's launch arguments. Its usage is separate from the voice cost shown below. Each
+question starts fresh. Forgetting conversations in voice settings stops the call's lines going to the
+helper. What it already received stays in its thread.
 
 **Disconnect Voice Hands** turns the helper off on this device. The thread and its history stay on the machine.
 
