@@ -2308,6 +2308,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   });
 
   const inbox = useInbox({
+    // custom: include captains named by Switchboard (tkstang/captain-team)
+    teams: sidebarTeams.teams,
     excludedEnvironmentIds,
     open: inboxOpen,
     groups: scopeGroups,
@@ -2330,6 +2332,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         })
       : everySpace;
   const captains = resolveCaptains({
+    // custom: include captains named by Switchboard (tkstang/captain-team)
+    teams: sidebarTeams.teams,
     listed: captainSource.openThreads,
     waiting: captainSource.needsInputThreads,
     filteredKeys: sidebarFilters.filteredKeys,

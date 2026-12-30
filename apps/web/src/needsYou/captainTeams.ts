@@ -5,6 +5,7 @@ import {
   parseCaptainTeams,
   type TeamChange,
   teamChangeBody,
+  teamSnapshot,
   withTeamChange,
 } from "@tscode/shared/mobile-spaces/captainTeams.logic";
 import { captainsUrl } from "@tscode/shared/mobile-spaces/openQuestions.logic";
@@ -29,7 +30,8 @@ interface CaptainTeamsState {
 const NOTHING: CaptainTeamsState = { available: false, teams: NO_TEAMS, staleSince: null };
 export const useCaptainTeams = create<CaptainTeamsState>(() => NOTHING);
 
-let access: Access | null = null;
+const CACHE = "tkstang:captain-team:last:v1";
+let access: Access | null | undefined;
 /** As Switchboard last listed them. */
 let listed: readonly CaptainTeam[] | null = null;
 let pending: readonly TeamChange[] = [];
@@ -53,7 +55,35 @@ function publish(staleSince = useCaptainTeams.getState().staleSince) {
 function accept(teams: readonly CaptainTeam[]) {
   listed = teams;
   lastAnswerAt = Date.now();
+  try {
+    localStorage.setItem(
+      CACHE,
+      JSON.stringify({ url: access?.url, at: lastAnswerAt, ...teamSnapshot(teams) }),
+    );
+  } catch {
+    // Storage can be full or disabled. The list still works in memory.
+  }
   publish(null);
+}
+
+function restore(url: string | undefined) {
+  try {
+    const saved: { url?: unknown; at?: unknown } | null = JSON.parse(
+      localStorage.getItem(CACHE) ?? "null",
+    );
+    if (
+      url &&
+      saved?.url === url &&
+      typeof saved.at === "number" &&
+      saved.at > 0 &&
+      saved.at <= Date.now()
+    ) {
+      listed = parseCaptainTeams(saved);
+      lastAnswerAt = saved.at;
+    } else if (saved) localStorage.removeItem(CACHE);
+  } catch {
+    // A bad or unavailable cache leaves the first read in charge.
+  }
 }
 
 /** The access as saved now. Drops the teams of an address or token that is no longer saved. */
@@ -61,12 +91,13 @@ function syncAccess(): Access | null {
   const { endpoint, token } = readReaderAccess();
   const url = captainsUrl(endpoint);
   const current = url === undefined || token === "" ? null : { url, token };
-  if (current?.url !== access?.url || current?.token !== access?.token) {
+  if (access === undefined || current?.url !== access?.url || current?.token !== access?.token) {
     access = current;
     listed = null;
     pending = [];
     lastReadAt = 0;
-    publish(null);
+    restore(current?.url);
+    publish(listed === null ? null : lastAnswerAt);
   }
   return access;
 }
@@ -93,7 +124,7 @@ let queue: Promise<unknown> = Promise.resolve();
  * Changes a team at once here, then at Switchboard, one after the other. False when Switchboard
  * didn't take it, which puts the old team back.
  */
-export function changeTeam(change: TeamChange): Promise<boolean> {
+export function changeTeam(change: TeamChange): Promise<boolean | "unsupported"> {
   const own = syncAccess();
   if (own === null || listed === null) return Promise.resolve(false);
   pending = [...pending, change];
@@ -101,6 +132,7 @@ export function changeTeam(change: TeamChange): Promise<boolean> {
   const post = async () => {
     if (syncAccess() !== own) return false;
     let taken = false;
+    let unsupported = false;
     let answer: readonly CaptainTeam[] | null = null;
     try {
       const response = await readerRequest(own, {
@@ -108,21 +140,22 @@ export function changeTeam(change: TeamChange): Promise<boolean> {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(teamChangeBody(change)),
       });
+      unsupported = response.status === 400;
       taken = response.ok;
       if (taken) answer = parseCaptainTeams(await response.json().catch(() => null));
     } catch {
       // Whether it arrived is for the next read to say.
     }
-    if (syncAccess() !== own) return taken;
+    if (syncAccess() !== own) return false;
     changes += 1;
     pending = pending.filter((other) => other !== change);
     if (answer !== null) accept(answer);
     else {
       if (taken) listed = withTeamChange(listed ?? NO_TEAMS, change);
       publish();
-      if (pending.length === 0) void readTeams(own);
+      if (!unsupported && pending.length === 0) void readTeams(own);
     }
-    return taken;
+    return unsupported ? "unsupported" : taken;
   };
   const done = queue.then(post);
   queue = done;

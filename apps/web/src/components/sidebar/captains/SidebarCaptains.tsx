@@ -81,7 +81,7 @@ export function SidebarCaptains({
   if (captains.length === 0) {
     return (
       <p role="status" className="px-2 py-6 text-center text-xs text-sidebar-muted-foreground">
-        No captains. A thread whose title starts with [Capt] or [Captain] lists here.
+        No captains. Start a title with [Capt] or [Captain] to list it here.
       </p>
     );
   }
@@ -103,7 +103,7 @@ export function SidebarCaptains({
           expanded,
           onToggle: () => setToggled((current) => new Map(current).set(key, !expanded)),
         };
-        return team ? (
+        return team?.mates.length ? (
           <TeamCaptain key={key} {...props} team={team} />
         ) : (
           <ReportingCaptain key={key} {...props} />

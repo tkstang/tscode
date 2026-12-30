@@ -61,7 +61,12 @@ it("a change moves a thread, and a first mate that leaves is none any more", () 
     { captain: "env:one", firstMate: null, mates: ["env:b"] },
     { captain: "env:two", firstMate: null, mates: ["env:c", "env:a"] },
   ]);
-  expect(withTeamChange(teams, { thread: "env:c", captain: null })).toHaveLength(1);
+  expect(withTeamChange(teams, { thread: "env:c", captain: null })[1]?.mates).toEqual([]);
+  expect(withTeamChange(teams, { captain: "env:a", isCaptain: true })).toMatchObject([
+    { captain: "env:one", firstMate: null, mates: ["env:b"] },
+    { captain: "env:two" },
+    { captain: "env:a", mates: [] },
+  ]);
   expect(withTeamChange([], { captain: "env:new", firstMate: "env:x" })).toMatchObject([
     { captain: "env:new", firstMate: "env:x", mates: ["env:x"] },
   ]);
@@ -111,7 +116,7 @@ const { places } = teamPlaces(
   teams,
   shells.map(key),
   (child) => parents[child] ?? null,
-  () => false,
+  () => undefined,
 );
 
 it("counts threads with the nearest mate above them, never past a captain or round a circle", () => {
@@ -157,6 +162,7 @@ const hide = (
   more: { openKey?: string; filtered?: string[]; machines?: string[] } = {},
 ) =>
   hiddenMates({
+    teams,
     threads: shells.flatMap((thread) =>
       thread.id !== "capt" ? [thread] : captain ? [{ ...thread, ...captain }] : [],
     ),
@@ -177,12 +183,13 @@ it("hides mates only while their captain is listed, and never the open thread", 
   expect(hide({ settledOverride: "settled" })).toEqual(theirs);
   expect(hide({ archivedAt: AT })).toEqual(theirs);
   expect(hide({ snoozedAt: AT, snoozedUntil: "2099-01-01T00:00:00.000Z" })).toEqual(theirs);
-  expect(hide({ title: "Chief" })).toEqual(theirs);
+  expect(hide({ title: "Chief" })).toEqual(hide({}));
   expect(hide({}, { filtered: ["env:capt"] })).toEqual(theirs);
   expect(hide({}, { machines: ["env"] }).size).toBe(0);
   // Nor does a mate on a machine left out count on a captain that lists.
   const far = (machines: string[]) =>
     hiddenMates({
+      teams,
       threads: [shells[0]!, shell("away", { environmentId: "far" })],
       places: new Map([["far:away", { captain: "env:capt", mate: "far:away" }]]),
       filteredKeys: new Set(),

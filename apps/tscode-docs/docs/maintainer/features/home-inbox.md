@@ -99,7 +99,7 @@ request, but pick them differently:
 
 - **Overview** shows one thread, picked by hand on each device. Thomas chose picking over matching the
   title (2026-12-19), so any thread works, with or without `[Capt]` in its title.
-- **The hat** lists every thread whose title starts with `[Capt]`, from every Space and machine. Picking
+- **The hat** lists [captains](captains-list.md) named by Switchboard or their titles, from every Space and machine. Picking
   a thread for Overview doesn't add it there, and renaming a captain doesn't change Overview.
 
 Use Overview to read one report in full and answer it, and the hat to see which captain needs you.

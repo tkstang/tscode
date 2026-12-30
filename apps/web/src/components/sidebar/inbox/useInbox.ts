@@ -10,7 +10,8 @@ import { useEffect, useRef, useState } from "react";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { useThreadSelectionStore } from "~/threadSelectionStore";
 import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
-import { CAPTAIN_TITLE } from "../captains/captains.logic";
+import type { CaptainTeam } from "@tscode/shared/mobile-spaces/captainTeams.logic";
+import { isCaptain } from "../captains/captains.logic";
 import { ALL_SPACE_ID } from "../spaces/sidebarSpaces.logic";
 import { useHeldSpace } from "../spaces/useHeldSpace";
 
@@ -19,6 +20,7 @@ const threadKey = (thread: EnvironmentThreadShell) =>
 
 export function useInbox(input: {
   readonly open: boolean;
+  readonly teams: readonly CaptainTeam[];
   readonly excludedEnvironmentIds: ReadonlySet<EnvironmentId>;
   readonly groups: readonly SidebarProjectSnapshot[];
   readonly waiting: readonly EnvironmentThreadShell[];
@@ -46,7 +48,7 @@ export function useInbox(input: {
     allBlocked ||
     id !== ALL_SPACE_ID ||
     thread.replyNeeds !== undefined ||
-    CAPTAIN_TITLE.test(thread.title);
+    isCaptain(threadKey(thread), thread.title, input.teams);
   const requests = input.open
     ? input.waiting.filter(
         (thread) =>

@@ -1,7 +1,7 @@
 import { replyPreview as preview } from "@tscode/shared/mobile-spaces/captainReport";
 import { markdownPlainText } from "../../chat/timelineMinimapItems";
 export {
-  CAPTAIN_TITLE,
+  isCaptain,
   captainName,
   resolveCaptains,
   type Captains,

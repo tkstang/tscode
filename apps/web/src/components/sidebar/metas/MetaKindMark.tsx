@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 // Custom (tkstang/meta-kind-icons): what kind of Meta a thread leads, as an icon or a word. The Metas
 // plugin for Obsidian uses the same icons. See metas-view.md in the maintainer docs.
 import {
@@ -18,6 +19,11 @@ import type { Index } from "../../metas/contract";
 import { useReader } from "../../metas/reader";
 import { SharedTooltipTrigger } from "../../ui/shared-tooltip";
 import { type KindIconSize, useMetasViewStore } from "./metasViewStore";
+
+// custom: a captain also wears a hat when its title has no mark (tkstang/captain-team)
+import { useCaptainTeams } from "~/needsYou/captainTeams";
+import { isCaptain } from "../captains/captains.logic";
+import { HatIcon } from "../captains/CaptainsHat";
 
 const ICONS: Readonly<Record<MetaKind, LucideIcon>> = {
   portfolio: LayersIcon,
@@ -49,16 +55,18 @@ function useLeadMetaKind(threadKey: string): MetaKind | undefined {
 
 /** A row's title with the kind of Meta its thread leads. The thread's own title stays as it is. */
 export function useKindTitle(threadKey: string, title: string) {
+  const captain = useCaptainTeams(({ teams }) => isCaptain(threadKey, title, teams));
   const leads = useLeadMetaKind(threadKey);
   const label = useMetasViewStore((state) => state.kindLabel);
   const kind = label === "none" ? undefined : leads;
   const text = kind ? titleWithoutKind(title, kind) : title;
   return {
+    captain,
     kind,
     text,
     /** For a screen reader, which hears the row's label in place of what is in it. */
-    spoken: kind ? `${text}, ${KIND_NAMES[kind]}` : title,
-    hasIcon: kind !== undefined && label === "icon",
+    spoken: [text, kind && KIND_NAMES[kind], captain && "Captain"].filter(Boolean).join(", "),
+    hasIcon: captain || (kind !== undefined && label === "icon"),
   };
 }
 type KindTitle = ReturnType<typeof useKindTitle>;
@@ -81,16 +89,24 @@ export function BesideKindIcon(props: {
   readonly className: string | undefined;
   readonly children: ReactNode;
 }) {
-  const { kind, hasIcon, text } = props.title;
-  if (kind === undefined || !hasIcon) return props.children;
+  const { kind, hasIcon, text, captain } = props.title;
+  if (!hasIcon) return props.children;
   return (
     <span
       dir={textDirection(text)}
       className={cn("flex min-w-0 items-center gap-1.5", props.className)}
     >
-      <KindIcon kind={kind} at="before" />
+      {captain ? (
+        <HatIcon
+          role="img"
+          aria-hidden={false}
+          aria-label="Captain"
+          className="size-3.5 shrink-0 text-icon-muted"
+        />
+      ) : null}
+      {kind && <KindIcon kind={kind} at="before" />}
       {props.children}
-      <KindIcon kind={kind} at="after" />
+      {kind && <KindIcon kind={kind} at="after" />}
     </span>
   );
 }

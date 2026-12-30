@@ -14,7 +14,8 @@ import {
   describeSidebarFilterRows,
   resolveSpacelessFilteredKeys,
 } from "./automationThreads.logic.ts";
-import { CAPTAIN_TITLE, resolveCaptains } from "./captains.logic.ts";
+import type { CaptainTeam } from "./captainTeams.logic.ts";
+import { isCaptain, resolveCaptains } from "./captains.logic.ts";
 import type { MobileSpaceList } from "@t3tools/client-runtime/state/mobile-space-rows";
 import { sidebarProjectNamesOf } from "./projectNames.ts";
 import {
@@ -97,6 +98,7 @@ export function scopeInbox(input: {
   readonly environmentId: EnvironmentId | null;
   readonly projectRefs: readonly ScopedProjectRef[] | null;
   readonly automationKeys: ReadonlySet<string>;
+  readonly teams?: readonly CaptainTeam[] | undefined;
   readonly superpinned?: readonly string[];
 }) {
   const { index, filters, environmentId, projectRefs } = input;
@@ -142,7 +144,7 @@ export function scopeInbox(input: {
       });
     }
     if (filters.blocked === "off") continue;
-    const priority = (scoped && held) || CAPTAIN_TITLE.test(thread.title);
+    const priority = (scoped && held) || isCaptain(keyOf(thread), thread.title, input.teams);
     if (priority) eligible.add(keyOf(thread));
     else if (filters.blocked === "all") later.add(keyOf(thread));
     else if (!scoped) {
@@ -155,6 +157,7 @@ export function scopeInbox(input: {
   const searchRefs = scoped ? [...refs.values()] : projectRefs;
   return {
     index,
+    teams: input.teams,
     selected,
     scoped,
     unresolved,
@@ -212,6 +215,7 @@ export function buildInbox(
     memberships: index.memberships,
   });
   const captains = resolveCaptains({
+    teams: scope.teams,
     listed: all.visibleThreads.filter((t) => t.settledOverride !== "settled"),
     waiting,
     filteredKeys: hidden,

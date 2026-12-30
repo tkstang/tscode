@@ -11,7 +11,6 @@ import {
   type ThreadLink,
 } from "@t3tools/shared/threadLinks";
 import { type CaptainTeam, teamPlaces } from "./captainTeams.logic.ts";
-import { CAPTAIN_TITLE } from "./captains.logic.ts";
 import {
   orderQuestions,
   type OpenQuestion,
@@ -118,7 +117,7 @@ export function leadQuestions(
     teams.some(({ captain }) => captain === leadKey) ? teams : [],
     unlisted,
     parentOf,
-    (key) => CAPTAIN_TITLE.test(shells.get(key)?.title ?? ""),
+    (key) => shells.get(key)?.title,
   );
   const mates = unlisted.filter((key) => places.get(key)?.captain === leadKey);
   const askedFirst = new Map(

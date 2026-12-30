@@ -135,7 +135,7 @@ it("a drop on a captain joins its team instead of nesting, with Undo, and a refu
 it("a captain answers for its team in its own thread, and in Needs you once its mates are hidden", async () => {
   using _environment = installFakeEnvironment(
     [
-      captain,
+      { ...captain, title: "Harbor" },
       { ...threadWithHistory("asks", 1), title: "Boats" },
       { ...threadWithHistory("helper", 1), title: "Sails" },
       { ...threadWithHistory("other", 1), title: "Paint" },

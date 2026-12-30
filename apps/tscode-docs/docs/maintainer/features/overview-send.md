@@ -17,8 +17,7 @@ to message every thread the report mentions from Home. Together these replaced t
 
 **The captain** here is whichever thread Overview shows, normally Thomas's chief-of-staff thread. It
 needs no `[Capt]` in its title. The hat in the sidebar's footer
-([captains-list.md](captains-list.md)) lists every `[Capt]` thread instead, with the same latest reply
-cut to a line or two; nothing on this page works there.
+([captains-list.md](captains-list.md)) lists captains named by Switchboard or their titles. Overview’s reply controls only work here.
 
 > **Before changing anything here:** if a change would reverse or weaken a decision below, stop
 > and ask Thomas.

@@ -6,7 +6,7 @@ import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import { resolveThreadRequest } from "@t3tools/client-runtime/state/thread-status";
 
 import { threadRoots } from "../threadRoots.ts";
-import { CAPTAIN_TITLE } from "./captains.logic.ts";
+import { isCaptain } from "./captains.logic.ts";
 import { quickestNeedsFirst } from "./inboxSections.ts";
 import { needUrgency } from "./replyNeeds.logic.ts";
 
@@ -14,6 +14,7 @@ import { needUrgency } from "./replyNeeds.logic.ts";
 export interface CaptainTeam {
   readonly captain: string;
   readonly firstMate: string | null;
+  readonly rest?: boolean;
   /** With the first mate. */
   readonly mates: readonly string[];
 }
@@ -57,11 +58,11 @@ export function parseCaptainTeams(body: unknown): readonly CaptainTeam[] | null 
       taken.add(key);
       return [key];
     });
-    if (mates.length === 0) return [];
     const firstMate = readKey(team.firstMate);
     return [
       {
         captain,
+        ...(team.rest === true ? { rest: true } : {}),
         firstMate: firstMate !== null && mates.includes(firstMate) ? firstMate : null,
         mates,
       },
@@ -69,14 +70,29 @@ export function parseCaptainTeams(body: unknown): readonly CaptainTeam[] | null 
   });
 }
 
-/** What the user can change: a thread's team, or a captain's first mate. */
+/** Persist only fields we read. Never keep the credentials or an unchecked response. */
+export function teamSnapshot(teams: readonly CaptainTeam[]) {
+  return {
+    v: 1,
+    teams: teams.map(({ captain, firstMate, mates, rest }) => ({
+      captain: switchboardKey(captain),
+      firstMate: firstMate && switchboardKey(firstMate),
+      mates: mates.map((key) => ({ key: switchboardKey(key) })),
+      rest,
+    })),
+  };
+}
+
 export type TeamChange =
+  | { readonly captain: string; readonly isCaptain: boolean }
+  | { readonly captain: string; readonly rest: boolean }
   | { readonly thread: string; readonly captain: string | null }
   | { readonly captain: string; readonly firstMate: string | null };
 
 export const teamChangeBody = (change: TeamChange) => {
   const captain = change.captain === null ? null : switchboardKey(change.captain);
   if ("thread" in change) return { v: 1, thread: switchboardKey(change.thread), captain };
+  if ("isCaptain" in change || "rest" in change) return { v: 1, ...change, captain };
   const { firstMate } = change;
   return { v: 1, captain, firstMate: firstMate === null ? null : switchboardKey(firstMate) };
 };
@@ -86,7 +102,19 @@ export function withTeamChange(
   teams: readonly CaptainTeam[],
   change: TeamChange,
 ): readonly CaptainTeam[] {
-  if (!("thread" in change) && change.firstMate === null)
+  if ("isCaptain" in change || "rest" in change) {
+    const { captain } = change;
+    if ("isCaptain" in change && !change.isCaptain)
+      return teams.filter((team) => team.captain !== captain);
+    const next = withTeamChange(teams, { thread: captain, captain: null });
+    const listed = next.some((team) => team.captain === captain)
+      ? next
+      : [...next, { captain, firstMate: null, mates: [] }];
+    return "rest" in change
+      ? listed.map((team) => (team.captain === captain ? { ...team, rest: change.rest } : team))
+      : listed;
+  }
+  if ("firstMate" in change && change.firstMate === null)
     return teams.map((team) =>
       team.captain === change.captain ? { ...team, firstMate: null } : team,
     );
@@ -102,7 +130,7 @@ export function withTeamChange(
     if (!team.mates.includes(thread)) return [team];
     const mates = team.mates.filter((mate) => mate !== thread);
     const firstMate = team.firstMate === thread ? null : team.firstMate;
-    return mates.length === 0 ? [] : [{ ...team, mates, firstMate }];
+    return [{ ...team, mates, firstMate }];
   });
   return captain === null || teams.some((team) => team.captain === captain)
     ? next
@@ -126,17 +154,19 @@ export function teamPlaces(
   teams: readonly CaptainTeam[],
   keys: Iterable<string>,
   parentOf: (key: string) => string | null | undefined,
-  isCaptain: (key: string) => boolean,
+  titleOf: (key: string) => string | undefined,
 ) {
   const captainOf = new Map(
     teams.flatMap(({ captain, mates }) => mates.map((mate) => [mate, captain] as const)),
   );
-  const captains = new Set(teams.map(({ captain }) => captain));
+  for (const key of captainOf.keys()) {
+    if (isCaptain(key, titleOf(key), teams)) captainOf.delete(key);
+  }
   const places = new Map<string, TeamPlace>();
-  if (teams.length === 0) return { places, unknown: new Set<string>() };
+  if (captainOf.size === 0) return { places, unknown: new Set<string>() };
   const { roots, unknown } = threadRoots(
     keys,
-    (key) => (captainOf.has(key) || captains.has(key) || isCaptain(key) ? key : undefined),
+    (key) => (captainOf.has(key) || isCaptain(key, titleOf(key), teams) ? key : undefined),
     parentOf,
   );
   for (const [key, mate] of roots) {
@@ -207,6 +237,7 @@ export function teamSections(input: {
  * that nothing they need goes missing. Never the open thread.
  */
 export function hiddenMates(input: {
+  readonly teams: readonly CaptainTeam[];
   readonly threads: readonly Shell[];
   readonly places: ReadonlyMap<string, TeamPlace>;
   /** Left out by the other filters. */
@@ -221,7 +252,7 @@ export function hiddenMates(input: {
     input.threads
       .filter(
         (thread) =>
-          CAPTAIN_TITLE.test(thread.title) &&
+          isCaptain(keyOf(thread), thread.title, input.teams) &&
           thread.archivedAt === null &&
           thread.settledOverride !== "settled" &&
           !effectiveSnoozed(thread, { now }) &&
@@ -238,7 +269,7 @@ export function hiddenMates(input: {
         captains.has(captain) &&
         !input.excludedEnvironmentIds.has(thread.environmentId) &&
         key !== input.openKey &&
-        !CAPTAIN_TITLE.test(thread.title)
+        !isCaptain(keyOf(thread), thread.title, input.teams)
         ? [key]
         : [];
     }),

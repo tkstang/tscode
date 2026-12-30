@@ -23,7 +23,7 @@ dec_fxlgnlow7v3j). A strip of captains in every Space was not taken either.
 
 ## Behavior
 
-A captain is a thread whose title starts with `[Capt]` or `[Captain]`, in any letter case. Captains have their own
+Switchboard lists captains even with no mates (dec_qzamhjxvpxaq). A title starting with `[Capt]` or `[Captain]`, in any letter case, also counts. A hat beside the name marks both, even when Meta icons are off. Captains have their own
 sidebar view, opened from the hat (dec_uiz2cztxn3hv). There is no Captains Space and no section for
 them, and they stay in their usual places in the list (dec_j6h7p3nvhi7g).
 
@@ -66,8 +66,8 @@ Macs and the phone read one copy. A crew gives no permission to act.
 
 - **A thread is in one crew at most.** Threads nested under a mate are in the crew with it (dec_jxzwxuc3a2rk), at any depth, by the
   [parent the list uses](thread-nesting.md), and the nearest mate wins. The way up ends at a captain, which can't join a crew.
-- **Organize → Add to a captain's crew** lists the open captains, also for a selection. **Leave …'s crew**, **Make first
-  mate** and **No longer first mate** are beside it.
+- **Organize → Promote to captain** takes a thread out of its crew. **Demote captain** dissolves the crew. Undo restores membership and the first mate. A title alone has no removal action. If both marks apply, the title still counts after removal.
+- **Organize → Add to a captain's crew** lists the open captains, also for a selection. **Leave …'s crew**, **Promote to first mate** and **Demote first mate** are beside it.
 - **Holding a drag over a captain's row adds to its crew** and no longer nests, also for a selection and for pinned threads, with
   Undo. Nests made earlier under a captain stay. **Nest under…** can still make one.
 - **A change shows at once.** If Switchboard doesn't take it, the old crew comes back and a toast says so.
@@ -79,7 +79,7 @@ Macs and the phone read one copy. A crew gives no permission to act.
   Needs you with the most urgent kind and the number of waiting threads, its own wait included. A card or approval of its own stays a request. It is the one filter that hides a waiting thread
   ([sidebar-attention.md](sidebar-attention.md)), so a mate stays listed when its captain isn't loaded or is settled, archived,
   snoozed, filtered out, or on a machine that the list, the Inbox or the hat leaves out. The open thread always lists, and search finds every mate.
-- **When Switchboard stops answering,** the last crews stay, with their time in the Captains view. Until an address has listed its
+- **When Switchboard stops answering,** the last crews stay on this device across reloads, with their time in the Captains view. Until an address has listed its
   crews once, none of this shows and everything works as without crews.
 
 Agent calls, not decided by Thomas: hiding ignores Spaces and the project filter, so a mate also leaves a Space that its captain isn't in, whose
@@ -90,7 +90,7 @@ follow the listed ones, the quickest first.
 ## How it works
 
 - `captainTeams.ts` in `needsYou/` reads `GET <endpoint>/reader/captains` with the address and token of the open questions, at most every 15 seconds while a window
-  shows. Its own changes lie over the last list until each is answered. A read from before a change is read again.
+  shows. A validated snapshot keeps only this address’s list and time in local storage, never the token. Changing addresses drops it. Its own changes lie over the last list until each is answered. A read from before a change is read again.
 - `teamPlaces` decides whose crew a thread counts with, for the lists and the panel alike. `hiddenMates` and `countOnCaptains` must see the same
   threads: whatever the first leaves out, the second has to put on a captain, or a request goes missing.
 - The sidebar marks the captain's shell with `mateNeeds`. Its row reads its own live shell, so `SidebarThreadRow.tsx` puts them on again.
@@ -111,7 +111,6 @@ follow the listed ones, the quickest first.
 
 - The Automations Space lists automation mates while they are hidden elsewhere, but its dot and the Inbox don't count them there: their captain does.
 - A thread started under a mate lists until its launch link is read.
-- After a reload with Switchboard away there are no crews, so hidden mates list again.
 - A drop from a superpin's own card, in the Inbox or among Metas can't add to a crew. The menu can.
 - On the phone, open a linked thread to answer it. Its status in the report is read-only.
 - While voice mode runs, Escape ends the voice session instead of closing Captains
@@ -136,6 +135,6 @@ Checks after a T3 update:
 - On iPhone, **More › Captains** shows the same reports. Tap a preview to expand it and a title to open its chat.
   The phone uses the Inbox’s live waits and reads reports only while the list is visible and the app is in front.
   Both lists use `mobileSpaces/captainReport.ts` for the preview, links and order.
-- The phone doesn't show crews yet. The rules it needs are in `mobileSpaces/captainTeams.logic.ts`.
+- The phone still uses titles alone and doesn't show crews yet. The rules it needs are in `mobileSpaces/captainTeams.logic.ts`.
 
 - **6800** (2026-12-25), `SidebarChrome.tsx`: upstream lets footer buttons shrink when the row is tight. The hat and the voice button do the same, and the widths set by hand are gone.

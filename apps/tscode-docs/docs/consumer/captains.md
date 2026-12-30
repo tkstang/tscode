@@ -9,9 +9,11 @@ A captain is a thread that coordinates other threads. The hat at the bottom of t
 
 ## Make a thread a captain
 
-Start its title with `[Capt]` or `[Captain]`, for example `[Capt] Website launch`. Capital or small letters both work, and nothing else makes a thread a captain. To rename a thread, double-click it in the sidebar. Take that off the title and it is an ordinary thread again.
+Right-click the thread and choose **Organize → Promote to captain**. This needs [Switchboard](#give-a-captain-a-crew). The thread leaves any crew it was in and gets a hat beside its name. It stays in its usual place in the list.
 
-A captain also stays in its usual place in the thread list.
+**Organize → Demote captain** releases its whole crew. The threads stay where they are. Choose **Undo** in the notice to bring the crew and its first mate back.
+
+A title starting with `[Capt]` or `[Captain]` also makes a captain, even without Switchboard. Letter case doesn't matter. Double-click the title to remove the mark. If Switchboard also lists the captain, remove it there with **Demote captain** too.
 
 ## Read the hat
 
@@ -45,7 +47,7 @@ A captain's crew is the threads it looks after, its **mates**. A mate stays wher
 
 - **Add a thread:** hold it over the captain's row until it says **Add to …’s crew**, then let go. Or right-click it and choose **Organize → Add to a captain’s crew**. Both work for several selected threads.
 - **Take one off:** choose **Organize → Leave …’s crew**.
-- **Choose a first mate:** right-click a mate and choose **Organize → Make first mate**. **No longer first mate** undoes it.
+- **Choose a first mate:** right-click a mate and choose **Organize → Promote to first mate**. **Demote first mate** undoes it.
 
 A thread is in one crew at a time, so adding it to another captain moves it. A captain can't join a crew.
 
@@ -80,7 +82,7 @@ The list comes back where you had scrolled to. You can also click a Space's dot 
 
 - For a captain without a crew, only links in the latest finished reply count. A thread the captain started but didn't link won't be listed under it.
 - Settled and archived captains, and those your **Filters** hide, are left out. Snoozed ones are listed, but their questions don't count on the hat.
-- When Switchboard can't be reached, the last crews stay and Captains says when they are from.
+- When Switchboard can't be reached, the last crews stay on this device across reloads and Captains says when they are from. Changing the Switchboard address clears them.
 - The line with totals for every Space is hidden while Captains is open.
 - During a [voice](voice.md) session, Esc ends the session instead of leaving Captains.
 - A Space opened in its own window has no hat, and reloading the app goes back to the thread list.

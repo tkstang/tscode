@@ -15,7 +15,7 @@ import { changeTeam, useCaptainTeams } from "~/needsYou/captainTeams";
 import { readThreadShell } from "~/state/entities";
 import { toastManager } from "../../ui/toast";
 import { keyOf } from "../viewThreads";
-import { CAPTAIN_TITLE, captainName } from "./captains.logic";
+import { isCaptain, captainName } from "./captains.logic";
 
 type Thread = EnvironmentThreadShell;
 
@@ -32,8 +32,10 @@ const teamName = (captainKey: string) => {
 export const teamDropLabel = (captainKey: string) => `Add to ${teamName(captainKey)}`;
 
 /** Whether this thread can hold others as its team, rather than nest them. */
-export const takesMates = (thread: Pick<Thread, "title"> | undefined) =>
-  thread !== undefined && CAPTAIN_TITLE.test(thread.title) && useCaptainTeams.getState().available;
+export const takesMates = (thread: Thread | undefined) => {
+  const { available, teams } = useCaptainTeams.getState();
+  return available && thread !== undefined && isCaptain(keyOf(thread), thread.title, teams);
+};
 
 const isOnTeam = (key: string, captainKey: string) =>
   teamOfMate(useCaptainTeams.getState().teams, key)?.captain === captainKey;
@@ -41,25 +43,26 @@ const isOnTeam = (key: string, captainKey: string) =>
 /** Why a thread can't go on this team, if so. */
 export function refusesTeam(key: string, captainKey: string) {
   if (isOnTeam(key, captainKey)) return "on-team";
-  const title = titleOf(key);
-  const leads = useCaptainTeams.getState().teams.some(({ captain }) => captain === key);
-  return leads || (title && CAPTAIN_TITLE.test(title)) ? "captain" : null;
+  return isCaptain(key, titleOf(key) ?? undefined, useCaptainTeams.getState().teams)
+    ? "captain"
+    : null;
 }
 
 async function change(changes: readonly TeamChange[]) {
   const taken = await Promise.all(changes.map(changeTeam));
-  const failed = taken.filter((ok) => !ok).length;
+  const failed = taken.filter((ok) => ok !== true).length;
   if (failed > 0) {
     toastManager.add({
       type: "error",
       title: "Couldn’t change the crew",
-      description:
-        failed === changes.length
+      description: taken.includes("unsupported")
+        ? "This version of Switchboard doesn’t understand that change."
+        : failed === changes.length
           ? "Switchboard didn’t take it, so the crew is as it was."
           : `Switchboard didn’t take ${failed} of ${changes.length} changes.`,
     });
   }
-  return changes.filter((_, at) => taken[at]);
+  return changes.filter((_, at) => taken[at] === true);
 }
 
 /** Puts threads back where they were, a first mate as first mate. */
@@ -107,7 +110,40 @@ export async function putOnTeam(keys: readonly string[], captainKey: string | nu
   });
 }
 
+async function setCaptain(captain: string, make: boolean) {
+  const { teams } = useCaptainTeams.getState();
+  const team = teams.find((entry) => entry.captain === captain);
+  if (make === !!team || !(await change([{ captain, isCaptain: make }])).length) return;
+  const previous = teamOfMate(teams, captain);
+  const undo: TeamChange[] = team
+    ? [
+        { captain, isCaptain: true },
+        ...team.mates.map((thread) => ({ thread, captain })),
+        ...(team.firstMate ? [{ captain, firstMate: team.firstMate }] : []),
+        ...(team.rest ? [{ captain, rest: true }] : []),
+      ]
+    : [{ captain, isCaptain: false }, ...(previous ? undoOf(teams, captain) : [])];
+  const toast = toastManager.add({
+    type: "success",
+    title: make
+      ? "Promoted to captain"
+      : team && isCaptain(captain, titleOf(captain) ?? undefined)
+        ? "Demoted captain. The title still marks a captain."
+        : "Demoted captain",
+    description: short(titleOf(captain) || "Thread"),
+    actionProps: {
+      children: "Undo",
+      onClick: () => {
+        toastManager.close(toast);
+        void change(undo);
+      },
+    },
+  });
+}
+
 type TeamActionId =
+  | "team-make-captain"
+  | "team-end-captain"
   | `team-add:${string}`
   | "team-add"
   | "team-leave"
@@ -127,7 +163,16 @@ export function teamActions(threads: readonly Thread[], captains: readonly Threa
   const choices = captains.filter((captain) =>
     joinable.some((key) => !isOnTeam(key, keyOf(captain))),
   );
+  const key = available && keys.length === 1 ? keys[0] : undefined;
+  const named = teams.some((team) => team.captain === key);
   const items: ReadonlyArray<ContextMenuItem<TeamActionId>> = [
+    ...(key && (named || !isCaptain(key, threads[0]!.title, teams))
+      ? [
+          named
+            ? { id: "team-end-captain" as const, label: "Demote captain" }
+            : { id: "team-make-captain" as const, label: "Promote to captain" },
+        ]
+      : []),
     ...(joinable.length > 0 && choices.length > 0
       ? [
           {
@@ -151,20 +196,29 @@ export function teamActions(threads: readonly Thread[], captains: readonly Threa
     ...(single
       ? [
           isFirst
-            ? { id: "team-not-first" as const, label: "No longer first mate" }
-            : { id: "team-first" as const, label: "Make first mate" },
+            ? { id: "team-not-first" as const, label: "Demote first mate" }
+            : { id: "team-first" as const, label: "Promote to first mate" },
         ]
       : []),
   ];
   return {
     items,
     handle(id: string | null): id is TeamActionId {
-      if (id === "team-leave") void putOnTeam(mates, null);
+      if (key && (id === "team-end-captain" || id === "team-make-captain"))
+        void setCaptain(key, id === "team-make-captain");
+      else if (id === "team-leave") void putOnTeam(mates, null);
       else if (id === "team-first" || id === "team-not-first") {
         if (single)
           void change([
             { captain: single.captain, firstMate: id === "team-first" ? mates[0]! : null },
-          ]);
+          ]).then((done) => {
+            if (done.length)
+              toastManager.add({
+                type: "success",
+                title: id === "team-first" ? "Promoted to first mate" : "Demoted first mate",
+                description: short(titleOf(mates[0]!) || "Thread"),
+              });
+          });
       } else if (id?.startsWith("team-add:"))
         void putOnTeam(joinable, id.slice("team-add:".length));
       else return false;

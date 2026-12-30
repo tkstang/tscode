@@ -4,8 +4,18 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
 import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
 
-/** A captain coordinates other threads. Its title says so; nothing else does. */
-export const CAPTAIN_TITLE = /^\[capt(?:ain)?\]\s*/i;
+import type { CaptainTeam } from "./captainTeams.logic.ts";
+
+const CAPTAIN_TITLE = /^\[capt(?:ain)?\]\s*/i;
+
+/** A title can still name a captain before Switchboard has answered. */
+export function isCaptain(
+  key: string,
+  title: string | undefined,
+  teams: readonly CaptainTeam[] = [],
+) {
+  return CAPTAIN_TITLE.test(title ?? "") || teams.some((team) => team.captain === key);
+}
 
 /** The captain's title without its mark; a title that is only the mark stays as it is. */
 export function captainName(title: string): string {
@@ -24,6 +34,7 @@ export interface Captains {
  * so a snoozed question does not count, as it does not in Needs Input.
  */
 export function resolveCaptains(input: {
+  readonly teams?: readonly CaptainTeam[] | undefined;
   /** Every open thread: not settled, archived or listed under a parent. */
   readonly listed: ReadonlyArray<EnvironmentThreadShell>;
   readonly waiting: ReadonlyArray<EnvironmentThreadShell>;
@@ -32,7 +43,9 @@ export function resolveCaptains(input: {
   readonly keyOf: (thread: EnvironmentThreadShell) => string;
 }): Captains {
   const captains = input.listed.filter(
-    (thread) => CAPTAIN_TITLE.test(thread.title) && !input.filteredKeys.has(input.keyOf(thread)),
+    (thread) =>
+      isCaptain(input.keyOf(thread), thread.title, input.teams) &&
+      !input.filteredKeys.has(input.keyOf(thread)),
   );
   const waitingKeys = new Set(input.waiting.map(input.keyOf));
   const ranked = captains.map((thread) => ({

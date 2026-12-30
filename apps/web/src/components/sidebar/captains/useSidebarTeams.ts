@@ -14,7 +14,6 @@ import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { useCaptainTeams } from "~/needsYou/captainTeams";
 import { useThreadNestingStore } from "../nesting/threadNestingStore";
 import { type ThreadOrigins, useViewLaunchLinks } from "../viewThreads";
-import { CAPTAIN_TITLE } from "./captains.logic";
 
 /** Also in the Filters menus and in Settings. Null without teams, when nothing shows it. */
 export function useHideMates() {
@@ -38,7 +37,7 @@ export function useSidebarTeams(input: {
     teams,
     origins.threadByKey.keys(),
     originOf({ ...origins, detached: new Set(detached) }),
-    (key) => CAPTAIN_TITLE.test(origins.threadByKey.get(key)?.title ?? ""),
+    (key) => origins.threadByKey.get(key)?.title,
   );
   useViewLaunchLinks(unknown, origins.threadByKey, input.connectedEnvironmentIds);
   const hides = useHideMates()?.hidden === true;
@@ -54,7 +53,7 @@ export function useSidebarTeams(input: {
       >,
     ) =>
       hides && places.size > 0
-        ? hiddenMates({ ...rest, threads, places, now: new Date().toISOString() })
+        ? hiddenMates({ ...rest, teams, threads, places, now: new Date().toISOString() })
         : NO_KEYS,
     onCaptains: (threads: readonly EnvironmentThreadShell[], hidden: ReadonlySet<string>) =>
       countOnCaptains(threads, hidden, places, new Date().toISOString()),
