@@ -6,16 +6,17 @@ import {
   executeAtomQuery,
 } from "@t3tools/client-runtime/state/runtime";
 import { readAutomationHistory } from "@t3tools/client-runtime/state/threads";
-import { MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
-import * as Schema from "effect/Schema";
 import { useContext, useEffect, useState } from "react";
 import { createStore, useStore } from "zustand";
 import { connectionAtomRuntime } from "~/connection/runtime";
+import { runCache } from "./runCache";
+import type { useAutomationHosts } from "./useAutomations";
 import type { AutomationRow } from "./automations.logic";
 import {
-  classify,
+  newThreadCandidates,
   collectAnswers,
   type ReadAnswer,
   runRecords,
@@ -24,63 +25,18 @@ import {
   type RunSource,
 } from "./automationRuns.logic";
 
-const projections = createEnvironmentRpcQueryAtomFamily(connectionAtomRuntime, {
-  label: "automation-runs",
-  tag: ORCHESTRATION_V2_WS_METHODS.getThreadProjection,
-  idleTtlMs: 0,
-});
+// The same atom can still hold a previous shell revision until its last reader unmounts.
+const projectionQuery = () =>
+  createEnvironmentRpcQueryAtomFamily(connectionAtomRuntime, {
+    label: "automation-runs",
+    tag: ORCHESTRATION_V2_WS_METHODS.getThreadProjection,
+    idleTtlMs: 0,
+  });
 const history = createEnvironmentQueryAtomFamily(connectionAtomRuntime, {
   label: "automation-answers",
   execute: readAutomationHistory,
   idleTtlMs: 0,
 });
-
-const cacheKey = "tscode:automation-runs:v1";
-const decodeCache = Schema.decodeUnknownSync(
-  Schema.fromJsonString(
-    Schema.Struct({
-      destinations: Schema.Array(Schema.Tuple([Schema.String, Schema.Array(ThreadId)])),
-      answers: Schema.Array(
-        Schema.Tuple([Schema.String, Schema.Struct({ messageId: MessageId, text: Schema.String })]),
-      ),
-    }),
-  ),
-);
-
-function readCache() {
-  try {
-    const stored = localStorage.getItem(cacheKey);
-    if (stored) return decodeCache(stored);
-  } catch {
-    // Storage can be disabled, and a damaged cache is disposable.
-  }
-  return { destinations: [], answers: [] };
-}
-
-function writeCache(
-  destinations: ReadonlyMap<string, readonly ThreadId[]>,
-  answers: ReadonlyMap<string, Answer | null>,
-) {
-  try {
-    const saved = JSON.stringify([...destinations].slice(-500));
-    const entries: string[] = [];
-    let budget = 750_000 - saved.length - 40;
-    if (budget < 0) return;
-    for (const [key, value] of [...answers].reverse()) {
-      if (!value) continue;
-      const entry = JSON.stringify([key, { messageId: value.messageId, text: value.text }]);
-      if (entry.length + 1 > budget) continue;
-      entries.push(entry);
-      budget -= entry.length + 1;
-    }
-    localStorage.setItem(
-      cacheKey,
-      `{"destinations":${saved},"answers":[${entries.reverse().join(",")}]}`,
-    );
-  } catch {
-    // Keep the open tab usable when the origin has no room left.
-  }
-}
 
 interface Feed extends RunSource {
   records?: Map<string, RunRecord>;
@@ -88,7 +44,8 @@ interface Feed extends RunSource {
   partial: Map<string, Answer>;
   cursor: string | null;
   failed: boolean;
-  loading: boolean;
+  newestDay: number;
+  request?: AbortController;
 }
 interface View {
   records: readonly RunRecord[];
@@ -98,26 +55,15 @@ interface View {
 }
 
 function makeRunReader(registry: AtomRegistry.AtomRegistry) {
-  const cached = readCache();
-  const destinations = new Map<string, readonly ThreadId[]>(cached.destinations);
-  const answers = new Map<string, ReadAnswer | null>(
-    cached.answers.map(([key, value]) => [key, classify(value)]),
-  );
+  const cache = runCache();
+  const { answers, save } = cache;
   const store = createStore<View>(() => ({ records: [], answers, pending: 0, errors: [] }));
   const feeds = new Map<string, Feed>();
   const visible = new Set<string>();
-  const active = new Set<Feed>();
+  // Even a replacement feed must wait for the old query on the same machine and thread.
+  const active = new Map<string, Feed>();
   let selected = "";
   let controller = new AbortController();
-  let saveTimer: ReturnType<typeof setTimeout> | undefined;
-  const save = () => {
-    clearTimeout(saveTimer);
-    saveTimer = undefined;
-    writeCache(destinations, answers);
-  };
-  const dirty = () => {
-    if (!saveTimer) saveTimer = setTimeout(save, 1000);
-  };
   const publish = () => {
     const all = [...feeds.values()];
     store.setState({
@@ -128,15 +74,12 @@ function makeRunReader(registry: AtomRegistry.AtomRegistry) {
     });
   };
   const current = (feed: Feed) => feeds.get(feed.key) === feed;
-  const read = async (feed: Feed) => {
+  const read = async (feed: Feed, target?: RunRecord) => {
     const { environmentId, threadId } = feed;
     const options = { reportFailure: false, signal: controller.signal };
     if (feed.refresh || !feed.records) {
-      const result = await executeAtomQuery(
-        registry,
-        projections({ environmentId, input: { threadId, fields: ["runs"] } }),
-        options,
-      );
+      const query = projectionQuery()({ environmentId, input: { threadId, fields: ["runs"] } });
+      const result = await executeAtomQuery(registry, query, options);
       if (options.signal.aborted || !current(feed)) return;
       if (result._tag === "Failure") feed.failed = true;
       else {
@@ -144,31 +87,47 @@ function makeRunReader(registry: AtomRegistry.AtomRegistry) {
         feed.records = new Map(
           runRecords(feed, result.value.runs).map((record) => [record.id, record]),
         );
+        feed.newestDay = 0;
+        for (const run of feed.records.values()) feed.newestDay = Math.max(feed.newestDay, run.day);
+        cache.reconcile(feed, feed.records.values());
       }
-    } else {
+    } else if (target) {
+      const request = new AbortController();
+      feed.request = request;
+      const throughEntryId =
+        feed.cursor && !feed.partial.has(target.id) && target.day < feed.newestDay
+          ? target.userMessageId
+          : undefined;
       const result = await executeAtomQuery(
         registry,
-        history({ environmentId, input: { threadId, cursor: feed.cursor } }),
-        options,
+        history({
+          environmentId,
+          input: { threadId, cursor: feed.cursor, ...(throughEntryId ? { throughEntryId } : {}) },
+        }),
+        { reportFailure: false, signal: request.signal },
       );
-      if (options.signal.aborted || !current(feed)) return;
+      delete feed.request;
+      if (request.signal.aborted || !current(feed)) return;
       if (result._tag === "Failure") feed.failed = true;
       else {
-        const { items, nextCursor } = result.value;
-        const found = collectAnswers(feed.records, feed.partial, items);
-        for (const [key, answer] of found) {
-          answers.set(key, answer && classify(answer));
-          if (answer) dirty();
+        const { items, nextCursor, detached } = result.value;
+        // A detached page leaves a gap. Do not carry fragments or its cursor across that gap.
+        const found = collectAnswers(feed.records, detached ? new Map() : feed.partial, items);
+        for (const [id, answer] of found) {
+          if (!detached || answer || id === target.id)
+            cache.set(environmentId, feed.records.get(id)!, answer);
+        }
+        if (detached) {
+          if (!found.has(target.id)) feed.failed = true;
+          publish();
+          return;
         }
         const done = !nextCursor || nextCursor === feed.cursor;
         feed.cursor = nextCursor;
         if (done) {
           for (const record of feed.records.values()) {
-            if (record.finished && !answers.has(record.key)) {
-              const answer = feed.partial.get(record.id);
-              answers.set(record.key, answer ? classify(answer) : null);
-              if (answer) dirty();
-            }
+            if (record.finished && !record.hidden && !answers.has(record.answerKey))
+              cache.set(environmentId, record, feed.partial.get(record.id) ?? null);
           }
           feed.partial.clear();
         }
@@ -181,34 +140,38 @@ function makeRunReader(registry: AtomRegistry.AtomRegistry) {
   function pump() {
     if (controller.signal.aborted) return;
     const counts = new Map<string, number>();
-    for (const feed of active)
+    for (const feed of active.values())
       counts.set(feed.environmentId, (counts.get(feed.environmentId) ?? 0) + 1);
-    const next: Feed[] = [];
+    const next: { feed: Feed; target?: RunRecord }[] = [];
     for (const feed of feeds.values()) {
-      if (feed.failed || feed.loading) continue;
-      if (feed.refresh || !feed.records) next.push(feed);
-      else
+      if (feed.failed) continue;
+      let target: RunRecord | undefined;
+      if (!feed.refresh && feed.records) {
         for (const run of feed.records.values()) {
-          if (
-            run.finished &&
-            !answers.has(run.key) &&
-            (run.key === selected || visible.has(run.key))
-          ) {
-            if (run.key === selected) next.unshift(feed);
-            else next.push(feed);
+          if (!run.finished || run.hidden || answers.has(run.answerKey)) continue;
+          if (!cache.live.has(run.taskKey)) continue;
+          if (run.key === selected) {
+            target = run;
             break;
           }
+          if (visible.has(run.key) && (!target || target.start < run.start)) target = run;
         }
+        if (!target) {
+          feed.request?.abort();
+          continue;
+        }
+      }
+      if (active.has(feed.key)) continue;
+      if (target?.key === selected) next.unshift({ feed, target });
+      else next.push(target ? { feed, target } : { feed });
     }
-    for (const feed of next) {
+    for (const { feed, target } of next) {
       const count = counts.get(feed.environmentId) ?? 0;
       if (count >= 2) continue;
       counts.set(feed.environmentId, count + 1);
-      feed.loading = true;
-      active.add(feed);
-      void read(feed).finally(() => {
-        feed.loading = false;
-        active.delete(feed);
+      active.set(feed.key, feed);
+      void read(feed, target).finally(() => {
+        active.delete(feed.key);
         pump();
       });
     }
@@ -218,7 +181,7 @@ function makeRunReader(registry: AtomRegistry.AtomRegistry) {
     observer.observe(node);
     return () => {
       observer.unobserve(node);
-      visible.delete(node.dataset.runKey!);
+      if (visible.delete(node.dataset.runKey!)) queueMicrotask(pump);
     };
   };
   const observer = new IntersectionObserver((entries) => {
@@ -232,32 +195,33 @@ function makeRunReader(registry: AtomRegistry.AtomRegistry) {
   const sync = (
     rows: readonly AutomationRow[],
     threads: ReadonlyMap<string, EnvironmentThreadShell>,
+    hosts: ReturnType<typeof useAutomationHosts>,
+    since: number,
   ) => {
+    cache.prune(hosts);
     const sources = new Map<string, RunSource>();
-    for (const { key, task, environmentId } of rows) {
-      let ids = destinations.get(key) ?? [];
-      if (task.threadId && task.threadId !== ids[0]) {
-        ids = [task.threadId, ...ids.filter((id) => id !== task.threadId)].slice(0, 8);
-        destinations.delete(key);
-        destinations.set(key, ids);
-        dirty();
-      }
-      for (const threadId of ids) {
-        const sourceKey = `${environmentId}:${threadId}`;
-        const latest = threads.get(sourceKey)?.latestRun;
-        const revision = JSON.stringify([latest?.runId, latest?.status, latest?.completedAt]);
-        sources.set(sourceKey, { key: sourceKey, threadId, environmentId, revision });
-      }
-    }
+    const add = (environmentId: RunSource["environmentId"], threadId: ThreadId) => {
+      const key = `${environmentId}:${threadId}`;
+      const latest = threads.get(key)?.latestRun;
+      const revision = JSON.stringify([latest?.runId, latest?.status, latest?.completedAt]);
+      sources.set(key, { key, threadId, environmentId, revision });
+    };
+    for (const { key, task, environmentId } of rows)
+      for (const threadId of cache.threads(key, environmentId, task.threadId))
+        add(environmentId, threadId);
+    for (const thread of newThreadCandidates(rows, threads, since))
+      add(thread.environmentId, thread.id);
     let changed = false;
     for (const key of feeds.keys())
       if (!sources.has(key)) {
+        feeds.get(key)?.request?.abort();
         feeds.delete(key);
         changed = true;
       }
     for (const [key, source] of sources) {
       const previous = feeds.get(key);
       if (previous?.revision === source.revision) continue;
+      previous?.request?.abort();
       feeds.set(key, {
         ...source,
         refresh: true,
@@ -265,7 +229,7 @@ function makeRunReader(registry: AtomRegistry.AtomRegistry) {
         partial: new Map(),
         cursor: null,
         failed: false,
-        loading: false,
+        newestDay: 0,
       });
       changed = true;
     }
@@ -292,7 +256,8 @@ function makeRunReader(registry: AtomRegistry.AtomRegistry) {
       return () => {
         controller.abort();
         window.removeEventListener("pagehide", save);
-        if (saveTimer) save();
+        for (const feed of active.values()) feed.request?.abort();
+        save();
         observer.disconnect();
         visible.clear();
       };
@@ -304,6 +269,8 @@ export function useRunReader(
   rows: readonly AutomationRow[],
   threads: ReadonlyMap<string, EnvironmentThreadShell>,
   selected: string,
+  hosts: ReturnType<typeof useAutomationHosts>,
+  since: number,
 ) {
   const registry = useContext(RegistryContext);
   const [reader] = useState(() => makeRunReader(registry));
@@ -311,7 +278,7 @@ export function useRunReader(
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- own the history requests and flush the answer cache only on Runs
   useEffect(() => reader.start(), [reader]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- follow destination changes and finished runs from the live shell
-  useEffect(() => reader.sync(rows, threads), [reader, rows, threads]);
+  useEffect(() => reader.sync(rows, threads, hosts, since), [reader, rows, threads, hosts, since]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- finish the selected answer even while the narrow panel covers its row
   useEffect(() => reader.select(selected), [reader, selected]);
   return { ...view, observe: reader.observe, retry: reader.retry };

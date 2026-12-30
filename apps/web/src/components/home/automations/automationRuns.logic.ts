@@ -1,4 +1,9 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import {
+  buildAutomationTaskIndex,
+  classifyAutomationThread,
+} from "@tscode/shared/mobile-spaces/automationThreads.logic";
 import type { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type {
   OrchestrationV2ProjectedTurnItem,
@@ -14,6 +19,7 @@ export const outcomes = [
   "Asked you",
   "Failed",
   "Running",
+  "Queued",
   "Stopped",
 ] as const;
 export type Outcome = (typeof outcomes)[number];
@@ -52,15 +58,46 @@ export function lastWeek(now: number) {
   );
 }
 
+export function newThreadCandidates(
+  rows: readonly AutomationRow[],
+  threads: ReadonlyMap<string, EnvironmentThreadShell>,
+  since: number,
+) {
+  const tasks = new Map<EnvironmentId, AutomationRow["task"][]>();
+  for (const { task, environmentId } of rows) {
+    if (task.threadId !== null) continue;
+    const group = tasks.get(environmentId) ?? [];
+    group.push(task);
+    tasks.set(environmentId, group);
+  }
+  const indexes = new Map([...tasks].map(([id, list]) => [id, buildAutomationTaskIndex(list)]));
+  const matches: EnvironmentThreadShell[] = [];
+  if (indexes.size)
+    for (const thread of threads.values()) {
+      const index = indexes.get(thread.environmentId);
+      if (
+        index &&
+        thread.source.createdAt.epochMilliseconds >= since &&
+        classifyAutomationThread(thread.source, index) === "scheduled-run"
+      )
+        matches.push(thread);
+    }
+  return matches;
+}
+
 export function runRecords(source: RunSource, runs: readonly OrchestrationV2Run[]) {
   return runs.flatMap((run) => {
     const taskId = runTaskId(run.userMessageId);
     if (!taskId || run.threadId !== source.threadId) return [];
     const start = DateTime.toEpochMillis(run.startedAt ?? run.requestedAt);
     const end = run.completedAt ? DateTime.toEpochMillis(run.completedAt) : null;
+    const key = JSON.stringify([source.environmentId, source.threadId, run.id]);
+    const hidden = run.status === "rolled_back" || (run.status === "cancelled" && !run.startedAt);
     return [
       {
-        key: JSON.stringify([source.environmentId, source.threadId, run.id]),
+        key,
+        answerKey: JSON.stringify([source.environmentId, source.threadId, run.id, end]),
+        hidden,
         taskKey: `${source.environmentId}:${taskId}`,
         sourceKey: source.key,
         id: run.id,
@@ -70,7 +107,9 @@ export function runRecords(source: RunSource, runs: readonly OrchestrationV2Run[
         day: localDay(start),
         start,
         started: !!run.startedAt,
-        finished: runOutcome(run.status) !== "Running",
+        finished: ["failed", "cancelled", "interrupted", "rolled_back", "completed"].includes(
+          run.status,
+        ),
         end,
       },
     ];
@@ -81,11 +120,9 @@ export type RunRecord = ReturnType<typeof runRecords>[number];
 export function answerOutcome(text: string) {
   const lines = text.replace(/(?:\r?\n)+$/, "").split(/\r?\n/);
   if (lines.at(-1) === "Run result: nothing new") return "Nothing new";
-  // The shared parser can find a previous block too. Only a closing request counts here.
-  if (
-    parseNeeds(text).length &&
-    (isOnlyNeeds(lines.at(-1) ?? "") || isOnlyNeeds(lines.slice(-2).join("\n")))
-  )
+  const last = lines.at(-1) ?? "";
+  const closing = isOnlyNeeds(last) ? last : lines.slice(-2).join("\n");
+  if (isOnlyNeeds(closing) && parseNeeds(closing).length && parseNeeds(text).length)
     return "Asked you";
   return "Done";
 }
@@ -99,6 +136,7 @@ export function runOutcome(
   status: OrchestrationV2Run["status"],
   answer?: ReadAnswer | null,
 ): Outcome {
+  if (status === "queued") return "Queued";
   if (status === "failed") return "Failed";
   if (status === "cancelled" || status === "interrupted" || status === "rolled_back")
     return "Stopped";
@@ -116,13 +154,15 @@ export function collectAnswers(
   for (let index = items.length - 1; index >= 0; index--) {
     const { sourceThreadId, item } = items[index]!;
     const run = item.runId && records.get(item.runId);
-    if (!run || run.threadId !== sourceThreadId || !run.finished) continue;
+    if (!run || run.threadId !== sourceThreadId || !run.finished || run.hidden) continue;
     const later = partial.get(run.id);
     if (
       item.type === "assistant_message" &&
+      item.status === "completed" &&
       !item.streaming &&
       item.delivery !== "async" &&
       item.phase !== "commentary" &&
+      item.phase !== "partial_answer" &&
       item.text.trim()
     ) {
       if (!later || item.phase === "final_answer")
@@ -132,7 +172,7 @@ export function collectAnswers(
         });
     }
     if (item.type === "user_message" && run.userMessageId === item.messageId) {
-      answers.set(run.key, later ?? null);
+      answers.set(run.id, later ?? null);
       partial.delete(run.id);
     }
   }
@@ -169,7 +209,11 @@ export function describeRuns(
       if (!row) return [];
       const thread =
         threads.get(record.sourceKey)?.title.replace(/^\[SCHED\]\s*/i, "") || "Thread not loaded";
-      const answer = record.finished ? answers.get(record.key) : undefined;
+      const answer = record.hidden
+        ? null
+        : record.finished
+          ? answers.get(record.answerKey)
+          : undefined;
       const outcome = runOutcome(record.status, answer);
       return [{ ...record, row, thread, answer, outcome }];
     })

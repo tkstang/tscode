@@ -33,6 +33,8 @@ Open **Runs** to see what happened across machines, or choose **Last runs** in t
 
 Choose a run to read its answer. **Open thread at answer** takes you to the reply in context. **Set up** opens the schedule. Press **Escape** to close the answer.
 
-A completed run starts as **Done**. Replies load as you scroll. **Asked you** means the answer closes with a request for you. To fold uneventful check-ins together, tell the automation to end each quiet reply with exactly `Run result: nothing new` on a line of its own. Open **Nothing new** to see them. Search and those two outcomes include only answers already loaded on this device. The device keeps a limited cache of replies.
+**Queued** shows when the run was requested. Once it starts, the time changes to the actual start. A completed run starts as **Done**. Replies load as you scroll. **Asked you** means the answer closes with a request for you. To fold uneventful check-ins together, tell the automation to end each quiet reply with exactly `Run result: nothing new` on a line of its own. Open **Nothing new** to see them. Search and those two outcomes include only answers already loaded on this device. The device keeps a limited cache of replies.
 
-**Failed** means a run failed after T3 recorded it. For a task that couldn't start, check **Set up → Problems**. Skipped checks leave no run, and only the latest delay is known. Earlier threads can appear only if you opened Runs on this device before the move. Successful one-time tasks disappear from the list.
+**Failed** means a run failed after T3 recorded it. For a task that couldn't start, check **Set up → Problems**. Skipped checks leave no run, and only the latest delay is known. Successful one-time tasks disappear from the list.
+
+If each run starts a new thread, Runs checks the last seven days of threads loaded here. Use **Last runs** to include older loaded threads for one automation. Threads that are no longer loaded or that you renamed or replied to may be missing. If you changed the destination, earlier runs can appear only if this device remembers the old thread.

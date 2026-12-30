@@ -14,6 +14,7 @@ import ChatMarkdown from "../../ChatMarkdown";
 import { Badge } from "../../ui/badge";
 import { Button } from "../../ui/button";
 import { SharedTooltipTrigger } from "../../ui/shared-tooltip";
+import { Popover, PopoverTrigger, PopoverPopup } from "../../ui/popover";
 import { Input } from "../../ui/input";
 import { useHome } from "../HomePage";
 import { homeKeysAllowed } from "../homeKeys";
@@ -44,6 +45,7 @@ const tone = {
   "Asked you": "warning",
   Failed: "error",
   Running: "info",
+  Queued: "secondary",
   Stopped: "outline",
 } as const;
 const colors: Record<Outcome, string> = {
@@ -52,6 +54,7 @@ const colors: Record<Outcome, string> = {
   "Asked you": "bg-warning",
   Failed: "bg-destructive",
   Running: "bg-info",
+  Queued: "bg-muted-foreground/70",
   Stopped: "bg-muted-foreground",
 };
 const countLabel = (n: number) => `${n} ${n === 1 ? "run" : "runs"}`;
@@ -184,8 +187,9 @@ function RunAnswer({
         <div className="space-y-2 border-b p-4 text-xs">
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant={tone[run.outcome]}>{run.outcome}</Badge>
-            {formatDateTimeTimestamp(new Date(run.start).toISOString(), format)} ·{" "}
-            {duration(run, now)}
+            {!run.started && "Requested "}
+            {formatDateTimeTimestamp(new Date(run.start).toISOString(), format)}
+            {run.started && ` · ${duration(run, now)}`}
           </div>
           <p className="wrap-anywhere text-muted-foreground">
             {run.thread} · {row.captain} · {row.machine}
@@ -214,10 +218,12 @@ function RunAnswer({
             />
           ) : (
             <div role="status" className="space-y-2 text-muted-foreground">
-              {run.outcome === "Running" ? (
+              {run.outcome === "Queued" ? (
+                "The run is waiting to start."
+              ) : run.outcome === "Running" ? (
                 "The run hasn’t finished yet."
               ) : answer === null ? (
-                "No final answer was recorded."
+                "No answer"
               ) : failed ? (
                 <>
                   <p>Couldn’t load the answer.</p>
@@ -269,7 +275,10 @@ function RunRow({
         selected && "bg-primary/10",
       )}
     >
-      <span className="col-start-1 row-start-1 tabular-nums text-muted-foreground">{time}</span>
+      <span className="col-start-1 row-start-1 tabular-nums text-muted-foreground">
+        {!run.started && <span className="block text-2xs">Requested</span>}
+        {time}
+      </span>
       <span className="col-span-full row-start-2 min-w-0 @min-[33rem]/runs:col-span-1 @min-[33rem]/runs:row-start-auto">
         <span className="block truncate text-sm font-medium">{row.task.title}</span>
         <span className="block truncate text-muted-foreground">{meta}</span>
@@ -278,7 +287,7 @@ function RunRow({
         <Badge variant={tone[outcome]}>{outcome}</Badge>
       </span>
       <span className="min-w-0 truncate text-muted-foreground @max-[33rem]/runs:col-start-1 @max-[33rem]/runs:row-start-3 @min-[33rem]/runs:col-span-2 @min-[33rem]/runs:col-start-2 @min-[33rem]/runs:row-start-2 @min-[52rem]/runs:col-span-1 @min-[52rem]/runs:col-start-auto @min-[52rem]/runs:row-start-auto">
-        {preview ?? (answer === null ? "No answer recorded" : "")}
+        {preview ?? (answer === null ? "No answer" : "")}
       </span>
       <span className="text-right tabular-nums text-muted-foreground @max-[33rem]/runs:col-start-2 @max-[33rem]/runs:row-start-3">
         {duration(run, now)}
@@ -305,10 +314,13 @@ function History({ task }: { task: string }) {
   const [dayFilter, setDayFilter] = useState<number | null>(null);
   const [expanded, setExpanded] = useState<number | null | undefined>();
   const [showQuiet, setShowQuiet] = useState(false);
+  const week = lastWeek(nowMs);
   const reader = useRunReader(
     task ? rows.filter((row) => row.key === task) : rows,
     threadByKey,
     selected,
+    automationHosts,
+    task ? 0 : week[6]!,
   );
   const returnTo = useRef<HTMLButtonElement | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the narrow list is hidden until the answer has closed
@@ -322,7 +334,6 @@ function History({ task }: { task: string }) {
   const current = runs.find((run) => run.key === selected);
   const days = groupRuns(runs, filters);
   const open = expanded === undefined ? days.keys().next().value : expanded;
-  const week = lastWeek(nowMs);
   const machines = new Map(rows.map((row) => [row.environmentId, row.machine]));
   const captains = new Map(rows.map((row) => [row.owner ?? "-", row.captain]));
   const unavailable = taskFeeds
@@ -517,10 +528,8 @@ function History({ task }: { task: string }) {
                   {!taskFeeds.length
                     ? "No machines are connected."
                     : runs.length
-                      ? "No matching runs."
-                      : unavailable.length || failed.size
-                        ? "No runs from the machines that answered."
-                        : "No recorded runs for these automations."}
+                      ? "No matching runs in the loaded threads."
+                      : "No matching runs in the threads loaded here. Earlier runs may be in other threads."}
                 </p>
               )}
               {shown.map(([day, list]) => {
@@ -609,10 +618,27 @@ function History({ task }: { task: string }) {
             </>
           )}
         </div>
-        <p className="border-t px-3 py-2 text-xs text-pretty text-muted-foreground">
-          Skipped checks leave no run. Only the latest delay is known. Earlier threads must have
-          been seen here. Successful one-time tasks disappear.
-        </p>
+        <div className="border-t px-3 py-2 text-xs text-pretty text-muted-foreground">
+          Not listed: runs that a check skipped, and one-time automations once they succeeded.{" "}
+          <Popover>
+            <PopoverTrigger render={<button type="button" className="cursor-pointer underline" />}>
+              More
+            </PopoverTrigger>
+            <PopoverPopup side="top" align="end">
+              <div className="max-w-xs space-y-2 text-xs">
+                <p>
+                  When each run starts a new thread, this list checks threads loaded here from the
+                  last seven days. Open Last runs in Set up to check older loaded threads for one
+                  automation. Threads you renamed or replied to may be missing.
+                </p>
+                <p>
+                  If you moved an automation, this device can find earlier runs only in threads it
+                  remembers. A delay is visible only until the next run.
+                </p>
+              </div>
+            </PopoverPopup>
+          </Popover>
+        </div>
       </section>
       {current && (
         <RunAnswer

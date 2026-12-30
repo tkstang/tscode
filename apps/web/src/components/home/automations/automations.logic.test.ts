@@ -222,3 +222,11 @@ it("only folds the exact closing marker and never hides a failed run", () => {
   expect(answerOutcome(request + "\n\nAlready resolved.")).toBe("Done");
   expect(answerOutcome("```\n" + request + "\n```")).toBe("Done");
 });
+
+it("a closing Needs you: nothing supersedes a request earlier in the reply", () => {
+  expect(
+    answerOutcome(
+      "**Needs you:** Approve · under a minute\nPublish the notes?\n\n**Needs you:** nothing",
+    ),
+  ).toBe("Done");
+});

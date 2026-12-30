@@ -486,6 +486,11 @@ export function AutomationEditor(props: EditorProps) {
                 Last runs
               </Link>
             </div>
+            {!row.task.threadId && (
+              <p className="text-muted-foreground">
+                Some runs may be missing if their threads are no longer loaded.
+              </p>
+            )}
             <p>
               {RUN_STATUS[reportedScheduledRunStatus(row.task)]}
               {row.task.lastRunAt && ` · ${formatDateTimeTimestamp(row.task.lastRunAt, format)}`}

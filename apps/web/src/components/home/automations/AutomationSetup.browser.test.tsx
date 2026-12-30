@@ -14,6 +14,7 @@ import {
   type ScheduledTaskSetEnabledInput,
 } from "@t3tools/contracts/scheduledTask";
 import type * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
@@ -27,6 +28,7 @@ import {
   type FakeDriver,
   PROJECT_ID,
   projectionOf,
+  replaceFakeThreads,
   installFakeEnvironment,
   threadWithHistory,
 } from "../../../../test/fakeEnvironment";
@@ -287,11 +289,15 @@ it("opens Runs on demand, joins a split answer to its own schedule and reuses it
   );
   const full = projectionOf(fixture);
   const projections: string[] = [];
+  let rollback = false;
   using _projection = answerRpc(
     ORCHESTRATION_V2_WS_METHODS.getThreadProjection,
     ({ fields, threadId }: OrchestrationV2GetThreadProjectionInput) => {
       if (fields?.length === 1 && fields[0] === "runs") projections.push(threadId);
-      return Effect.succeed({ ...full, visibleTurnItems: [], turnItems: [] });
+      const runs = rollback
+        ? full.runs.map((run) => ({ ...run, status: "rolled_back" as const }))
+        : full.runs;
+      return Effect.succeed({ ...full, runs, visibleTurnItems: [], turnItems: [] });
     },
   );
   const snapshot = encodeWindow({
@@ -349,5 +355,113 @@ it("opens Runs on demand, joins a split answer to its own schedule and reuses it
   await page.getByRole("link", { name: "Last runs" }).click();
   await expect.element(result).toBeVisible();
   expect(page.getByText("Nothing new · 1 run").elements()).toHaveLength(0);
+  const cache = "tscode:automation-runs:v1";
+  expect(localStorage.getItem(cache)).toContain("Take shelter.");
+  rollback = true;
+  replaceFakeThreads([{ ...fixture, shell: { status: "rolled_back" } }]);
+  await expect
+    .element(page.getByRole("button", { name: /Forecast.*Stopped.*No answer/ }))
+    .toBeVisible();
+  await page.getByRole("link", { name: "Set up", exact: true }).click();
+  expect(localStorage.getItem(cache)).not.toContain("Take shelter.");
   expect(reads).toEqual(["window", "conversation older"]);
+});
+
+it("refreshes after a run finishes with its first projection still outstanding", async () => {
+  const base = threadWithHistory("lagoon", 1);
+  const run = {
+    ...base.runs[0]!,
+    userMessageId: MessageId.make("scheduled-task-message:forecast:42:scheduled"),
+  };
+  const running = { ...base, runs: [{ ...run, status: "running" as const, completedAt: null }] };
+  const complete = { ...base, title: "Finished forecast", runs: [run] };
+  using _env = installFakeEnvironment([running]);
+  using _tasks = answerRpc(WS_METHODS.scheduledTasksSubscribe, () =>
+    Stream.concat(Stream.succeed({ tasks: [{ ...daily, threadId: base.id }] }), Stream.never),
+  );
+  const first = Deferred.makeUnsafe<void>();
+  let calls = 0;
+  using _projection = answerRpc(
+    ORCHESTRATION_V2_WS_METHODS.getThreadProjection,
+    (input: OrchestrationV2GetThreadProjectionInput) => {
+      if (input.fields?.length !== 1 || input.fields[0] !== "runs")
+        return Effect.succeed(projectionOf(complete));
+      return ++calls === 1
+        ? Effect.as(Deferred.await(first), projectionOf(running))
+        : Effect.succeed(projectionOf(complete));
+    },
+  );
+  await using _app = await openSetup();
+  await page.getByRole("link", { name: "Runs", exact: true }).click();
+  try {
+    await vi.waitFor(() => expect(calls).toBe(1));
+    replaceFakeThreads([complete]);
+    await expect.element(page.getByText("Finished forecast", { exact: true })).toBeVisible();
+    expect(calls).toBe(1);
+  } finally {
+    Deferred.doneUnsafe(first, Effect.void);
+  }
+  await expect
+    .element(page.getByRole("button", { name: /Forecast.*Done/ }), { timeout: 1800 })
+    .toBeVisible();
+  expect(calls).toBe(2);
+});
+
+it("checks only recent unbound candidates and requires the scheduler's message ID", async () => {
+  const now = Date.parse("2026-10-10T16:00:00.000Z");
+  vi.setSystemTime(now);
+  using _clock = {
+    [Symbol.dispose]() {
+      vi.useRealTimers();
+    },
+  };
+  const candidate = (id: string, age: number, taskId: string) => {
+    const base = threadWithHistory(id, 1);
+    const at = DateTime.makeUnsafe(now - age * 86400000);
+    return {
+      ...base,
+      title: daily.title,
+      shell: { createdAt: at, latestUserMessageAt: at, latestUserAuthoredMessageAt: null },
+      runs: [
+        {
+          ...base.runs[0]!,
+          requestedAt: at,
+          startedAt: at,
+          completedAt: null,
+          status: "running" as const,
+          userMessageId: MessageId.make("scheduled-task-message:" + taskId + ":42:scheduled"),
+        },
+      ],
+    };
+  };
+  const recent = candidate("reef", 0, daily.id);
+  const other = candidate("mist", 0, "unrelated");
+  const old = candidate("quay", 10, daily.id);
+  using _env = installFakeEnvironment([recent, other, old]);
+  const task = {
+    ...daily,
+    threadId: null,
+    threadMode: "new_thread",
+    createdAt: new Date(now - 14 * 86400000).toISOString(),
+    lastRunAt: new Date(now).toISOString(),
+    createdBy: "user",
+    creationSource: "web",
+  };
+  using _tasks = answerRpc(WS_METHODS.scheduledTasksSubscribe, () =>
+    Stream.concat(Stream.succeed({ tasks: [task] }), Stream.never),
+  );
+  const checked: string[] = [];
+  using _projection = answerRpc(
+    ORCHESTRATION_V2_WS_METHODS.getThreadProjection,
+    ({ threadId }: OrchestrationV2GetThreadProjectionInput) => {
+      checked.push(threadId);
+      return Effect.succeed(projectionOf(threadId === recent.id ? recent : other));
+    },
+  );
+  await using _app = await openSetup();
+  await page.getByRole("link", { name: "Runs", exact: true }).click();
+  await expect
+    .element(page.getByRole("button", { name: /Today 1 run$/ }), { timeout: 1800 })
+    .toBeVisible();
+  expect(checked.toSorted()).toEqual([other.id, recent.id]);
 });

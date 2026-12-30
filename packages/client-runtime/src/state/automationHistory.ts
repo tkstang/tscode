@@ -11,6 +11,7 @@ import {
 export const readAutomationHistory = Effect.fn("automationHistory.read")(function* (input: {
   threadId: ThreadId;
   cursor: string | null;
+  throughEntryId?: string;
 }) {
   const params = { threadId: input.threadId };
   const query = { dedupeBodies: "1", compactIds: "1", compactItemBodies: "1" };
@@ -32,13 +33,19 @@ export const readAutomationHistory = Effect.fn("automationHistory.read")(functio
         }),
     });
     return {
+      detached: false,
       items: boundedSnapshotProjection(snapshot).visibleTurnItems,
       nextCursor: snapshot.hasMoreHistory ? snapshot.historyCursor : null,
     };
   }
   const endpoint = {
     params,
-    query: { ...query, cursor: input.cursor, view: "conversation" as const },
+    query: {
+      ...query,
+      cursor: input.cursor,
+      view: "conversation" as const,
+      ...(input.throughEntryId ? { throughEntryId: input.throughEntryId, detach: "1" } : {}),
+    },
   };
   const page = yield* executeConnectedEnvironmentHttpRequest({
     group: "orchestration",
@@ -49,6 +56,7 @@ export const readAutomationHistory = Effect.fn("automationHistory.read")(functio
       client.threadHistoryPage({ ...endpoint, headers: withOrchestrationProtocolHeader(headers) }),
   });
   return {
+    detached: page.detached === true,
     items: restoreHistoryPageBodies(page).items,
     nextCursor: page.hasMoreHistory ? page.nextCursor : null,
   };
