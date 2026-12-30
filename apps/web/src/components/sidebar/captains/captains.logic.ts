@@ -31,18 +31,61 @@ const keyOf = (thread: EnvironmentThreadShell) =>
 export function captainSection(
   teams: readonly CaptainTeam[],
   places: ReadonlyMap<string, TeamPlace>,
+  everywhere = false,
 ) {
   const known = new Set(teams.map(({ captain }) => captain));
   const first = teams.find((team) => team.rest)?.captain;
+  const includes = (thread: EnvironmentThreadShell, key: string) =>
+    known.has(key) || isCaptain(key, thread.title);
+  const compare = (left: EnvironmentThreadShell, right: EnvironmentThreadShell) =>
+    Number(keyOf(right) === first) - Number(keyOf(left) === first) ||
+    byName.compare(captainName(left.title), captainName(right.title)) ||
+    keyOf(left).localeCompare(keyOf(right));
+  const acrossSpaces = (key: string) => everywhere || key === first;
   return {
-    includes: (thread: EnvironmentThreadShell, key: string) =>
-      known.has(key) || isCaptain(key, thread.title),
+    includes,
+    globalTile: (thread: EnvironmentThreadShell | undefined, clock: number) => {
+      if (!thread || thread.settledOverride === "settled") return false;
+      const key = keyOf(thread);
+      return (
+        acrossSpaces(key) &&
+        includes(thread, key) &&
+        !effectiveSnoozed(thread, { now: new Date(clock).toISOString() })
+      );
+    },
+    grid(input: {
+      local: readonly EnvironmentThreadShell[];
+      open: readonly EnvironmentThreadShell[];
+      filteredKeys: ReadonlySet<string>;
+      waiting: ReadonlySet<string>;
+      working: ReadonlySet<string>;
+      now: string;
+    }) {
+      // Membership stays with the partition. Only the grid borrows captains from other Spaces.
+      const localKeys = new Set(input.local.map(keyOf));
+      const available = [...input.local];
+      const guests = new Set<string>();
+      const tiles = [...input.local];
+      for (const thread of input.open) {
+        const key = keyOf(thread);
+        if (localKeys.has(key) || !includes(thread, key) || effectiveSnoozed(thread, input))
+          continue;
+        const widened = input.waiting.has(key) || input.working.has(key);
+        if (!widened && input.filteredKeys.has(key)) continue;
+        available.push(thread);
+        if (widened || acrossSpaces(key)) {
+          guests.add(key);
+          tiles.push(thread);
+        }
+      }
+      return { tiles: tiles.sort(compare), guests, available };
+    },
     hiddenFirstMates: (
-      tiles: readonly EnvironmentThreadShell[],
+      available: readonly EnvironmentThreadShell[],
       threads: readonly EnvironmentThreadShell[],
       openKey: string | null,
     ) => {
-      const listed = new Set(tiles.map(keyOf));
+      const listed = new Set(available.map(keyOf));
       const firstMates = new Set(
         teams.flatMap((team) =>
           team.firstMate && listed.has(team.captain) ? [team.firstMate] : [],
@@ -53,10 +96,7 @@ export function captainSection(
         firstMates.has(place.mate),
       );
     },
-    compare: (left: EnvironmentThreadShell, right: EnvironmentThreadShell) =>
-      Number(keyOf(right) === first) - Number(keyOf(left) === first) ||
-      byName.compare(captainName(left.title), captainName(right.title)) ||
-      keyOf(left).localeCompare(keyOf(right)),
+    compare,
   };
 }
 

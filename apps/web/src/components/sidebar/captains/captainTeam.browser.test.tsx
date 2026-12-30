@@ -41,6 +41,7 @@ import { __setClientSettingsForTests, getClientSettings } from "~/hooks/useSetti
 import { writeHomeReaderSettings } from "../../home/homeReader";
 import { startCaptainTeamReads } from "~/needsYou/captainTeams";
 import { readQuestionsNow } from "~/needsYou/openQuestions";
+import { closeSpaceWindow, openSpaceWindow } from "~/spaceWindowStore";
 import { useThreadNestingStore } from "../nesting/threadNestingStore";
 import { useSidebarSpacesStore } from "../spaces/sidebarSpacesStore";
 import { returnToThreads } from "../sidebarViewStore";
@@ -129,6 +130,16 @@ function standIn(teams: readonly object[], questions: readonly object[] = []) {
 
 const rowOf = (id: string) =>
   document.querySelector<HTMLElement>(`[data-sidebar-row="${ENVIRONMENT_ID}:${id}"]`)!;
+
+function restoreSpacesAfterTest() {
+  const previous = useSidebarSpacesStore.getState();
+  return {
+    [Symbol.dispose]() {
+      useSidebarSpacesStore.setState(previous);
+    },
+  };
+}
+
 const captain = { ...threadWithHistory("capt", 1), title: "[Capt] Harbor" };
 
 it("keeps a captain and its waiting first mate out of the project folder's preview and count", async () => {
@@ -257,12 +268,7 @@ it("keeps a settled captain's open question in Needs you across Spaces", async (
     threadWithHistory("here", 1),
   ]);
   await using _server = standIn([], [question("capt")]);
-  const previous = useSidebarSpacesStore.getState();
-  using _cleanup = {
-    [Symbol.dispose]() {
-      useSidebarSpacesStore.setState(previous);
-    },
-  };
+  using _cleanup = restoreSpacesAfterTest();
   useSidebarSpacesStore.setState({
     spaces: [
       { id: "garden", name: "Garden", projectKeys: [], threadKeys: [ENVIRONMENT_ID + ":here"] },
@@ -282,7 +288,51 @@ it("keeps a settled captain's open question in Needs you across Spaces", async (
   expect(page.getByTestId("sidebar-captains-section").elements()).toHaveLength(0);
 });
 
-it("hides only the first mate and its branch while its captain has a tile here", async () => {
+it("keeps guests above an empty Space without counting them or repeating the open captain", async () => {
+  using _environment = installFakeEnvironment([captain, threadWithHistory("watch", 1)]);
+  await using _server = standIn([team("watch", [], { rest: true })], [question("capt")]);
+  using _cleanup = restoreSpacesAfterTest();
+  useSidebarSpacesStore.setState({
+    spaces: [{ id: "garden", name: "Garden", projectKeys: [] }],
+    needsInputEverySpace: false,
+  });
+  await page.viewport(1400, 900);
+  await using app = await openApp(`/${ENVIRONMENT_ID}/watch`);
+  await vi.waitFor(() =>
+    expect(rowOf("watch")?.closest("li")?.dataset.sidebarSection).toBe("captains"),
+  );
+  await page.getByRole("button", { name: "Garden", exact: true }).click();
+  await vi.waitFor(() => expect(rowOf("capt")).toBeNull());
+  expect(rowOf("watch").closest("li")?.dataset.sidebarSection).toBe("captains");
+  await app.router.navigate({ href: "/settings/captains" });
+  await expect.element(page.getByRole("radio", { name: "Only in their Space" })).toBeChecked();
+  await page.getByRole("radio", { name: "In every Space" }).click();
+  await app.router.navigate({ href: `/${ENVIRONMENT_ID}/capt` });
+  await vi.waitFor(() =>
+    expect(rowOf("capt")?.closest("li")?.dataset.sidebarSection).toBe("captains"),
+  );
+  expect(document.querySelectorAll(`[data-sidebar-row="${ENVIRONMENT_ID}:capt"]`)).toHaveLength(1);
+  const empty = page.getByText("No threads yet", { exact: true });
+  await expect.element(empty).toBeVisible();
+  expect(empty.element().getBoundingClientRect().top).toBeGreaterThan(
+    rowOf("capt").getBoundingClientRect().bottom,
+  );
+  expect(document.querySelector('[data-space-id="garden"]')?.getAttribute("aria-label")).toBe(
+    "Garden",
+  );
+  expect(document.querySelector('[data-custom="sidebar-status-strip"]')?.textContent).toContain(
+    "1 needs you",
+  );
+  useSidebarSpacesStore.setState({ needsInputEverySpace: true });
+  await app.router.navigate({ href: `/${ENVIRONMENT_ID}/watch` });
+  await vi.waitFor(() => expect(rowOf("watch")?.getAttribute("aria-current")).toBe("page"));
+  expect(document.querySelectorAll(`[data-sidebar-row="${ENVIRONMENT_ID}:capt"]`)).toHaveLength(1);
+  expect(
+    rowOf("watch").compareDocumentPosition(rowOf("capt")) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+});
+
+it("keeps a first mate and its branch with their captain even outside its Space", async () => {
   using _environment = installFakeEnvironment([
     captain,
     ...["first", "helper", "other"].map((id) => threadWithHistory(id, 1)),
@@ -291,12 +341,7 @@ it("hides only the first mate and its branch while its captain has a tile here",
     [team("capt", ["first", "other"], { firstMate: wire("first") })],
     [question("first"), question("helper")],
   );
-  const previous = useSidebarSpacesStore.getState();
-  using _cleanup = {
-    [Symbol.dispose]() {
-      useSidebarSpacesStore.setState(previous);
-    },
-  };
+  using _cleanup = restoreSpacesAfterTest();
   useSidebarSpacesStore.setState({
     spaces: [
       {
@@ -325,7 +370,36 @@ it("hides only the first mate and its branch while its captain has a tile here",
   await app.router.navigate({ href: `/${ENVIRONMENT_ID}/other` });
   await page.getByRole("button", { name: /^Garden/ }).click();
   await vi.waitFor(() => expect(rowOf("capt")).toBeNull());
-  expect(rowOf("first")).not.toBeNull();
+  expect(rowOf("first")).toBeNull();
+  expect(rowOf("helper")).toBeNull();
+  await expect.element(page.getByRole("button", { name: "Captains, 1 needs you" })).toBeVisible();
+
+  // The Space window has no hat to carry the requests when the captain is elsewhere.
+  const frame = document.createElement("iframe");
+  document.body.append(frame);
+  using _popup = vi.spyOn(window, "open").mockReturnValue(frame.contentWindow);
+  using _window = {
+    [Symbol.dispose]() {
+      closeSpaceWindow("garden");
+      frame.remove();
+    },
+  };
+  await openSpaceWindow("garden", () => import("../../threadPopoutChat"));
+  const inGarden = (id: string) =>
+    frame.contentDocument!.querySelector(`[data-sidebar-row="${ENVIRONMENT_ID}:${id}"]`);
+  await vi.waitFor(() => expect(inGarden("first")).not.toBeNull());
+  expect(inGarden("helper")).not.toBeNull();
+  expect(inGarden("capt")).toBeNull();
+  expect(rowOf("first")).toBeNull();
+  useSidebarSpacesStore.getState().toggleMember("garden", "threadKeys", ENVIRONMENT_ID + ":capt");
+  await vi.waitFor(() =>
+    expect(inGarden("capt")?.getAttribute("aria-label")).toContain("2 need you"),
+  );
+  expect(inGarden("first")).toBeNull();
+  expect(inGarden("helper")).toBeNull();
+  useSidebarSpacesStore.getState().toggleMember("garden", "threadKeys", ENVIRONMENT_ID + ":capt");
+  useSidebarSpacesStore.setState({ hiddenThreadKeys: [ENVIRONMENT_ID + ":capt"] });
+  await vi.waitFor(() => expect(rowOf("first")).not.toBeNull());
   expect(rowOf("helper")).not.toBeNull();
 });
 
@@ -726,14 +800,44 @@ it("names missing captains and allows demoting an unloaded first mate", async ()
 });
 
 it("keeps title-marked captains and icon editing in Settings without Switchboard", async () => {
-  using _environment = installFakeEnvironment([captain]);
+  using _environment = installFakeEnvironment(
+    [
+      { ...captain, group: { id: "boats", name: "Boats" } },
+      { ...threadWithHistory("fern", 1), title: "[Capt] Fern" },
+    ],
+    { settings: { threadGroupsEnabled: true } },
+  );
   localStorage.clear();
   writeHomeReaderSettings({ endpoint: "", token: "" });
+  using _cleanup = restoreSpacesAfterTest();
+  useSidebarSpacesStore.setState({
+    spaces: [
+      { id: "dock", name: "Dock", projectKeys: [], groupIds: ["boats"] },
+      { id: "bay", name: "Bay", projectKeys: [] },
+    ],
+  });
   await using _app = await openApp("/settings/captains");
   await expect.element(page.getByText(/Switchboard isn’t set up/)).toBeVisible();
   await expect.element(page.getByRole("link", { name: "Harbor" })).toBeVisible();
+  const fern = page.getByRole("listitem").filter({ hasText: "Fern" });
+  await expect.element(fern.getByText("No Space")).toBeVisible();
+  useSidebarSpacesStore.getState().addUnspaced();
+  await expect.element(fern.getByText("Unspaced")).toBeVisible();
   await page.getByRole("button", { name: "Actions for Harbor" }).click();
   await expect.element(page.getByRole("menuitem", { name: "Change icon…" })).toBeVisible();
   expect(page.getByRole("menuitemcheckbox", { name: /Look after/ }).elements()).toHaveLength(0);
   expect(page.getByRole("menuitem", { name: "Demote captain" }).elements()).toHaveLength(0);
+  await page.getByRole("menuitem", { name: "Add to Space" }).click();
+  const inherited = page.getByRole("menuitemcheckbox", { name: "Dock" });
+  await expect.element(inherited).toBeChecked();
+  await expect.element(inherited).toHaveAttribute("aria-disabled", "true");
+  expect(page.getByRole("menuitemcheckbox", { name: "Unspaced" }).elements()).toHaveLength(0);
+  const bay = page.getByRole("menuitemcheckbox", { name: "Bay" });
+  await bay.click();
+  await expect.element(page.getByText("Dock, Bay")).toBeVisible();
+  await bay.click();
+  await expect.element(bay).not.toBeChecked();
+  expect(
+    useSidebarSpacesStore.getState().spaces.find((space) => space.id === "dock")?.groupIds,
+  ).toEqual(["boats"]);
 });

@@ -22,6 +22,10 @@ export function useCaptainNames() {
   return useLocalStorage("tkstang:captains:names", true, Schema.Boolean);
 }
 
+export function useCaptainsEverywhere() {
+  return useLocalStorage("tkstang:captains:everywhere", false, Schema.Boolean);
+}
+
 /** Also in the Filters menus and in Settings. Null without teams, when nothing shows it. */
 export function useHideMates() {
   const available = useCaptainTeams((state) => state.available);

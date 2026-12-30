@@ -15,7 +15,7 @@ one place for them. The old list had none: a captain was a row among the others 
 first asked to explore a dedicated Space for captains (2026-12-22), then preferred a sidebar view
 opened from the footer like Home (dec_uiz2cztxn3hv). After trying both in the mockup, they found the
 hat sufficient and dropped the Space (2026-12-23, dec_j6h7p3nvhi7g, which replaced
-dec_fxlgnlow7v3j). A strip of captains in every Space was not taken either.
+dec_fxlgnlow7v3j). Thomas revisited the decision about a strip of captains in every Space on December 30, 2026. The ordinary list now has the choice below.
 
 > **Before changing anything here:** if a change would reverse or weaken a decision below, stop
 > and ask Thomas. When they agree, record the new decision with `replaces` and update this page in
@@ -30,8 +30,9 @@ Switchboard lists captains even with no mates (dec_qzamhjxvpxaq). A title starti
 The web list starts with **Captains, Superpinned, Needs you, Pinned**. This replaces the part of dec_j6h7p3nvhi7g that left captains in their usual places. Tiles show pictures with optional names.
 
 - A captain has one tile, even while pinned, grouped, working or waiting. A superpin keeps its extra row in [Superpinned](superpin.md). Snooze and settle use the usual shelves. Threads nested under a captain follow their own status and group, with the first mate exception below.
-- **Agent call.** The first mate and its branch leave the ordinary list while the captain has a tile here. Otherwise each former folded nest would add a separate “First mate” row. Use the crew’s nearest mate and the tiles left after Space and filter rules, including widened shelves. The open thread still lists. The branch's questions and approvals and the first mate's own unseen failure count on the tile and the hat. Its unread replies don't: it answers after each check-in, and the green dot means the captain's own reply. A helper's failure is the first mate's to handle. Search and Captains still find the first mate. The explicit **Hide captains’ mates** switch retains its wider scope.
-- The grid follows the Space and Filters, also in a Space window. Search and the other views keep their lists. The captain for threads without a captain comes first, then the others by name. A held drop adds to the crew. Tiles have no reorder slots.
+- In the main window, the first mate and its branch leave the ordinary list in every Space while the captain can show in any Space (Thomas, December 30, 2026). Use the crew’s nearest mate. Ignore Space and project scope when checking the captain, but respect Filters, machine selection, snooze and settlement. The open thread still lists. The branch's questions and approvals and the first mate's own unseen failure count on the tile and the hat. Its unread replies don't: it answers after each check-in, and the green dot means the captain's own reply. A helper's failure is the first mate's to handle. Search and Captains still find the first mate. The explicit **Hide captains’ mates** switch retains its wider scope.
+- **Show captains** defaults to **Only in their Space**. The captain with `rest` always shows first. **In every Space** brings all the others too, in name order. This applies to narrowed lists, temporary Spaces, Unspaced, Automations and fixed Space windows. Filters and machine selection still apply. Search and the other views keep their lists.
+- A guest tile replaces the same thread in a widened shelf or visitor slot. Keep it out of membership, folder counts, Space dots and totals. Leave the empty state below guest tiles. A held drop adds to the crew without changing Spaces. Tiles have no reorder slots.
 - With project folders on (Thomas, dec_rxdilvjsrmhj in `captains`), **Captains, Superpinned, Pinned** come before the folders so folding a project never hides its captain or the crew’s requests.
 - **Names under captains** starts on in Settings → TS Code → Captains. A tile keeps the name in its hover card and accessible label either way. A number counts the captain and its waiting crew once each. Both the tile and the footer hat use the original requests for color, amber for approvals alone and indigo otherwise. The hat counts waiting captains, even when a captain speaks for hidden mates. It takes precedence over the green unread dot. A blue ring tracks the captain’s own work.
 - Arrow keys follow reading order. Selection, jump keys and reveal follow the same thread order. The grid itself is one measured item to the drag system, regardless of its width.
@@ -40,7 +41,9 @@ The web list starts with **Captains, Superpinned, Needs you, Pinned**. This repl
 
 Thomas asked for one place to manage captains (dec_iwg6xcjh2agr in `captains`). Settings uses tile order across every Space and machine, before sidebar filters. Include snoozed captains. Keep Switchboard’s entries even without an open thread, but leave those rows dimmed and read-only. After a machine’s shell goes live, look up missing captains and first mates in their thread families before checking the unfiltered archive. A departed copy counts only when Switchboard still names it. Its crew stays with the old key. A title alone counts only on an open thread.
 
-Keep the old `sidebar-captains` search anchor and the Sidebar redirect. Use the existing crew reader, menu actions and [icon dialog](thread-icons.md) so Settings shares optimistic changes, failures and Undo with the tiles. Only the switches are device preferences. The source line links to Home and never prints reader credentials.
+Keep the old `sidebar-captains` search anchor and the Sidebar redirect. Use the existing crew reader, menu actions and [icon dialog](thread-icons.md) so Settings shares optimistic changes, failures and Undo with the tiles. The choices under **How they show** are per device. The source line links to Home and never prints reader credentials.
+
+Show the Spaces that list each captain, including Unspaced, temporary Spaces and membership through a project or group. Unspaced is computed and stays out of the menu. Use the sidebar’s membership rules. **Add to Space** edits only individual thread membership through the row menu’s actions, with the same read-only restrictions. Show **No Space** when none list it. For `rest`, explain that it shows everywhere and omit the Space menu.
 
 ### Captains view
 
@@ -102,8 +105,8 @@ Macs and the phone read one copy. A crew gives no permission to act.
   crews once, none of this shows and everything works as without crews.
 
 Agent calls, not decided by Thomas: hiding ignores Spaces and the project filter, so a mate also leaves a Space that its captain isn't in, whose
-dot and the hat then show the need; pinned mates and superpins leave too; a Space's own window hides none, since it has no hat; the
-Automations Space lists them; Home and voice ignore the switch; settled and unloaded mates otherwise count as Quiet; a crew's questions
+dot and the hat then show the need. Pinned mates and superpins leave too. A Space’s own window has no hat, so it ignores this switch and hides only the first mate and its branch when the captain has a tile in that window.
+The Automations Space lists mates. Home and voice ignore the switch. Settled and unloaded mates otherwise count as Quiet. A crew's questions
 follow the listed ones, the quickest first.
 
 ## How it works

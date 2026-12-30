@@ -422,6 +422,7 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/captains",
     searchTerms: [
       msg("names under captains tiles sidebar crew first mate icon picture Switchboard"),
+      "Show captains Only in their Space In every Space Add to Space",
       "Hide captains’ mates",
       "Hide captains' mates",
       TS_CODE_LABEL,

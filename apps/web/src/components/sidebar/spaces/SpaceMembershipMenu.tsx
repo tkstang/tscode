@@ -129,8 +129,12 @@ type ThreadSpaceMenuId = "spaces" | "new-thread-space" | `thread-space:${string}
  * that lists the thread directly, then New Space…. Unspaced is computed, never listed.
  * `open: false` is for a Space window, as in `createSpace`.
  */
-export function threadSpaceActions(threadKey: string, open = true) {
-  const spaces = useSidebarSpacesStore.getState().spaces.filter((s) => !s.rest);
+export function threadSpaceActions(
+  threadKey: string,
+  open = true,
+  allSpaces = useSidebarSpacesStore.getState().spaces,
+) {
+  const spaces = allSpaces.filter((s) => !s.rest);
   const item: ContextMenuItem<ThreadSpaceMenuId> = {
     id: "spaces",
     label: "Add to Space",

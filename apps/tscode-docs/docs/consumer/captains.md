@@ -19,11 +19,17 @@ A title starting with `[Capt]` or `[Captain]` also makes a captain, even without
 
 Open **Settings → TS Code → Captains** to see captains across all Spaces and machines, including snoozed ones. Click a picture to change it or a name to open the thread. The **⋯** menu lets you demote a captain, choose who looks after threads without a captain, or open or demote a first mate.
 
+Each row names the Spaces that list that captain, or says **No Space**. **Unspaced** appears automatically when it lists the captain. Choose **⋯ → Add to Space** to tick or untick a Space, or choose **New Space…**. A Space that includes the captain through a project or group stays checked until you change that project or group’s membership. The captain who looks after threads without a captain shows in every Space and has no Space menu here.
+
 Dimmed rows show captains Switchboard lists that you can’t open here. The bottom of the page links to Switchboard settings in **Home**. If Switchboard stops answering, it shows when it last answered.
 
 ## Open a captain from the thread list
 
-Your [Space](spaces.md) shows its captains above **Superpinned**, **Needs you** and **Pinned**. The one looking after threads without a captain comes first, then the others by name. They stay there while they work or wait. Snooze or settle one and it moves to that shelf. A superpinned captain also keeps a row in **Superpinned**.
+Your [Space](spaces.md) shows its captain tiles above **Superpinned**, **Needs you** and **Pinned**. The captain looking after threads without a captain always appears first in every Space. The others follow by name. They stay there while they work or wait. Snooze or settle one and it moves to that shelf. A superpinned captain also keeps a row in **Superpinned**.
+
+In **Settings → TS Code → Captains → How they show**, set **Show captains** to **Only in their Space** (the default) or **In every Space**. This choice stays on this device. It also applies when you narrow the list or open a Space in its own window. Filters and machine choices still apply.
+
+Showing a tile in another Space leaves membership and counts alone. Dragging a thread onto the tile adds it to the crew and leaves both threads in their Spaces.
 
 - A number counts the threads that need you, including the captain and its crew. Amber means only approvals are waiting. Indigo means someone needs another kind of answer.
 - A green dot means an unread reply from the captain itself. The number takes its place when someone needs you.
@@ -69,7 +75,9 @@ A captain's crew is the threads it looks after, its **mates**. A mate stays wher
 - **Take one off:** choose **Organize → Leave …’s crew**.
 - **Choose a first mate:** right-click a mate and choose **Organize → Promote to first mate**. **Demote first mate** undoes it.
 
-While the captain has a tile in your list, the first mate and the threads nested under it stay out of the way. Their questions and approvals count on the tile, and so does a run of the first mate that failed. Find the first mate in search or in **Captains**. Its row appears while you have it open. When the captain has no tile in this Space, the first mate follows the usual list rules.
+When a captain has a tile anywhere in the main window, its first mate and the threads nested under it stay out of the ordinary list in every Space, including Unspaced. In a Space’s own window, they stay visible unless the captain has a tile there.
+
+Their questions and approvals count on the tile, and so does a run of the first mate that failed. Find the first mate in search or in **Captains**. Its row appears while you have it open. If the captain is settled, snoozed, filtered out or unavailable, the first mate follows the usual list rules.
 
 A thread is in one crew at a time, so adding it to another captain moves it. A captain can't join a crew.
 

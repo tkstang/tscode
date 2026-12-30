@@ -3,6 +3,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
 import { presentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import { quietThreadShellList } from "@t3tools/client-runtime/state/threads";
@@ -11,6 +12,7 @@ import { isClosedThread, type CaptainTeam } from "@tscode/shared/mobile-spaces/c
 import { EllipsisIcon } from "lucide-react";
 import { useId } from "react";
 
+import { useSidebarProjectGroups } from "~/hooks/useSidebarProjectGroups";
 import { cn } from "~/lib/utils";
 import { useCaptainTeams } from "~/needsYou/captainTeams";
 import { useEnvironmentConnected, useEnvironmentLabel } from "~/state/environments";
@@ -24,7 +26,14 @@ import { useSnoozeWakeClock } from "../Sidebar.logic";
 import { CaptainPicture } from "../sidebar/captains/CaptainsSection";
 import { captainName, captainSection, captainTiles } from "../sidebar/captains/captains.logic";
 import { teamActions } from "../sidebar/captains/teamActions";
-import { useCaptainNames, useHideMates } from "../sidebar/captains/useSidebarTeams";
+import {
+  useCaptainNames,
+  useCaptainsEverywhere,
+  useHideMates,
+} from "../sidebar/captains/useSidebarTeams";
+import { threadSpaceActions } from "../sidebar/spaces/SpaceMembershipMenu";
+import { resolveSpaceRowMembership, spaceListsThread } from "../sidebar/spaces/sidebarSpaces.logic";
+import { useSidebarSpacesStore } from "../sidebar/spaces/sidebarSpacesStore";
 import { keyOf } from "../sidebar/viewThreads";
 import { openThreadIcon } from "../threadIcons/dialog";
 import { useThreadIcons } from "../threadIcons/store";
@@ -35,8 +44,12 @@ import {
   MenuItem,
   MenuPopup,
   MenuSeparator,
+  MenuSub,
+  MenuSubPopup,
+  MenuSubTrigger,
   MenuTrigger,
 } from "../ui/menu";
+import { Radio, RadioGroup } from "../ui/radio-group";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Switch } from "../ui/switch";
 import { SettingsPageContainer, SettingsSection } from "./settingsLayout";
@@ -44,7 +57,29 @@ import { SettingsPageContainer, SettingsSection } from "./settingsLayout";
 // The sidebar's quiet list omits threads hidden by tag.
 const allThreads = quietThreadShellList(environmentThreadShells.threadShellsAtom);
 
+function useCaptainSpaces() {
+  const spaces = useSidebarSpacesStore((state) => state.spaces);
+  const groups = pickableProjectGroups(useSidebarProjectGroups());
+  const projects = new Map(
+    groups.map((group) => [
+      group.projectKey,
+      group.memberProjectRefs.map((ref) => ref.environmentId + ":" + ref.projectId),
+    ]),
+  );
+  const pickableKeys = [...projects.keys()];
+  return spaces.map((space) => ({
+    space,
+    includes: resolveSpaceRowMembership({
+      space,
+      spaces,
+      pickableKeys,
+      memberProjectKeys: (key) => projects.get(key) ?? [],
+    }),
+  }));
+}
+
 export function CaptainsSettingsPanel() {
+  const spaces = useCaptainSpaces();
   const threads = useAtomValue(allThreads);
   const teams = useCaptainTeams((state) => state.teams);
   const byKey = new Map(threads.map((thread) => [keyOf(thread), thread]));
@@ -82,6 +117,7 @@ export function CaptainsSettingsPanel() {
               return (
                 <CaptainRow
                   key={key}
+                  spaces={spaces}
                   threadKey={key}
                   thread={thread}
                   team={team}
@@ -129,6 +165,7 @@ function useCrewThread(key: string | null, loaded: Thread | undefined) {
 }
 
 function CaptainRow({
+  spaces,
   threadKey,
   thread: loaded,
   team,
@@ -136,6 +173,7 @@ function CaptainRow({
   color,
   snoozed,
 }: {
+  spaces: ReturnType<typeof useCaptainSpaces>;
   threadKey: string;
   thread: Thread | undefined;
   team: CaptainTeam | undefined;
@@ -164,6 +202,9 @@ function CaptainRow({
   const name = thread ? captainName(thread.title) : "Unknown captain";
   const count = team?.mates.length ?? 0;
   const picture = <CaptainPicture captain={thread} color={color} threadKey={threadKey} />;
+  const members = spaces.filter(({ space, includes }) =>
+    thread ? includes(thread) : spaceListsThread(space, threadKey),
+  );
   const active = unavailable ? undefined : thread;
   const changeIcon = () => openThreadIcon(threadKey, thread?.title ?? name);
   return (
@@ -218,12 +259,23 @@ function CaptainRow({
             </span>
           )}
         </div>
-        {team?.rest && (
-          <p className="text-xs text-info-foreground">Looks after threads without a captain</p>
+        {team?.rest ? (
+          <p className="text-xs text-info-foreground">
+            In every Space · Looks after threads without a captain
+          </p>
+        ) : (
+          <p className="text-xs leading-5 wrap-anywhere text-muted-foreground" dir="auto">
+            {members.map(({ space }) => space.name).join(", ") || "No Space"}
+          </p>
         )}
       </div>
       {active && (
         <CaptainMenu
+          spaceMenu={
+            team?.rest ? null : (
+              <CaptainSpaceMenu threadKey={threadKey} spaces={spaces} members={members} />
+            )
+          }
           machineId={machineId}
           thread={active}
           firstMate={firstMate}
@@ -234,12 +286,57 @@ function CaptainRow({
   );
 }
 
+function CaptainSpaceMenu({
+  threadKey,
+  spaces,
+  members,
+}: {
+  threadKey: string;
+  spaces: ReturnType<typeof useCaptainSpaces>;
+  members: ReturnType<typeof useCaptainSpaces>;
+}) {
+  const actions = threadSpaceActions(
+    threadKey,
+    true,
+    spaces.map(({ space }) => space),
+  );
+  return (
+    <MenuSub>
+      <MenuSubTrigger>{actions.item.label}</MenuSubTrigger>
+      <MenuSubPopup>
+        {actions.item.children?.map((item) => {
+          if (item.id === "new-thread-space")
+            return (
+              <MenuItem key={item.id} onClick={() => actions.handle(item.id)}>
+                {item.label}
+              </MenuItem>
+            );
+          const inherited =
+            !item.checked && members.some(({ space }) => item.id === `thread-space:${space.id}`);
+          return (
+            <MenuCheckboxItem
+              key={item.id}
+              checked={item.checked || inherited}
+              disabled={inherited}
+              onCheckedChange={() => actions.handle(item.id)}
+            >
+              {item.label}
+            </MenuCheckboxItem>
+          );
+        })}
+      </MenuSubPopup>
+    </MenuSub>
+  );
+}
+
 function CaptainMenu({
+  spaceMenu,
   machineId,
   thread,
   firstMate,
   changeIcon,
 }: {
+  spaceMenu: React.ReactNode;
   machineId: string;
   thread: Thread;
   firstMate: Thread | undefined;
@@ -268,6 +365,7 @@ function CaptainMenu({
       </MenuTrigger>
       <MenuPopup align="end">
         <MenuItem onClick={changeIcon}>Change icon…</MenuItem>
+        {spaceMenu}
         {rest && (
           <MenuCheckboxItem
             checked={rest.checked}
@@ -337,12 +435,33 @@ function CaptainsSection() {
   const hideMates = useHideMates();
   // custom: title-marked captains also have tiles without Switchboard (tkstang/captains-section)
   const iconsLocal = useThreadIcons((state) => state.localOnly);
+  const [everywhere, setEverywhere] = useCaptainsEverywhere();
   const [names, setNames] = useCaptainNames();
   return (
     <SettingsSection
       title="How they show"
       description="A captain’s tile shows how many threads in the crew need you. Hover over it to see the name and details."
     >
+      <div className="grid gap-2 p-3 text-sm sm:px-4">
+        <span>Show captains</span>
+        <RadioGroup
+          aria-label="Show captains"
+          value={everywhere ? "every" : "own"}
+          onValueChange={(choice) => setEverywhere(choice === "every")}
+        >
+          <label className="flex items-center gap-2">
+            <Radio value="own" />
+            Only in their Space
+          </label>
+          <label className="flex items-center gap-2">
+            <Radio value="every" />
+            In every Space
+          </label>
+        </RadioGroup>
+        <p className="text-xs text-muted-foreground">
+          The captain who looks after threads without a captain always shows in every Space.
+        </p>
+      </div>
       <label className="flex items-center justify-between gap-3 p-3 text-sm sm:px-4">
         Names under captains
         <Switch checked={names} onCheckedChange={setNames} />
