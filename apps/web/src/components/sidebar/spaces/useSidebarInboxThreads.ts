@@ -196,21 +196,20 @@ export function useHomeThreadFilter(): {
   return { threads, filteredKeys: resolveSpacelessFilteredKeys(rows, toggles) };
 }
 
-/** Custom (tkstang/captain-team): the same automation rules in Captains and above the message box. */
-export function useRestCandidates(enabled: boolean) {
+/** Custom (tkstang/captain-team): which listed threads `rest` takes, by the sidebar's automation rules. */
+export function useRestCandidates(enabled: boolean): ReadonlyMap<string, boolean> {
   const shells = useQuietThreadShells();
   const threads = enabled ? filterVisibleThreadListThreads(shells) : [];
   const now = new Date(useSnoozeWakeClock(threads)).toISOString();
   const projectNamesOf = useSidebarProjectNamesOf();
   const { rows } = useSidebarFilterRows({ threads, projectNamesOf });
-  return new Set(
-    rows.flatMap(({ key, automation }, index) => {
+  return new Map(
+    rows.map(({ key, automation }, index) => {
       const thread = threads[index]!;
-      return !automation &&
-        thread.settledOverride !== "settled" &&
-        !effectiveSnoozed(thread, { now })
-        ? [key]
-        : [];
+      return [
+        key,
+        !automation && thread.settledOverride !== "settled" && !effectiveSnoozed(thread, { now }),
+      ];
     }),
   );
 }

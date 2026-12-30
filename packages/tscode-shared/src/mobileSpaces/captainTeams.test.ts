@@ -44,7 +44,7 @@ it("reads teams field by field, with encoded keys, and drops only what it can't 
       captain: "env:capt",
       firstMate: "env:first",
       mates: ["env:first", "env:job:one"],
-      report: { at: AT, items: [], unreachable: [] },
+      report: { at: AT, items: [] },
     },
     { captain: "env:two", firstMate: null, mates: ["env:b"] },
   ]);
@@ -140,26 +140,49 @@ it("counts threads with the nearest mate above them, never past a captain or rou
   expect(places.get("env:theirs")!.captain).toBe("env:other");
 });
 
-it("only top-level threads without a crew join the rest, carrying their nests but keeping their own needs", () => {
+it("threads without a crew join the rest under the highest open one, also when a settled one started them", () => {
   const main = { ...teams[0]!, rest: true };
   const all = [main, teams[1]!];
-  const keys = [...shells.map(key), "env:below", "env:marked", "env:unknown", "env:excluded"];
+  const keys = [
+    ...shells.map(key),
+    "env:below",
+    "env:marked",
+    "env:unknown",
+    "env:settled",
+    "env:orphan",
+    "env:robot",
+    "env:helper",
+  ];
   const { places: assigned, unknown } = teamPlaces(
     all,
     keys,
     (key) =>
-      key === "env:below"
+      ["env:below", "env:robot", "env:helper"].includes(key)
         ? "env:stranger"
-        : key === "env:unknown"
-          ? undefined
-          : (parents[key] ?? null),
+        : key === "env:orphan"
+          ? "env:settled"
+          : key === "env:unknown"
+            ? undefined
+            : (parents[key] ?? null),
     (key) => (key === "env:marked" ? "[Capt] Title" : undefined),
-    new Set(keys.filter((key) => key !== "env:excluded")),
+    new Map(
+      keys
+        .filter((key) => key !== "env:helper")
+        .map((key) => [key, key !== "env:settled" && key !== "env:robot"]),
+    ),
   );
-  expect([...assigned].filter(([, place]) => place.rest).map(([key]) => key)).toEqual([
-    "env:stranger",
-    "env:below",
-  ]);
+  const rest = [...assigned].filter(([, place]) => place.rest);
+  expect(Object.fromEntries(rest.map(([key, place]) => [key, place.mate]))).toEqual({
+    "env:stranger": "env:stranger",
+    "env:below": "env:stranger",
+    "env:round": "env:round",
+    "env:about": "env:about",
+    // Its starter isn't known yet. Leaving it out could hide what it needs for good.
+    "env:unknown": "env:unknown",
+    "env:orphan": "env:orphan",
+    // A helper comes along with the thread it helps, an automation doesn't.
+    "env:helper": "env:stranger",
+  });
   expect(unknown.has("env:unknown")).toBe(true);
   expect(assigned.get("env:theirs")?.captain).toBe("env:other");
   const sections = teamSections({
@@ -169,7 +192,8 @@ it("only top-level threads without a crew join the rest, carrying their nests bu
     waiting: [shell("below")],
     working: [],
   });
-  expect(sections.others).toBe(1);
+  // Only those the view has loaded: "unknown" and "orphan" are on a machine it leaves out.
+  expect(sections.others).toBe(3);
   expect(sections.needs.map((row) => row.key)).toEqual(["env:stranger"]);
 });
 
@@ -303,7 +327,6 @@ it("keeps valid findings beside live needs, dropping broken items and excluding 
     mates: [mate("a"), mate("b"), mate("quiet"), mate("closed"), mate("archived")],
     report: {
       at: NOW,
-      unreachable: ["bad", mate("busy").key],
       items: [
         item("quiet", "same"),
         { ...item("a"), evidence: "" },
@@ -328,7 +351,6 @@ it("keeps valid findings beside live needs, dropping broken items and excluding 
     "closed",
     "archived",
   ]);
-  expect(team.report?.unreachable).toEqual(["env:busy"]);
   const threads = [
     ...shells,
     shell("closed", { settledOverride: "settled" }),

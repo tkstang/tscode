@@ -110,7 +110,7 @@ export function leadQuestions(
   parentOf: (key: string) => string | null | undefined,
   /** Custom (tkstang/captain-team): a captain shows its whole team's, after those it lists. */
   teams: readonly CaptainTeam[] = [],
-  restCandidates?: ReadonlySet<string>,
+  restCandidates?: ReadonlyMap<string, boolean>,
 ) {
   const listed = report?.openThreads((key) => byThread.has(key));
   const unlisted = [...byThread.keys()].filter((key) => key !== leadKey && !listed?.has(key));

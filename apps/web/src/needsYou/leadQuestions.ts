@@ -15,7 +15,6 @@ import {
   requestLaunchLinks,
   useLaunchLinksStore,
 } from "../components/sidebar/nesting/launchLinks";
-import { useRestCandidates } from "../components/sidebar/spaces/useSidebarInboxThreads";
 import { useThreadNestingStore } from "../components/sidebar/nesting/threadNestingStore";
 import { useQuietThreadShells } from "../state/entities";
 import { liveShellEnvironmentIdsAtom } from "../state/shell";
@@ -26,7 +25,11 @@ import { useOpenQuestions } from "./openQuestions";
  * Listed threads come first, even when detached, then a captain's team. Other threads under the lead
  * keep their fold.
  */
-export function useLeadQuestions(leadKey: string | null) {
+export function useLeadQuestions(
+  leadKey: string | null,
+  /** Custom (tkstang/captain-team): for the captain that looks after the others. */
+  rest?: ReadonlyMap<string, boolean>,
+) {
   const byThread = useOpenQuestions((state) => state.byThread);
   const report = useListedNeeds(leadKey)?.listed ?? null;
   const links = useLaunchLinksStore((state) => state.links);
@@ -66,9 +69,6 @@ export function useLeadQuestions(leadKey: string | null) {
   };
   // custom: a captain also shows what its team asks (tkstang/captain-team)
   const teams = useCaptainTeams((state) => state.teams);
-  const rest = useRestCandidates(
-    hasOthers && teams.some((team) => team.captain === leadKey && team.rest),
-  );
   const groups = leadQuestions(leadKey, byThread, report, shellByKey, parentOf, teams, rest);
   // Text, so the effect runs when the threads change and not on each list. The retry count asks again
   // once a failed machine's wait ends.

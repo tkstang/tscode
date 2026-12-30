@@ -27,7 +27,6 @@ export interface ReportItem {
 export interface CaptainReport {
   readonly at: string;
   readonly items: readonly ReportItem[];
-  readonly unreachable: readonly string[];
 }
 
 /** Threads go by their scoped key everywhere here, as in the lists. */
@@ -122,16 +121,10 @@ export function parseCaptainTeams(body: unknown): readonly CaptainTeam[] | null 
     const firstMate = readKey(team.firstMate);
     const report = fields(team.report);
     const at = time(report?.at);
-    const unreachable = list(report?.unreachable).flatMap((value) => {
-      const key = readKey(value);
-      return key ? [key] : [];
-    });
     return [
       {
         captain,
-        ...(at
-          ? { report: { at, unreachable, items: list(report?.items).flatMap(readItem) } }
-          : {}),
+        ...(at ? { report: { at, items: list(report?.items).flatMap(readItem) } } : {}),
         ...(team.rest === true ? { rest: true } : {}),
         firstMate: firstMate !== null && mates.includes(firstMate) ? firstMate : null,
         mates,
@@ -151,7 +144,6 @@ export function teamSnapshot(teams: readonly CaptainTeam[]) {
       rest,
       report: report && {
         at: report.at,
-        unreachable: report.unreachable.map(switchboardKey),
         items: report.items.map((item) => ({ ...item, thread: switchboardKey(item.thread) })),
       },
     })),
@@ -237,7 +229,8 @@ export function teamPlaces(
   keys: Iterable<string>,
   parentOf: (key: string) => string | null | undefined,
   titleOf: (key: string) => string | undefined,
-  restCandidates?: ReadonlySet<string>,
+  /** Of the threads a list shows by themselves, which ones `rest` takes. Helpers aren't among them. */
+  restCandidates?: ReadonlyMap<string, boolean>,
 ) {
   const captainOf = new Map(
     teams.flatMap(({ captain, mates }) => mates.map((mate) => [mate, captain] as const)),
@@ -248,19 +241,30 @@ export function teamPlaces(
   const places = new Map<string, TeamPlace>();
   const main = teams.find((team) => team.rest);
   if (!main && captainOf.size === 0) return { places, unknown: new Set<string>() };
+  const all = [...keys];
   const { roots, unknown } = threadRoots(
-    keys,
-    (key) => {
-      if (captainOf.has(key) || isCaptain(key, titleOf(key), teams)) return key;
-      return main && restCandidates?.has(key) && parentOf(key) === null ? key : undefined;
-    },
+    all,
+    (key) => (captainOf.has(key) || isCaptain(key, titleOf(key), teams) ? key : undefined),
     parentOf,
   );
   for (const [key, mate] of roots) {
     const captain = captainOf.get(mate);
     if (captain !== undefined) places.set(key, { captain, mate });
-    else if (main && !isCaptain(mate, titleOf(mate), teams))
-      places.set(key, { captain: main.captain, mate, rest: true });
+  }
+  if (!main || !restCandidates) return { places, unknown };
+  for (const key of all) {
+    if (roots.has(key) || restCandidates.get(key) === false) continue;
+    // The highest open thread above it. One that is settled or gone holds nobody back.
+    let mate = restCandidates.get(key) ? key : undefined;
+    const seen = new Set([key]);
+    let above = parentOf(key);
+    while (above && !seen.has(above)) {
+      seen.add(above);
+      if (restCandidates.get(above)) mate = above;
+      above = parentOf(above);
+    }
+    if (above && restCandidates.get(key)) mate = key;
+    if (mate) places.set(key, { captain: main.captain, mate, rest: true });
   }
   return { places, unknown };
 }
@@ -336,15 +340,15 @@ export function teamSections(input: {
   for (const item of items) entry(item.thread).items.push(item);
   const row = (key: string): TeamRow => ({
     key,
+    // Its own first: they stand under its title, and those of a nested thread under their name.
     entries: [...(rows.get(key)?.values() ?? [])].sort(
-      (a, b) =>
-        Number(b.key === key && b.waiting !== null) - Number(a.key === key && a.waiting !== null),
+      (a, b) => Number(b.key === key) - Number(a.key === key),
     ),
   });
   const working = new Set(input.working.map((thread) => rowOf(keyOf(thread))));
   const others = team.rest
     ? [...places].flatMap(([key, place]) =>
-        place.rest && place.captain === team.captain && place.mate === key ? [key] : [],
+        place.rest && place.mate === key && input.threadByKey.has(key) ? [key] : [],
       )
     : [];
   const rest = [...team.mates, ...others]

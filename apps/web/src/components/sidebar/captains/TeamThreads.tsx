@@ -125,7 +125,10 @@ function MateRow({ row, threadByKey, context }: RowsProps & { readonly row: Team
             ) : null}
             {waiting && <NeedLine thread={waiting} onOpen={open} />}
             {items.map((item) => (
-              <Finding key={`${item.at}:${item.kind}:${item.headline}`} item={item} />
+              <Finding
+                key={`${item.at}:${item.kind}:${item.headline}:${item.evidence}`}
+                item={item}
+              />
             ))}
           </div>
         );

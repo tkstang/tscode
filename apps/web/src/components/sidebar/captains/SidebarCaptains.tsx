@@ -78,11 +78,14 @@ export function SidebarCaptains({
   const ownSpaces = spaces.filter((space) => !space.temporary);
   const memberships = resolveSpaceMemberships(spaces, scopeGroups);
   const staleSince = useCaptainTeams((state) => state.staleSince);
+  const available = useCaptainTeams((state) => state.available);
 
   if (captains.length === 0) {
     return (
       <p role="status" className="px-2 py-6 text-center text-xs text-sidebar-muted-foreground">
-        No captains. Start a title with [Capt] or [Captain] to list it here.
+        {available
+          ? "No captains. Right-click a thread and choose Organize, Promote to captain."
+          : "No captains. Start a title with [Capt] or [Captain] to list it here."}
       </p>
     );
   }
@@ -105,7 +108,7 @@ export function SidebarCaptains({
           expanded,
           onToggle: () => setToggled((current) => new Map(current).set(key, !expanded)),
         };
-        return team && (team.mates.length || team.rest || team.report) ? (
+        return team && (team.mates.length || team.rest) ? (
           <TeamCaptain key={key} {...props} team={team} threadByKey={threadByKey} />
         ) : (
           <ReportingCaptain key={key} {...props} />

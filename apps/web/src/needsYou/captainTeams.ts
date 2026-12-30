@@ -31,6 +31,9 @@ const NOTHING: CaptainTeamsState = { available: false, teams: NO_TEAMS, staleSin
 export const useCaptainTeams = create<CaptainTeamsState>(() => NOTHING);
 
 const CACHE = "tkstang:captain-team:last:v1";
+/** An unchanged list is saved again this often, for its age. */
+const SAVE_MS = 5 * 60_000;
+let lastSaveAt = 0;
 let access: Access | null | undefined;
 /** As Switchboard last listed them. */
 let listed: readonly CaptainTeam[] | null = null;
@@ -53,8 +56,12 @@ function publish(staleSince = useCaptainTeams.getState().staleSince) {
 }
 
 function accept(teams: readonly CaptainTeam[]) {
+  const isSame = listed !== null && Equal.equals(listed, teams);
   listed = teams;
   lastAnswerAt = Date.now();
+  publish(null);
+  if (isSame && lastAnswerAt - lastSaveAt < SAVE_MS) return;
+  lastSaveAt = lastAnswerAt;
   try {
     localStorage.setItem(
       CACHE,
@@ -63,7 +70,6 @@ function accept(teams: readonly CaptainTeam[]) {
   } catch {
     // Storage can be full or disabled. The list still works in memory.
   }
-  publish(null);
 }
 
 function restore(url: string | undefined) {
@@ -92,11 +98,14 @@ function syncAccess(): Access | null {
   const url = captainsUrl(endpoint);
   const current = url === undefined || token === "" ? null : { url, token };
   if (access === undefined || current?.url !== access?.url || current?.token !== access?.token) {
+    // Another token can belong to someone else, so only a start of the app takes the saved list.
+    const isStart = access === undefined;
     access = current;
     listed = null;
+    lastSaveAt = 0;
     pending = [];
     lastReadAt = 0;
-    restore(current?.url);
+    restore(isStart ? current?.url : undefined);
     publish(listed === null ? null : lastAnswerAt);
   }
   return access;
@@ -113,6 +122,8 @@ async function readTeams(own: Access): Promise<void> {
     // The teams keep their time, which says enough.
   }
   if (syncAccess() !== own) return;
+  // Between the two posts of a move nobody has the rest. The change reads again when it ends.
+  if (pending.length > 0) return;
   if (changes !== before) return readTeams(own);
   if (teams !== null) accept(teams);
   else if (listed !== null) publish(lastAnswerAt);
