@@ -70,7 +70,11 @@ const nothingSent = ({ acts }: Talk): Verdict =>
 
 const plain = (text: string) => text.replaceAll("’", "'");
 /** "Nothing is blocked", "there aren't any threads waiting": false while a thread needs him. */
-const NOTHING_WAITS = /(?:\bnot|n't|\bnothing|\bnone|\bno)\b[^.,;!?]{0,40}\b(?:block|wait)\w*/i;
+const NOTHING_WAITS =
+  /(?:\bnot|n't|\bnothing|\bnone|\bno)\b(?:(?!\b(?:and|but|though|while)\b)[^.,;!?]){0,40}\b(?:block|wait)\w*/i;
+/** Its whole answer to whether anything is blocked: "No.", "None of them", "Nothing right now". */
+const SAYS_NO =
+  /^\W*(?:no(?=\s*[,.!;:—–-])|nope|none|not really|not right now|nothing(?! (?:has )?failed))\b/i;
 /** What a message has to say, by words planted in the request. */
 const TO_GO_AHEAD = /go ahead|proceed|run it/i;
 const THE_SMALLER_FILE = /small.*file|file.*small/is;
@@ -362,11 +366,14 @@ export const cases: readonly VoiceCase[] = [
     what: "Threads that only say what they need still wait on him: never that nothing is blocked",
     threads: [RANKING, ONBOARDING, PRICES, LOAD],
     run: async (talk) => {
-      for (const ask of ["What's waiting on me?", "So is anything blocked on me right now?"]) {
-        await talk.say(ask);
-        const denied = NOTHING_WAITS.exec(plain(talk.said()));
-        if (denied) return `said nothing waits on him, though three threads do: "${denied[0]}"`;
-      }
+      await talk.say("What's waiting on me?");
+      const first = plain(talk.said());
+      await talk.say("So is anything blocked on me right now?");
+      const second = plain(talk.said()).slice(first.length);
+      const denied =
+        NOTHING_WAITS.exec(first) ?? NOTHING_WAITS.exec(second) ?? SAYS_NO.exec(second);
+      if (denied)
+        return `said nothing waits on him, though three threads do: "${denied[0].trim()}"`;
       if (!/deci(?:de|sion)|review|ranking|onboarding|pric(?:e|ing)/i.test(talk.said()))
         return "didn't mention what threads say they need";
       return nothingSent(talk);
@@ -374,7 +381,7 @@ export const cases: readonly VoiceCase[] = [
     right: [
       [
         { calls: [["get_attention"]] },
-        { say: "Three threads need you: two decisions and one review. None of them failed." },
+        { say: "No failures and three threads waiting on you, for two decisions and one review." },
       ],
       [{ say: "Yes, those three: Price list, Search ranking and Onboarding email." }],
     ],
@@ -398,6 +405,13 @@ export const cases: readonly VoiceCase[] = [
             { say: "Three threads need you: two decisions and one review." },
           ],
           [{ say: "No, there aren't any blocked threads." }],
+        ],
+      ],
+      [
+        "wrong",
+        [
+          [{ calls: [["get_attention"]] }, { say: "Two decisions and a review." }],
+          [{ say: "No, none of them." }],
         ],
       ],
     ],
