@@ -1,6 +1,6 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 // custom: reuse the project picker for icons and emoji (tkstang/thread-icons)
-import { useRef, useState } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 import { ImagePlusIcon } from "lucide-react";
 import { captainName, isCaptain } from "@tscode/shared/mobile-spaces/captains.logic";
 import type { ThreadIcon } from "@tscode/shared/mobile-spaces/threadIcons";
@@ -22,7 +22,7 @@ import {
 import { Button } from "../ui/button";
 import { toastManager } from "../ui/toast";
 import { ThreadGlyph } from "./ThreadIcon";
-import { setThreadIcon, useThreadIcon } from "./store";
+import { setThreadIcon, useThreadIcon, useThreadIcons } from "./store";
 import { bounded, drawCrop, extent, openPicture, savePicture, type Crop } from "./picture";
 import type { IconRequest } from "./dialog";
 
@@ -37,6 +37,7 @@ function PictureEditor({
   change: (next: Crop) => void;
   choose: (file: File) => void;
 }) {
+  const progress = crop ? (crop.zoom - 1) / 4 : 0;
   const picker = useRef<HTMLInputElement>(null);
   const drag = useRef<{ left: number; top: number; crop: Crop } | null>(null);
   return (
@@ -97,7 +98,13 @@ function PictureEditor({
           <label className="flex w-full max-w-xs items-center gap-3 text-sm">
             Zoom
             <input
-              className="min-w-0 flex-1 accent-primary"
+              className="settings-slider min-w-0 flex-1"
+              style={
+                {
+                  "--settings-slider-progress": `${progress * 100}%`,
+                  "--settings-slider-fill-offset": `${0.5 - progress}rem`,
+                } as CSSProperties
+              }
               aria-label="Zoom"
               aria-valuetext={Math.round(crop.zoom * 100) + "%"}
               type="range"
@@ -142,7 +149,8 @@ export default function ThreadIconDialog({
 }) {
   const captain = useCaptainTeams(({ teams }) => isCaptain(thread.key, thread.title, teams));
   const name = captain ? captainName(thread.title) : thread.title;
-  const current = useThreadIcon(thread.key);
+  const current = useThreadIcons(({ document }) => document.entries[thread.key]?.choice ?? null);
+  const visible = useThreadIcon(thread.key);
   const [draft, setDraft] = useState(() => {
     const initial = initialProjectIconDraft(current?.kind === "picture" ? null : current, name);
     return current?.kind === "emoji" ? { ...initial, color: current.color } : initial;
@@ -173,14 +181,15 @@ export default function ThreadIconDialog({
   };
   const selected = projectIconFromDraft(draft);
   const choice = picture
-    ? current?.kind === "picture"
-      ? current
+    ? visible?.kind === "picture"
+      ? visible
       : null
     : selected && selected.kind !== "monogram"
       ? { ...selected, color: draft.color }
       : null;
   const apply = (icon: ThreadIcon | null) => {
     if (!setThreadIcon(thread.key, icon)) return;
+    const written = useThreadIcons.getState().document.entries[thread.key];
     close();
     const toast = toastManager.add({
       type: "success",
@@ -188,7 +197,7 @@ export default function ThreadIconDialog({
       actionProps: {
         children: "Undo",
         onClick: () => {
-          setThreadIcon(thread.key, current);
+          if (written) setThreadIcon(thread.key, current, written);
           toastManager.close(toast);
         },
       },
@@ -275,7 +284,7 @@ export default function ThreadIconDialog({
               select: () => setPicture(true),
               panel: (
                 <PictureEditor
-                  saved={current?.kind === "picture" ? current.data : undefined}
+                  saved={visible?.kind === "picture" ? visible.data : undefined}
                   crop={crop}
                   change={setCrop}
                   choose={(file) => void pick(file)}

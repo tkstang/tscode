@@ -99,7 +99,7 @@ If a change to your Spaces, hidden items, groups or superpins couldn't be saved 
 the window then: that brings back the last saved copy. Change the same thing once more instead. A project grouping that
 couldn't be saved isn't reported. After a restart you see the older one again.
 
-**Off**, **Follow** and **Forget token** wait until everything you edited is sent and settled, and say what is left.
+**Off**, **Follow** and **Forget token** wait for changes to Spaces, groups and superpins to go out. Thread nests and icons sync separately. If you switch right after an edit, that change may stay on this Mac until you choose **Edit** again.
 
 If you published your Spaces from this Mac before, it starts as **Off** with its token saved. Choose **Edit** to share them again.
 

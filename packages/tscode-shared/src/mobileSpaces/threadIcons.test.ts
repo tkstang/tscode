@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import {
+  fitThreadIcons,
   mergeThreadIcons,
   parseThreadIcons,
   MAX_PICTURES,
@@ -26,6 +27,18 @@ it("merges changes per thread, keeps a reset, and resolves simultaneous writes i
     "e:new": { ...leaf, at: 2 },
   });
   expect(mergeThreadIcons(merged, a)).toEqual(merged);
+});
+
+it("refuses a full document before losing a recent reset", () => {
+  const full = withEntries({
+    ...Object.fromEntries(Array.from({ length: MAX_ICON_ENTRIES }, (_, i) => ["e:" + i, leaf])),
+    "e:reset": cleared,
+  });
+  const month = 30 * 24 * 60 * 60 * 1000;
+  expect(parseThreadIcons(fitThreadIcons(full, cleared.at + month))).toBeNull();
+  const trimmed = fitThreadIcons(full, cleared.at + month + 1);
+  expect(trimmed.entries["e:reset"]).toBeUndefined();
+  expect(parseThreadIcons(trimmed)).not.toBeNull();
 });
 
 it("rejects the entire copy for foreign images, mismatched bytes, excessive dimensions, unknown references or excessive counts", () => {

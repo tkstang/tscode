@@ -219,11 +219,12 @@ export function mergeThreadIcons(local: ThreadIcons, shared: ThreadIcons): Threa
   return { version: 1, entries };
 }
 
-export function fitThreadIcons(document: ThreadIcons) {
+export function fitThreadIcons(document: ThreadIcons, now: number) {
   const all = Object.entries(document.entries);
   if (all.length <= MAX_ICON_ENTRIES) return document;
+  const cutoff = now - 30 * 24 * 60 * 60 * 1000;
   const cleared = all
-    .filter(([, entry]) => entry.choice === null)
+    .filter(([, entry]) => entry.choice === null && entry.at < cutoff)
     .sort(([a, x], [b, y]) => x.at - y.at || compare(a, b));
   const entries = { ...document.entries };
   for (const [key] of cleared.slice(0, all.length - MAX_ICON_ENTRIES)) delete entries[key];

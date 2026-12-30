@@ -1331,3 +1331,21 @@ it("keeps icons through an older service, then merges automatically and overlays
   await one.use().stopFollowing();
   expect(one.use().useThreadIcons.getState().document.entries["e:pot"]?.choice).toBeNull();
 });
+
+it("sets damaged icon data aside and resumes editing with the shared choices", async () => {
+  const [one, two] = await pair();
+  const leaf = { kind: "emoji", emoji: "🍃", color: "green" } as const;
+  one.use().setThreadIcon("e:herbs", leaf);
+  await one.sync();
+  two.use();
+  const key = "t3code:custom:thread-icons:v1";
+  window.localStorage.setItem(key, "{");
+  using writes = vi.spyOn(window.localStorage, "setItem");
+  await two.open();
+  await two.start();
+  expect(writes).toHaveBeenCalledWith(expect.stringContaining(key + ":damaged:"), "{");
+  expect(two.use().useThreadIcons.getState().document.entries["e:herbs"]?.choice).toEqual(leaf);
+  expect(two.use().setThreadIcon("e:salad", leaf)).toBe(true);
+  await two.sync();
+  expect((await served("thread-icons")).content.entries["e:salad"].choice).toEqual(leaf);
+});

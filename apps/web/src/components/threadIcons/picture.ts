@@ -1,5 +1,9 @@
 // custom: keep only a square of decoded pixels, never the original file (tkstang/thread-icons)
 import { pictureBytes, type ThreadPicture } from "@tscode/shared/mobile-spaces/threadIcons";
+import {
+  IMAGE_DIMENSIONS_HEADER_BYTES,
+  readImageDimensions,
+} from "@t3tools/shared/imageDimensions";
 import { randomUUID } from "~/lib/utils";
 
 export interface Crop {
@@ -16,24 +20,50 @@ function canvas(width: number, height: number) {
   return result;
 }
 
+// HEIC has no fixed dimensions header. Ask the browser for its displayed size.
+async function heicSize(file: File) {
+  const image = new Image();
+  const url = URL.createObjectURL(file);
+  try {
+    await new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve();
+      image.onerror = () => reject(new Error("This browser couldn’t read HEIC. Try PNG or JPEG."));
+      image.src = url;
+    });
+    return { width: image.naturalWidth, height: image.naturalHeight };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 export async function openPicture(file: File): Promise<Crop> {
   if (file.size > 32 * 1024 * 1024) throw new Error("Choose a picture smaller than 32 MB.");
-  const header = String.fromCharCode(...new Uint8Array(await file.slice(0, 32).arrayBuffer()));
+  const bytes = new Uint8Array(await file.slice(0, IMAGE_DIMENSIONS_HEADER_BYTES).arrayBuffer());
+  const header = String.fromCharCode(...bytes.subarray(0, 32));
+  const heic =
+    /^.{4}ftyp/s.test(header) &&
+    /^(?:heic|heix|hevc|hevx|mif1.{4}(?:.{4})*hei[cx])/s.test(header.slice(8));
   const supported =
     header.startsWith("\x89PNG\r\n\x1a\n") ||
     header.startsWith("\xff\xd8\xff") ||
     /^GIF8[79]a/.test(header) ||
     /^RIFF.{4}WEBP/s.test(header) ||
-    (/^.{4}ftyp/s.test(header) &&
-      /^(?:heic|heix|hevc|hevx|mif1.{4}(?:.{4})*hei[cx])/s.test(header.slice(8)));
+    heic;
   if (!supported) throw new Error("Choose a PNG, JPEG, WebP, GIF or HEIC picture.");
-  const bitmap = await createImageBitmap(file);
+  const dimensions = heic ? await heicSize(file) : readImageDimensions(bytes);
+  if (!dimensions) throw new Error("Couldn’t read the picture’s size. Try a different picture.");
+  const { width, height } = dimensions;
+  if (width * height > 100_000_000) throw new Error("Choose a picture of 100 megapixels or less.");
+  const scale = Math.min(1, 2048 / Math.max(width, height));
+  const resizeWidth = Math.max(1, Math.round(width * scale));
+  const resizeHeight = Math.max(1, Math.round(height * scale));
+  const bitmap = await createImageBitmap(file, {
+    resizeWidth,
+    resizeHeight,
+    resizeQuality: "high",
+  });
   try {
-    const scale = Math.min(1, 2048 / Math.max(bitmap.width, bitmap.height));
-    const source = canvas(
-      Math.max(1, Math.round(bitmap.width * scale)),
-      Math.max(1, Math.round(bitmap.height * scale)),
-    );
+    const source = canvas(resizeWidth, resizeHeight);
     source.getContext("2d")!.drawImage(bitmap, 0, 0, source.width, source.height);
     return { source, x: source.width / 2, y: source.height / 2, zoom: 1 };
   } finally {

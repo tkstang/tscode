@@ -4,7 +4,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { cn } from "~/lib/utils";
 import { PROJECT_ICON_COLORS } from "~/projectIconColors";
 import { ProjectFavicon, ProjectIconGlyph } from "../ProjectFavicon";
-import { useThreadIcon } from "./store";
+import { hideBrokenPicture, useThreadIcon } from "./store";
 
 export function ThreadGlyph({
   icon,
@@ -19,6 +19,7 @@ export function ThreadGlyph({
     return (
       <img
         src={icon.data}
+        onError={() => hideBrokenPicture(icon.id)}
         alt=""
         draggable={false}
         className={cn(

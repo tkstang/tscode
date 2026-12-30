@@ -21,6 +21,8 @@ import { create } from "zustand";
 
 import { randomUUID } from "~/lib/utils";
 import { toastManager } from "../../ui/toast";
+// custom: shared recovery for nests and icons (tkstang/thread-icons)
+import { readSaved } from "../spaces/readSaved";
 import { MAX_DOCUMENT_BYTES } from "../spaces/spacePublisher.logic";
 import { refuseFollowedEdit, useSpaceFollow } from "../spaces/spaceFollow";
 import { decodeNestingSettings, type NestingSettings } from "./threadNesting.logic";
@@ -29,29 +31,6 @@ const settingsKey = "t3code:custom:thread-nesting:v1";
 const entriesKey = "t3code:custom:thread-nests:v1";
 let followed: ThreadNests | undefined;
 let unsupported = false;
-
-function readSaved<T>(
-  key: string,
-  parse: (value: Record<string, unknown>) => T | null,
-  raw = window.localStorage.getItem(key),
-) {
-  if (raw === null) return null;
-  let value;
-  try {
-    value = JSON.parse(raw);
-  } catch {
-    value = null;
-  }
-  const parsed = value && typeof value === "object" && !Array.isArray(value) ? parse(value) : null;
-  if (parsed !== null) return parsed;
-  // Preserve the original before making room for a clean copy. A late storage event may
-  // refer to a value that another window has already replaced.
-  if (window.localStorage.getItem(key) === raw) {
-    window.localStorage.setItem(key + ":damaged:" + randomUUID(), raw);
-    if (window.localStorage.getItem(key) === raw) window.localStorage.removeItem(key);
-  }
-  return null;
-}
 
 function readSettings() {
   return readSaved(settingsKey, (value) => value) ?? {};

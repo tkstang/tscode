@@ -527,3 +527,24 @@ it("applies a cropped captain picture, resets to the hat and undoes the reset", 
   await page.getByRole("button", { name: "Undo" }).first().click();
   await vi.waitFor(() => expect(image()?.src).toBe(src));
 });
+
+it("keeps another device’s later icon when the earlier change is undone", async () => {
+  using _environment = installFakeEnvironment([threadWithHistory("bay", 1)]);
+  await using _server = standIn([team("bay", [])]);
+  await page.viewport(1400, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/bay`);
+  const { openThreadIcon } = await import("../../threadIcons/dialog");
+  const { mergeStoredIcons, useThreadIcons } = await import("../../threadIcons/store");
+  const key = `${ENVIRONMENT_ID}:bay`;
+  openThreadIcon(key, "Bay");
+  await page.getByRole("button", { name: "Save icon" }).click();
+  const written = useThreadIcons.getState().document.entries[key]!;
+  const later = {
+    ...written,
+    by: "other-device",
+    at: written.at + 1,
+  };
+  mergeStoredIcons({ version: 1, entries: { [key]: later } });
+  await page.getByRole("button", { name: "Undo" }).first().click();
+  expect(useThreadIcons.getState().document.entries[key]).toEqual(later);
+});
