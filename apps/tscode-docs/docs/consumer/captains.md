@@ -57,7 +57,7 @@ Click the number of mates under a captain's name to see its crew. Each mate appe
 - **Needs you**, with what each thread needs and how long it takes
 - **From the first mate**, with new and changed findings first
 - **Working**
-- **[Automations](#manage-a-captains-automations)**, when the captain or first mate has set any up
+- **[Automations](#manage-a-captains-automations)**, for scheduled threads that don’t already appear above
 - **Quiet**, folded with a count
 
 A nested thread that needs you appears under its mate. Click its name to open it.
@@ -68,9 +68,11 @@ In the captain's own thread, the questions of the whole crew show [above the mes
 
 Unfold a captain to see the scheduled tasks it or its first mate created on any connected machine. A captain without a crew shows them below its latest reply. Other mates’ own reminders stay out, even for the captain looking after all other threads.
 
-Each row shows the schedule, the next run when there is one, and how the last run went. Failed tasks come first, followed by the next tasks due. Paused tasks come last. A failed task says why. Point at it for the full text, or at a blocked one for the reason. If a machine doesn’t send its tasks, a line at the top names it.
+Five schedules that run in the first mate’s thread share one line there, such as “5 automations · next in 7h”. Click the thread to open it. Click the line to [edit, pause or resume schedules](automations.md) with that captain selected.
 
-Click the title to open the task in [Automations](automations.md). From there, **Open thread** takes you to its thread when it has one. Use the switch to pause or resume it. If you can’t change tasks on that machine, the switch is disabled.
+**Automations** groups the remaining schedules by thread. One line counts those that start a new thread each time or have no available thread. If a machine goes offline, the list can count only the schedules it has already seen.
+
+Fold **Automations** or **Quiet** to save room. This device remembers both choices for each captain. A folded Automations heading still shows a failure or a block.
 
 Older tasks may have no record of who set them up. They won’t appear here. To replace one, pause the old task in **Settings → Scheduled tasks** and have the captain or its first mate create it again.
 
@@ -104,7 +106,7 @@ The list comes back where you had scrolled to. You can also click a Space's dot 
 
 ## Good to know
 
-- For a captain without a crew, only links in the latest finished reply count toward the report’s thread list. A thread the captain started but didn't link won't be listed under it.
+- For a captain without a crew, only links in the latest finished reply count toward the report’s thread list. A scheduled thread can still appear under **Automations**.
 - Settled and archived captains, and those your **Filters** hide, are left out. Snoozed ones are listed, but their questions don't count on the hat.
 - When Switchboard can't be reached, the last crews and first mate reports stay on this device across reloads and Captains says when they are from. Changing the Switchboard address clears them.
 - The line with totals for every Space is hidden while Captains is open.

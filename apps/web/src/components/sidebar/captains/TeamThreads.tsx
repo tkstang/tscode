@@ -11,13 +11,19 @@ import type {
 } from "@tscode/shared/mobile-spaces/captainTeams.logic";
 import { useGT } from "gt-react";
 import { ChevronDownIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 
 import { RelativeTime } from "../../RelativeTime";
 import { NEEDS_INPUT_INDIGO } from "../../Sidebar.logic";
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { type CompactRowContext, CompactThreadRow } from "../CompactThreadRow";
+import {
+  automationLine,
+  CaptainAutomations,
+  FoldSection,
+  type Schedules,
+} from "./CaptainAutomations";
 import { resolveSidebarThreadStatus } from "../SidebarThreadRow";
 
 const KINDS: Readonly<Record<ReportKind, { readonly name: string; readonly className: string }>> = {
@@ -31,51 +37,32 @@ const LINK_CLASS_NAME =
 const NOT_LOADED = "A thread that isn’t loaded";
 
 interface RowsProps {
+  readonly schedules: Schedules;
   readonly threadByKey: ReadonlyMap<string, EnvironmentThreadShell>;
   readonly context: CompactRowContext;
 }
 
-export function TeamThreads(props: {
-  readonly sections: TeamSections;
-  readonly automations: ReactNode;
-  readonly threadByKey: ReadonlyMap<string, EnvironmentThreadShell>;
-  readonly context: CompactRowContext;
-}) {
-  const { firstMate, needs, working, quiet } = props.sections;
-  const [showsQuiet, setShowsQuiet] = useState(false);
-  const rows = {
-    context: props.context,
-    threadByKey: props.threadByKey,
-  };
+export function TeamThreads({
+  sections,
+  ...rows
+}: RowsProps & { readonly sections: TeamSections }) {
+  const { firstMate, needs, reported, working } = sections;
+  const first = firstMate === null ? [] : [firstMate];
+  const listed = new Set(
+    [...first, ...needs, ...reported, ...working].flatMap((row) => [
+      row.key,
+      ...row.entries.map((entry) => entry.key),
+    ]),
+  );
+  const quiet = sections.quiet.filter((row) => !rows.schedules.byThread.has(row.key));
   return (
     <div className="ms-4 mt-1 flex flex-col border-s border-sidebar-border ps-1">
-      <Section {...rows} title="First mate" list={firstMate === null ? [] : [firstMate]} />
+      <Section {...rows} title="First mate" list={first} />
       <Section {...rows} title="Needs you" list={needs} />
-      <Section {...rows} title="From the first mate" list={props.sections.reported} />
+      <Section {...rows} title="From the first mate" list={reported} />
       <Section {...rows} title="Working" list={working} />
-      {props.automations}
-      {quiet.length === 0 ? null : (
-        <Section
-          {...rows}
-          title={
-            <button
-              type="button"
-              aria-expanded={showsQuiet}
-              onClick={() => setShowsQuiet(!showsQuiet)}
-              className="flex w-full cursor-pointer items-center gap-1 rounded-sm text-start outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-            >
-              <ChevronDownIcon
-                aria-hidden
-                className={cn("size-3 shrink-0", !showsQuiet && "-rotate-90")}
-              />
-              <span className="flex-1">Quiet</span>
-              <span className="tabular-nums">{quiet.length}</span>
-            </button>
-          }
-          list={showsQuiet ? quiet : []}
-          keepsTitle
-        />
-      )}
+      <CaptainAutomations {...rows} listed={listed} />
+      <Section {...rows} title="Quiet" list={quiet} />
     </div>
   );
 }
@@ -83,33 +70,46 @@ export function TeamThreads(props: {
 function Section({
   title,
   list,
-  keepsTitle,
   ...rows
 }: RowsProps & {
-  readonly title: ReactNode;
+  readonly title: string;
   readonly list: readonly TeamRow[];
-  readonly keepsTitle?: boolean;
 }) {
-  if (list.length === 0 && !keepsTitle) return null;
+  if (!list.length) return null;
+  const content = (
+    <ul className="flex flex-col gap-px">
+      {list.map((row) => (
+        <MateRow key={row.key} {...rows} row={row} />
+      ))}
+    </ul>
+  );
+  if (title === "Quiet")
+    return (
+      <FoldSection title={title} captain={rows.schedules.captain} count={list.length}>
+        {content}
+      </FoldSection>
+    );
   return (
     <section>
       <h4 className="px-2 pt-2.5 pb-0.5 text-xs text-sidebar-muted-foreground">{title}</h4>
-      {list.length === 0 ? null : (
-        <ul className="flex flex-col gap-px">
-          {list.map((row) => (
-            <MateRow key={row.key} {...rows} row={row} />
-          ))}
-        </ul>
-      )}
+      {content}
     </section>
   );
 }
 
-function MateRow({ row, threadByKey, context }: RowsProps & { readonly row: TeamRow }) {
+function MateRow({ row, threadByKey, context, schedules }: RowsProps & { readonly row: TeamRow }) {
   const thread = threadByKey.get(row.key);
-  const notes = row.entries.length ? (
-    <div className="-mt-1 mb-1 flex flex-col gap-1.5 ps-8 pe-2 text-xs text-sidebar-muted-foreground @max-[14rem]:ps-3">
-      {row.entries.map(({ key, waiting, items }) => {
+  const own =
+    thread?.archivedAt === null
+      ? row.entries.find((entry) => entry.key === row.key)?.waiting
+      : null;
+  const line = automationLine(schedules, row.key);
+  const entries = row.entries.filter(
+    (entry) => entry.key !== row.key || !own || entry.items.length,
+  );
+  const notes = entries.length ? (
+    <div className="mb-1 flex flex-col gap-1.5 ps-8 pe-2 text-xs text-sidebar-muted-foreground @max-[14rem]:ps-3">
+      {entries.map(({ key, waiting, items }) => {
         const ref = parseScopedThreadKey(key);
         const title = threadByKey.get(key)?.title || NOT_LOADED;
         const open = () => ref && context.actions.onThreadActivate(ref);
@@ -125,7 +125,8 @@ function MateRow({ row, threadByKey, context }: RowsProps & { readonly row: Team
                 {title}
               </button>
             ) : null}
-            {waiting && <NeedLine thread={waiting} onOpen={open} />}
+            {waiting && waiting !== own && <NeedLine thread={waiting} onOpen={open} />}
+            {key !== row.key && automationLine(schedules, key)}
             {items.map((item) => (
               <Finding
                 key={`${item.at}:${item.kind}:${item.headline}:${item.evidence}`}
@@ -138,7 +139,23 @@ function MateRow({ row, threadByKey, context }: RowsProps & { readonly row: Team
     </div>
   ) : undefined;
   if (thread && thread.archivedAt === null)
-    return <CompactThreadRow thread={thread} context={context} nestedRows={notes} />;
+    return (
+      <CompactThreadRow
+        thread={thread}
+        context={context}
+        nestedRows={notes}
+        threadLine={
+          own ? (
+            <>
+              <NeedLine thread={own} />
+              {line}
+            </>
+          ) : (
+            line
+          )
+        }
+      />
+    );
   const ref = parseScopedThreadKey(row.key);
   return (
     <li className="list-none">
@@ -155,7 +172,10 @@ function MateRow({ row, threadByKey, context }: RowsProps & { readonly row: Team
   );
 }
 
-function NeedLine(props: { readonly thread: EnvironmentThreadShell; readonly onOpen: () => void }) {
+function NeedLine(props: {
+  readonly thread: EnvironmentThreadShell;
+  readonly onOpen?: () => void;
+}) {
   const gt = useGT();
   const { status, topStatus } = resolveSidebarThreadStatus(props.thread, undefined, null, gt);
   const need = status === "action" ? props.thread.replyNeeds?.[0] : undefined;
@@ -163,6 +183,7 @@ function NeedLine(props: { readonly thread: EnvironmentThreadShell; readonly onO
     .filter(Boolean)
     .join(" · ");
   if (label === "") return null;
+  if (!props.onOpen) return <div className={topStatus?.className}>{label}</div>;
   return (
     <button
       type="button"

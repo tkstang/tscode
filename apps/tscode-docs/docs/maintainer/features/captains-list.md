@@ -72,10 +72,10 @@ Macs and the phone read one copy. A crew gives no permission to act.
 - **Holding a drag over a captain's row adds to its crew** and no longer nests, also for a selection and for pinned threads, with
   Undo. Nests made earlier under a captain stay. **Nest under…** can still make one.
 - **A change shows at once.** If Switchboard doesn't take it, the old crew comes back and a toast says so.
-- **In the Captains view** the mate count unfolds to First mate, Needs you, From the first mate, Working, Automations and Quiet. Quiet starts folded with a count.
+- **In the Captains view** the mate count unfolds to First mate, Needs you, From the first mate, Working, Automations and Quiet. Automations starts open and Quiet folded. Each choice is local to the device and scoped to the captain.
   A mate has one row, in the first section that fits. A nested thread that waits on the user shows by name under its mate.
 - **From the first mate** lists new and changed findings before unchanged ones, using the first mate’s judgement. A thread in Needs you keeps its findings there instead. A click unfolds evidence, what was done, the next step and the finding’s own age. The report line gives the age of the last report and counts visible new findings only. Without a report both disappear.
-- **Automations** shows only tasks the captain or its current first mate created (Thomas, dec_4dyen3zaavew). Other mates' own loops stay out, even for the captain with `rest`. Without a crew, the same section follows the latest reply. It disappears when empty.
+- **Automations** shows only tasks the captain or its current first mate created (Thomas, dec_4dyen3zaavew). Other mates' own loops stay out, even for the captain with `rest`. Group by destination after assigning the creator. Attach the line to an existing crew or report row first. Only remaining destinations go under Automations, ahead of Quiet. The count includes every schedule in that section, even those without a thread.
 - **The captain's own thread asks the whole crew's questions** in the [panel](needs-you-panel.md), open.
 - **Hide captains' mates**, off by default and per device, is in the Filters menu, the Inbox's filters and Settings › TS Code ›
   Sidebar. Mates and what is under them leave the lists and counts, even when they wait on the user. Their captain then lists in
@@ -87,7 +87,7 @@ Macs and the phone read one copy. A crew gives no permission to act.
 
 Agent calls, not decided by Thomas: hiding ignores Spaces and the project filter, so a mate also leaves a Space that its captain isn't in, whose
 dot and the hat then show the need; pinned mates and superpins leave too; a Space's own window hides none, since it has no hat; the
-Automations Space lists them; Home and voice ignore the switch; settled and unloaded mates count as Quiet; a crew's questions
+Automations Space lists them; Home and voice ignore the switch; settled and unloaded mates otherwise count as Quiet; a crew's questions
 follow the listed ones, the quickest first.
 
 ## How it works
@@ -97,7 +97,9 @@ follow the listed ones, the quickest first.
 - A report can update just some threads. Read each item’s own time and change. Reject a broken item on its own. Match by scoped thread key and show findings only for loaded threads still on the crew that are neither settled nor archived. A nested thread keeps its findings with its live needs under its mate.
 - Only `rest` goes to Switchboard. Moving it posts off then on in one turn of the queue, and restores the old captain on failure. Both the panel and the list use the sidebar's automation rules and wake clock. Only that captain's own chat sorts every thread for it.
 - For `rest`, an absent key lets a helper follow its parent, including a delegated task the sidebar shows there. An explicit `false` keeps a thread and its helpers out, even under an open grandparent. Record it for archived threads and moved copies too. An independently listed open thread can still join on its own.
-- Captains shares the connected machines’ live task lists and permissions with [Automations](automations-page.md). Match `createdFrom` by scoped key, defaulting its machine to the task host. The host owns the schedule, switch and destination thread. Older tasks missing `createdFrom` stay out. Pause the old task and have the captain or first mate make it again. A captain moved to another machine loses its tasks here, as it loses its crew: both know it by its old key.
+- Captains shares the live feeds with [Automations](automations-page.md). Match `createdFrom` by scoped key, defaulting its machine to the task host. Older tasks without it stay out. A captain moved to another machine loses its tasks here because they know its old key. Set up can also find a captain by destination, so its filter can include more tasks.
+- A new-thread task can still carry the last run’s thread ID. Count it with unavailable destinations. While an enabled host is offline, only Captains counts the last answer in memory. Never offer edits against that snapshot.
+- The row’s own need and schedule belong inside its clickable surface and describe its accessible label. Keep nested threads and expandable findings outside so their clicks don’t open the parent.
 - `teamPlaces` decides whose crew a thread counts with, for the lists and the panel alike. `hiddenMates` and `countOnCaptains` must see the same
   threads: whatever the first leaves out, the second has to put on a captain, or a request goes missing.
 - The sidebar marks the captain's shell with `mateNeeds`. Its row reads its own live shell, so `SidebarThreadRow.tsx` puts them on again.

@@ -68,6 +68,7 @@ import {
 import {
   memo,
   Fragment,
+  useId,
   useRef,
   useState,
   useSyncExternalStore,
@@ -1030,6 +1031,8 @@ type SidebarThreadRowProps = {
   /** Custom (tkstang/metas-view): in place of the arrow, and after the title. */
   leading?: ReactNode;
   titleNote?: string | undefined;
+  /** custom: the thread’s own note stays inside its interactive surface (tkstang/automations-page) */
+  threadLine?: ReactNode;
   /** Their rows, drawn inside this one's item so a drag moves them along. */
   nestedRows?: ReactNode;
   /** A sample row in the layout editor: no live git, pull request or issue lookups, no hover card. */
@@ -2096,6 +2099,21 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   })}rem`;
   const shows = (id: SidebarRowItemId) => !props.layout.hidden.some((token) => token.id === id);
 
+  // custom: aria-label replaces the row contents, so describe the line separately (tkstang/automations-page)
+  const lineId = useId();
+  const threadLine = props.threadLine ? (
+    <div
+      id={lineId}
+      className={cn(
+        "min-w-0 text-xs text-sidebar-muted-foreground",
+        props.project &&
+          (variant === "card" ? titleLine === "top" && leadingTopTokens : shows("projectIcon")) &&
+          "ps-5.5",
+      )}
+    >
+      {props.threadLine}
+    </div>
+  ) : null;
   if (variant !== "card") {
     const outline = variant === "outline";
     const multiline = variant === "folder-multiline" || outline;
@@ -2178,6 +2196,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               data-superpin={props.superpin ? threadKey : undefined}
               data-sidebar-parent={props.navigationParent}
               aria-label={accessibility.label}
+              aria-describedby={threadLine ? lineId : undefined}
               aria-current={accessibility.current}
               data-testid={
                 outline
@@ -2190,9 +2209,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               className={cn(
                 rowSurfaceClassName,
                 outline && skipOffscreenClassName,
-                multiline
-                  ? "flex flex-col justify-center px-2.5 py-1.5"
-                  : "flex h-9 items-center gap-2.5 px-2.5",
+                threadLine
+                  ? "flex flex-col justify-center px-2.5 py-2"
+                  : multiline
+                    ? "flex flex-col justify-center px-2.5 py-1.5"
+                    : "flex h-9 items-center gap-2.5 px-2.5",
                 // Lines titles up with the folder name, past its chevron and icon.
                 outline ? "ps-3" : inFolder && "ps-9",
               )}
@@ -2207,7 +2228,15 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           }
         >
           {/* `contents` keeps one-line rows a single flex row. */}
-          <div className={multiline ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
+          <div
+            className={
+              threadLine
+                ? "flex h-5 min-w-0 items-center gap-1.5"
+                : multiline
+                  ? "flex h-6 min-w-0 items-center gap-2.5"
+                  : "contents"
+            }
+          >
             {nestArrow}
             {inFolder || !shows("projectIcon") ? null : (
               <span
@@ -2399,6 +2428,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             {props.sweepAction !== null ? dragDestination : null}
           </div>
           {multiline ? metaLine : null}
+          {threadLine}
         </ThreadHoverCardTrigger>
         {props.nestedRows}
       </li>
@@ -2453,6 +2483,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             data-superpin={props.superpin ? threadKey : undefined}
             data-sidebar-parent={props.navigationParent}
             aria-label={accessibility.label}
+            aria-describedby={threadLine ? lineId : undefined}
             aria-current={accessibility.current}
             data-testid="sidebar-row-card"
             aria-busy={isRegeneratingTitle || undefined}
@@ -2472,7 +2503,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         <div
           className={cn(
             "relative z-10 px-(--sidebar-row-content-inset) py-(--sidebar-content-inset)",
-            titleGrows ? "min-h-(--sidebar-card-height)" : "h-(--sidebar-card-height)",
+            titleGrows || threadLine
+              ? "min-h-(--sidebar-card-height)"
+              : "h-(--sidebar-card-height)",
           )}
           style={{ "--sidebar-card-height": cardHeight } as CSSProperties}
         >
@@ -2593,6 +2626,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             {rowMark}
             {props.sweepAction !== null ? dragDestination : null}
           </div>
+          {titleLine === "top" && threadLine}
           {middleFolds ? null : (
             <div
               className={cn(
@@ -2608,7 +2642,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               {titleLineItems}
             </div>
           )}
+          {titleLine === "middle" && threadLine}
           {metaLine}
+          {titleLine === "bottom" && threadLine}
         </div>
       </ThreadHoverCardTrigger>
       {props.nestedRows}

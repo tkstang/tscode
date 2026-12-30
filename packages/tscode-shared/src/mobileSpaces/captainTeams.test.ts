@@ -7,6 +7,7 @@ import { expect, it } from "vite-plus/test";
 import {
   captainAutomations,
   countOnCaptains,
+  groupCaptainAutomations,
   hiddenMates,
   parseCaptainTeams,
   restThreadList,
@@ -193,6 +194,50 @@ it("attributes tasks only to their captain or first mate across machines, even f
     ["paused", "env"],
   ]);
   expect(rows.get("away:capt")?.map(({ task }) => task.id)).toEqual(["other"]);
+});
+
+it("groups only reusable destinations on the task host and counts every missing destination", () => {
+  const row = (
+    id: string,
+    threadId: string | null,
+    host = "env",
+    mode?: ScheduledTask["threadMode"],
+  ) => ({
+    environmentId: EnvironmentId.make(host),
+    task: { id, threadId, threadMode: mode } as ScheduledTask,
+    canOperate: false,
+    timeZone: undefined,
+  });
+  const groups = groupCaptainAutomations(
+    [
+      row("morning", "dock"),
+      row("evening", "dock", "env", "fresh_session"),
+      row("other", "dock", "away"),
+      row("each", "dock", "env", "new_thread"),
+      row("new", null),
+      row("missing", "unknown"),
+      row("archived", "old"),
+      row("offline", "dock", "offline"),
+    ],
+    new Map([
+      ["env:dock", shell("dock")],
+      ["away:dock", shell("dock", { environmentId: "away" })],
+      ["offline:dock", shell("dock", { environmentId: "offline" })],
+      ["env:old", shell("old", { archivedAt: AT })],
+    ]),
+    new Set([EnvironmentId.make("offline")]),
+  );
+  expect([...groups.byThread].map(([key, tasks]) => [key, tasks.map((t) => t.id)])).toEqual([
+    ["env:dock", ["morning", "evening"]],
+    ["away:dock", ["other"]],
+  ]);
+  expect(groups.withoutThread.map((t) => t.id)).toEqual([
+    "each",
+    "new",
+    "missing",
+    "archived",
+    "offline",
+  ]);
 });
 
 it("keeps archived and moved copies out of the rest but lets delegated tasks follow their parent", () => {

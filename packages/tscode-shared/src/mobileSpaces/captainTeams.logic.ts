@@ -3,7 +3,11 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { threadReferenceRef } from "@t3tools/client-runtime/thread-origin";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ScheduledTask, ScheduledTaskListResult } from "@t3tools/contracts/scheduledTask";
+import {
+  scheduledTaskThreadMode,
+  type ScheduledTask,
+  type ScheduledTaskListResult,
+} from "@t3tools/contracts/scheduledTask";
 import type { EnvironmentThreadShell, ThreadNeed } from "@t3tools/client-runtime/state/models";
 import {
   filterVisibleThreadListThreads,
@@ -262,6 +266,32 @@ export function captainAutomations(
     );
   }
   return byCaptain;
+}
+
+export function groupCaptainAutomations(
+  rows: readonly CaptainAutomation[],
+  threads: ReadonlyMap<string, EnvironmentThreadShell>,
+  unavailable: ReadonlySet<EnvironmentId>,
+) {
+  const byThread = new Map<string, ScheduledTask[]>();
+  const withoutThread: ScheduledTask[] = [];
+  for (const { environmentId, task } of rows) {
+    const key = task.threadId && scopedThreadKey({ environmentId, threadId: task.threadId });
+    // A new-thread task can still point at its last run.
+    if (
+      !key ||
+      scheduledTaskThreadMode(task) === "new_thread" ||
+      unavailable.has(environmentId) ||
+      threads.get(key)?.archivedAt !== null
+    ) {
+      withoutThread.push(task);
+      continue;
+    }
+    const group = byThread.get(key) ?? [];
+    group.push(task);
+    byThread.set(key, group);
+  }
+  return { byThread, withoutThread };
 }
 
 export function restThreadList(

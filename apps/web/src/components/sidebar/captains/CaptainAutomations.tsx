@@ -1,142 +1,174 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
-// custom: a captain's scheduled tasks and its first mate's (tkstang/captain-team)
-import { reportedScheduledRunStatus, type ScheduledTask } from "@t3tools/contracts/scheduledTask";
-import { useNavigate } from "@tanstack/react-router";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { scheduledTaskThreadMode, type ScheduledTask } from "@t3tools/contracts/scheduledTask";
+import { Link } from "@tanstack/react-router";
 import {
   captainAutomations,
-  type CaptainAutomation,
+  groupCaptainAutomations,
   type CaptainTeam,
 } from "@tscode/shared/mobile-spaces/captainTeams.logic";
-import { useMessages } from "gt-react";
+import * as Schema from "effect/Schema";
+import { ChevronDownIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
+import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { cn } from "~/lib/utils";
-import { textDirection } from "~/textDirection";
-import { STATUS_DOT_CLASS } from "../../chat/ThreadAutomationsPanel";
-import { scheduleLabel, scheduledRelativeLabel } from "../../settings/scheduledTasksSettings.logic";
-import { SharedTooltipTrigger } from "../../ui/shared-tooltip";
-import { Switch } from "../../ui/switch";
-import type { CompactRowContext } from "../CompactThreadRow";
-
-// custom: one schedule stream and optimistic switch for both views (tkstang/automations-page)
-import { RUN_STATUS } from "../../home/automations/automations.logic";
-import { useAutomationHosts, useAutomationSwitches } from "../../home/automations/useAutomations";
+import { useSidebarAutomationHosts } from "../../home/automations/useAutomations";
+import { scheduledRelativeLabel } from "../../settings/scheduledTasksSettings.logic";
+import { CompactThreadRow, type CompactRowContext } from "../CompactThreadRow";
 
 export function useCaptainAutomations(captains: readonly string[], teams: readonly CaptainTeam[]) {
-  const hosts = useAutomationHosts();
+  const { known, failed } = useSidebarAutomationHosts();
+  const unavailable = new Set([
+    ...failed,
+    ...known.filter((host) => host.failed).map((host) => host.environmentId),
+  ]);
   return {
-    byCaptain: captainAutomations(captains, teams, hosts),
-    failed: hosts.filter((host) => host.failed).map((host) => host.environmentId),
+    byCaptain: captainAutomations(captains, teams, known),
+    unavailable,
+    now: Date.parse(`${useNowMinute()}:00Z`),
   };
 }
 
-export function CaptainAutomations({
-  rows,
-  context,
+export type Schedules = ReturnType<typeof groupCaptainAutomations> & {
+  readonly captain: string;
+  readonly now: number;
+};
+
+function problem(tasks: readonly ScheduledTask[]) {
+  if (tasks.some((task) => task.lastRunStatus === "failed"))
+    return <span className="text-destructive!">Failed</span>;
+  if (tasks.some((task) => task.blockedByPolicy))
+    return <span className="text-warning-foreground!">Blocked</span>;
+  return null;
+}
+
+function ScheduleLink({ captain, children }: { captain: string; children: ReactNode }) {
+  return (
+    <Link
+      to="/home/automations"
+      search={{ captain }}
+      onClick={(event) => event.stopPropagation()}
+      onDoubleClick={(event) => event.stopPropagation()}
+      onPointerDown={(event) => event.stopPropagation()}
+      className="block w-fit max-w-full rounded-sm text-xs text-pretty text-sidebar-muted-foreground outline-none hover:text-sidebar-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+    >
+      {children}
+    </Link>
+  );
+}
+
+export function automationLine(schedules: Schedules, key: string) {
+  const tasks = schedules.byThread.get(key);
+  if (!tasks) return null;
+  const issue = problem(tasks);
+  const next = tasks
+    .flatMap((task) =>
+      task.enabled && !task.blockedByPolicy && task.nextRunAt ? [task.nextRunAt] : [],
+    )
+    .sort()[0];
+  const status = tasks.every((task) => !task.enabled)
+    ? "Paused"
+    : next
+      ? `next ${scheduledRelativeLabel(next, schedules.now)}`
+      : null;
+  return (
+    <ScheduleLink captain={schedules.captain}>
+      {tasks.length === 1 ? "Automation" : `${tasks.length} automations`}
+      {issue && <> · {issue}</>}
+      {status && (
+        <>
+          {" "}
+          · <span className="inline-block max-w-full">{status}</span>
+        </>
+      )}
+    </ScheduleLink>
+  );
+}
+
+export function FoldSection({
+  captain,
+  title,
+  count,
+  issue,
+  children,
 }: {
-  readonly rows: readonly CaptainAutomation[];
-  readonly context: CompactRowContext;
+  captain: string;
+  title: "Quiet" | "Automations";
+  count: number;
+  issue?: ReactNode;
+  children: ReactNode;
 }) {
-  const navigate = useNavigate();
-  const messages = useMessages();
-  const now = Date.parse(`${useNowMinute()}:00Z`);
-  const switches = useAutomationSwitches();
-  const open = ({ environmentId, task }: CaptainAutomation) => {
-    void navigate({ to: "/home/automations", search: { environmentId, taskId: task.id } });
-  };
-  const schedule = (task: ScheduledTask, timeZone: string | undefined, enabled: boolean) => {
-    const label = scheduleLabel(
-      task.schedule,
-      context.actions.timestampFormat,
-      timeZone,
-      task.nextRunAt,
-      messages,
-    );
-    const next = !enabled
-      ? "paused"
-      : !task.blockedByPolicy && task.nextRunAt
-        ? `next ${scheduledRelativeLabel(task.nextRunAt, now, messages)}`
-        : null;
-    return (
-      <span className="flex flex-wrap gap-x-2 overflow-hidden">
-        <span>{label}</span>
-        {next && (
-          <span className="relative before:absolute before:-start-1.5 before:content-['·']">
-            {next}
-          </span>
-        )}
-      </span>
-    );
-  };
+  const [open, setOpen] = useLocalStorage(
+    `tscode:captain:${captain}:${title}`,
+    title === "Automations",
+    Schema.Boolean,
+  );
   return (
     <section>
-      <h4 className="px-2 pt-2.5 pb-0.5 text-xs text-sidebar-muted-foreground">Automations</h4>
-      <ul className="flex flex-col gap-px">
-        {rows.map((row) => {
-          const { task, environmentId } = row;
-          const key = `${environmentId}:${task.id}`;
-          const { pending, enabled } = switches.state(row);
-          const status = reportedScheduledRunStatus(task);
-          return (
-            <li key={key} className="relative rounded-md hover:bg-sidebar-row-hover">
-              <SharedTooltipTrigger
-                side="right"
-                label={
-                  <>
-                    <p dir={textDirection(task.title)}>{task.title}</p>
-                    {status === "failed" && task.lastRunError && <p>{task.lastRunError}</p>}
-                    {task.blockedByPolicy && <p>{task.blockedByPolicy}</p>}
-                  </>
-                }
-                render={
-                  <button
-                    type="button"
-                    onClick={() => open(row)}
-                    className={cn(
-                      "block w-full cursor-pointer rounded-md px-2 py-1.5 text-start text-xs text-sidebar-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-                      !enabled && "opacity-70",
-                    )}
-                  />
-                }
-              >
-                <span className="block pe-8">
-                  <span
-                    dir={textDirection(task.title)}
-                    className="line-clamp-2 text-sm font-medium text-pretty wrap-anywhere text-sidebar-foreground"
-                  >
-                    {task.title}
-                  </span>
-                </span>
-                {schedule(task, row.timeZone, enabled)}
-                <span className="flex flex-wrap items-center gap-x-1.5">
-                  <span
-                    aria-hidden
-                    className={cn("size-1.5 rounded-full", STATUS_DOT_CLASS[status])}
-                  />
-                  <span className={cn(status === "failed" && "text-destructive")}>
-                    {RUN_STATUS[status]}
-                  </span>
-                  {task.blockedByPolicy && (
-                    <span className="text-warning-foreground">Blocked by policy</span>
-                  )}
-                </span>
-                {status === "failed" && task.lastRunError && (
-                  <span className="line-clamp-2 wrap-anywhere">{task.lastRunError}</span>
-                )}
-              </SharedTooltipTrigger>
-              <div className="absolute end-2 top-2 flex">
-                <Switch
-                  size="sm"
-                  checked={enabled}
-                  aria-label={task.title}
-                  disabled={!row.canOperate || pending}
-                  onCheckedChange={(next) => void switches.toggle(row, next)}
-                />
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+      <h4 className="px-2 pt-2.5 pb-0.5 text-xs text-sidebar-muted-foreground">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className="flex w-full cursor-pointer items-center gap-1 rounded-sm text-start outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        >
+          <ChevronDownIcon aria-hidden className={cn("size-3 shrink-0", !open && "-rotate-90")} />
+          <span className="flex-1">{title}</span>
+          {!open && issue}
+          <span className="tabular-nums">{count}</span>
+        </button>
+      </h4>
+      {open && children}
     </section>
+  );
+}
+
+export function CaptainAutomations({
+  schedules,
+  listed,
+  threadByKey,
+  context,
+}: {
+  schedules: Schedules;
+  listed: ReadonlySet<string>;
+  threadByKey: ReadonlyMap<string, EnvironmentThreadShell>;
+  context: CompactRowContext;
+}) {
+  const { captain, byThread, withoutThread } = schedules;
+  const keys = [...byThread.keys()].filter((key) => key !== captain && !listed.has(key));
+  const tasks = [...keys.flatMap((key) => byThread.get(key)!), ...withoutThread];
+  if (!tasks.length) return null;
+  const count = withoutThread.length;
+  const issue = problem(withoutThread);
+  const startsNew = withoutThread.every((task) => scheduledTaskThreadMode(task) === "new_thread");
+  return (
+    <FoldSection title="Automations" captain={captain} count={tasks.length} issue={problem(tasks)}>
+      <ul className="flex flex-col gap-px">
+        {keys.map((key) => (
+          <CompactThreadRow
+            key={key}
+            thread={threadByKey.get(key)!}
+            context={context}
+            threadLine={automationLine(schedules, key)}
+          />
+        ))}
+        {count > 0 && (
+          <li className="px-2 py-1">
+            <ScheduleLink captain={captain}>
+              {startsNew
+                ? count === 1
+                  ? "1 automation starts a new thread"
+                  : `${count} automations start new threads`
+                : count === 1
+                  ? "1 automation without an available thread"
+                  : `${count} automations without an available thread`}
+              {issue && <> · {issue}</>}
+            </ScheduleLink>
+          </li>
+        )}
+      </ul>
+    </FoldSection>
   );
 }

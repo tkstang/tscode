@@ -95,6 +95,7 @@ function flip(keys: ReadonlySet<string>, key: string) {
 }
 
 export function AutomationList({
+  captain,
   rows,
   active,
   editing,
@@ -105,6 +106,7 @@ export function AutomationList({
   onDelete,
   onOpen,
 }: {
+  captain: string | undefined;
   rows: readonly AutomationRow[];
   active: string;
   editing: ReadonlySet<string>;
@@ -119,7 +121,9 @@ export function AutomationList({
   const messages = useMessages();
   const search = useRef<HTMLInputElement>(null);
   const [order, setOrder] = useLocalStorage("tscode:automations:order", defaultOrder, Order);
-  const [filters, setFilters] = useState(initialFilters);
+  const [filters, setFilters] = useState<Filters>(
+    captain ? { ...initialFilters, captain, status: "All" } : initialFilters,
+  );
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   const [undo, setUndo] = useState<{

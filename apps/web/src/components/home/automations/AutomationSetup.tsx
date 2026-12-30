@@ -132,7 +132,10 @@ function AutomationWorkspace({
 }) {
   const projects = useProjects();
   const messages = useMessages();
-  const { taskId, environmentId, create } = useSearch({ from: "/_chat/home/automations/" });
+  const { taskId, environmentId, create, captain } = useSearch({
+    from: "/_chat/home/automations/",
+  });
+  const scope = captain ? { captain } : {};
   const navigate = useNavigate();
   const router = useRouter();
   const [{ edits, keys }, setEdits] = useAtom(editsAtom);
@@ -152,7 +155,7 @@ function AutomationWorkspace({
       !!location.search.create !== !!create
     )
       return;
-    void navigate({ to: "/home/automations", search: {} });
+    void navigate({ to: "/home/automations", search: scope });
   };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- return focus when the overlaid editor gives the narrow list back
   useLayoutEffect(() => {
@@ -232,7 +235,7 @@ function AutomationWorkspace({
       },
       "new",
     );
-    void navigate({ to: "/home/automations", search: { create: true } });
+    void navigate({ to: "/home/automations", search: { ...scope, create: true } });
   };
   const deleteRows = async (selected: readonly AutomationRow[]) => {
     if (deleting || !selected.length) return;
@@ -274,6 +277,8 @@ function AutomationWorkspace({
   return (
     <div className="relative flex min-h-0 flex-1">
       <AutomationList
+        key={captain ?? ""}
+        captain={captain}
         rows={rows}
         now={nowMs}
         active={key}
@@ -285,7 +290,7 @@ function AutomationWorkspace({
         onOpen={(entry) =>
           void navigate({
             to: "/home/automations",
-            search: { environmentId: entry.environmentId, taskId: entry.task.id },
+            search: { ...scope, environmentId: entry.environmentId, taskId: entry.task.id },
           })
         }
       />

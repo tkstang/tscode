@@ -4,6 +4,7 @@ import { validateScheduledTasksSearch } from "../components/settings/scheduledTa
 export const Route = createFileRoute("/_chat/home/automations/")({
   validateSearch: (raw: Record<string, unknown>) => ({
     ...validateScheduledTasksSearch(raw),
+    ...(typeof raw.captain === "string" && raw.captain ? { captain: raw.captain } : {}),
     ...(raw.create === true ? { create: true } : {}),
   }),
   component: AutomationSetup,

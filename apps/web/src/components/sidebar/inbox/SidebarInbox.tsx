@@ -10,7 +10,7 @@ import { NEED_NAMES, needName } from "@tscode/shared/mobile-spaces/replyNeeds.lo
 import { INBOX_SORTS, type InboxSort } from "@tscode/shared/mobile-spaces/inboxSections";
 import { THREAD_SORT_LABELS } from "@tscode/shared/mobile-spaces/listOrder";
 import { ArrowDownUpIcon, InboxIcon } from "lucide-react";
-import type { MouseEvent, ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { clearSidebarSelection } from "~/groupSelectionStore";
 import { cn } from "~/lib/utils";
@@ -177,11 +177,6 @@ export function InboxNeedLine(props: {
   readonly needs: EnvironmentThreadShell["replyNeeds"];
   /** Without headings that say it. */
   readonly showTime: boolean;
-  /** The row's title starts after its project icon. */
-  readonly oneLine: boolean;
-  /** As a press on the row, so selecting and its menu work here too. */
-  readonly onClick: (event: MouseEvent) => void;
-  readonly onContextMenu: (event: MouseEvent) => void;
 }) {
   const [need, ...others] = props.needs ?? [];
   if (need === undefined) return null;
@@ -194,20 +189,12 @@ export function InboxNeedLine(props: {
     .filter(Boolean)
     .join(" · ");
   return (
-    // The row above is the button for this thread. This only widens where a pointer can press.
-    <div
-      onClick={props.onClick}
-      onContextMenu={props.onContextMenu}
-      className={cn(
-        "-mt-1 mb-1 cursor-pointer pe-2.5 text-xs text-sidebar-muted-foreground",
-        props.oneLine ? "ps-9" : "ps-2.5",
-      )}
-    >
+    <>
       <p dir="auto" className="line-clamp-2">
         {facts}
       </p>
       {others.length > 0 ? <p>{`Also: ${others.map(needName).join(", ")}`}</p> : null}
-    </div>
+    </>
   );
 }
 

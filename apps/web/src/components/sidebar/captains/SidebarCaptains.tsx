@@ -7,7 +7,6 @@ import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environ
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { threadWokeAt } from "@t3tools/client-runtime/state/thread-settled";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useGT } from "gt-react";
 import { ChevronDownIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -25,7 +24,11 @@ import { RelativeTime } from "../../RelativeTime";
 import { EnvironmentMachineIcon } from "../../EnvironmentMachineIcon";
 import { useLatestThreadReply } from "../../home/latestThreadReply";
 import { reportThreads } from "@tscode/shared/mobile-spaces/captainReport";
-import { type CaptainTeam, teamSections } from "@tscode/shared/mobile-spaces/captainTeams.logic";
+import {
+  type CaptainTeam,
+  groupCaptainAutomations,
+  teamSections,
+} from "@tscode/shared/mobile-spaces/captainTeams.logic";
 import {
   NEEDS_INPUT_INDIGO,
   resolveThreadLastVisitedAt,
@@ -44,7 +47,12 @@ import { useSidebarSpacesStore } from "../spaces/sidebarSpacesStore";
 import { NEUTRAL_SPACE_COLOR } from "../spaces/spaceDots.logic";
 import { captainName, replyPreview } from "./captains.logic";
 import { HatIcon } from "./CaptainsHat";
-import { CaptainAutomations, useCaptainAutomations } from "./CaptainAutomations";
+import {
+  automationLine,
+  CaptainAutomations,
+  type Schedules,
+  useCaptainAutomations,
+} from "./CaptainAutomations";
 import { TeamThreads } from "./TeamThreads";
 import type { useSidebarTeams } from "./useSidebarTeams";
 
@@ -104,30 +112,35 @@ export function SidebarCaptains({
         const space = ownSpaces[memberships.findIndex((includes) => includes(captain))];
         const expanded = toggled.get(key) === true;
         const team = shared.teams.teams.find((candidate) => candidate.captain === key);
-        const tasks = automations.byCaptain.get(key);
+        const tasks = automations.byCaptain.get(key) ?? [];
         const props = {
           ...shared,
           thread: captain,
-          automations: tasks && <CaptainAutomations rows={tasks} context={shared.context} />,
+          threadByKey,
+          schedules: {
+            captain: key,
+            now: automations.now,
+            ...groupCaptainAutomations(tasks, threadByKey, automations.unavailable),
+          },
           color: space?.color ?? NEUTRAL_SPACE_COLOR,
           expanded,
           onToggle: () => setToggled((current) => new Map(current).set(key, !expanded)),
         };
         return team && (team.mates.length || team.rest) ? (
-          <TeamCaptain key={key} {...props} team={team} threadByKey={threadByKey} />
+          <TeamCaptain key={key} {...props} team={team} />
         ) : (
           <ReportingCaptain key={key} {...props} />
         );
       })}
     </ul>
   );
-  if (staleSince === null && automations.failed.length === 0) return list;
+  if (staleSince === null && automations.unavailable.size === 0) return list;
   return (
     <>
-      {automations.failed.length > 0 && (
+      {automations.unavailable.size > 0 && (
         <p role="status" className="px-2 pt-1.5 text-xs text-sidebar-muted-foreground">
           Couldn’t load automations from{" "}
-          {automations.failed
+          {[...automations.unavailable]
             .map((id) => shared.context.environmentLabelById.get(id) ?? "a machine")
             .join(", ")}
           .
@@ -148,7 +161,8 @@ export function SidebarCaptains({
 }
 
 interface CaptainProps extends SharedProps {
-  readonly automations: ReactNode;
+  readonly schedules: Schedules;
+  readonly threadByKey: ReadonlyMap<string, EnvironmentThreadShell>;
   readonly thread: EnvironmentThreadShell;
   readonly color: string;
   readonly expanded: boolean;
@@ -159,6 +173,15 @@ interface CaptainProps extends SharedProps {
 function ReportingCaptain(props: CaptainProps) {
   const { thread } = props;
   const { query, reply } = useLatestThreadReply(scopeThreadRef(thread.environmentId, thread.id));
+  const linked = reply
+    ? reportThreads(
+        reply.text,
+        thread.environmentId,
+        keyOf(thread),
+        props.threads.map((item) => scopeThreadRef(item.environmentId, item.id)),
+        new Set(props.waitingThreads.map(keyOf)),
+      )
+    : [];
   const preview = reply
     ? replyPreview(reply.text)
     : query.error
@@ -174,37 +197,33 @@ function ReportingCaptain(props: CaptainProps) {
             Latest report:{" "}
             <ReportTime at={reply.at} format={props.context.actions.timestampFormat} />
           </p>
-          <LinkedThreads
-            {...props}
-            captainKey={keyOf(thread)}
-            environmentId={thread.environmentId}
-            report={reply.text}
-          />
+          <LinkedThreads {...props} linked={linked} />
         </>
       ) : query.error ? (
         <div className="ps-9 pt-1 text-xs">
           <InlineButton onClick={query.refresh}>Retry</InlineButton>
         </div>
       ) : null}
-      {props.automations && (
-        <div className="ms-4 mt-1 border-s border-sidebar-border ps-1">{props.automations}</div>
-      )}
+      <div className="ms-4 mt-1 border-s border-sidebar-border ps-1 empty:hidden">
+        <CaptainAutomations
+          {...props}
+          listed={new Set(linked.map((item) => scopedThreadKey(item.ref)))}
+        />
+      </div>
     </Captain>
   );
 }
 
 function TeamCaptain({
   team,
-  threadByKey,
   ...props
 }: CaptainProps & {
   readonly team: CaptainTeam;
-  readonly threadByKey: ReadonlyMap<string, EnvironmentThreadShell>;
 }) {
   const sections = teamSections({
     ...props.teamThreads,
     team,
-    threadByKey,
+    threadByKey: props.threadByKey,
     places: props.teams.places,
   });
   const mates = team.mates.length === 1 ? "1 mate" : `${team.mates.length} mates`;
@@ -228,9 +247,9 @@ function TeamCaptain({
       waitingCount={sections.waitingCount}
     >
       <TeamThreads
-        automations={props.automations}
+        schedules={props.schedules}
         sections={sections}
-        threadByKey={threadByKey}
+        threadByKey={props.threadByKey}
         context={props.context}
       />
     </Captain>
@@ -238,6 +257,7 @@ function TeamCaptain({
 }
 
 function Captain({
+  schedules,
   thread,
   color,
   expanded,
@@ -370,6 +390,7 @@ function Captain({
               className={cn("mt-px size-3.5 shrink-0", !expanded && "-rotate-90")}
             />
           </button>
+          {expanded && automationLine(schedules, threadKey)}
         </div>
       </div>
       {expanded ? children : null}
@@ -386,31 +407,13 @@ function ReportTime(props: {
   return <time dateTime={props.at}>{formatDayAwareTimestamp(props.at, props.format, now)}</time>;
 }
 
-/**
- * The threads a report links to: those that wait on the user first, then in its order. Nothing else
- * ties a thread to a captain without a team.
- */
 function LinkedThreads({
-  captainKey,
-  environmentId,
-  report,
-  ...shared
-}: Pick<SharedProps, "threads" | "waitingThreads" | "context"> & {
-  readonly captainKey: string;
-  readonly environmentId: EnvironmentId;
-  readonly report: string;
-}) {
-  const { threads, context } = shared;
+  linked,
+  context,
+  threadByKey,
+  schedules,
+}: CaptainProps & { readonly linked: ReturnType<typeof reportThreads> }) {
   const { actions } = context;
-  const threadByKey = new Map(threads.map((thread) => [keyOf(thread), thread]));
-  const waitingKeys = new Set(shared.waitingThreads.map(keyOf));
-  const linked = reportThreads(
-    report,
-    environmentId,
-    captainKey,
-    threads.map((thread) => scopeThreadRef(thread.environmentId, thread.id)),
-    waitingKeys,
-  );
   if (linked.length === 0) {
     return (
       <p className="ps-9 pt-1 text-xs text-sidebar-muted-foreground">
@@ -441,7 +444,14 @@ function LinkedThreads({
             </li>
           );
         }
-        return <CompactThreadRow key={threadKey} thread={thread} context={context} />;
+        return (
+          <CompactThreadRow
+            key={threadKey}
+            thread={thread}
+            context={context}
+            threadLine={automationLine(schedules, threadKey)}
+          />
+        );
       })}
     </ul>
   );

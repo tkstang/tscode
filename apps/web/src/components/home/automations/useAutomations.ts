@@ -6,11 +6,13 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { CaptainAutomation } from "@tscode/shared/mobile-spaces/captainTeams.logic";
+import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { useMessages } from "gt-react";
 import { environmentAtomList, environmentIdsKey } from "~/state/environmentAtomList";
 import { useConnectedEnvironmentIds } from "~/state/environments";
+import { environmentSummaries } from "~/state/presentation";
 import { serverEnvironment } from "~/state/server";
 import { readEnvironmentScope } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -41,11 +43,36 @@ export function useAutomationHosts() {
   return useAtomValue(hostsAtom(environmentIdsKey(useConnectedEnvironmentIds())));
 }
 
-const countAtom = Atom.family((key: string) =>
-  Atom.make((get) => problemCount(get(hostsAtom(key)))),
-);
+type Hosts = ReturnType<typeof useAutomationHosts>;
+
+// Keep the last answer while an enabled host is offline. Only Captains uses it, never Set up or the badge.
+const sidebarHosts = Atom.make((get) => {
+  const live = get(
+    hostsAtom(environmentIdsKey(get(environmentSummaries.connectedEnvironmentIdsAtom))),
+  );
+  const previous = Option.getOrUndefined(get.self<{ known: Hosts }>());
+  const known = get(environmentSummaries.environmentsAtom).flatMap(
+    ({ environmentId, isEnabled }) => {
+      if (!isEnabled) return [];
+      const host = live.find((item) => item.environmentId === environmentId);
+      if (host?.query._tag === "Success") return [host];
+      const last = previous?.known.find((item) => item.environmentId === environmentId);
+      return last ? [{ ...last, canOperate: false, failed: true }] : [];
+    },
+  );
+  return {
+    known,
+    problems: problemCount(live),
+    failed: live.filter((host) => host.failed).map((host) => host.environmentId),
+  };
+});
+
+export function useSidebarAutomationHosts() {
+  return useAtomValue(sidebarHosts);
+}
+
 export function useAutomationProblemCount() {
-  return useAtomValue(countAtom(environmentIdsKey(useConnectedEnvironmentIds())));
+  return useAtomValue(sidebarHosts, (value) => value.problems);
 }
 
 type Toggle = { readonly enabled: boolean; readonly confirmedAt?: string };

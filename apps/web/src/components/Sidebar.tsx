@@ -151,7 +151,6 @@ import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useProjectPin } from "../hooks/useProjectGroupUpdate";
 import { sidebarProjectNamesOf, useSidebarProjectGroups } from "../hooks/useSidebarProjectGroups";
 import { isCommandPaletteOpen, openCommandPalette } from "../commandPaletteBus";
-import { contextMenuSourceOf } from "../contextMenuSource";
 import { registerAdvanceToNextThread } from "../advanceToNextThread";
 import { registerSettleAndAdvance, registerSnoozeAndAdvance } from "../settleAndAdvance";
 import { resolveThreadActionProjectRef, startNewThreadFromContext } from "../lib/chatThreadActions";
@@ -6327,28 +6326,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           }
                           nestUnfolded={unfoldedKeys.has(threadKey)}
                           onToggleNest={toggleThreadNest}
-                          nestedRows={
-                            showInbox ? (
+                          /* custom: the need belongs to the row, not its children (tkstang/automations-page) */
+                          threadLine={
+                            showInbox && thread.replyNeeds?.length ? (
                               <InboxNeedLine
                                 needs={thread.replyNeeds}
                                 showTime={inbox.sort !== "quickest"}
-                                oneLine={calm.mode === "calm" || calm.mode === "zen"}
-                                onClick={(event) =>
-                                  handleThreadClickStable(
-                                    event,
-                                    scopeThreadRef(thread.environmentId, thread.id),
-                                  )
-                                }
-                                onContextMenu={(event) => {
-                                  event.preventDefault();
-                                  handleThreadContextMenu(
-                                    scopeThreadRef(thread.environmentId, thread.id),
-                                    { x: event.clientX, y: event.clientY },
-                                    contextMenuSourceOf(event),
-                                  );
-                                }}
                               />
-                            ) : nestedKeys?.length ? (
+                            ) : undefined
+                          }
+                          nestedRows={
+                            !showInbox && nestedKeys?.length ? (
                               <NestedRows
                                 inGroup={outline !== undefined}
                                 activeGroup={outline?.active}

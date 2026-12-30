@@ -17,6 +17,7 @@ import {
   dispatchedCommands,
   ENVIRONMENT_ID,
   type FakeDriver,
+  PROJECT_ID,
   installFakeEnvironment,
   threadWithHistory,
 } from "../../../../test/fakeEnvironment";
@@ -228,21 +229,45 @@ it("keeps unassigned needs visible and restores the previous captain when moving
   await expect.element(panel.getByText("May other go live?")).toBeVisible();
 });
 
-it("shows a pause immediately and restores the switch when the task host refuses it", async () => {
-  using _environment = installFakeEnvironment([captain]);
-  await using _server = standIn([]);
+it("groups schedules on the first mate, opens its captain’s list and rolls back a refused pause", async () => {
+  const first = { ...threadWithHistory("first", 1), title: "Harbor watch" };
+  using _environment = installFakeEnvironment([
+    captain,
+    first,
+    threadWithHistory("dock", 1),
+    threadWithHistory("sails", 1),
+  ]);
+  await using _server = standIn([
+    team("capt", ["first", "dock", "sails"], { firstMate: wire("first") }),
+  ]);
   const task = {
     id: "tides",
     title: "Check tides",
+    prompt: "Read the tide tables.",
     enabled: true,
     createdFrom: { threadId: captain.id },
-    threadId: null,
+    projectId: PROJECT_ID,
+    threadId: first.id,
     schedule: { type: "interval", everyMs: 1_800_000 },
-    nextRunAt: null,
+    nextRunAt: AT,
+    lastRunAt: null,
     lastRunStatus: "never",
+    updatedAt: AT,
   };
+  const tasks = [
+    task,
+    { ...task, id: "winds", title: "Check winds", createdFrom: { threadId: first.id } },
+    { ...task, id: "flags", title: "Raise flags", threadId: "dock", lastRunStatus: "failed" },
+    {
+      ...task,
+      id: "private",
+      title: "Other schedule",
+      threadId: null,
+      createdFrom: { threadId: "dock" },
+    },
+  ];
   using _tasks = answerRpc(WS_METHODS.scheduledTasksSubscribe, () =>
-    Stream.concat(Stream.succeed({ tasks: [task] }), Stream.never),
+    Stream.concat(Stream.succeed({ tasks }), Stream.never),
   );
   // The sidebar's task stream survives earlier app mounts in this file.
   appAtomRegistry.refresh(
@@ -253,7 +278,22 @@ it("shows a pause immediately and restores the switch when the task host refuses
   await page.viewport(1400, 900);
   await using _app = await openApp(`/${ENVIRONMENT_ID}/capt`);
   await page.getByRole("button", { name: /^Captains/ }).click();
-  const control = page.getByRole("switch", { name: /Check tides/ });
+  const crew = page.getByRole("list", { name: "Captains" });
+  const link = crew.getByRole("link", { name: /^2 automations · next/ });
+  await expect.element(link).toBeVisible();
+  expect(rowOf("first").contains(link.element())).toBe(true);
+  expect(crew.getByRole("switch").elements()).toHaveLength(0);
+  await expect.element(crew.getByRole("button", { name: "Quiet 1" })).toBeVisible();
+  const fold = crew.getByRole("button", { name: "Automations 1" });
+  await fold.click();
+  await expect
+    .element(crew.getByRole("button", { name: "Automations Failed 1" }))
+    .toHaveAttribute("aria-expanded", "false");
+  expect(rowOf("dock")).toBeNull();
+  await link.click();
+  await expect.element(page.getByRole("button", { name: "Captain · Harbor" })).toBeVisible();
+  expect(page.getByRole("switch", { name: "Other schedule" }).elements()).toHaveLength(0);
+  const control = page.getByRole("switch", { name: "Check tides" });
   await expect.element(control).toBeChecked();
   await control.click();
   await expect.element(control).not.toBeChecked();
