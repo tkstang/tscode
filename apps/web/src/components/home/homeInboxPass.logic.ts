@@ -506,18 +506,19 @@ export function syncPass(
     else if (!pass.touched) next = withLines(next, input.lineOf);
   }
 
-  // What a thread needs is read after it lists. The row keeps it, so its kind still finds it once T3
-  // no longer lists it. Its place stays.
-  const needsNow = new Map(
-    live.work.flatMap((row) => (row.kind === "thread" ? [[row.id, row.needs] as const] : [])),
-  );
-  const isStale = (row: InboxRow): row is ThreadInboxRow =>
-    row.kind === "thread" && needsNow.has(row.id) && needsNow.get(row.id) !== row.needs;
-  if (next.rows.some(isStale))
-    next = {
-      ...next,
-      rows: next.rows.map((row) => (isStale(row) ? { ...row, needs: needsNow.get(row.id) } : row)),
-    };
+  // What a thread needs is read after it lists, and its open questions come and go. The row keeps
+  // both, so its kind still finds it once T3 no longer lists it. Its place stays.
+  const listedNow = new Map(live.work.map((row) => [row.id, row]));
+  const asksNow = (row: InboxRow): InboxRow => {
+    const now = listedNow.get(row.id);
+    return row.kind !== "thread" ||
+      now?.kind !== "thread" ||
+      (now.needs === row.needs && now.questions === row.questions)
+      ? row
+      : { ...row, needs: now.needs, questions: now.questions };
+  };
+  const rowsNow = next.rows.map(asksNow);
+  if (rowsNow.some((row, index) => row !== next.rows[index])) next = { ...next, rows: rowsNow };
 
   if (next.kind !== null && next.selected !== null) {
     // A thread that turns out to need nothing leaves its kind, and the reader goes on without it.

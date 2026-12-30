@@ -427,3 +427,35 @@ it("keys ordinary results by run even if completion times change or coincide", (
   expect(inbox([result("first", "2026-12-10T11:59:59.999Z")]).work[0]!.id).toBe(before.work[0]!.id);
   expect(inbox([result("second", NOW)]).work[0]!.id).not.toBe(before.work[0]!.id);
 });
+
+it("keeps a thread's row while any question it was listed for is open, and takes a later one as new", () => {
+  const asking = (...questions: string[]) =>
+    inbox(
+      [
+        thread("lead", {
+          ...run("2026-12-10T02:00:00.000Z"),
+          replyAsks: true,
+          replyNeeds: [{ kinds: ["decide"], time: null, noRush: false, what: questions[0] }],
+          openQuestions: { since: "2026-12-10T02:00:00.000Z", version: questions.join() },
+        }),
+      ],
+      { held: pass.rows },
+    );
+  let pass = EMPTY_PASS;
+  const sync = (live: ReturnType<typeof inbox>) => {
+    pass = syncPass(pass, live, { sources: ["mac"], apps: "" });
+    const view = viewPass(pass, live);
+    return [view.rows.map(({ outcome }) => outcome), view.arrivals.length];
+  };
+  expect(sync(asking("a@1", "b@1"))).toEqual([[null], 0]);
+  // One answered, one reworded and one added: each time he is still on the same row.
+  expect(sync(asking("b@2", "c@1"))).toEqual([[null], 0]);
+  expect(sync(asking("c@1"))).toEqual([[null], 0]);
+  expect(sync(inbox([], { held: pass.rows }))[1]).toBe(0);
+  pass = finishRow(pass, asking("c@1"), pass.rows[0]!.id, {
+    label: "Answered",
+    holds: true,
+    sent: true,
+  });
+  expect(sync(asking("d@1"))).toEqual([["Answered"], 1]);
+});

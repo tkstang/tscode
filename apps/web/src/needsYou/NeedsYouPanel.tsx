@@ -66,6 +66,10 @@ interface PanelProps {
   /** Null where the user can't write to this thread. */
   readonly reply: NeedsReply | null;
   readonly onOpenThread: (threadId: ThreadId, environmentId?: EnvironmentId) => void;
+  /** Custom (tkstang/home-needs-you): a card of its own, where no message box is right below it. */
+  readonly detached?: boolean;
+  /** Custom (tkstang/home-needs-you): answers went out, and none of the questions shown is left. */
+  readonly onAllAnswered?: () => void;
 }
 
 export function NeedsYouPanel(props: PanelProps) {
@@ -101,6 +105,8 @@ function QuestionsPanel(props: PanelProps & { readonly rest?: ReadonlyMap<string
       listed={listed}
       under={under}
       onOpenThread={props.onOpenThread}
+      detached={props.detached ?? false}
+      onAllAnswered={props.onAllAnswered}
     />
   );
 }
@@ -108,9 +114,17 @@ function QuestionsPanel(props: PanelProps & { readonly rest?: ReadonlyMap<string
 /** A pick shows for this long before the next question takes its place, as in T3's own panel. */
 const ADVANCE_MS = 200;
 
-function focusFirstAnswer(panel: HTMLElement) {
+/** Custom (tkstang/home-needs-you): also from a folded panel, which opens. */
+export function openFirstAnswer(panel: HTMLElement) {
+  const folded = panel.querySelector<HTMLElement>("[data-questions-folded]");
+  if (folded) flushSync(() => folded.click());
+  focusFirstAnswer(panel);
+}
+
+export function focusFirstAnswer(panel: HTMLElement) {
   const option = panel.querySelector<HTMLElement>(
-    '[role="listitem"]:not([inert]) button[aria-pressed]',
+    // Explain, a button of the shared kind, is pressed or not as well.
+    '[role="listitem"]:not([inert]) button[aria-pressed]:not([data-slot])',
   );
   (option ?? panel.querySelector<HTMLElement>("[data-question-words] button"))?.focus();
 }
@@ -123,9 +137,11 @@ function Panel(
     readonly own: readonly OpenQuestion[];
     readonly snoozed: readonly SnoozedQuestion[];
     readonly onOpenThread: (threadId: ThreadId, environmentId?: EnvironmentId) => void;
+    readonly detached: boolean;
+    readonly onAllAnswered: (() => void) | undefined;
   },
 ) {
-  const { threadRef, threadKey, own, listed, under } = props;
+  const { threadRef, threadKey, own, listed, under, detached, onAllAnswered } = props;
   const isNarrow = useMediaQuery("max-sm");
   const folds = usePanelFolds((state) => state.folds);
   const prefersOne = usePanelView((state) => state.oneAtATime);
@@ -278,13 +294,22 @@ function Panel(
     if (!isOneAtATime || question?.id !== id) return;
     if (pickedAnswer(question, useAnswers.getState().picks) !== null) advance();
   });
+  /** With the threads shown by now: another one can have asked during the send. */
+  const finish = useStableCallback((isSent: boolean) => {
+    const shown = [
+      threadKey,
+      ...[...listed, ...(isUnderFolded ? [] : under)].map(({ key }) => key),
+    ];
+    // Read again, since the last one leaves before the panel does.
+    if (isSent && shown.every((key) => readThreadQuestions(key).length === 0)) onAllAnswered?.();
+  });
   const send = (only?: (typeof threads)[number]) => {
     stopAdvance();
     void sendAnswers(
       only ? [only] : threads,
       (title) => toastManager.add({ type: "warning", title }),
       only ? "automatic" : "manual",
-    );
+    ).then(finish);
   };
   const threadOf = (question: OpenQuestion) =>
     threads.find(({ key }) => key === questionThreadKey(question));
@@ -364,13 +389,14 @@ function Panel(
   const quiet = props.snoozed.length ? (
     <SnoozedQuestions key="snoozed" questions={props.snoozed} stale={onlySnoozed ? stale : null} />
   ) : null;
-  if (onlySnoozed) return <PanelFrame>{quiet}</PanelFrame>;
+  if (onlySnoozed) return <PanelFrame detached={detached}>{quiet}</PanelFrame>;
   if (isFolded)
     return (
-      <PanelFrame>
+      <PanelFrame detached={detached}>
         <button
           ref={focusMoved}
           type="button"
+          data-questions-folded=""
           aria-expanded={false}
           onClick={toggle}
           className="flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-1.5 text-start text-sm outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
@@ -481,7 +507,7 @@ function Panel(
   const shown = items[at];
   const single = shown !== undefined && (isOneAtATime || !isSeveral) ? shown : null;
   return (
-    <PanelFrame>
+    <PanelFrame detached={detached}>
       <div ref={panelRef} className="flex flex-col gap-1 px-3 pt-0.5 pb-1.5">
         {single === null ? null : (
           <>
@@ -660,8 +686,21 @@ function SnoozedRow({ question, isOnly }: { question: SnoozedQuestion; isOnly: b
   );
 }
 
-/** Joined to the top of the message box, as T3's own question is. */
-function PanelFrame(props: { readonly children: ReactNode }) {
+/** Joined to the top of the message box, as T3's own question is, or a card of its own. */
+function PanelFrame(props: { readonly detached: boolean; readonly children: ReactNode }) {
+  if (props.detached)
+    return (
+      <ComposerBanner.Root
+        detached
+        role="region"
+        aria-label="Needs you"
+        data-needs-you-panel=""
+        // With its heading and Send, about half the window: what the thread said keeps the rest.
+        className="[--needs-you-list:max(6rem,calc(50dvh-9rem))] [--needs-you-one:max(6rem,calc(50dvh-9rem))]"
+      >
+        {props.children}
+      </ComposerBanner.Root>
+    );
   return (
     <ComposerBanner.Attachment
       className={cn(

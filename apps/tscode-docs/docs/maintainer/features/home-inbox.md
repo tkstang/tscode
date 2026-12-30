@@ -86,10 +86,34 @@ whether a row is still open, never where it is.
   next timed wake.
 - **Keys.** J K and arrows move between open rows. 1–9 and ⏎ answer, ⏎ opens the thread, Z snoozes or wakes,
   / filters, Esc clears the filter or leaves a text field. E switches a result between read and unread, S
-  settles results, stopped and Blocked threads, and R goes to the reply box or note. ⇧⌘S and ⇧⌘P work on every row, as
+  settles results, stopped and Blocked threads, A goes to the open questions, and R goes to the reply box or note. ⇧⌘S and ⇧⌘P work on every row, as
   before. None of them, ⇧⌘S and ⇧⌘P included, act
   while typing in a text field. A held ⏎ counts once. Approve and Decline have no key beyond Tab and ⏎. A digit picks and Enter sends, with no
   send delay (dec_mv3sqvpkwkof).
+
+### Open questions
+
+Code is marked `tkstang/home-needs-you`. On 2026-12-29 Thomas wrote that the Inbox had "no way to answer the blockers": it
+listed a thread for its open [needs_you question](needs-you-panel.md) but offered only the reply box. TS Code asked for the
+panel, the half of the height and the split of the keys; the rest are agent calls.
+
+- **The thread's own panel sits above the reply box,** with everything it has there: picks, own words, Explain, Snooze and
+  Dismiss, and for a captain or a lead what they see in their thread. It shows on every kind of row, since a result can be a
+  lead's. Picks and folds are shared with the thread. It takes at most about half the height of the reader and scrolls inside.
+- **The row stays the same one while any question it was listed for is open.** Answering, snoozing, rewording or adding one
+  changes nothing in the list. Without that, each answer would turn the row into new work. A question that comes after the last
+  one was answered is new work, as before. So the row knows its questions by ID, without their revision.
+- **After the last answer the reader goes on,** as after a reply, and the row says Answered. It waits while the panel still
+  shows questions of other threads, except folded ones. Dismissing, snoozing or an answer given elsewhere never moves it,
+  unless a [kind](home-recaps.md#one-kind-of-need-and-the-order) is chosen that the thread no longer needs: then it goes on, as that filter always does.
+- **A question asked after those were closed waits for its own row.** The old row shows "This thread has newer work", since an
+  answer there would finish the wrong one.
+- **An ordinary reply doesn't finish the row for good.** The reader goes on, but a message closes no question, so the row
+  lists on until its agent does.
+- **Keys.** While the focus is in the panel, none of the Inbox's keys act: a Z or S meant for nothing would snooze or settle
+  the thread. Enter and Space work its buttons, Escape goes back to the reader, and in the field for own words Escape first
+  closes that. Everywhere else the keys are the Inbox's. **A** goes to the first answer, R still to the reply box.
+- A thread still at work shows the last thing its agent wrote, since the question can come before a reply.
 
 ## Overview and captains
 

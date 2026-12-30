@@ -189,7 +189,8 @@ const messageId = (threadKey: string, questions: readonly OpenQuestion[], text: 
 
 /**
  * Sends each thread the answers to its questions, in one message. First looks whether a question
- * changed: then nothing goes to its thread. Only an explicit Send can use a stale list.
+ * changed: then nothing goes to its thread. Only an explicit Send can use a stale list. Says
+ * whether any thread got its answers.
  */
 export async function sendAnswers(
   threads: ReadonlyArray<{
@@ -199,9 +200,9 @@ export async function sendAnswers(
   /** Says it where the panel can't: it has no question of that thread left. */
   onMissing?: (message: string) => void,
   mode: "manual" | "automatic" = "manual",
-): Promise<void> {
+): Promise<boolean> {
   const { sending, picks } = useAnswers.getState();
-  if (sending) return;
+  if (sending) return false;
   // What the user sees now, before the list is read again.
   const seen = threads.flatMap(({ ref, send }) => {
     const key = threadKeyOf(ref);
@@ -214,7 +215,8 @@ export async function sendAnswers(
       ? []
       : [{ key, send, shown, answers, taken: takeQuestions(answers) }];
   });
-  if (seen.length === 0) return;
+  if (seen.length === 0) return false;
+  let isSent = false;
   const keys = seen.map(({ key }) => key);
   useAnswers.setState(({ problems }) => ({ sending: true, problems: without(problems, keys) }));
   try {
@@ -255,6 +257,7 @@ export async function sendAnswers(
       }
       // Only now: a question closed without its message would be lost.
       taken.sent();
+      isSent = true;
       useAnswers.setState((state) => ({
         picks: without(
           state.picks,
@@ -265,4 +268,5 @@ export async function sendAnswers(
   } finally {
     useAnswers.setState({ sending: false });
   }
+  return isSent;
 }

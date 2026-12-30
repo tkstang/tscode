@@ -121,6 +121,8 @@ time, all of them take the room of the tallest, so the arrows stay under the poi
   decoded ID if the first has no open questions. A percent escape can be part of the actual ID.
   Listed and nested questions use the same sender. The [Blocked mark](reply-asks.md) can leave a report
   once all its listed threads are handled, without another reply in the report itself.
+- Home's Inbox shows the same panel as a card of its own (`detached`) and hears when nothing is left
+  (`onAllAnswered`). [home-inbox.md](home-inbox.md#open-questions) has what is different there.
 - `QuestionItem.tsx` has the parts of one question, which `NeedsYouPanel.tsx` puts together for both views. `WriteInField` and T3's `OptionRadio` are shared with
   the card and with T3's question.
 - `answers.ts` holds the picks outside React, so closing a pane mid-send loses nothing.
@@ -135,7 +137,6 @@ time, all of them take the room of the tallest, so the arrows stay under the poi
   question, under "A thread that isn't loaded".
 - A thread deleted while TS Code was closed can keep its questions, when the server no longer tells.
 - When a delegated thread stands between a lead and the thread that asks, and isn't loaded, the lead doesn't show the question.
-- Home's preview shows that a thread needs something but has no panel. Open the thread to answer.
 - Which assistant an answer came through isn't shown.
 
 ## Updating T3

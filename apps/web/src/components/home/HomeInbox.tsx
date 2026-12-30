@@ -6,6 +6,8 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "re
 
 import { isEditableFocused } from "../../lib/editableFocus";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { openFirstAnswer } from "../../needsYou/NeedsYouPanel";
+import { useOpenQuestions } from "../../needsYou/openQuestions";
 import { registerCommands } from "../../shortcuts/dispatcher";
 import { environmentThreadStateAtom } from "../../state/threads";
 import { HomeInboxBar } from "./HomeInboxBar";
@@ -43,8 +45,12 @@ import type { RequestCardKeys } from "./RequestCards";
 const formatClock = (ms: number) =>
   new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
-/** Switchboard counts as one more machine to hear from. */
+/** Switchboard counts as one more machine to hear from, once for each of its two lists. */
 const READER_SOURCE = "reader";
+const QUESTIONS_SOURCE = "questions";
+
+const isInQuestions = ({ target }: KeyboardEvent) =>
+  target instanceof Element && target.closest("[data-needs-you-panel]") !== null;
 
 export function HomeInboxPage() {
   const home = useHome();
@@ -53,6 +59,7 @@ export function HomeInboxPage() {
   const reader = useHomeReader();
   const { placement, recaps: recapsShown, configured, hasToken } = useHomeReaderSettings();
   const keptKeys = useKeptKeys();
+  const questionsReader = useOpenQuestions((state) => (state.list === null ? null : state.reader));
   const filterRef = useRef<HTMLInputElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   const previewKeys = useRef<RequestCardKeys | null>(null);
@@ -115,6 +122,8 @@ export function HomeInboxPage() {
       sources: [
         ...home.liveEnvironmentIds,
         ...(reader.answer === null ? [] : [`${READER_SOURCE}:${reader.reading}`]),
+        // Until then a thread with an open question looks like a result.
+        ...(questionsReader === null ? [] : [`${QUESTIONS_SOURCE}:${questionsReader}`]),
       ],
       apps: `${placement}:${reader.reading}`,
     });
@@ -209,6 +218,13 @@ export function HomeInboxPage() {
         field.focus();
         break;
       }
+      // Custom (tkstang/home-needs-you): to the questions its agent left open.
+      case "a": {
+        const panel = previewRef.current?.querySelector<HTMLElement>("[data-needs-you-panel]");
+        if (!panel) return false;
+        openFirstAnswer(panel);
+        break;
+      }
       case "z":
         if (actions === null || !actions.canSnoozeNow) return false;
         if (actions.snoozed) once(actions.unsnooze);
@@ -235,7 +251,9 @@ export function HomeInboxPage() {
         { "thread.settle": onSettleKey, "thread.pin": onPinKey },
         {
           // Also keeps ⇧⌘S and ⇧⌘P out of text fields: a key `onKey` declines goes on to those.
-          when: (event) => homeKeysAllowed(event) && !isEditableFocused(event.target),
+          // The same holds in the panel of open questions, which has buttons of its own.
+          when: (event) =>
+            homeKeysAllowed(event) && !isEditableFocused(event.target) && !isInQuestions(event),
           onKeyDown: onKey,
         },
       ),
@@ -315,13 +333,19 @@ export function HomeInboxPage() {
               live={live}
               coverage={home.threadCoverage}
               apps={
-                !configured || !hasToken || placement === "hidden"
+                !configured || !hasToken
                   ? "ready"
-                  : switchboardNotes.length > 0
-                    ? "missing"
-                    : reader.answer === null
+                  : questionsReader === null
+                    ? reader.failure === null
                       ? "loading"
-                      : "ready"
+                      : "missing"
+                    : placement === "hidden"
+                      ? "ready"
+                      : switchboardNotes.length > 0
+                        ? "missing"
+                        : reader.answer === null
+                          ? "loading"
+                          : "ready"
               }
               filtering={filtering}
             />
@@ -340,7 +364,7 @@ export function HomeInboxPage() {
               entry={{ row: entry.row, outcome: entry.outcome }}
               rowActions={actions}
               recap={shownRecap}
-              hasNewer={view.arrivals.some((row) => row.key === entry.row.key)}
+              newer={view.arrivals.find((row) => row.key === entry.row.key) ?? null}
               keysRef={previewKeys}
               actions={
                 <InboxActions

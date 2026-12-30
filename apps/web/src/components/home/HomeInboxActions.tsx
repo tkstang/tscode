@@ -30,6 +30,7 @@ import {
 
 import { useClientSettings } from "../../hooks/useSettings";
 import { useThreadActions } from "../../hooks/useThreadActions";
+import { readThreadQuestions } from "../../needsYou/openQuestions";
 import { replyAskActions, useReplyAsksStore } from "../../replyAsks/replyAsksStore";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { readThreadShell } from "../../state/entities";
@@ -192,12 +193,19 @@ export function useRowActions(entry: PassRow | null, live: LiveInbox) {
         row.runId,
         row.reason,
       );
-      if (isOpen && (row.reason === null || settles)) leaveInboxRow(row.id);
+      const leave = () => {
+        if (isOpen && (row.reason === null || settles)) leaveInboxRow(row.id);
+      };
+      // Custom (tkstang/home-needs-you): settling asks first then, and the answer can be no.
+      const isAsked = readThreadQuestions(row.key).length > 0;
+      if (!isAsked) leave();
       let keepAgain = async () => {};
       void settleThread(ref, { expectedLatestRunId, onUndone: () => keepAgain() }).then(
         (result) => {
-          if (result._tag === "Success") keepAgain = releaseKept(ref);
-          else if (isNewerRunRefusal(squashAtomCommandFailure(result)))
+          if (result._tag === "Success") {
+            keepAgain = releaseKept(ref);
+            if (isAsked) leave();
+          } else if (isNewerRunRefusal(squashAtomCommandFailure(result)))
             toastManager.add(
               stackedThreadToast({
                 type: "error",

@@ -31,6 +31,8 @@ import {
 import { openApp } from "../../test/openApp";
 import { useThreadNestingStore } from "../components/sidebar/nesting/threadNestingStore";
 import { setSidebarSort } from "../components/sidebar/sort/sidebarSortStore";
+import { useInboxPass } from "../components/home/homeInboxPass";
+import { EMPTY_PASS } from "../components/home/homeInboxPass.logic";
 import { writeHomeReaderSettings } from "../components/home/homeReader";
 import { scopedVoiceReads } from "../components/voiceMode/voiceModeReads";
 import { recordReplyRead } from "../replyAsks/replyAsksStore";
@@ -981,4 +983,93 @@ it("names each Wake while there are several", async () => {
   await expect.element(inPanel("Wake Question b?")).toBeVisible();
   await inPanel("Wake Question a?").click();
   await expect.element(inPanel("Wake")).toBeVisible();
+});
+
+it("answers from Home's Inbox: the row stays until the last one, then the next thread shows", async () => {
+  using _environment = installFakeEnvironment(
+    [threadWithHistory("asks", 1), threadWithHistory("later", 1)],
+    { acceptCommands: true },
+  );
+  await using server = standIn([
+    question("one", "asks", { options: [{ name: "Friday" }, { name: "Monday" }] }),
+    question("two", "asks", { kind: "do", askedAt: "2026-01-01T11:00:00.000Z" }),
+    question("three", "later", { time: "10+ minutes", options: [{ name: "Blue" }] }),
+  ]);
+  await page.viewport(1300, 900);
+  await using _app = await openApp("/home/inbox");
+  const reader = (name: string) => page.getByRole("article", { name });
+  await expect.element(reader("Thread asks")).toBeVisible();
+  await expect.poll(() => panel()?.innerText).toContain("Question one?");
+  // What the thread said keeps at least half of the reader.
+  const height = (element: Element) => element.getBoundingClientRect().height;
+  expect(height(panel()!)).toBeLessThan(height(reader("Thread asks").element()) / 2);
+
+  // In the panel the Inbox's keys do nothing, and Escape gives them back.
+  await userEvent.keyboard("a");
+  await expect.element(inPanel("Friday")).toHaveFocus();
+  await userEvent.keyboard("sjz");
+  await expect.element(reader("Thread asks")).toBeVisible();
+  expect(dispatchedCommands()).toEqual([]);
+  await userEvent.keyboard("{Escape}j");
+  await expect.element(reader("Thread later")).toBeVisible();
+  await userEvent.keyboard("k");
+
+  await inPanel("Friday").click();
+  await inPanel("Send").click();
+  await expect.poll(sent).toEqual([["asks", "> Question one?\n\nFriday"]]);
+  await expect.poll(() => panel()?.innerText).toContain("Question two?");
+  expect(panel()!.innerText).not.toContain("Question one?");
+  await expect.element(reader("Thread asks")).toBeVisible();
+  await expect.element(page.getByText("2 here")).toBeVisible();
+
+  await inPanel("Done").click();
+  await expect.element(reader("Thread later")).toBeVisible();
+  const work = page.getByRole("list", { name: "Work list" });
+  await expect.element(work.getByRole("button", { name: /^Answered\. Thread asks/ })).toBeVisible();
+  expect(sent()).toHaveLength(2);
+
+  // Answered elsewhere: the reader keeps what he is reading.
+  server.questions = [];
+  await readQuestionsNow();
+  await expect.poll(panel).toBeNull();
+  await expect.element(reader("Thread later")).toBeVisible();
+});
+
+it("in Home's Inbox, a question asked since waits for its newer row, and drafts stay", async () => {
+  // The list outlives its page, so the test above would leave its own.
+  useInboxPass.setState(EMPTY_PASS, true);
+  using _environment = installFakeEnvironment([threadWithHistory("asks", 1)], {
+    acceptCommands: true,
+  });
+  await using server = standIn([question("one", "asks", { options: [{ name: "Friday" }] })]);
+  await page.viewport(1300, 900);
+  await using _app = await openApp("/home/inbox");
+  await expect.element(page.getByRole("article", { name: "Thread asks" })).toBeVisible();
+  await expect.poll(() => panel()?.innerText).toContain("Question one?");
+
+  // A reaches the answers of a folded panel too.
+  await inPanel("Fold the questions").click();
+  await userEvent.keyboard("{Escape}a");
+  await expect.element(inPanel("Friday")).toHaveFocus();
+  await userEvent.keyboard("{Escape}");
+
+  // A message closes no question, so another one can be half written when the agent closes it.
+  const box = page.getByRole("textbox", { name: "Reply" });
+  await box.fill("First thought");
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(sent).toEqual([["asks", "First thought"]]);
+  await page
+    .getByRole("list", { name: "Work list" })
+    .getByRole("button", { name: /Thread asks/ })
+    .click();
+  await box.fill("Second thought");
+  server.questions = [question("two", "asks", { options: [{ name: "Blue" }] })];
+  await readQuestionsNow();
+  await expect.poll(panel).toBeNull();
+  await expect.element(box).toHaveValue("Second thought");
+
+  await page.getByRole("button", { name: "Show it here" }).click();
+  await expect.poll(() => panel()?.innerText).toContain("Question two?");
+  await inPanel("Blue").click();
+  await expect.poll(sent).toHaveLength(2);
 });

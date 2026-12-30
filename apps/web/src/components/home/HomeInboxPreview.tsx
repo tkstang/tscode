@@ -18,8 +18,10 @@ import { answerableRequests, canAnswerInPlace } from "../sidebar/answer/sidebarA
 import { Button } from "../ui/button";
 import { MenuShortcut } from "../ui/menu";
 import { stackedThreadToast, toastManager } from "../ui/toast";
+import { NeedsYouPanel } from "../../needsYou/NeedsYouPanel";
 import {
   type InboxReason,
+  type InboxRow,
   replyOfRun,
   replyUpToRun,
   stopReason,
@@ -31,7 +33,10 @@ import { admitInboxArrivals, finishInboxRow, stepInbox } from "./homeInboxPass";
 import type { PassRow } from "./homeInboxPass.logic";
 import { RecapBox, type ShownRecap } from "./HomeRecap";
 import { InboxMark, useInboxStatus } from "./homeInboxStatus";
+import { useHome } from "./HomePage";
+import { useReplyDraft } from "./homeReplyDraft";
 import { HomeReplyBox, UnsentReplies } from "./HomeReplyBox";
+import { sendToThread } from "./overviewSend";
 import { QUESTION_CARD, STOPPED_CARD } from "./homeStatusColors";
 import {
   ApprovalCard,
@@ -80,7 +85,13 @@ function InboxPreviewFrame(props: {
       className="flex min-h-0 flex-1 flex-col outline-none"
       onKeyDown={(event) => {
         // Esc leaves a text field, so the Inbox's keys work again. Its draft stays.
-        if (event.key !== "Escape" || !(event.target instanceof HTMLTextAreaElement)) return;
+        if (event.key !== "Escape" || !(event.target instanceof HTMLElement)) return;
+        // The questions keep the Inbox's keys out as a text field does.
+        if (
+          !(event.target instanceof HTMLTextAreaElement) &&
+          event.target.closest("[data-needs-you-panel]") === null
+        )
+          return;
         event.preventDefault();
         event.stopPropagation();
         ref.current?.focus({ preventScroll: true });
@@ -114,7 +125,9 @@ function InboxPreviewFrame(props: {
       <div className="flex min-h-0 flex-1 flex-col gap-4 px-4 pb-4 md:overflow-y-auto">
         {props.children}
       </div>
-      {props.footer ? <div className="shrink-0 border-t p-4">{props.footer}</div> : null}
+      {props.footer ? (
+        <div className="flex shrink-0 flex-col gap-3 border-t p-4 empty:hidden">{props.footer}</div>
+      ) : null}
     </article>
   );
 }
@@ -122,8 +135,8 @@ function InboxPreviewFrame(props: {
 export function HomeInboxPreview(props: {
   readonly entry: PassRow & { readonly row: ThreadInboxRow };
   readonly rowActions: RowActions | null;
-  /** The thread has work the list doesn't show yet. */
-  readonly hasNewer: boolean;
+  /** Work of the thread that the list doesn't show yet. */
+  readonly newer: InboxRow | null;
   /** Custom (tkstang/home-recaps): the recap of what this row stands for, while there is one. */
   readonly recap: ShownRecap | null;
   readonly actions: ReactNode;
@@ -132,6 +145,7 @@ export function HomeInboxPreview(props: {
   const { rowActions, recap } = props;
   const { row, outcome } = props.entry;
   const messages = useMessages();
+  const home = useHome();
   const ref = scopeThreadRef(row.environmentId, row.threadId);
   const state = useEnvironmentThread(row.environmentId, row.threadId);
   const pending = useAtomValue(environmentThreadDetails.pendingRequestsAtom(ref));
@@ -140,6 +154,7 @@ export function HomeInboxPreview(props: {
     answerableRequests(pending).map(({ request }) => request.requestId),
   );
   const { reason } = row;
+  const asksNewer = props.newer?.kind === "thread" && props.newer.questions !== undefined;
   // A result shows its own run's reply. An older one could read as if it were new.
   const ofRun = reason === "finished" || reason === "blocked" || row.group === "kept";
   const latest =
@@ -151,14 +166,22 @@ export function HomeInboxPreview(props: {
     projection === null
       ? null
       : ofRun
-        ? { text: replyOfRun(projection, row.runId, row.reportAt)?.text ?? "", streaming: false }
+        ? {
+            text:
+              replyOfRun(projection, row.runId, row.reportAt)?.text ??
+              // A question can be open while its thread works on, before there is a reply.
+              (row.questions === undefined ? "" : (latest?.text ?? "")),
+            streaming: false,
+          }
         : latest
           ? { text: latest.text, streaming: latest.streaming }
           : null;
   const stopped = stopReason(row, rowActions?.superseded ?? true);
 
+  const { text: draft } = useReplyDraft(row.id);
+  // An open question lists the row again after a message, so a second one can be half written.
   const replyBox = (placeholder: string) =>
-    outcome === MESSAGE_SENT ? null : (
+    outcome === MESSAGE_SENT && draft === "" ? null : (
       <HomeReplyBox
         steps={recap?.recap.nextSteps ?? []}
         row={row}
@@ -168,7 +191,12 @@ export function HomeInboxPreview(props: {
         superseded={rowActions?.superseded ?? true}
         onSendEnd={(sent) => {
           if (sent === "sent")
-            finishInboxRow(row.id, { label: MESSAGE_SENT, holds: true, sent: true });
+            finishInboxRow(row.id, {
+              label: MESSAGE_SENT,
+              // A message closes no question, so the row lists on until its agent does.
+              holds: row.questions === undefined,
+              sent: true,
+            });
           else
             reportUnseen(
               row,
@@ -201,14 +229,35 @@ export function HomeInboxPreview(props: {
       actions={props.actions}
       // One place for both: a result can turn out to be Blocked while a reply is being typed.
       footer={
-        reason === "finished"
-          ? replyBox("Reply to this result")
-          : reason === "blocked"
-            ? replyBox("Reply")
-            : null
+        <>
+          {/* custom: what its agent asked with needs_you, as in the thread (tkstang/home-needs-you) */}
+          <NeedsYouPanel
+            detached
+            threadRef={ref}
+            // What it asked since belongs to its newer row, or an answer would finish this one.
+            reply={
+              rowActions?.canReply === true && !asksNewer
+                ? { send: (text, id) => sendToThread(ref, text, id), edit: () => false }
+                : null
+            }
+            onOpenThread={(threadId, environmentId) =>
+              home.openThread(environmentId ?? row.environmentId, threadId)
+            }
+            onAllAnswered={() => {
+              // A result can show questions of the threads under it, and is still unread itself.
+              if (row.questions !== undefined)
+                finishInboxRow(row.id, { label: "Answered", holds: true, sent: true });
+            }}
+          />
+          {reason === "finished"
+            ? replyBox("Reply to this result")
+            : reason === "blocked"
+              ? replyBox("Reply")
+              : null}
+        </>
       }
     >
-      {props.hasNewer ? (
+      {props.newer !== null ? (
         <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
           This thread has newer work.
           <Button
@@ -294,7 +343,9 @@ const THREAD_ONLY: Partial<Record<InboxReason, { readonly label: string; readonl
 function replyHeading(row: ThreadInboxRow): string {
   if (row.requestId !== null) return "Before the request";
   if (row.group === "stopped") return "Last reply before the stop";
-  if (row.reason === "blocked") return "Latest reply · seems to ask you something";
+  // With questions of its own below, nothing is guessed.
+  if (row.reason === "blocked" && row.questions === undefined)
+    return "Latest reply · seems to ask you something";
   return "Latest reply";
 }
 

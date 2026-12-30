@@ -72,6 +72,11 @@ export interface ThreadInboxRow extends RowBase {
   readonly reason: InboxReason | null;
   /** Custom (tkstang/needs-kinds): what a blocked thread says it needs, most urgent first. */
   readonly needs?: ReadonlyArray<ThreadNeed> | undefined;
+  /**
+   * Custom (tkstang/home-needs-you): the IDs of the questions its agent left open with needs_you,
+   * joined, so that two rows compare by value.
+   */
+  readonly questions?: string | undefined;
   /** The latest run guards actions, even when the report on screen is older. */
   readonly runId: RunId | null;
   readonly reportAt?: string | undefined;
@@ -185,6 +190,20 @@ const quickness = (need: ThreadNeed | undefined): number =>
   2 * (need?.time == null ? NEED_TIMES.length : NEED_TIMES.indexOf(need.time)) +
   Number(need?.noRush === true);
 
+/** Without revisions: a question its agent rewords is still the one he is on. */
+const openQuestionIds = (thread: InboxThread): string | undefined =>
+  thread.openQuestions?.version
+    .split(",")
+    .map((entry) => entry.slice(0, entry.lastIndexOf("@")))
+    .join(",");
+
+/** Whether the thread still asks something of what the held row was listed for. */
+const asksOn = (held: InboxRow, row: ThreadInboxRow): boolean => {
+  if (held.kind !== "thread" || held.questions === undefined) return false;
+  const asked = held.questions.split(",");
+  return row.questions?.split(",").some((id) => asked.includes(id)) === true;
+};
+
 function workRow(
   thread: InboxThread,
   reason: InboxReason,
@@ -209,6 +228,7 @@ function workRow(
     quick: reason === "blocked" ? quickness(thread.replyNeeds?.[0]) : 0,
     reason,
     needs: reason === "blocked" ? thread.replyNeeds : undefined,
+    questions: reason === "blocked" ? openQuestionIds(thread) : undefined,
     at,
     old: reason === "finished" && at !== null && Date.parse(at) < nowMs - OLD_RESULT_MS,
     runId: thread.latestRun?.runId ?? null,
@@ -329,6 +349,14 @@ export function deriveLiveInbox(input: {
   let held: Map<string, InboxRow> | undefined;
   const add = (row: ThreadInboxRow) => {
     listed.add(row.key);
+    // Answering, snoozing or adding a question changes the set, and the row stays the one it was
+    // until none of its questions is left (tkstang/home-needs-you).
+    if (row.questions !== undefined) {
+      held ??= new Map(input.held.map((item) => [item.key, item]));
+      const prior = held.get(row.key);
+      work.push(prior !== undefined && asksOn(prior, row) ? { ...row, id: prior.id } : row);
+      return;
+    }
     // A quiet check names its report by time only. Keep its existing draft and position.
     if (row.reportAt !== undefined) {
       held ??= new Map(input.held.map((item) => [item.key, item]));
