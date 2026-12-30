@@ -316,6 +316,23 @@ export function restThreadList(
   return { threads, excluded };
 }
 
+/** Which of those threads `rest` takes, by the rows of the automation rules. */
+export function restCandidates(
+  { threads, excluded }: ReturnType<typeof restThreadList>,
+  rows: readonly { readonly key: string; readonly automation: boolean }[],
+  now: string,
+): ReadonlyMap<string, boolean> {
+  const candidates = new Map(excluded.map((key) => [key, false]));
+  rows.forEach(({ key, automation }, index) => {
+    const thread = threads[index]!;
+    candidates.set(
+      key,
+      !automation && thread.settledOverride !== "settled" && !effectiveSnoozed(thread, { now }),
+    );
+  });
+  return candidates;
+}
+
 export const isClosedThread = (
   thread: Partial<Pick<Shell, "archivedAt" | "settledOverride">> | undefined,
 ) => !!thread?.archivedAt || thread?.settledOverride === "settled";

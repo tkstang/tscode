@@ -3,14 +3,24 @@
 import type { EnvironmentRegistry } from "@t3tools/client-runtime/connection";
 import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import { createEnvironmentRpcCommand, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import {
+  createEnvironmentRpcCommand,
+  runAtomCommand,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
 import { messageSenderReference, threadReferenceRef } from "@t3tools/client-runtime/thread-origin";
-import { type EnvironmentId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import { TurnItemId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
+import {
+  ORCHESTRATION_V2_WS_METHODS,
+  OrchestrationV2GetThreadProjectionError,
+} from "@t3tools/contracts/orchestrationV2";
 import type * as Atom from "effect/reactivity/Atom";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import * as Schema from "effect/Schema";
 
+const isRefusal = Schema.is(OrchestrationV2GetThreadProjectionError);
+const REFUSED = Symbol("refused");
 const MAX_LINKS = 5_000;
 const READS_AT_ONCE = 4;
 const FIRST_RETRY_MS = 60_000;
@@ -27,7 +37,7 @@ export function decodeLaunchLinks(stored: unknown): LaunchLinks {
 
 export interface LaunchLinksState {
   readonly links: LaunchLinks;
-  /** Moves when a machine whose reads failed may be asked again. */
+  /** Moves when a failed read can be tried again. */
   readonly retries: number;
 }
 
@@ -58,8 +68,13 @@ export function createLaunchLinks<R, ER>(input: {
     tag: ORCHESTRATION_V2_WS_METHODS.getTurnItem,
   });
 
-  /** The key of the thread that started this one, null when none did, undefined when a read failed. */
-  async function readStarter(ref: ScopedThreadRef): Promise<string | null | undefined> {
+  const failure = (result: Parameters<typeof squashAtomCommandFailure>[0]) =>
+    isRefusal(squashAtomCommandFailure(result)) ? REFUSED : undefined;
+
+  /** A starter key, null for no starter, REFUSED for a thread error or undefined for a failed connection. */
+  async function readStarter(
+    ref: ScopedThreadRef,
+  ): Promise<string | null | typeof REFUSED | undefined> {
     const { environmentId, threadId } = ref;
     const options = { reportFailure: false };
     const record = await runAtomCommand(
@@ -68,7 +83,7 @@ export function createLaunchLinks<R, ER>(input: {
       { environmentId, input: { threadId, fields: [] } },
       options,
     );
-    if (record._tag !== "Success") return undefined;
+    if (record._tag !== "Success") return failure(record);
     let starter = record.value.thread.launchedFrom ?? null;
     if (starter === null) {
       if (input.canRead?.(scopedThreadKey(ref)) === false) return undefined;
@@ -81,7 +96,7 @@ export function createLaunchLinks<R, ER>(input: {
         { environmentId, input: { threadId, itemId } },
         options,
       );
-      if (first._tag !== "Success") return undefined;
+      if (first._tag !== "Success") return failure(first);
       const { item } = first.value;
       starter = item?.type === "user_message" ? messageSenderReference(item) : null;
     }
@@ -91,7 +106,8 @@ export function createLaunchLinks<R, ER>(input: {
   const queue: ScopedThreadRef[] = [];
   const asked = new Set<string>();
   const failedKeys = new Set<string>();
-  const paused = new Map<EnvironmentId, { readonly waitMs: number; readonly over: boolean }>();
+  // A machine ID has no colon. A scoped thread key always has one.
+  const paused = new Map<string, { readonly waitMs: number; readonly over: boolean }>();
   let found: Record<string, string | null> = {};
   let readers = 0;
 
@@ -105,15 +121,15 @@ export function createLaunchLinks<R, ER>(input: {
     input.write(Object.fromEntries(Object.entries(links).slice(-MAX_LINKS)));
   }
 
-  /** One failure stops that machine's reads, each time for twice as long. */
-  function pause(environmentId: EnvironmentId) {
-    const last = paused.get(environmentId);
+  /** A failure stops that machine's reads, or that thread's alone, each time for twice as long. */
+  function pause(scope: string) {
+    const last = paused.get(scope);
     if (last?.over === false) return;
     const waitMs = Math.min((last?.waitMs ?? FIRST_RETRY_MS / 2) * 2, LAST_RETRY_MS);
-    paused.set(environmentId, { waitMs, over: false });
+    paused.set(scope, { waitMs, over: false });
     // oxlint-disable-next-line effecttsgo/global-timers -- a plain store, outside Effect
     setTimeout(() => {
-      paused.set(environmentId, { waitMs, over: true });
+      paused.set(scope, { waitMs, over: true });
       const state = input.get();
       input.set({ ...state, retries: state.retries + 1 });
     }, waitMs);
@@ -125,13 +141,15 @@ export function createLaunchLinks<R, ER>(input: {
       const key = scopedThreadKey(ref);
       if (input.canRead?.(key) !== false && paused.get(ref.environmentId)?.over !== false) {
         const starter = await readStarter(ref);
-        if (starter !== undefined) {
+        if (starter !== undefined && paused.get(ref.environmentId)?.over)
+          paused.delete(ref.environmentId);
+        if (starter !== undefined && starter !== REFUSED) {
           found[key] = starter;
           failedKeys.delete(key);
-          if (paused.get(ref.environmentId)?.over) paused.delete(ref.environmentId);
+          paused.delete(key);
         } else if (input.canRead?.(key) !== false) {
           failedKeys.add(key);
-          pause(ref.environmentId);
+          pause(starter === REFUSED ? key : ref.environmentId);
         }
       }
       asked.delete(key);
@@ -150,7 +168,8 @@ export function createLaunchLinks<R, ER>(input: {
         links[key] === undefined &&
         found[key] === undefined &&
         !asked.has(key) &&
-        paused.get(ref.environmentId)?.over !== false
+        paused.get(ref.environmentId)?.over !== false &&
+        paused.get(key)?.over !== false
         ? [ref]
         : [];
     });

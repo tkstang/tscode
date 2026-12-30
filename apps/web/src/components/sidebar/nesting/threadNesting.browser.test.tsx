@@ -1,6 +1,10 @@
 import "~/index.css";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import {
+  ORCHESTRATION_V2_WS_METHODS,
+  OrchestrationV2GetThreadProjectionError,
+} from "@t3tools/contracts/orchestrationV2";
 import type * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -10,6 +14,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 // The thread route loads ChatView lazily; its first transform would eat the test's timeout.
 import "~/components/ChatView";
 import {
+  addFakeThread,
   answerRpc,
   deleteFakeThread,
   dispatchedCommands,
@@ -57,18 +62,35 @@ it("nests a thread under the one that sent its first message, also from before T
     group,
   };
   const since = { ...threadWithHistory("mcp:since", 1), launchedByAgent: true as const, group };
-  using _environment = installFakeEnvironment([open, lead, before, created, since], {
+  const gone = { ...threadWithHistory("mcp:gone", 1), launchedByAgent: true as const, group };
+  const later = { ...threadWithHistory("mcp:later", 1), launchedByAgent: true as const, group };
+  let refusedLaunchReads = 0;
+  using _environment = installFakeEnvironment([open, lead, before, created, since, gone], {
     settings: { threadGroupsEnabled: true },
   });
   using _records = answerRpc(
     ORCHESTRATION_V2_WS_METHODS.getThreadProjection,
-    ({ threadId }: { readonly threadId: string }) =>
-      Effect.succeed({
-        thread: threadId === since.id ? { launchedFrom: { threadId: lead.id } } : {},
+    ({ threadId, fields }: { threadId: ThreadId; fields?: readonly string[] }) => {
+      if (threadId === gone.id) {
+        // The sidebar also reads the last reply through this RPC.
+        if (fields?.length === 0) refusedLaunchReads++;
+        return Effect.fail(
+          new OrchestrationV2GetThreadProjectionError({
+            threadId,
+            message: "Thread not found",
+          }),
+        );
+      }
+      return Effect.succeed({
+        thread:
+          threadId === since.id || threadId === later.id
+            ? { launchedFrom: { threadId: lead.id } }
+            : {},
         runs: [],
         messages: [],
         turnItems: [],
-      }),
+      });
+    },
   );
   using _items = answerRpc(
     ORCHESTRATION_V2_WS_METHODS.getTurnItem,
@@ -105,6 +127,11 @@ it("nests a thread under the one that sent its first message, also from before T
   await chooseFold("Expand all groups");
   await expect.element(nest).toHaveAttribute("aria-expanded", "true");
   await expect.element(page.getByText(before.title, { exact: true })).toBeVisible();
+
+  // A missing record must not delay later launches on this machine.
+  addFakeThread(later);
+  await expect.element(page.getByRole("button", { name: "4 threads it started" })).toBeVisible();
+  expect(refusedLaunchReads).toBe(1);
 });
 
 const working = (thread: FakeThread): FakeThread => ({

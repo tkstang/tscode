@@ -481,8 +481,17 @@ it("leaves unrelated requests on the card as the lead's Meta arrives without los
   expect(panel()).toBeNull();
   expect(card()!.querySelector("[aria-pressed]")).toBeNull();
   waiting.resolve(null);
-  const button = page.elementLocator(card()!).getByRole("button", { name: "Done", exact: true });
+  const onCard = (name: string) =>
+    page.elementLocator(card()!).getByRole("button", { name, exact: true });
+  const button = onCard("Done");
   await button.click();
+  await onCard("Write in").first().click();
+  await userEvent.keyboard("Wait for the survey");
+  await onCard("Edit first").click();
+  const box = () => document.querySelector<HTMLElement>(".composer-tiptap")!.innerText;
+  await expect.poll(box).toContain("Wait for the survey");
+  expect(box()).toContain("check the title: done");
+  await expect.element(onCard("Send from here instead")).toBeVisible();
   button.element().focus();
   const at = "2026-01-01T00:00:00Z";
   const meta = (id: string, parents: string[]) => ({
@@ -509,6 +518,8 @@ it("leaves unrelated requests on the card as the lead's Meta arrives without los
   expect(card()!.innerText).toContain("check the title");
   await expect.element(button).toHaveFocus();
   await expect.element(button).toHaveAttribute("aria-pressed", "true");
+  expect(onCard("Send").query()).toBeNull();
+  await expect.element(onCard("Send from here instead")).toBeVisible();
   expect(sent()).toEqual([]);
   server.metas = undefined;
   await useReader.getState().index.load(undefined, true);

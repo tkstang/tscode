@@ -1,7 +1,13 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { needsReplacement, readListedNeeds, relatedListedNeeds } from "./listedNeeds.ts";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { canDeliverNeedsReply, createNeedsDraft, pendingReplySettings } from "./needsCardDraft.ts";
+import {
+  answeredHere,
+  canDeliverNeedsReply,
+  createNeedsDraft,
+  isInMessageBox,
+  pendingReplySettings,
+} from "./needsCardDraft.ts";
 import { expect, it } from "vite-plus/test";
 
 import { acceptAnswerTap, allCardOptionsPicked, allOptionsPicked } from "./allOptionsPicked.ts";
@@ -370,9 +376,14 @@ it("keeps unrelated links answerable and excludes a pick that moved to the panel
   const { shown } = cardRows(needs, mixed);
   expect(shown.map(({ index }) => index)).toEqual([1]);
   expect(buttons(shown[0]!.need)).toEqual(["Done"]);
-  expect(replyFor(needs, { 0: { reply: "yes" }, 1: { reply: "done" } })).toBe(
-    "[Maps](t3-thread://v2/env/maps) review: done",
-  );
+  const answers = { 0: { reply: "yes" }, 1: { reply: "done" } };
+  expect(replyFor(needs, answers)).toBe("[Maps](t3-thread://v2/env/maps) review: done");
+  // A pick left out of Edit first still needs to go out if its row returns.
+  const moved = { answers, edited: answeredHere(answers, needs) };
+  expect(isInMessageBox(moved, needs)).toBe(true);
+  expect(isInMessageBox(moved, readNeedsCard(text)!.needs)).toBe(false);
+  // Typed or picked, the message box holds the same answer.
+  expect(isInMessageBox({ answers, edited: { 1: { words: "done" } } }, needs)).toBe(true);
   const done = { 1: { reply: "done" } };
   expect(allCardOptionsPicked(needs, done)).toBe(true);
   // The first row may turn out to be unrelated. Sending now would leave it without buttons.

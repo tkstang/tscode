@@ -1,5 +1,4 @@
-import { restThreadList } from "@tscode/shared/mobile-spaces/captainTeams.logic";
-import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
+import { restCandidates, restThreadList } from "@tscode/shared/mobile-spaces/captainTeams.logic";
 import { useSnoozeWakeClock } from "../../Sidebar.logic";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
@@ -200,18 +199,9 @@ export function useHomeThreadFilter(): {
 export function useRestCandidates(enabled: boolean): ReadonlyMap<string, boolean> {
   const shells = useQuietThreadShells();
   const delegatedUnderParent = useDelegatedUnderParent();
-  const { threads, excluded } = restThreadList(enabled ? shells : [], delegatedUnderParent);
-  const now = new Date(useSnoozeWakeClock(threads)).toISOString();
+  const list = restThreadList(enabled ? shells : [], delegatedUnderParent);
+  const now = new Date(useSnoozeWakeClock(list.threads)).toISOString();
   const projectNamesOf = useSidebarProjectNamesOf();
-  const { rows } = useSidebarFilterRows({ threads, projectNamesOf });
-  const candidates = new Map<string, boolean>();
-  for (const key of excluded) candidates.set(key, false);
-  rows.forEach(({ key, automation }, index) => {
-    const thread = threads[index]!;
-    candidates.set(
-      key,
-      !automation && thread.settledOverride !== "settled" && !effectiveSnoozed(thread, { now }),
-    );
-  });
-  return candidates;
+  const { rows } = useSidebarFilterRows({ threads: list.threads, projectNamesOf });
+  return restCandidates(list, rows, now);
 }

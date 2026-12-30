@@ -418,11 +418,11 @@ import {
   renameRowOf,
   selectionOrder,
   superpinRows,
-  withoutServerPin,
   sweepRows,
   threadKeyOfRow,
 } from "./sidebar/superpin/superpinRows.logic";
 import { isSuperpinned, moveSuperpin, useSuperpins } from "./sidebar/superpin/superpinStore";
+import { withoutServerPins } from "@tscode/shared/mobile-spaces/superpins";
 import { useShownThreads, useThreadNesting } from "./sidebar/nesting/useThreadNesting";
 // custom: groups inside groups (tkstang/group-nesting)
 import {
@@ -870,13 +870,7 @@ function useSidebarThreads(input: {
   const superpinKeys = useSuperpins((state) => state.keys);
   const saved = new Set(superpinKeys);
   if (optimisticDrop?.section === "pinned") saved.delete(optimisticDrop.key);
-  const threads = saved.size
-    ? input.threads.map((thread) =>
-        thread.pinnedAt != null && saved.has(threadShellKey(thread))
-          ? withoutServerPin(thread)
-          : thread,
-      )
-    : input.threads;
+  const threads = withoutServerPins(input.threads, saved);
   const captains = folderGroups === null ? input.captains : null;
   // custom: hidden rows leave after partitioning, so observation and counts see them (tkstang/spaces-poc)
   const partitioned = hideSidebarInboxRows(

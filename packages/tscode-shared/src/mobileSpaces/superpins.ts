@@ -26,6 +26,31 @@ export function parseSuperpins(value: unknown): SuperpinsDocument | null {
   return { version: 1, threadKeys: [...keys] };
 }
 
+// Rows compare by identity, so a thread keeps its copy until the thread itself changes.
+const unpinned = new WeakMap<object, object>();
+
+/** A thread is superpinned or pinned, never both, though another client can still pin a superpin. */
+export function withoutServerPins<
+  T extends {
+    readonly environmentId: string;
+    readonly id: string;
+    readonly pinnedAt?: string | null | undefined;
+  },
+>(threads: readonly T[], superpins: ReadonlySet<string>): readonly T[] {
+  if (!superpins.size) return threads;
+  return threads.map((thread) => {
+    if (thread.pinnedAt == null || !superpins.has(`${thread.environmentId}:${thread.id}`))
+      return thread;
+    const row = (unpinned.get(thread) as T | undefined) ?? {
+      ...thread,
+      pinnedAt: null,
+      pinOrderKey: null,
+    };
+    unpinned.set(thread, row);
+    return row;
+  });
+}
+
 /** Restore a removed key before the first surviving successor, even after other edits. */
 export function placeSuperpin(keys: readonly string[], key: string, before?: readonly string[]) {
   if (keys.includes(key)) return keys;

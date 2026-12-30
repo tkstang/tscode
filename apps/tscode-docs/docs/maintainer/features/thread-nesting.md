@@ -109,8 +109,8 @@ don't nest by dragging.
   answers from the thread row without runs or messages. Without a link there, one `getTurnItem` reads
   the first message's sender. Its item id follows from the thread's: `t3_thread_launch` gives both one
   id, `create_threads` ids that differ only in their first word. The answer never changes, so it is kept for good, also when there is none. Four threads are
-  read at once. One failure stops that machine's reads
-  for a minute, then twice as long each time, up to an hour.
+  read at once. A connection failure pauses reads from that machine for a minute, then twice as long
+  each time, up to an hour. If the machine refuses one thread, such as a deleted one, only that thread waits.
 - `nestThreads` runs after the sections are made and sorted. It only moves threads next to their
   parent. Inside their own section they stay in its list, so everything that counts or groups the
   section still sees them. Those whose parent is pinned leave their list and come

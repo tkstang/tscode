@@ -36,8 +36,22 @@ export function pendingReplySettings(thread: Settings, draft: Partial<Settings>)
 
 type ReplyOutcome = SendOutcome | "changed" | "unchecked";
 
+type Answers = Readonly<Record<number, NeedAnswer>>;
+
+/** A row already in the panel didn't go into the box, even if it comes back later. */
+export const answeredHere = (answers: Answers, needs: readonly CardNeed[]): Answers =>
+  Object.fromEntries(Object.entries(answers).filter(([index]) => !needs[Number(index)]?.listed));
+
+/** By what the answers still on the card say, since a row that moves to the panel changes the whole text. */
+export const isInMessageBox = (
+  { answers, edited }: { readonly answers: Answers; readonly edited: Answers | null },
+  needs: readonly CardNeed[],
+) =>
+  edited !== null &&
+  replyFor(needs, answeredHere(answers, needs)) === replyFor(needs, answeredHere(edited, needs));
+
 interface Draft {
-  readonly answers: Readonly<Record<number, NeedAnswer>>;
+  readonly answers: Answers;
   readonly state: "idle" | "sending" | ReplyOutcome;
   readonly edited: string | null;
   readonly text: string;

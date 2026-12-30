@@ -32,7 +32,8 @@ know what A and B is."
 - **Send** can still send a partial answer. Until then another click takes a pick back. The foot shows the message the picks make,
   such as "D1 A, D4 done". **Edit first** adds it to the message box after what is typed there. While the box holds an
   answer to a question, or a queued message, it refuses. After **Edit first**, changing picks never sends automatically. The user
-  may still be editing the draft. **Send from here instead** returns control to the card.
+  may still be editing the draft. If a row moves to the panel, the card remembers which answers went into the box.
+  It offers **Send** again only when the remaining answers differ or the user chooses **Send from here instead**.
 - **Send works as the message box does,** also with its choice to queue or steer while the thread works. It never touches what is typed
   or attached there. An open question or approval stays open: the message box would answer or decline it, and a card must not.
 - **Without a reply part,** Do offers **Done**, Approve **Yes** and Review **Looks good**. Decide takes words.

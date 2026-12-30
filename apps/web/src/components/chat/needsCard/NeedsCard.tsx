@@ -10,6 +10,7 @@ import {
   type NeedsCard as Card,
   replyFor,
 } from "@tscode/shared/mobile-spaces/needsCard.logic";
+import { answeredHere, isInMessageBox } from "@tscode/shared/mobile-spaces/needsCardDraft";
 import { CornerUpLeftIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { create } from "zustand";
@@ -30,7 +31,7 @@ interface CardState {
   /** What went out from here. */
   readonly sent: string | null;
   /** What was put in the message box to send from there. */
-  readonly edited: string | null;
+  readonly edited: CardState["answers"] | null;
 }
 const UNTOUCHED: CardState = { answers: {}, state: "idle", sent: null, edited: null };
 
@@ -207,7 +208,7 @@ export function NeedsCard(props: {
               )}
               {PROBLEMS[state] ? <div className="text-destructive">{PROBLEMS[state]}</div> : null}
             </div>
-            {text !== "" && text === edited ? (
+            {text !== "" && isInMessageBox({ answers, edited }, needs) ? (
               // Sent from here too, it would arrive twice.
               <div className="flex items-center gap-2 text-xs">
                 It’s in the message box.
@@ -227,7 +228,8 @@ export function NeedsCard(props: {
                   variant="outline"
                   disabled={frozen || text === "" || state === "sending"}
                   onClick={() => {
-                    if (active.edit(text)) return changeCard(id, { edited: text });
+                    if (active.edit(text))
+                      return changeCard(id, { edited: answeredHere(answers, needs) });
                     toastManager.add({
                       type: "error",
                       title: "Couldn’t put it in the message box",

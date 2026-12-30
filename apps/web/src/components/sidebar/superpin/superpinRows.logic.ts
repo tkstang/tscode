@@ -4,16 +4,6 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 type Thread = EnvironmentThreadShell;
 const keyOf = (thread: Thread) => scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
 
-// A second client can still pin a superpin. Preserve row identity across unrelated edits.
-const unpinned = new WeakMap<Thread, Thread>();
-export function withoutServerPin(thread: Thread) {
-  const cached = unpinned.get(thread);
-  if (cached) return cached;
-  const row = { ...thread, pinnedAt: null, pinOrderKey: null };
-  unpinned.set(thread, row);
-  return row;
-}
-
 /** Only the held Space's own rows qualify, before Working and Needs you widen to other Spaces. */
 export function superpinRows(saved: ReadonlySet<string>, threads: readonly Thread[]) {
   const listed = new Map<string, Thread>();
