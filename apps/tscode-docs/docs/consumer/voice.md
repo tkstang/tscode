@@ -88,9 +88,10 @@ After 90 seconds it tells you how things stand. After four minutes it stops wait
 
 The hidden helper thread keeps a copy of the question, up to six recent lines of the call and the ends of
 the threads you asked about. It can read all files in the chosen project except files whose names start
-with `.env` and files in `attachments` folders. The work uses the Claude entry you chose,
-separately from the voice cost shown below. Each question starts fresh. Forgetting conversations in voice
-settings stops the call's lines going to the helper. What it already received stays in its thread.
+with `.env` and files in `attachments` folders. The helper runs the command of the Claude entry you
+chose, without that entry's launch arguments. Its usage is separate from the voice cost shown below. Each
+question starts fresh. Forgetting conversations in voice settings stops the call's lines going to the
+helper. What it already received stays in its thread.
 
 **Disconnect Voice Hands** turns the helper off on this device. The thread and its history stay on the machine.
 

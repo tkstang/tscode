@@ -499,10 +499,10 @@ for `freshContext`. Setup only ever creates entries, and hides the thread with t
 
 The helper runs the command of a Claude entry Thomas already uses, a custom one such as his proxy first,
 without that entry's own launch arguments. An unknown command could ignore the lock, so it holds only while
-another enabled Claude entry on that machine has the same command. Each command gets its own helper entry:
-changing a shared one would send another device's questions through a sign-in nobody chose there. Entries
-with a configuration folder or environment variables are not offered: their values may be secret and are
-hidden from the client.
+another enabled Claude entry on that machine has the same command. Each command gets its own helper entry
+under a name never used before: changing a shared one, or reusing a removed one's name, would send another
+device's questions through a sign-in nobody chose there. Entries with a configuration folder or environment
+variables are not offered: their values may be secret and are hidden from the client.
 
 T3 preapproves its own MCP tools. The Claude entry therefore denies MCP and acting tools in the launch
 settings, disables hooks, skills and permission bypass, and limits tools to Read, Glob and Grep. T3 also

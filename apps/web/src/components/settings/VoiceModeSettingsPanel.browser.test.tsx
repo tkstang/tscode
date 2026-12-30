@@ -217,6 +217,7 @@ it("runs the helper with the command of his own Claude entry, beside an earlier 
   await page.getByRole("button", { name: "Set up Voice Hands" }).click();
   await expect.element(page.getByRole("button", { name: "Disconnect Voice Hands" })).toBeVisible();
   const { instanceId } = readVoiceModeSettings().hands!;
+  expect(before).not.toHaveProperty(instanceId);
   const helper = settings.providerInstances[instanceId]!;
   expect(helper.config).toEqual({ binaryPath: "/example/claude-proxy", launchArgs: handsArgs });
   expect(settings.providerInstances).toEqual({ ...before, [instanceId]: helper });

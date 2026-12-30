@@ -30,7 +30,6 @@ import { type HandsRef, readVoiceModeSettings } from "./voiceModeSettings";
 
 const title = "Voice Hands";
 const driver = ProviderDriverKind.make("claudeAgent");
-const handsId = ProviderInstanceId.make("voice-hands");
 const lock = {
   disableAllHooks: true,
   disableSkillShellExecution: true,
@@ -186,15 +185,15 @@ export async function setupHands(
   let entry = handsEntry(instances, command);
   if (entry === undefined) {
     if (!readEnvironmentScope(environmentId, AuthProvidersManageScope)) return;
-    let free: string = handsId;
-    for (let n = 2; free in instances; n++) free = `${handsId}-${n}`;
+    // Never a name used before: another device may still hold a removed entry's name.
+    const newId = ProviderInstanceId.make(`voice-hands-${randomUUID()}`);
     const saved = await runAtomCommand(appAtomRegistry, serverEnvironment.mutateProviderInstance, {
       environmentId,
       input: {
         patch: {},
         providerInstanceMutation: {
           operation: "create",
-          instanceId: ProviderInstanceId.make(free),
+          instanceId: newId,
           instance: {
             driver,
             enabled: true,
