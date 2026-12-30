@@ -25,7 +25,7 @@ removed, or by Undo after making the only permanent Space from a temporary one. 
 [Superpins](superpin.md) travel separately in display order at `/superpins`, so existing readers of `/spaces` keep working.
 
 Macs share [thread nests](thread-nesting.md) separately at `/nests`. Older clients replace whole documents
-and reject unknown fields. The phone only reads this one. A 404 from an older service means no nests there.
+and reject unknown fields. The phone only reads this one. A 404 from an older service means no nests there. [Thread icons](thread-icons.md) use a separate document too. The phone does not display them yet.
 
 ## Changes from the phone
 

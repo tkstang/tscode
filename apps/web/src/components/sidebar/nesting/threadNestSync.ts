@@ -1,6 +1,15 @@
 import { readVersion } from "@tscode/shared/mobile-spaces/spaceEditing";
 import { fetchDocument } from "@tscode/shared/mobile-spaces/spaceSync";
 import { emptyNests, parseThreadNests } from "@tscode/shared/mobile-spaces/threadNests";
+// custom: both companion documents merge timestamped choices (tkstang/thread-icons)
+import {
+  emptyIcons,
+  omitKnownPictures,
+  parseThreadIcons,
+  picturesOf,
+  type ThreadIcons,
+} from "@tscode/shared/mobile-spaces/threadIcons";
+import { mergeStoredIcons, showFollowedIcons, useThreadIcons } from "../../threadIcons/store";
 import * as Equal from "effect/Equal";
 import { randomUUID } from "~/lib/utils";
 import { readEditingRecord, readFollowing } from "../spaces/spaceFollow";
@@ -13,6 +22,7 @@ export const pendingNestSync = () => running;
 
 export function startNestSync(signal: AbortSignal, following: string | null) {
   let supported: boolean | undefined;
+  let iconsSupported: boolean | undefined;
   let timer: ReturnType<typeof setTimeout>;
   const current = () =>
     !signal.aborted &&
@@ -39,53 +49,96 @@ export function startNestSync(signal: AbortSignal, following: string | null) {
       void response?.body?.cancel().catch(() => {});
       if (!response || (!response.ok && response.status !== 404)) return;
       supported = response.headers.get("Spaces-Nests") === "1";
+      iconsSupported = response.headers.get("Spaces-Thread-Icons") === "1";
+      const localOnly = !iconsSupported;
+      if (current() && localOnly !== useThreadIcons.getState().localOnly)
+        showFollowedIcons(null, localOnly);
       if (current() && following && !supported) showFollowedNests(null, true);
     }
-    if (supported !== true) await probe();
-    if (supported === false || !current()) return;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const read = await fetchDocument(
-        request,
-        documentUrl(endpoint, "nests"),
-        token,
-        signal,
-        emptyNests,
-      ).catch(() => null);
-      if (!current()) return;
-      if (!read) {
-        supported = undefined;
-        if (following) await probe();
-        return;
+    let retryProbe: Promise<void> | undefined;
+    if (supported !== true || iconsSupported !== true) await probe();
+    if (!current()) return;
+    async function sync<T extends object>(
+      name: "nests" | "thread-icons",
+      empty: T,
+      parse: (json: unknown) => T | null,
+      follow: (doc: T | null) => void,
+      merge: (doc: T) => T | null,
+      encode: (next: T, shared: T) => string,
+      known?: Map<string, string>,
+    ) {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const read = await fetchDocument(
+          known?.size
+            ? (url, init) =>
+                request(url, {
+                  ...init,
+                  headers: { ...init.headers, "Spaces-Pictures": [...known.keys()].join(",") },
+                })
+            : request,
+          documentUrl(endpoint, name),
+          token,
+          signal,
+          empty,
+        ).catch(() => null);
+        if (!current()) return;
+        if (
+          !read ||
+          (typeof read !== "string" && read.missing && !read.headers.has("Spaces-Versions"))
+        ) {
+          if (name === "nests") supported = undefined;
+          else iconsSupported = undefined;
+          if (following) await (retryProbe ??= probe());
+          return;
+        }
+        if (typeof read === "string") return;
+        const shared = parse(read.json);
+        if (!shared) return;
+        if (following) {
+          follow(read.missing ? null : shared);
+          return;
+        }
+        const record = readEditingRecord();
+        const version = readVersion(read.headers);
+        if (
+          !record?.on ||
+          record.endpoint !== endpoint ||
+          !read.headers.has("Spaces-Accepted") ||
+          read.headers.get("Spaces-Versions") !== "required" ||
+          (!version && !read.missing)
+        )
+          return;
+        const next = merge(shared);
+        if (!next || Equal.equals(next, shared)) return;
+        const body = encode(next, shared);
+        // A crash must not replay an older build's unflushed choices as fresh edits.
+        await window.desktopBridge?.flushLocalStorage?.().catch(() => undefined);
+        if (!current()) return;
+        const result = await putDocument({ endpoint, token }, name, body, signal, {
+          ...(version ? { "If-Match": '"' + version + '"' } : { "If-None-Match": "*" }),
+          "Spaces-Send": record.device + "." + randomUUID(),
+        });
+        if (!current() || result?.status !== 412) return;
       }
-      if (typeof read === "string") return;
-      const shared = parseThreadNests(read.json);
-      if (!shared) return;
-      if (following) {
-        showFollowedNests(read.missing ? null : shared);
-        return;
-      }
-      const record = readEditingRecord();
-      const version = readVersion(read.headers);
-      if (
-        !record?.on ||
-        record.endpoint !== endpoint ||
-        !read.headers.has("Spaces-Accepted") ||
-        read.headers.get("Spaces-Versions") !== "required" ||
-        (!version && !read.missing)
-      )
-        return;
-      const next = mergeStoredNests(shared);
-      if (!next || Equal.equals(next, shared)) return;
-      const body = JSON.stringify(next);
-      // A crash must not replay an older build's unflushed choices as fresh edits.
-      await window.desktopBridge?.flushLocalStorage?.().catch(() => undefined);
-      if (!current()) return;
-      const result = await putDocument(profile, "nests", body, signal, {
-        ...(version ? { "If-Match": '"' + version + '"' } : { "If-None-Match": "*" }),
-        "Spaces-Send": record.device + "." + randomUUID(),
-      });
-      if (!current() || result?.status !== 412) return;
     }
+    const known = picturesOf(useThreadIcons.getState().document);
+    await Promise.all([
+      supported !== false &&
+        sync("nests", emptyNests, parseThreadNests, showFollowedNests, mergeStoredNests, (next) =>
+          JSON.stringify(next),
+        ),
+      iconsSupported &&
+        sync<ThreadIcons>(
+          "thread-icons",
+          emptyIcons,
+          (json) => parseThreadIcons(json, known),
+          showFollowedIcons,
+          mergeStoredIcons,
+          (next, shared) =>
+            JSON.stringify(omitKnownPictures(next, new Set(picturesOf(shared).keys()))),
+          known,
+        ),
+    ]);
   }
 
   let waiting = false;
@@ -108,7 +161,16 @@ export function startNestSync(signal: AbortSignal, following: string | null) {
         clearTimeout(timer);
         timer = setTimeout(refresh, 500);
       });
+  const unsubscribeIcons = following
+    ? undefined
+    : useThreadIcons.subscribe((state, before) => {
+        if (state.document === before.document) return;
+        clearTimeout(timer);
+        timer = setTimeout(refresh, 500);
+      });
   signal.addEventListener("abort", () => {
+    unsubscribeIcons?.();
+    showFollowedIcons(null);
     unsubscribe?.();
     clearTimeout(timer);
     if (following) showFollowedNests(null);

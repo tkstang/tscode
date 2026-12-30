@@ -37,7 +37,9 @@ import {
 import { textDirection } from "~/textDirection";
 import { useUiStateStore } from "../../uiStateStore";
 import { useProjectLookups } from "../CommandPaletteLookups";
-import { ProjectFavicon } from "../ProjectFavicon";
+// custom: thread icon overrides (tkstang/thread-icons)
+import { ThreadFavicon } from "../threadIcons/ThreadIcon";
+
 import { sidebarProviderEntriesAtom } from "../Sidebar";
 import { resolveThreadLastVisitedAt, threadShortcutContext } from "../Sidebar.logic";
 import {
@@ -401,7 +403,8 @@ function RecentThreadRow(props: {
       }}
     >
       {project ? (
-        <ProjectFavicon
+        <ThreadFavicon
+          threadKey={threadKey}
           project={project}
           fallbackProjects={props.projectLookups.projectIconFallbacksByKey.get(projectKey) ?? []}
           className="size-4 shrink-0"

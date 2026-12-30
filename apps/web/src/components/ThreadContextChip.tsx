@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { scopedThreadKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { ThreadContextRecord } from "@t3tools/contracts/composerContext";
@@ -19,7 +19,8 @@ import { orchestrationEnvironment } from "~/state/orchestration";
 import { useEnvironmentQuery } from "~/state/query";
 import { environmentThreadShells } from "~/state/threads";
 import { ContextChip, ContextChipLabel } from "./ContextChip";
-import { ProjectFavicon } from "./ProjectFavicon";
+// custom: thread icon overrides (tkstang/thread-icons)
+import { ThreadFavicon } from "./threadIcons/ThreadIcon";
 import { ThreadChipHoverCard } from "./ThreadChipHoverCard";
 import { ThreadHoverCardPopup } from "./ThreadHoverCard";
 import { Tooltip, TooltipTrigger } from "./ui/tooltip";
@@ -89,7 +90,8 @@ export function ThreadContextChip(props: {
             className="no-underline"
           >
             {project ? (
-              <ProjectFavicon
+              <ThreadFavicon
+                threadKey={scopedThreadKey(threadRef)}
                 project={project}
                 fallbackProjects={iconFallbacks}
                 className="size-[1em] self-center"

@@ -8,6 +8,12 @@ import { parseGroupLinks } from "../../packages/tscode-shared/src/mobileSpaces/g
 import { parseSpaceSnapshot } from "../../packages/tscode-shared/src/mobileSpaces/snapshot.ts";
 import { parseSuperpins } from "../../packages/tscode-shared/src/mobileSpaces/superpins.ts";
 import { parseThreadNests } from "../../packages/tscode-shared/src/mobileSpaces/threadNests.ts";
+import {
+  parseThreadIcons,
+  picturesOf,
+  omitKnownPictures,
+  type ThreadIcons,
+} from "../../packages/tscode-shared/src/mobileSpaces/threadIcons.ts";
 import { beside } from "./beside.ts";
 
 const maxBytes = 1024 * 1024;
@@ -204,6 +210,7 @@ export function createSpaceServer(env: NodeJS.ProcessEnv) {
   const documents = new Map([
     ["/spaces", open(file, parseSpaceSnapshot)],
     ["/superpins", open(beside(file, ".superpins.json"), parseSuperpins)],
+    ["/thread-icons", open(beside(file, ".thread-icons.json"), parseThreadIcons)],
     ["/nests", open(beside(file, ".nests.json"), parseThreadNests)],
     ["/groups", open(beside(file, ".groups.json"), parseGroupLinks)],
   ]);
@@ -244,13 +251,13 @@ export function createSpaceServer(env: NodeJS.ProcessEnv) {
     }
     res.setHeader(
       "Access-Control-Expose-Headers",
-      "ETag, Spaces-Accepted, Spaces-Versions, Spaces-Nests",
+      "ETag, Spaces-Accepted, Spaces-Versions, Spaces-Nests, Spaces-Thread-Icons",
     );
     if (req.method === "OPTIONS") {
       res.setHeader("Access-Control-Allow-Methods", "GET, PUT");
       res.setHeader(
         "Access-Control-Allow-Headers",
-        "Authorization, Content-Type, If-Match, If-None-Match, Spaces-Send",
+        "Authorization, Content-Type, If-Match, If-None-Match, Spaces-Send, Spaces-Pictures",
       );
       return finish(204);
     }
@@ -265,7 +272,10 @@ export function createSpaceServer(env: NodeJS.ProcessEnv) {
 
     try {
       if (req.method === "GET") {
-        if (req.url === "/spaces") res.setHeader("Spaces-Nests", "1");
+        if (req.url === "/spaces") {
+          res.setHeader("Spaces-Nests", "1");
+          res.setHeader("Spaces-Thread-Icons", "1");
+        }
         res.setHeader("Spaces-Versions", versionsRequired() ? "required" : "optional");
         const current = document.read();
         if (current === "damaged") return finish(500);
@@ -274,6 +284,11 @@ export function createSpaceServer(env: NodeJS.ProcessEnv) {
         if (!current) return finish(404);
         res.setHeader("ETag", `"${current.entry.version}"`);
         res.setHeader("Content-Type", "application/json");
+        if (req.url === "/thread-icons" && req.headers["spaces-pictures"]) {
+          const known = new Set(String(req.headers["spaces-pictures"]).split(","));
+          const icons: ThreadIcons = JSON.parse(current.body.toString());
+          return finish(200, Buffer.from(JSON.stringify(omitKnownPictures(icons, known))));
+        }
         return finish(200, current.body);
       }
 
@@ -285,9 +300,11 @@ export function createSpaceServer(env: NodeJS.ProcessEnv) {
         if (size > maxBytes) return finish(413);
         chunks.push(chunk);
       }
-      const data = validate(Buffer.concat(chunks), parse);
-      if (!data) return finish(400);
-      if (data.length > maxBytes) return finish(413);
+      const bytes = Buffer.concat(chunks);
+      const icons = req.url === "/thread-icons";
+      const validated = icons ? null : validate(bytes, parse);
+      if (!icons && !validated) return finish(400);
+      if (validated && validated.length > maxBytes) return finish(413);
 
       const { "if-match": match, "if-none-match": noneMatch } = req.headers;
       const versioned = match !== undefined || noneMatch !== undefined;
@@ -303,6 +320,17 @@ export function createSpaceServer(env: NodeJS.ProcessEnv) {
         return finish(412);
       }
       if (noneMatch !== undefined && (noneMatch !== "*" || current)) return finish(412);
+      // A picture reference is only meaningful against the version we just checked.
+      const data =
+        validated ??
+        validate(
+          bytes,
+          current
+            ? (value) => parseThreadIcons(value, picturesOf(JSON.parse(current.body.toString())))
+            : parse,
+        );
+      if (!data) return finish(400);
+      if (data.length > maxBytes) return finish(413);
       const { version } = document.write(data, current, send);
       res.setHeader("ETag", `"${version}"`);
       return finish(204);

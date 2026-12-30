@@ -485,3 +485,45 @@ it("groups schedules on the first mate, opens its captain’s list and rolls bac
   await expect.element(control).toBeChecked();
   await expect.element(control).toBeEnabled();
 });
+
+// custom: use the real file picker input, crop encoder and row menu (tkstang/thread-icons)
+it("applies a cropped captain picture, resets to the hat and undoes the reset", async () => {
+  using _environment = installFakeEnvironment([captain, threadWithHistory("other", 1)]);
+  await using _server = standIn([]);
+  await page.viewport(1400, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/capt`);
+  const change = async () => {
+    await userEvent.click(rowOf("capt"), { button: "right" });
+    await page.getByRole("menuitem", { name: "Organize" }).click();
+    await page.getByRole("menuitem", { name: "Change icon…" }).click();
+  };
+  await expect.element(page.getByTestId("sidebar-captains-section")).toBeVisible();
+  await change();
+  await page.getByRole("button", { name: "Picture", exact: true }).click();
+  const canvas = document.createElement("canvas");
+  canvas.width = 300;
+  canvas.height = 200;
+  const context = canvas.getContext("2d")!;
+  context.fillStyle = "#37bba2";
+  context.fillRect(0, 0, 150, 200);
+  const blob = await new Promise<Blob>((resolve) => canvas.toBlob((value) => resolve(value!)));
+  const input = document.querySelector<HTMLInputElement>('[role="dialog"] input[type="file"]')!;
+  await userEvent.upload(input, new File([blob], "leaf.png", { type: "image/png" }));
+  const zoom = page.getByRole("slider", { name: "Zoom" });
+  await expect.element(zoom).toBeVisible();
+  (zoom.element() as HTMLElement).focus();
+  await userEvent.keyboard("{ArrowRight}");
+  const square = page.getByRole("group", { name: "Move picture with arrow keys" });
+  (square.element() as HTMLElement).focus();
+  await userEvent.keyboard("{ArrowLeft}");
+  await page.getByRole("button", { name: "Save icon" }).click();
+  const image = () => rowOf("capt").querySelector("img");
+  await vi.waitFor(() => expect(image()?.naturalWidth).toBe(192));
+  expect(image()?.naturalHeight).toBe(192);
+  const src = image()!.src;
+  await change();
+  await page.getByRole("button", { name: "Use the hat" }).click();
+  await vi.waitFor(() => expect(image()).toBeNull());
+  await page.getByRole("button", { name: "Undo" }).first().click();
+  await vi.waitFor(() => expect(image()?.src).toBe(src));
+});

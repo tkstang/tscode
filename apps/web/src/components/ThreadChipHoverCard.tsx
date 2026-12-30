@@ -11,7 +11,9 @@ import { EMPTY_SERVER_PROVIDERS, providersIgnoringCheckedAtAtom } from "~/state/
 import { textDirection } from "~/textDirection";
 import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
 import { ProviderInstanceIcon } from "./chat/ProviderInstanceIcon";
-import { ProjectFavicon } from "./ProjectFavicon";
+// custom: thread icon overrides (tkstang/thread-icons)
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { ThreadFavicon } from "./threadIcons/ThreadIcon";
 import { ThreadHoverCard } from "./ThreadHoverCard";
 import { ThreadPullRequestsMiniList } from "./ThreadStatusIndicators";
 import { MiddleTruncate } from "./ui/middle-truncate";
@@ -69,7 +71,8 @@ export function ThreadChipHoverCard(props: {
     >
       {props.project ? (
         <div className="flex min-w-0 items-center gap-2">
-          <ProjectFavicon
+          <ThreadFavicon
+            threadKey={scopedThreadKey(props.threadRef)}
             project={props.project}
             fallbackProjects={props.iconFallbacks}
             className="size-3 shrink-0"

@@ -54,6 +54,7 @@
     - [Sidebar icons](docs/maintainer/features/sidebar-icons.md) — The order of the icons at the bottom of the sidebar and the More menu.
     - [Header logo](docs/maintainer/features/header-logo.md) — The TS logo at the top of the sidebar, and its color.
     - [Nested threads](docs/maintainer/features/thread-nesting.md) — Threads listed under the thread that started them, and dragging them in and out.
+    - [Thread icons](docs/maintainer/features/thread-icons.md) — Choosing an icon, emoji or picture per thread, and sharing cropped pictures without sending them on every refresh.
     - [Captains](docs/maintainer/features/captains-list.md) — The hat in the footer that lists coordinating threads, with their crews and reports.
     - [Metas in the sidebar](docs/maintainer/features/metas-view.md) — A sidebar view of the threads that lead, help or were started by a Meta, by Meta or in their groups.
     - [Sidebar menu order](docs/maintainer/features/menu-order.md) — Where an action belongs when you right-click a thread, group or project.

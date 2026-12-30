@@ -4,7 +4,7 @@ Run one Node 24 process per file from a checkout with workspace dependencies ins
 nothing guards against it when their ports differ, and they would overwrite each other's changes.
 Set these environment variables privately before launching.
 
-- `SPACES_FILE` is an absolute file path in an existing private directory outside the checkout. For `spaces.json`, the companions are `spaces.groups.json`, `spaces.superpins.json` and `spaces.nests.json` in that directory.
+- `SPACES_FILE` is an absolute file path in an existing private directory outside the checkout. For `spaces.json`, the companions are `spaces.groups.json`, `spaces.superpins.json`, `spaces.nests.json` and `spaces.thread-icons.json` in that directory.
 - `SPACES_READ_TOKEN` and `SPACES_WRITE_TOKEN` are distinct, fixed secrets. Generate each independently with `openssl rand -hex 32` and store them securely.
 - `SPACES_ORIGINS` is a comma-separated list of exact browser origins (scheme, host and optional port, no trailing slash). Include `t3code://app` for the packaged desktop app. The desktop shell can strip its Origin header, so this also allows Chromium to accept the reply in that window. By default only requests without an Origin header are accepted.
 - `SPACES_PORT` defaults to 8787. The listener binds only to 127.0.0.1. Use private HTTPS for remote access and keep authorization headers out of logs.
@@ -23,6 +23,21 @@ superpinned threads in order: `{"version":1,"threadKeys":["<environment>:<thread
 A choice is a scoped parent, `detached` or `cleared`. The later millisecond timestamp wins per child,
 then the greater device id. A clear stays to prevent an older choice from returning.
 Authenticated `GET /spaces` advertises support with `Spaces-Nests: 1`, even on 404.
+
+`/thread-icons` uses the same permissions, versions and merge order as nests. Authenticated
+`GET /spaces` advertises `Spaces-Thread-Icons: 1` even on 404. An older service leaves icons local.
+Once upgraded, Edit merges them on its next refresh. Follow reads the shared copy and preserves local choices.
+
+The version 1 document has up to 1,000 scoped entries. Each holds `at`, `by` and `choice`.
+Use null to clear, or a Lucide name or emoji with a project color, or a picture with a fresh UUID
+and inline `data`. Pictures are static PNG or WebP up to 192 px square and 20 KiB each.
+The document allows 32 pictures and 512 KiB of decoded picture bytes in total within the 1 MiB JSON limit.
+
+On GET a client can send `Spaces-Pictures` with comma-separated picture UUIDs it already has.
+The response leaves `data` empty for those pictures. On a conditional PUT the client can omit
+the same bytes using empty `data` for pictures in the version it just read. The service resolves
+references before saving, rejecting a missing picture or changed bytes for the same ID.
+A 412 requires a new read and merge. The disk copy and its history always contain complete pictures.
 
 Browser preflight uses `OPTIONS /spaces` without a token.
 
@@ -57,18 +72,18 @@ Every accepted `PUT` makes a new version, also with the content that is already 
 again shuts out the first request if it is still under way. The same content takes no place among the older copies.
 
 **Require versions** by creating an empty file `spaces.versions-required` beside `spaces.json`. Remove it to make them
-optional again. It counts for all four documents, from the next request on, without a restart.
+optional again. It counts for all five documents, from the next request on, without a restart.
 
 ## Files
 
-For `spaces.json`, and in the same way for `spaces.groups.json`, `spaces.superpins.json` and `spaces.nests.json`:
+For `spaces.json`, and in the same way for `spaces.groups.json`, `spaces.superpins.json`, `spaces.nests.json` and `spaces.thread-icons.json`:
 
 - `spaces.json` is the document, in the same form as before versions.
 - `spaces.versions.json` holds its version, a hash of the document it belongs to and the accepted sends. If it is missing,
   malformed or doesn't fit the document, the service gives the document a new version and forgets the sends. Don't edit it.
 - `spaces.history/` holds the current copy and the 50 before it. The highest number is normally the current one.
 
-**Thread nests have history but no restore command.** Devices would merge their newer entries back in.
+**Thread nests and icons have history but no restore command.** Devices would merge their newer entries back in.
 Reapply the desired choices in Edit.
 
 **To put an older copy of Spaces, groups or superpins back,** keep the service running and name the copy. The command uses the same environment variables

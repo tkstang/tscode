@@ -28,6 +28,7 @@ export type ThreadActionMenuId =
   | "rename"
   | "regenerate-title"
   | "mark-unread"
+  | "change-icon"
   | "organize"
   | "hand-off"
   | "share-guest"
@@ -170,6 +171,7 @@ export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean
   return ![
     "find",
     "organize",
+    "change-icon",
     "hand-off",
     "popout",
     "new-thread-on-branch",
@@ -486,7 +488,7 @@ export function buildSidebarThreadMenuItems<T extends string = never>(
       : []),
   ];
   const organize = joinMenuGroups<ThreadActionMenuId | T>([
-    local ? [local.spaces] : [],
+    local ? [local.spaces, changeIcon] : [],
     prepare(groups),
     local?.nesting ?? [],
     local?.team ?? [],
@@ -572,6 +574,10 @@ export function buildSidebarThreadMenuItems<T extends string = never>(
   ]);
 }
 
+// custom: thread icon overrides (tkstang/thread-icons)
+// oxlint-disable-next-line t3code/no-untranslated-copy -- English-only fork
+const changeIcon = { id: "change-icon", label: "Change icon…", icon: "image" } as const;
+
 export function buildThreadActionMenuItems(
   state: ThreadActionMenuState,
   resolve: MessageResolver = mSource,
@@ -643,6 +649,11 @@ export function buildThreadActionMenuItems(
               },
         ]
       : []),
+    {
+      id: "organize",
+      label: resolve(msg({ context: "submenu, organize the thread" })`Organize`),
+      children: [changeIcon],
+    },
     ...(state.grouped !== undefined
       ? buildGroupMenuItems({ grouped: state.grouped, groups: state.groups ?? [] }, resolve)
       : []),

@@ -25,7 +25,9 @@ Your [Space](spaces.md) shows its captains above **Pinned**. The one looking aft
 
 Click a tile to open the thread, or right-click for the thread menu. With a tile focused, the arrow keys move one thread at a time. To show just the pictures, turn off **Names under captains** in **Settings → TS Code → Sidebar**. Point at a tile or focus it to see the name and crew counts.
 
-In search and other lists, the hat takes the place of the **No project** icon. A captain with a project keeps its project icon and wears the hat beside its name.
+Right-click a tile and choose **Organize → Change icon…** to [give it a picture, icon or emoji](thread-list.md#give-a-thread-its-own-icon). The number, dot and ring stay in place. Choose **Use the hat** to go back.
+
+Without a custom icon, in search and other lists the hat takes the place of the **No project** icon. A captain with a project keeps its project icon and wears the hat beside its name.
 
 ## Read the hat
 
@@ -41,7 +43,7 @@ Point at the hat for the counts, such as "Captains · 1 needs you · 2 need appr
 
 Click the hat. The thread list is replaced by your captains: those waiting on you first, then the most recently active. Each one shows:
 
-- a hat in the color of its Space, or of the first one if it is in several
+- its own icon, or a hat in the color of its Space, or of the first one if it is in several
 - its title, without that mark; click it to open the thread
 - an icon for its machine
 - its status mark, which you can click to answer a question or approval, or to mark the thread read

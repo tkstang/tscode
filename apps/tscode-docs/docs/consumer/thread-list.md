@@ -9,6 +9,16 @@ Change how rows in the sidebar look, their order, which threads sit under others
 
 [Captains](captains.md#open-a-captain-from-the-thread-list) have tiles at the top. **Pinned** comes next, then **[Needs you](needs-you.md)**. Click the count in the line above the list, such as **3 need you**, to open that section and jump to it. The line counts waiting threads across Spaces, including captains. The heading counts the threads in the section.
 
+## Give a thread its own icon
+
+Right-click a thread or open the menu in its title. Choose **Organize → Change icon…**. Pick an icon and a color, an emoji or a picture. This changes just that thread, even when it has no project.
+
+For a picture, choose a file, drop it into the dialog or paste it. Drag the picture or use the arrow keys to move it. Adjust **Zoom** and check the previews at both sizes. Choose **Save icon**. You can use PNG, JPEG, WebP, the first frame of a GIF or HEIC if your browser can read it. Only the cropped square is saved.
+
+To reset it, open the same dialog and choose **Use the project’s icon** or, for a captain, **Use the hat**. The notice has **Undo**. You can keep up to 1,000 icons, including up to 32 pictures with 512 KB of pictures in total.
+
+Icons stay on this device unless you [share Spaces](spaces.md). Archiving keeps the icon.
+
 ## Make rows quieter
 
 Click the moon button beside search to step through three looks:

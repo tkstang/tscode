@@ -7,6 +7,9 @@ import { NEEDS_INPUT_INDIGO } from "../../Sidebar.logic";
 import { ThreadHoverCardTrigger } from "../../ThreadHoverCard";
 import { HiddenRowMarker } from "../spaces/HiddenRowMarker";
 import { SortableSidebarMarker } from "../SidebarListMarkers";
+// custom: thread icon overrides (tkstang/thread-icons)
+import { ThreadGlyph } from "../../threadIcons/ThreadIcon";
+import { useThreadIcon } from "../../threadIcons/store";
 import { HatIcon } from "./CaptainsHat";
 import { captainName, type CaptainTileState } from "./captains.logic";
 import { useCaptainNames } from "./useSidebarTeams";
@@ -37,16 +40,32 @@ export function CaptainsSection(props: {
   );
 }
 
-export function captainPicture(captain: EnvironmentThreadShell, color: string) {
+export function CaptainPicture({
+  captain,
+  color,
+  threadKey,
+  small = false,
+}: {
+  captain: EnvironmentThreadShell;
+  color: string;
+  threadKey: string;
+  small?: boolean;
+}) {
+  const icon = useThreadIcon(threadKey);
   return (
     <span
       className={cn(
         "grid size-full place-items-center rounded-xl text-white",
-        color,
+        small && "rounded-lg",
+        !icon && color,
         isThreadWorking(captain) && "ring-2 ring-info ring-offset-2 ring-offset-sidebar",
       )}
     >
-      <HatIcon className="size-7" />
+      {icon ? (
+        <ThreadGlyph icon={icon} className="size-full" tile={small ? "small" : true} />
+      ) : (
+        <HatIcon className="size-7" />
+      )}
     </span>
   );
 }
@@ -125,7 +144,7 @@ export function CaptainTile(
         }
       >
         <span className="relative block size-11 shrink-0">
-          {captainPicture(thread, props.tileColor)}
+          <CaptainPicture captain={thread} color={props.tileColor} threadKey={props.rowKey} />
           {count > 0 ? (
             <span
               className={cn(

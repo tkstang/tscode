@@ -2,6 +2,8 @@
 // Custom (tkstang/inbox-list): an Inbox row's status, with the sidebar's own marks and colors.
 import type { ThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
 import { type Msg, useGT, useMessages } from "gt-react";
+// custom: thread icon overrides (tkstang/thread-icons)
+import { ThreadIcon } from "../threadIcons/ThreadIcon";
 import { CheckIcon, CircleIcon, ClockIcon } from "lucide-react";
 
 import { cn } from "../../lib/utils";
@@ -43,6 +45,11 @@ const SPELLED_OUT: ReadonlySet<InboxReason> = new Set([
 ]);
 
 export function useInboxStatus(row: InboxRow, outcome: string | null) {
+  const status = useInboxMark(row, outcome);
+  return { ...status, threadKey: row.kind === "thread" ? row.key : null };
+}
+
+function useInboxMark(row: InboxRow, outcome: string | null) {
   const gt = useGT();
   const messages = useMessages();
   const presented = (status: ThreadListStatus) =>
@@ -113,6 +120,9 @@ export function InboxMark(props: { readonly status: ReturnType<typeof useInboxSt
       )}
     >
       {props.status.icon}
+      {props.status.threadKey && (
+        <ThreadIcon threadKey={props.status.threadKey} className="ms-1.5 size-3.5" />
+      )}
     </span>
   );
 }

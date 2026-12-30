@@ -12,6 +12,9 @@ import {
 import { InfinityIcon, LayersIcon, type LucideIcon, RocketIcon, TargetIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
+// custom: thread icon overrides (tkstang/thread-icons)
+import { ThreadGlyph } from "../../threadIcons/ThreadIcon";
+import { useThreadIcon } from "../../threadIcons/store";
 import { ProjectFavicon } from "../../ProjectFavicon";
 import { useStore } from "zustand";
 
@@ -64,20 +67,24 @@ export function useKindTitle(
   const captain = useCaptainTeams(({ teams }) => isCaptain(threadKey, title, teams));
   // custom: the hat takes the No project slot, even with a custom project icon.
   // When the slot is hidden, keep it by the title (tkstang/captains-section).
-  const hatAsIcon = captain && iconProject?.isScratch === true;
-  const hatByTitle = captain && !hatAsIcon;
+  const icon = useThreadIcon(threadKey);
+  const hatAsIcon = captain && !icon && iconProject?.isScratch === true;
+  const hatByTitle = captain && !icon && !hatAsIcon;
+  const iconByTitle = !iconProject ? icon : null;
   const leads = useLeadMetaKind(threadKey);
   const label = useMetasViewStore((state) => state.kindLabel);
   const kind = label === "none" ? undefined : leads;
   const text = kind ? titleWithoutKind(title, kind) : title;
   return {
+    icon,
+    iconByTitle,
     hatAsIcon,
     hatByTitle,
     kind,
     text,
     /** For a screen reader, which hears the row's label in place of what is in it. */
     spoken: [text, kind && KIND_NAMES[kind], captain && "Captain"].filter(Boolean).join(", "),
-    hasIcon: hatByTitle || (kind !== undefined && label === "icon"),
+    hasIcon: !!iconByTitle || hatByTitle || (kind !== undefined && label === "icon"),
   };
 }
 type KindTitle = ReturnType<typeof useKindTitle>;
@@ -95,8 +102,10 @@ function CaptainMark({ className }: { readonly className: string | undefined }) 
 
 export function ThreadRowIcon({
   hat,
+  icon,
   ...props
-}: ComponentProps<typeof ProjectFavicon> & { readonly hat: boolean }) {
+}: ComponentProps<typeof ProjectFavicon> & { readonly hat: boolean; icon: KindTitle["icon"] }) {
+  if (icon) return <ThreadGlyph icon={icon} className={props.className} />;
   return hat ? <CaptainMark className={props.className} /> : <ProjectFavicon {...props} />;
 }
 
@@ -125,6 +134,9 @@ export function BesideKindIcon(props: {
       dir={textDirection(text)}
       className={cn("flex min-w-0 items-center gap-1.5", props.className)}
     >
+      {props.title.iconByTitle && (
+        <ThreadGlyph icon={props.title.iconByTitle} className="size-3.5 shrink-0" />
+      )}
       {hatByTitle ? <CaptainMark className="size-3.5" /> : null}
       {kind && <KindIcon kind={kind} at="before" />}
       {props.children}

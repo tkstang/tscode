@@ -12,7 +12,8 @@ import { useDelegatedUnderParent, useQuietThreadShells } from "~/state/entities"
 import { useEnvironmentScope } from "~/state/session";
 import { textDirection } from "~/textDirection";
 import { useUiStateStore } from "~/uiStateStore";
-import { captainPicture } from "../sidebar/captains/CaptainsSection";
+// custom: the same picture as the sidebar, with room for the ring (tkstang/thread-icons)
+import { CaptainPicture } from "../sidebar/captains/CaptainsSection";
 import {
   captainAttention,
   captainName,
@@ -187,7 +188,12 @@ function CaptainCard({ thread, tile, findings, reported }: Card) {
           onClick={() => home.openThread(environmentId, threadId)}
         >
           <span className="size-7 shrink-0 [&_svg]:size-4">
-            {captainPicture(thread, tile.tileColor)}
+            <CaptainPicture
+              captain={thread}
+              color={tile.tileColor}
+              threadKey={keyOf(thread)}
+              small
+            />
           </span>
           <span className="truncate" dir={textDirection(name)}>
             {name}

@@ -523,7 +523,8 @@ function SpaceSharingSection() {
             Your Spaces, project grouping, hidden items and rules, the Automations Space setting,
             groups inside groups and superpins. Temporary Spaces, the open Space and the other
             options on this page stay this Mac’s. A Mac that never had Spaces takes over the shared
-            ones when you choose Edit, and they replace all of this on it.
+            ones when you choose Edit. Thread nests and icons merge separately when the service
+            supports them.
           </p>
         </details>
         <div className="border-t px-2.5 pt-3 pb-1.5">

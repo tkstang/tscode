@@ -46,6 +46,8 @@ import { resolveSpaceMemberships } from "../spaces/sidebarSpaces.logic";
 import { useSidebarSpacesStore } from "../spaces/sidebarSpacesStore";
 import { NEUTRAL_SPACE_COLOR } from "../spaces/spaceDots.logic";
 import { captainName, replyPreview } from "./captains.logic";
+// custom: thread icon overrides (tkstang/thread-icons)
+import { ThreadIcon } from "../../threadIcons/ThreadIcon";
 import { HatIcon } from "./CaptainsHat";
 import {
   automationLine,
@@ -314,7 +316,9 @@ function Captain({
           isActive && "bg-sidebar-row-active",
         )}
       >
-        <HatIcon className="size-5 shrink-0" style={{ color }} />
+        <ThreadIcon threadKey={threadKey} className="size-5 shrink-0">
+          <HatIcon className="size-5 shrink-0" style={{ color }} />
+        </ThreadIcon>
         <div className="min-w-0 flex-1">
           <div className="flex h-5 items-center gap-1.5">
             <button

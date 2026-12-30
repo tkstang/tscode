@@ -1288,3 +1288,46 @@ it("reports each background nesting problem once, and each refused user edit", a
     ...Array(3).fill("thread-nests-storage"),
   ]);
 });
+
+it("keeps icons through an older service, then merges automatically and overlays Follow only", async () => {
+  const options = { withoutIcons: true };
+  const one = newDevice(options),
+    two = newDevice();
+  const lemon = { kind: "emoji", emoji: "🍋", color: "lime" } as const;
+  await one.open();
+  one.use().useSidebarSpacesStore.getState().addSpace("Garden", ["garden"]);
+  await one.join();
+  expect(one.use().useThreadIcons.getState().localOnly).toBe(true);
+  expect(one.use().setThreadIcon("e:tree", lemon)).toBe(true);
+  await one.sync();
+  await one.open();
+  await one.start();
+  expect(one.use().useThreadIcons.getState().document.entries["e:tree"]?.choice).toEqual(lemon);
+  await two.open();
+  await two.join();
+  two.use().setThreadIcon("e:pot", lemon);
+  await two.sync();
+  expect((await served("thread-icons")).content.entries["e:tree"]).toBeUndefined();
+  options.withoutIcons = false;
+  await one.sync();
+  expect(one.use().useThreadIcons.getState().localOnly).toBe(false);
+  expect(Object.keys((await served("thread-icons")).content.entries).sort()).toEqual([
+    "e:pot",
+    "e:tree",
+  ]);
+  await two.sync();
+  two
+    .use()
+    .noteThreadDeleted({ environmentId: EnvironmentId.make("e"), threadId: ThreadId.make("tree") });
+  await two.sync();
+  expect((await served("thread-icons")).content.entries["e:tree"].choice).toBeNull();
+  await one.use().stopSpaceEditing();
+  one.use().setThreadIcon("e:pot", null);
+  expect(await one.use().followSpaces({ endpoint, token: readToken })).toBeNull();
+  await one.use().refreshFollowedSpaces();
+  await one.use().pendingNestSync();
+  expect(one.use().useThreadIcons.getState().document.entries["e:pot"]?.choice).toEqual(lemon);
+  expect(one.use().setThreadIcon("e:pot", null)).toBe(false);
+  await one.use().stopFollowing();
+  expect(one.use().useThreadIcons.getState().document.entries["e:pot"]?.choice).toBeNull();
+});

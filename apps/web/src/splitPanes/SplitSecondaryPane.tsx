@@ -4,6 +4,8 @@ import { threadKey } from "@t3tools/client-runtime/state/entities";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useEffect, useRef, type MouseEvent as ReactMouseEvent } from "react";
 
+// custom: thread icon overrides (tkstang/thread-icons)
+import { ThreadIcon } from "../components/threadIcons/ThreadIcon";
 import ChatView from "../components/ChatView";
 import { startPaletteThreadDrag } from "../components/CommandPalette.drag";
 import { BackgroundThreadContext, HiddenThreadContext } from "../components/chat/backgroundThread";
@@ -166,6 +168,7 @@ export function SplitSecondaryPane(props: {
           COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
         )}
       >
+        {!hidden && <ThreadIcon threadKey={key} className="size-4 shrink-0" />}
         <button
           type="button"
           className="min-w-0 flex-1 touch-none truncate text-left text-sm font-medium text-muted-foreground hover:text-foreground [-webkit-app-region:no-drag]"

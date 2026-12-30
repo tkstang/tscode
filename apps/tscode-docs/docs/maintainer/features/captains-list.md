@@ -23,7 +23,7 @@ dec_fxlgnlow7v3j). A strip of captains in every Space was not taken either.
 
 ## Behavior
 
-Switchboard lists captains even with no mates (dec_qzamhjxvpxaq). A title starting with `[Capt]` or `[Captain]`, in any letter case, also counts. In ordinary rows, a hat replaces the No project icon, including a custom one. For a real project the hat sits beside the name. The separate Captains view still opens from the hat (dec_uiz2cztxn3hv). There is no Captains Space.
+Switchboard lists captains even with no mates (dec_qzamhjxvpxaq). A title starting with `[Capt]` or `[Captain]`, in any letter case, also counts. A [thread icon](thread-icons.md) replaces the hat on the tile and in the Captains view. Without one, in ordinary rows a hat replaces the No project icon, including a custom one. For a real project the hat sits beside the name. The separate Captains view still opens from the hat (dec_uiz2cztxn3hv). There is no Captains Space.
 
 ### Tiles in the ordinary list
 
@@ -47,7 +47,7 @@ On 2026-12-30 Thomas chose **Captains, Pinned, Needs you** so pins stay near the
 - **It lists captains of every Space and machine**, those waiting on the user first, then the latest
   activity. Settled and archived ones, those the Filters hide, and machines unticked in the
   environment filter are left out. Snoozed ones are listed, but their questions don't count.
-- **Each captain** has its Space's color on the hat, its title without that mark, its machine, its
+- **Each captain** has its own icon or a hat in its Space’s color, its title without that mark, its machine, its
   status mark and a count of its mates. Without a crew it shows the first line or two of its latest finished reply instead. The title opens the thread. The mark answers in place or marks read, as in the list.
 - **Expanding one** shows when its latest report is from and lists the threads that report links to, as
   one-line rows, unless the captain has a [crew](#crews): those that wait on the user first, then in the report's order. The rows' marks and

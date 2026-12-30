@@ -304,12 +304,15 @@ export function ProjectIconPicker({
   savedIcon,
   onDraftChange,
   preview,
+  picture,
   onEnter,
 }: {
   readonly draft: ProjectIconDraft;
   readonly savedIcon: string | null;
   readonly onDraftChange: (draft: ProjectIconDraft) => void;
   readonly preview: ReactNode;
+  // custom: thread icons offer a picture in place of monogram and a tile color for emoji (tkstang/thread-icons)
+  readonly picture?: { active: boolean; label: string; select: () => void; panel: ReactNode };
   readonly onEnter?: () => void;
 }) {
   const gt = useGT();
@@ -341,9 +344,10 @@ export function ProjectIconPicker({
         aria-label={gt`Icon type`}
         variant="segmented"
         className="w-full *:flex-1"
-        value={[draft.mode]}
+        value={[picture?.active ? "picture" : draft.mode]}
         onValueChange={(next) => {
           const mode = next[0];
+          if (mode === "picture") return picture?.select();
           if (mode === "lucide" || mode === "emoji" || mode === "monogram") {
             onDraftChange({ ...draft, mode });
           }
@@ -355,12 +359,16 @@ export function ProjectIconPicker({
         <Toggle value="emoji">
           <T>Emoji</T>
         </Toggle>
-        <Toggle value="monogram">
-          <T>Monogram</T>
-        </Toggle>
+        {picture ? (
+          <Toggle value="picture">{picture.label}</Toggle>
+        ) : (
+          <Toggle value="monogram">
+            <T>Monogram</T>
+          </Toggle>
+        )}
       </ToggleGroup>
 
-      {draft.mode !== "emoji" ? (
+      {!picture?.active && (picture || draft.mode !== "emoji") ? (
         <div>
           <PickerSectionLabel>
             <T>Color</T>
@@ -389,7 +397,9 @@ export function ProjectIconPicker({
         </div>
       ) : null}
 
-      {draft.mode === "lucide" ? (
+      {picture?.active ? (
+        picture.panel
+      ) : draft.mode === "lucide" ? (
         <LucideIconPane draft={draft} savedIcon={savedIcon} onDraftChange={onDraftChange} />
       ) : draft.mode === "emoji" ? (
         <EmojiPane

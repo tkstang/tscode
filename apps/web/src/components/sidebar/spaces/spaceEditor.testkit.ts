@@ -86,7 +86,9 @@ export function fakeTimers() {
 /** Never the network of a device. */
 const direct = globalThis.fetch;
 
-export const served = async (name: "spaces" | "groups" | "superpins" | "nests" = "spaces") => {
+export const served = async (
+  name: "spaces" | "groups" | "superpins" | "nests" | "thread-icons" = "spaces",
+) => {
   const response = await direct(new URL(`/${name}`, endpoint), {
     headers: { Authorization: `Bearer ${readToken}` },
   });
@@ -110,6 +112,8 @@ async function modules() {
   return {
     ...(await import("../nesting/threadNestingStore")),
     ...(await import("../nesting/threadNestSync")),
+    ...(await import("../../threadIcons/store")),
+    ...(await import("@t3tools/client-runtime/state/deleted-threads")),
     ...editor,
     ...spaces,
     ...follow,
@@ -126,7 +130,7 @@ async function modules() {
 /** What the app's menu passes along, which also refuses an edit that has to wait. */
 export const threadGroup = (id: string) => ({ id: id as ThreadGroup["id"], name: id });
 
-export function newDevice(options: { olderService?: boolean } = {}) {
+export function newDevice(options: { olderService?: boolean; withoutIcons?: boolean } = {}) {
   const disk = createMemoryStorage();
   /** Runs once, while the app turns editing on or off. */
   let whileSwitching: (() => unknown) | undefined;
@@ -189,7 +193,11 @@ export function newDevice(options: { olderService?: boolean } = {}) {
     vi.stubGlobal("window", page);
     vi.stubGlobal("indexedDB", profiles);
     vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
-      if (options.olderService && new URL(url).pathname === "/nests")
+      const path = new URL(url).pathname;
+      if (
+        (options.olderService && path === "/nests") ||
+        ((options.olderService || options.withoutIcons) && path === "/thread-icons")
+      )
         throw new TypeError("no CORS");
       if (network === "offline") throw new TypeError("offline");
       if (init.method === "PUT" && network !== "ok") {
@@ -204,7 +212,8 @@ export function newDevice(options: { olderService?: boolean } = {}) {
         if (read) return send(url, init);
         throw error;
       });
-      const name = new URL(url).pathname.slice(1);
+      const name = path.slice(1);
+      if (name === "thread-icons") return response;
       if (name === "nests") {
         if (read) {
           const run = afterNestRead;
@@ -214,9 +223,10 @@ export function newDevice(options: { olderService?: boolean } = {}) {
         return response;
       }
       if (name === "spaces" && read && !new Headers(init.headers).has("Accept")) {
-        if (!options.olderService) return response;
+        if (!options.olderService && !options.withoutIcons) return response;
         const headers = new Headers(response.headers);
-        headers.delete("Spaces-Nests");
+        if (options.olderService) headers.delete("Spaces-Nests");
+        headers.delete("Spaces-Thread-Icons");
         return new Response(response.body, { status: response.status, headers });
       }
       if (response.status === 404) known.delete(name);

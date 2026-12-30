@@ -156,7 +156,9 @@ import { needName } from "@tscode/shared/mobile-spaces/replyNeeds.logic";
 import { useThreadWithReplyAsk } from "../../replyAsks/replyAsksStore";
 import { withMateNeeds } from "@tscode/shared/mobile-spaces/captainTeams.logic";
 import { useQuietThreadShell } from "../../state/entities";
-import { ProjectFavicon, type ProjectFaviconProject } from "../ProjectFavicon";
+// custom: thread icon overrides (tkstang/thread-icons)
+import { ThreadFavicon } from "../threadIcons/ThreadIcon";
+import { type ProjectFaviconProject } from "../ProjectFavicon";
 import { HiddenRowMarker } from "./spaces/HiddenRowMarker";
 import type { SidebarCalmMode } from "@t3tools/client-runtime/thread-row-calm";
 import { readWatermark, resolveReadToggle } from "./calm/rowRead";
@@ -419,7 +421,8 @@ function SidebarThreadTooltip({
         {projectDisplayName ? (
           <div className="flex min-w-0 items-center gap-2">
             {project ? (
-              <ProjectFavicon
+              <ThreadFavicon
+                threadKey={scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))}
                 project={project}
                 fallbackProjects={projectIconFallbacks}
                 className="size-3 shrink-0"
@@ -1736,6 +1739,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const projectFavicon = props.project ? (
     <ThreadRowIcon
       hat={kindTitle.hatAsIcon}
+      icon={kindTitle.icon}
       project={props.project}
       fallbackProjects={projectIconFallbacks}
       className={cn(
@@ -2299,6 +2303,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 {props.project ? (
                   <ThreadRowIcon
                     hat={kindTitle.hatAsIcon}
+                    icon={kindTitle.icon}
                     project={props.project}
                     fallbackProjects={projectIconFallbacks}
                     className="size-4"
@@ -2884,6 +2889,7 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
         {props.project ? (
           <ThreadRowIcon
             hat={kindTitle.hatAsIcon}
+            icon={kindTitle.icon}
             project={props.project}
             fallbackProjects={projectIconFallbacks}
             className={cn(

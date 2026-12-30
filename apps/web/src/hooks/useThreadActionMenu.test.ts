@@ -39,6 +39,10 @@ vi.mock("gt-react", async (importOriginal) => {
 vi.mock("../components/customSnoozeDialogStore", () => ({
   requestCustomSnooze: async () => ({ snoozedUntil: "2099-01-02T00:00:00Z" }),
 }));
+// custom: choosing an icon is local to the user (tkstang/thread-icons)
+vi.mock("../components/threadIcons/dialog", () => ({
+  openThreadIcon: (key: string) => recordEffect(key),
+}));
 vi.mock("../components/ThreadGroupDialog", () => ({
   joinableGroups: () => [],
   openThreadGroupDialog: vi.fn(),
@@ -192,6 +196,13 @@ beforeEach(() => {
 });
 
 describe("thread menu permissions", () => {
+  it("opens the scoped thread’s icon picker even on a read-only connection", async () => {
+    state.show.mockResolvedValue("change-icon");
+    createMenu().openMenu(position);
+    await state.completed.promise;
+    expect(state.effects).toEqual(["secondary:thread"]);
+  });
+
   it.each(["delete"] as const)("%s rechecks after the native menu closes", async (action) => {
     state.granted.add("secondary");
     const choice = deferred<ThreadActionMenuId | null>();

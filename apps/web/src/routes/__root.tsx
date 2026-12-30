@@ -23,6 +23,8 @@ import { CommandPalette } from "../components/CommandPaletteHost";
 import { CustomSnoozeDialogHost, UseInAnotherAppDialogHost } from "../components/LazyRootDialogs";
 import { AddProjectToMachineDialogHost } from "../components/AddProjectToMachineDialog";
 import { ThreadHandoffDialogHost } from "../components/chat/ThreadHandoffDialog";
+// custom: thread icon overrides (tkstang/thread-icons)
+import { ThreadIconDialogHost } from "../components/threadIcons/dialog";
 import { ThreadGroupDialogHost } from "../components/ThreadGroupDialog";
 import { BulkSendDialogHost } from "../components/sidebar/bulk/BulkSendDialog";
 import { NestDialogHost } from "../components/sidebar/nesting/NestDialogs";
@@ -228,6 +230,7 @@ function RootRouteBranch() {
       <WorktreeLayoutApprovalDialogHost />
       <CustomSnoozeDialogHost />
       <ThreadGroupDialogHost />
+      <ThreadIconDialogHost />
       {/* custom: one message to several threads (tkstang/bulk-send) */}
       <BulkSendDialogHost />
       {/* custom: Nest under… and New subgroup… (tkstang/thread-nesting, tkstang/group-nesting) */}

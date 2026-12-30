@@ -13,6 +13,8 @@ import {
   moveThreadContextDrag as moveThreadContextDragGhost,
 } from "./chat/threadContextDrag";
 import { discardComposerDraft } from "../lib/discardComposerDraft";
+// custom: thread icon overrides (tkstang/thread-icons)
+import { openThreadIcon } from "./threadIcons/dialog";
 import { requestCustomSnooze } from "./customSnoozeDialogStore";
 import { customSnoozeNeedsSeparator, isLastCustomSnooze } from "./lastCustomSnooze";
 import { useAtomValue } from "@effect/atom-react";
@@ -5622,6 +5624,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ),
         );
         if (clicked._tag === "Failure" || clicked.value === null) return;
+        if (clicked.value === "change-icon") return openThreadIcon(threadKey, thread.title);
         if (askActions.handle(clicked.value)) {
           if (inboxOpen && clicked.value === "reply-ask-dismiss")
             undoInboxDismissal(() => askActions.handle("reply-ask-restore"));

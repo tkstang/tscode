@@ -78,7 +78,8 @@ or as soon as you go back to the window. Your phone gets them too.
 
 For [threads nested or detached by hand](thread-list.md#nest-threads), **Edit** combines both Macs’ choices.
 The latest change to each thread wins automatically. **Follow** shows the shared nests and keeps yours
-for when you switch back. With an older service, nests stay local.
+for when you switch back. [Thread icons](thread-list.md#give-a-thread-its-own-icon) work the same way.
+An older service keeps unsupported choices on this device. When it supports icons, **Edit** shares them automatically. **Follow** only reads them. The phone doesn’t show thread icons yet.
 
 **Follow** replaces this Mac's own Spaces. If they aren't the same as the shared ones, it asks first and names what differs.
 Choose **Keep this Mac's** if you still need them. A Mac that never had Spaces takes over the shared ones without a question,
@@ -87,7 +88,7 @@ with **Edit** too.
 With **Edit**, if this Mac and another device changed something apart, this Mac says **Your Spaces also changed on another device**
 and names what differs. When you turn it on and this Mac's Spaces aren't the shared ones, it asks the same way. **Keep the shared
 one** or **Use mine** counts for everything named, not only for your last change. The two copies aren't combined, so redo by hand
-what you want from the other one. Until you choose, both copies stay and only thread nests can still go out. If you kept the other one, **Use
+what you want from the other one. Until you choose, both copies stay and thread nests and icons can still go out. If you kept the other one, **Use
 it after all** in Settings puts yours back whole, until the next time you have to choose. It does nothing if your Spaces changed
 since you last saw them.
 

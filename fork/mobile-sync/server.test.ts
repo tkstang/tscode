@@ -53,7 +53,13 @@ NodeTest.test(
       projectGroupingOverrides: {},
     };
     const valid = JSON.stringify(snapshot);
-    const exposed = ["ETag", "Spaces-Accepted", "Spaces-Versions", "Spaces-Nests"];
+    const exposed = [
+      "ETag",
+      "Spaces-Accepted",
+      "Spaces-Versions",
+      "Spaces-Nests",
+      "Spaces-Thread-Icons",
+    ];
     const preflight = await fetch(url, {
       method: "OPTIONS",
       headers: { Origin: origin, "Access-Control-Request-Method": "PUT" },
@@ -63,7 +69,14 @@ NodeTest.test(
     for (const [name, allowed] of [
       [
         "Allow-Headers",
-        ["Authorization", "Content-Type", "If-Match", "If-None-Match", "Spaces-Send"],
+        [
+          "Authorization",
+          "Content-Type",
+          "If-Match",
+          "If-None-Match",
+          "Spaces-Send",
+          "Spaces-Pictures",
+        ],
       ],
       ["Expose-Headers", exposed],
     ] as const) {
@@ -97,6 +110,48 @@ NodeTest.test(
     NodeAssert.deepEqual(await (await get()).json(), snapshot);
 
     NodeAssert.equal((await get()).headers.get("Spaces-Nests"), "1");
+    NodeAssert.equal((await get()).headers.get("Spaces-Thread-Icons"), "1");
+    const iconsUrl = url.replace("/spaces", "/thread-icons");
+    const putIcons = (entries: object, token = write, extra = {}) =>
+      fetch(iconsUrl, {
+        method: "PUT",
+        headers: { ...auth(token), ...extra },
+        body: JSON.stringify({ version: 1, entries }),
+      });
+    const id = NodeCrypto.randomUUID();
+    const data =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+    const icon = { at: 1, by: "one", choice: { kind: "picture", id, data } };
+    const short = { ...icon, choice: { ...icon.choice, data: "" } };
+    NodeAssert.equal((await fetch(iconsUrl, { headers: auth(read) })).status, 404);
+    NodeAssert.equal((await putIcons({ "a:b": icon }, read)).status, 401);
+    NodeAssert.equal((await putIcons({ "a:b": short })).status, 400);
+    const saved = await putIcons({ "a:b": icon });
+    NodeAssert.equal(saved.status, 204);
+    const cached = await fetch(iconsUrl, { headers: { ...auth(read), "Spaces-Pictures": id } });
+    NodeAssert.deepEqual((await cached.json()).entries, { "a:b": short });
+    const conditional = {
+      "If-Match": saved.headers.get("etag")!,
+      "Spaces-Send": NodeCrypto.randomUUID() + "." + NodeCrypto.randomUUID(),
+    };
+    const both = {
+      "a:b": short,
+      "a:c": { at: 2, by: "two", choice: { kind: "emoji", emoji: "🍋", color: "green" } },
+    };
+    NodeAssert.equal((await putIcons(both, write, conditional)).status, 204);
+    NodeAssert.equal((await putIcons({}, write, conditional)).status, 412);
+    NodeAssert.equal(
+      (
+        await putIcons({
+          "a:b": { ...icon, choice: { ...icon.choice, data: "https://example.org" } },
+        })
+      ).status,
+      400,
+    );
+    NodeAssert.deepEqual((await (await fetch(iconsUrl, { headers: auth(read) })).json()).entries, {
+      ...both,
+      "a:b": icon,
+    });
     const nestsUrl = url.replace("/spaces", "/nests");
     const putNests = (document: unknown, token = write) =>
       fetch(nestsUrl, { method: "PUT", headers: auth(token), body: JSON.stringify(document) });

@@ -188,7 +188,9 @@ function useThreadActionItems(input: {
             `${thread.environmentId}:${modelInstanceId}`,
           ) ?? null;
         return (
+          // custom: thread icon overrides (tkstang/thread-icons)
           <ThreadCommandSubtitle
+            threadKey={scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))}
             project={projectByKey.get(projectKey) ?? null}
             projectIconFallbacks={projectIconFallbacksByKey.get(projectKey) ?? []}
             projectTitle={projectTitle ?? null}

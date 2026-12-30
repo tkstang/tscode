@@ -24,6 +24,7 @@ captains-list	sidebar-captains
 metas-view	sidebar-metas-bar
 sidebar-sort	sidebar-sort-button
 thread-nesting	sidebar-thread-nest
+thread-icons	t3code:custom:thread-icons:v1
 open-as-split	open-as-split
 voice	t3code:custom:voice-mode:v1
 section-split	open-section-as-split

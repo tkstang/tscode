@@ -7,6 +7,8 @@ import {
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { isSuperpinned, superpinThread } from "~/components/sidebar/superpin/superpinStore";
 import { scopedThreadKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
+// custom: thread icon overrides (tkstang/thread-icons)
+import { openThreadIcon } from "../components/threadIcons/dialog";
 import { requestCustomSnooze } from "../components/customSnoozeDialogStore";
 import { openGuestShareDialog } from "../components/chat/guestShareDialogState";
 import {
@@ -196,6 +198,7 @@ export function useThreadActionMenu(input: {
         );
         return;
       }
+      if (action === "change-icon") return openThreadIcon(scopedThreadKey(threadRef), thread.title);
       if (action.startsWith("snooze:")) {
         const preset =
           action === "snooze:custom"
