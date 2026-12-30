@@ -4,12 +4,13 @@
 import type { AssistantCitation } from "@t3tools/contracts/assistantCitations";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { XIcon } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { formatAssistantCitationForComposer } from "../../composer-logic";
 import { Button } from "../ui/button";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Textarea } from "../ui/textarea";
+import { stackedThreadToast, toastManager } from "../ui/toast";
 import { markOverviewSent, sendToThread } from "./overviewSend";
 import { enterMaySend, type SendBoxState, stateAfterEdit } from "./overviewSend.logic";
 
@@ -44,6 +45,7 @@ export function OverviewSendBox(props: {
     request.requireChoice ? null : targetKey(request.targets[0]!.ref),
   );
   const [state, setState] = useState<SendBoxState>("idle");
+  const boxRef = useRef<HTMLDivElement>(null);
   const target = request.targets.find((t) => targetKey(t.ref) === to);
 
   const send = async () => {
@@ -53,6 +55,17 @@ export function OverviewSendBox(props: {
     const outcome = await sendToThread(target.ref, body.trim());
     if (outcome !== "sent") {
       setState(outcome);
+      if (boxRef.current?.isConnected) return;
+      toastManager.add(
+        stackedThreadToast({
+          type: "error",
+          title: `Message to ${target.title}`,
+          description:
+            outcome === "failed"
+              ? "The message wasn’t sent."
+              : "T3 didn’t confirm it. Check the thread before sending again.",
+        }),
+      );
       return;
     }
     if (request.sentKey) {
@@ -63,6 +76,7 @@ export function OverviewSendBox(props: {
 
   return (
     <div
+      ref={boxRef}
       className="absolute z-20 w-[min(30rem,calc(100%-1rem))] rounded-lg border bg-popover p-2.5 text-popover-foreground shadow-lg"
       style={{ top: request.top, left: request.left }}
       data-custom="overview-send"

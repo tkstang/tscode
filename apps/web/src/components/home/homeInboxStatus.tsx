@@ -126,6 +126,7 @@ export function useInboxReader() {
   const { placement, recaps: recapsShown, configured, hasToken } = useHomeReaderSettings();
   const questionsReader = useOpenQuestions((state) => (state.list === null ? null : state.reader));
   const staleSince = useOpenQuestions((state) => state.staleSince);
+  const isTruncated = useOpenQuestions((state) => state.list?.truncated === true);
   const apps = deriveReaderRows(reader.answer, {
     placement,
     hidden: reader.hidden,
@@ -140,13 +141,14 @@ export function useInboxReader() {
           answeredAt: reader.answeredAt,
           formatTime: formatClock,
         });
-  const switchboardNotes =
-    staleSince === null
-      ? notes
-      : [...notes, `Showing saved questions from ${formatClock(staleSince)}.`];
+  const switchboardNotes = [
+    ...notes,
+    ...(staleSince === null ? [] : [`Showing saved questions from ${formatClock(staleSince)}.`]),
+    ...(isTruncated ? ["Switchboard sent only part of the open questions."] : []),
+  ];
   function coverage(): "ready" | "loading" | "missing" {
     if (!configured || !hasToken) return "ready";
-    if (staleSince !== null) return "missing";
+    if (staleSince !== null || isTruncated) return "missing";
     if (questionsReader === null) return reader.failure === null ? "loading" : "missing";
     if (placement === "hidden") return "ready";
     if (notes.length > 0) return "missing";

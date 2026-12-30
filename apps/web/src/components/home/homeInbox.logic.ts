@@ -198,7 +198,7 @@ const openQuestionIds = (thread: InboxThread): string | undefined =>
     .join(",");
 
 /** Whether the thread still asks something of what the held row was listed for. */
-const asksOn = (held: InboxRow, row: ThreadInboxRow): boolean => {
+export const asksOn = (held: InboxRow, row: ThreadInboxRow): boolean => {
   if (held.kind !== "thread" || held.questions === undefined) return false;
   const asked = held.questions.split(",");
   return row.questions?.split(",").some((id) => asked.includes(id)) === true;

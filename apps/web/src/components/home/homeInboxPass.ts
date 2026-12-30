@@ -3,6 +3,7 @@
 import { create } from "zustand";
 
 import {
+  asksOn,
   needsAnswer,
   type InboxRow,
   type LiveInbox,
@@ -178,9 +179,7 @@ export function openRequestedCards() {
     requested &&
     open.find(({ row }) =>
       requested.kind === "thread" && requested.questions !== undefined
-        ? row.kind === "thread" &&
-          row.key === requested.key &&
-          row.questions === requested.questions
+        ? row.kind === "thread" && row.key === requested.key && asksOn(requested, row)
         : row.id === requested.id,
     );
   const first = found ?? open[0];
