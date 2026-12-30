@@ -37,6 +37,7 @@ interface RowsProps {
 
 export function TeamThreads(props: {
   readonly sections: TeamSections;
+  readonly automations: ReactNode;
   readonly threadByKey: ReadonlyMap<string, EnvironmentThreadShell>;
   readonly context: CompactRowContext;
 }) {
@@ -52,6 +53,7 @@ export function TeamThreads(props: {
       <Section {...rows} title="Needs you" list={needs} />
       <Section {...rows} title="From the first mate" list={props.sections.reported} />
       <Section {...rows} title="Working" list={working} />
+      {props.automations}
       {quiet.length === 0 ? null : (
         <Section
           {...rows}

@@ -1,8 +1,11 @@
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScheduledTask } from "@t3tools/contracts/scheduledTask";
 import { expect, it } from "vite-plus/test";
 
 import {
+  captainAutomations,
   countOnCaptains,
   hiddenMates,
   parseCaptainTeams,
@@ -140,6 +143,46 @@ it("counts threads with the nearest mate above them, never past a captain or rou
     "env:theirs": "env:theirs",
   });
   expect(places.get("env:theirs")!.captain).toBe("env:other");
+});
+
+it("attributes tasks only to their captain or first mate across machines, even for the main captain", () => {
+  const here = EnvironmentId.make("env");
+  const away = EnvironmentId.make("away");
+  const task = (id: string, creator?: string, environmentId?: EnvironmentId) =>
+    ({
+      id,
+      enabled: true,
+      threadId: ThreadId.make("capt"),
+      createdFrom: creator && { threadId: ThreadId.make(creator), environmentId },
+    }) as ScheduledTask;
+  const rows = captainAutomations(
+    ["env:capt", "away:capt"],
+    [{ ...teams[0]!, rest: true }],
+    [
+      {
+        environmentId: here,
+        timeZone: undefined,
+        canOperate: true,
+        tasks: [
+          task("own", "capt"),
+          task("loop", "a"),
+          task("legacy"),
+          task("unassigned", "stranger"),
+        ],
+      },
+      {
+        environmentId: away,
+        timeZone: undefined,
+        canOperate: false,
+        tasks: [task("other", "capt"), task("remote", "first", here), task("unrelated", "first")],
+      },
+    ],
+  );
+  expect(rows.get("env:capt")?.map(({ task, environmentId }) => [task.id, environmentId])).toEqual([
+    ["own", "env"],
+    ["remote", "away"],
+  ]);
+  expect(rows.get("away:capt")?.map(({ task }) => task.id)).toEqual(["other"]);
 });
 
 it("keeps archived and moved copies out of the rest but lets delegated tasks follow their parent", () => {

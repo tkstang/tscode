@@ -1,5 +1,9 @@
 // Custom (tkstang/captain-team): Switchboard's teams and how they appear in the lists.
 // See the maintainer page captains-list.md.
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { threadReferenceRef } from "@t3tools/client-runtime/thread-origin";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScheduledTask, ScheduledTaskListResult } from "@t3tools/contracts/scheduledTask";
 import type { EnvironmentThreadShell, ThreadNeed } from "@t3tools/client-runtime/state/models";
 import {
   filterVisibleThreadListThreads,
@@ -216,6 +220,49 @@ export function withTeamChange(
 
 export const teamOfMate = (teams: readonly CaptainTeam[], key: string) =>
   teams.find((team) => team.mates.includes(key));
+
+interface TaskHost {
+  readonly environmentId: EnvironmentId;
+  readonly canOperate: boolean;
+  readonly timeZone: string | undefined;
+}
+
+export interface CaptainAutomation extends TaskHost {
+  readonly task: ScheduledTask;
+}
+
+export function captainAutomations(
+  captains: readonly string[],
+  teams: readonly CaptainTeam[],
+  hosts: readonly (TaskHost & Pick<ScheduledTaskListResult, "tasks">)[],
+) {
+  const owners = new Map(captains.map((key) => [key, key]));
+  for (const { captain, firstMate } of teams) {
+    if (firstMate && owners.has(captain)) owners.set(firstMate, captain);
+  }
+  const byCaptain = new Map<string, CaptainAutomation[]>();
+  for (const { tasks, ...host } of hosts) {
+    for (const task of tasks) {
+      if (!task.createdFrom) continue;
+      const creator = threadReferenceRef(task.createdFrom, host.environmentId);
+      const captain = owners.get(scopedThreadKey(creator));
+      if (!captain) continue;
+      const rows = byCaptain.get(captain) ?? [];
+      rows.push({ ...host, task });
+      byCaptain.set(captain, rows);
+    }
+  }
+  const next = (task: ScheduledTask) => (task.nextRunAt ? Date.parse(task.nextRunAt) : Infinity);
+  for (const rows of byCaptain.values()) {
+    rows.sort(
+      ({ task: a }, { task: b }) =>
+        Number(b.enabled) - Number(a.enabled) ||
+        Number(b.lastRunStatus === "failed") - Number(a.lastRunStatus === "failed") ||
+        next(a) - next(b),
+    );
+  }
+  return byCaptain;
+}
 
 export function restThreadList(
   shells: readonly Shell[],

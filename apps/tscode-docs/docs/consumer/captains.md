@@ -57,11 +57,22 @@ Click the number of mates under a captain's name to see its crew. Each mate appe
 - **Needs you**, with what each thread needs and how long it takes
 - **From the first mate**, with new and changed findings first
 - **Working**
+- **[Automations](#manage-a-captains-automations)**, when the captain or first mate has set any up
 - **Quiet**, folded with a count
 
 A nested thread that needs you appears under its mate. Click its name to open it.
 
 In the captain's own thread, the questions of the whole crew show [above the message box](needs-you.md#answer-the-questions-above-the-message-box). Your answer goes to the thread that asked.
+
+## Manage a captain’s automations
+
+Unfold a captain to see the scheduled tasks it or its first mate created on any connected machine. A captain without a crew shows them below its latest reply. Other mates’ own reminders stay out, even for the captain looking after all other threads.
+
+Each row shows the schedule, the next run when there is one, and how the last run went. Failed tasks come first, followed by the next tasks due. Paused tasks come last. Point at a failed or blocked task, or focus it with Tab, to see why.
+
+Click the title to open the thread it runs in. If it has no fixed thread, the title opens the task in **Settings → Scheduled tasks**. Use the switch to pause or resume it. If you can’t change tasks on that machine, the switch is disabled.
+
+Older tasks may have no record of who set them up. They won’t appear here. To replace one, pause the old task in **Settings → Scheduled tasks** and have the captain or its first mate create it again.
 
 ## Read the first mate’s report
 
@@ -93,7 +104,7 @@ The list comes back where you had scrolled to. You can also click a Space's dot 
 
 ## Good to know
 
-- For a captain without a crew, only links in the latest finished reply count. A thread the captain started but didn't link won't be listed under it.
+- For a captain without a crew, only links in the latest finished reply count toward the report’s thread list. A thread the captain started but didn't link won't be listed under it.
 - Settled and archived captains, and those your **Filters** hide, are left out. Snoozed ones are listed, but their questions don't count on the hat.
 - When Switchboard can't be reached, the last crews and first mate reports stay on this device across reloads and Captains says when they are from. Changing the Switchboard address clears them.
 - The line with totals for every Space is hidden while Captains is open.

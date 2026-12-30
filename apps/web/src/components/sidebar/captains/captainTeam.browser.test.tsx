@@ -1,4 +1,11 @@
 import "~/index.css";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { serverEnvironment } from "~/state/server";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import { ScheduledTaskError } from "@t3tools/contracts/scheduledTask";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
 import type * as Context from "effect/Context";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -6,6 +13,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 // The thread route loads ChatView lazily; its first transform would eat the test's timeout.
 import "~/components/ChatView";
 import {
+  answerRpc,
   dispatchedCommands,
   ENVIRONMENT_ID,
   type FakeDriver,
@@ -218,4 +226,39 @@ it("keeps unassigned needs visible and restores the previous captain when moving
     { v: 1, captain: wire("capt"), rest: true },
   ]);
   await expect.element(panel.getByText("May other go live?")).toBeVisible();
+});
+
+it("shows a pause immediately and restores the switch when the task host refuses it", async () => {
+  using _environment = installFakeEnvironment([captain]);
+  await using _server = standIn([]);
+  const task = {
+    id: "tides",
+    title: "Check tides",
+    enabled: true,
+    createdFrom: { threadId: captain.id },
+    threadId: null,
+    schedule: { type: "interval", everyMs: 1_800_000 },
+    nextRunAt: null,
+    lastRunStatus: "never",
+  };
+  using _tasks = answerRpc(WS_METHODS.scheduledTasksSubscribe, () =>
+    Stream.concat(Stream.succeed({ tasks: [task] }), Stream.never),
+  );
+  // The sidebar's task stream survives earlier app mounts in this file.
+  appAtomRegistry.refresh(
+    serverEnvironment.scheduledTasksLive({ environmentId: ENVIRONMENT_ID, input: {} }),
+  );
+  const reply = Deferred.makeUnsafe<never, ScheduledTaskError>();
+  using _toggle = answerRpc(WS_METHODS.scheduledTasksSetEnabled, () => Deferred.await(reply));
+  await page.viewport(1400, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/capt`);
+  await page.getByRole("button", { name: /^Captains/ }).click();
+  const control = page.getByRole("switch", { name: /Check tides/ });
+  await expect.element(control).toBeChecked();
+  await control.click();
+  await expect.element(control).not.toBeChecked();
+  Deferred.doneUnsafe(reply, Effect.fail(new ScheduledTaskError({ message: "Refused" })));
+  await expect.element(page.getByText("Could not update automation")).toBeVisible();
+  await expect.element(control).toBeChecked();
+  await expect.element(control).toBeEnabled();
 });

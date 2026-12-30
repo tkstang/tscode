@@ -44,6 +44,7 @@ import { useSidebarSpacesStore } from "../spaces/sidebarSpacesStore";
 import { NEUTRAL_SPACE_COLOR } from "../spaces/spaceDots.logic";
 import { captainName, replyPreview } from "./captains.logic";
 import { HatIcon } from "./CaptainsHat";
+import { CaptainAutomations, useCaptainAutomations } from "./CaptainAutomations";
 import { TeamThreads } from "./TeamThreads";
 import type { useSidebarTeams } from "./useSidebarTeams";
 
@@ -80,6 +81,8 @@ export function SidebarCaptains({
   const staleSince = useCaptainTeams((state) => state.staleSince);
   const available = useCaptainTeams((state) => state.available);
 
+  const automations = useCaptainAutomations(captains.map(keyOf), shared.teams.teams);
+
   if (captains.length === 0) {
     return (
       <p role="status" className="px-2 py-6 text-center text-xs text-sidebar-muted-foreground">
@@ -101,9 +104,11 @@ export function SidebarCaptains({
         const space = ownSpaces[memberships.findIndex((includes) => includes(captain))];
         const expanded = toggled.get(key) === true;
         const team = shared.teams.teams.find((candidate) => candidate.captain === key);
+        const tasks = automations.get(key);
         const props = {
           ...shared,
           thread: captain,
+          automations: tasks && <CaptainAutomations rows={tasks} context={shared.context} />,
           color: space?.color ?? NEUTRAL_SPACE_COLOR,
           expanded,
           onToggle: () => setToggled((current) => new Map(current).set(key, !expanded)),
@@ -132,6 +137,7 @@ export function SidebarCaptains({
 }
 
 interface CaptainProps extends SharedProps {
+  readonly automations: ReactNode;
   readonly thread: EnvironmentThreadShell;
   readonly color: string;
   readonly expanded: boolean;
@@ -169,6 +175,9 @@ function ReportingCaptain(props: CaptainProps) {
           <InlineButton onClick={query.refresh}>Retry</InlineButton>
         </div>
       ) : null}
+      {props.automations && (
+        <div className="ms-4 mt-1 border-s border-sidebar-border ps-1">{props.automations}</div>
+      )}
     </Captain>
   );
 }
@@ -207,7 +216,12 @@ function TeamCaptain({
       summaryLabel="The crew of"
       waitingCount={sections.waitingCount}
     >
-      <TeamThreads sections={sections} threadByKey={threadByKey} context={props.context} />
+      <TeamThreads
+        automations={props.automations}
+        sections={sections}
+        threadByKey={threadByKey}
+        context={props.context}
+      />
     </Captain>
   );
 }
