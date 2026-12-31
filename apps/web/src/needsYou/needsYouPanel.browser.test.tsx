@@ -167,6 +167,7 @@ it("answers go out as one quoted message, and only then close their questions, o
       label: "D1",
       options: [{ name: "Friday", detail: "Two days sooner." }, { name: "Monday" }],
       recommendation: "Monday, when the shop is open.",
+      brief: "Check <b>both</b> totals before choosing.",
     }),
     question("two", "asks", { kind: "do", noRush: true, background: "The **till** needs it." }),
   ]);
@@ -182,6 +183,12 @@ it("answers go out as one quoted message, and only then close their questions, o
 
   await inPanel(/^Monday Recommended When the shop is open\./).click();
   await expect.element(inPanel("Send")).toBeEnabled();
+  await inPanel("Show brief").click();
+  await expect.element(page.getByText("Check <b>both</b> totals before choosing.")).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(inPanel("Show brief")).toHaveFocus();
+  await expect.element(inPanel(/^Monday Recommended/)).toHaveAttribute("aria-pressed", "true");
+  expect(sent()).toEqual([]);
   // The final pick checks again. One changed since the last look, so neither goes out.
   server.questions = [{ ...server.questions[0]!, revision: 2 }, server.questions[1]!];
   await inPanel("Done").click();
@@ -209,6 +216,24 @@ it("answers go out as one quoted message, and only then close their questions, o
   });
   expect(sent()).toHaveLength(1);
   expect(panel()).toBeNull();
+});
+
+it("keeps Escape in the brief after asking for an explanation in chat", async () => {
+  using _environment = installFakeEnvironment([threadWithHistory("asks", 1)], {
+    acceptCommands: true,
+  });
+  await using _server = standIn([question("one", "asks", { brief: "A longer explanation." })]);
+  await page.viewport(1200, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/asks`);
+  await expect.poll(panel).not.toBeNull();
+  await inPanel("Show brief").click();
+  await expect.element(inPanel("Open thread")).not.toBeInTheDocument();
+  await inPanel("Ask agent to explain").click();
+  await expect.poll(sent).toHaveLength(1);
+  await expect.element(inPanel("Back")).toHaveFocus();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(inPanel("Show brief")).toHaveFocus();
+  expect(sent()).toHaveLength(1);
 });
 
 it("asks to explain one question at once, and the others go out without waiting for it", async () => {
@@ -938,7 +963,7 @@ it("keeps the last list while Switchboard doesn't answer, folds per thread, and 
     holdCommand: (command) =>
       command.type === "message.dispatch" && String(command.commandId).endsWith(":0"),
   });
-  await using server = standIn([question("k", "kept")]);
+  await using server = standIn([question("k", "kept", { brief: "This choice lasts a week." })]);
   await page.viewport(1200, 900);
   await using _app = await openApp(`/${ENVIRONMENT_ID}/kept`);
   await expect.poll(panel).not.toBeNull();
@@ -971,6 +996,8 @@ it("keeps the last list while Switchboard doesn't answer, folds per thread, and 
   await userEvent.keyboard("Neither, wait{Enter>5/}");
   await expect.element(inPanel("Send")).toHaveFocus();
   expect(sent()).toEqual([]);
+  await inPanel("Show brief").click();
+  await inPanel("Back").click();
   await inPanel("Send").click();
   const message = ["kept", "> Question k?\n\nNeither, wait"];
   await expect.poll(sent).toEqual([message]);
@@ -1491,7 +1518,7 @@ it("in Home's Inbox, cards turn by swipe and by answer, and send the options pic
   };
   await using _server = standIn([
     question("one", "first", { ...days, label: "D1" }),
-    question("two", "first", { ...days, label: "D2" }),
+    question("two", "first", { ...days, label: "D2", brief: "Monday gives us more time." }),
     question("three", "second", { ...days, time: "10+ minutes" }),
     question("four", "third", { ...days, time: "30+ minutes" }),
     question("five", "third", {
@@ -1521,6 +1548,23 @@ it("in Home's Inbox, cards turn by swipe and by answer, and send the options pic
   await expect.element(current().getByRole("button", { name: "Monday" })).toHaveFocus();
   await userEvent.keyboard("{Enter}");
   await expect.element(current().getByText("2 of 2")).toBeVisible();
+  expect(sent()).toEqual([]);
+
+  // Turning a card with a fresh pick would send it. Reading the brief must not.
+  await current().getByRole("button", { name: "Show brief" }).click();
+  await expect.element(current().getByText("Monday gives us more time.")).toBeVisible();
+  await userEvent.keyboard("1{ArrowRight}");
+  const cards = document.querySelector("[data-custom=home-cards]")!;
+  const momentum = (timeStamp: number) =>
+    Object.defineProperty(new WheelEvent("wheel", { deltaX: 180, bubbles: true }), "timeStamp", {
+      value: timeStamp,
+    });
+  cards.dispatchEvent(momentum(1));
+  await expect.element(current().getByText("Monday gives us more time.")).toBeVisible();
+  expect(sent()).toEqual([]);
+  await userEvent.keyboard("{Escape}");
+  cards.dispatchEvent(momentum(10));
+  await expect.element(current().getByRole("button", { name: "Show brief" })).toHaveFocus();
   expect(sent()).toEqual([]);
 
   // A turn with nowhere to go sends nothing. Skip keeps the pick, which is an old one after that.

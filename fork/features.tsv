@@ -57,6 +57,7 @@ pinned-only	pinnedThreadsOnly
 meta-kind-icons	kindIconSize
 captain-team	tkstang:captain-team:hide-mates
 explain-question	needs-you-explain:
+decision-brief	data-decision-brief
 pull-request-filter	tkstang:home:pull-request-filter
 home-needs-you	max(6rem,calc(50dvh-9rem))
 home-cards	tkstang:home:one-question-at-a-time

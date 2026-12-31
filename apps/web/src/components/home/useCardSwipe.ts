@@ -89,6 +89,11 @@ export function useCardSwipe(input: {
       if (event.ctrlKey || event.shiftKey || event.deltaMode !== WheelEvent.DOM_DELTA_PIXEL) return;
       if (event.deltaX === 0 && event.deltaY === 0) return;
       if (insideHorizontalScroller(event.target, pane)) return;
+      if (pane.querySelector("[data-inbox-card]:not([inert]) [data-decision-brief]")) {
+        // Momentum after Back still belongs to the brief, even if a card has an unsent pick.
+        now.tracker = { ...INITIAL_SWIPE_TRACKER, lastAt: event.timeStamp, locked: true };
+        return rest();
+      }
       const result = trackSwipe(now.tracker, event);
       const total = now.tracker.accumulated + event.deltaX;
       now.tracker = result.tracker;

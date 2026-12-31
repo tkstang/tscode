@@ -179,6 +179,7 @@ export function HomeInboxPage() {
     entry === null && !pass.full ? null : rowBeside(pass, view, turn, matches);
   /** Custom (tkstang/home-cards): on to another card. What was picked on this one goes out. */
   const turnCard = (turn: Turn) => {
+    if (currentCard(deckRef.current)?.querySelector("[data-decision-brief]")) return;
     const hasEnd = pass.full && turn === 1 && entry !== null;
     if (besideCard(turn) === null && !hasEnd) return;
     questionsRef.current?.leave();
@@ -195,6 +196,15 @@ export function HomeInboxPage() {
   });
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return false;
+    const back = currentCard(deckRef.current)?.querySelector<HTMLButtonElement>(
+      '[data-brief-toggle][aria-expanded="true"]',
+    );
+    if (back) {
+      if (event.key === "Escape") back.click();
+      else if (!isCardKey(event) && !/^[jkra]$/i.test(event.key)) return false;
+      event.preventDefault();
+      return true;
+    }
     const letter = /^[a-z]$/i.test(event.key);
     if (letter && event.shiftKey) return false;
     // A focused control keeps Enter and Space for itself, and so does a row that isn't selected.

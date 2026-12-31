@@ -68,7 +68,13 @@ import {
 } from "./openQuestions";
 import { setPanelFolded, usePanelFolds } from "./panelFolds";
 import { setOneAtATime, usePanelView } from "./panelView";
-import { QuestionBody, QuestionMeta, QuestionWords, useChangeSnooze } from "./QuestionItem";
+import {
+  QuestionBody,
+  QuestionBrief,
+  QuestionMeta,
+  QuestionWords,
+  useChangeSnooze,
+} from "./QuestionItem";
 
 interface PanelProps {
   // custom: only Home hides held questions, including a captain’s reports (tkstang/snooze-needs)
@@ -85,6 +91,7 @@ interface PanelProps {
   readonly onShown?: (question: OpenQuestion | null) => void;
   /** Custom (tkstang/home-cards): for the card in front. Null once another one is. */
   readonly handleRef?: Ref<QuestionsHandle>;
+  readonly sourceReply?: { readonly questionId: string; readonly show: () => void } | undefined;
 }
 
 /** Custom (tkstang/home-cards): what a card's keys do to its questions. */
@@ -127,6 +134,7 @@ export function NeedsYouPanel(props: PanelProps) {
       onAllAnswered={props.onAllAnswered}
       onShown={props.onShown}
       handleRef={props.handleRef}
+      sourceReply={props.sourceReply}
     />
   );
 }
@@ -161,6 +169,7 @@ function Panel(
     readonly onAllAnswered: (() => void) | undefined;
     readonly onShown: PanelProps["onShown"];
     readonly handleRef: PanelProps["handleRef"];
+    readonly sourceReply: PanelProps["sourceReply"];
   },
 ) {
   const { threadRef, threadKey, own, listed, under, detached, onAllAnswered } = props;
@@ -276,6 +285,43 @@ function Panel(
     if (next) setCurrent({ id: next.question.id, at: index });
   };
   const panelRef = useRef<HTMLDivElement>(null);
+  const [reading, setReading] = useState<{ id: string; revision: number } | null>(null);
+  const brief =
+    reading && !isFolded && (!detached || props.handleRef)
+      ? (items.find(
+          ({ question }, index) =>
+            question.id === reading.id &&
+            question.revision === reading.revision &&
+            question.brief &&
+            (!isOneAtATime || at === index),
+        )?.question ?? null)
+      : null;
+  if (reading && !brief) setReading(null);
+  const briefScroll = useRef<{ viewport: Element; top: number } | null>(null);
+  const briefTrigger = () =>
+    panelRef.current?.querySelector<HTMLButtonElement>('[data-brief-toggle][aria-expanded="true"]');
+  const closeBrief = () => {
+    const trigger = briefTrigger();
+    flushSync(() => setReading(null));
+    const saved = briefScroll.current;
+    if (saved) saved.viewport.scrollTop = saved.top;
+    briefScroll.current = null;
+    trigger?.focus({ preventScroll: true });
+  };
+  const toggleBrief = (question: OpenQuestion, trigger: HTMLButtonElement) => {
+    if (brief) return closeBrief();
+    stopAdvance();
+    const viewport = trigger.closest('[data-slot="scroll-area-viewport"]');
+    briefScroll.current =
+      viewport && panelRef.current?.contains(viewport)
+        ? { viewport, top: viewport.scrollTop }
+        : null;
+    flushSync(() => setReading({ id: question.id, revision: question.revision }));
+    trigger.focus({ preventScroll: true });
+    if (viewport && panelRef.current?.contains(viewport))
+      viewport.scrollTop +=
+        trigger.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
+  };
   const nextUnanswered = () => {
     const { picks: now, explains } = useAnswers.getState();
     const isOpen = (question: OpenQuestion) =>
@@ -294,7 +340,7 @@ function Panel(
     if (!from || from.isConnected || !panel) return;
     const doc = panel.ownerDocument;
     if (doc.activeElement === doc.body) focusFirstAnswer(panel);
-  }, [sending]);
+  }, [sending, panelRef]);
   /** On to the next one without an answer, or to Send when that was the last. */
   const advance = useStableCallback(() => {
     const next = nextUnanswered();
@@ -349,6 +395,7 @@ function Panel(
     if (!handleRef) freshPicks.current.clear();
   }, [handleRef]);
   const leave = useStableCallback(() => {
+    if (brief) return;
     const { picks: now, problems: known } = useAnswers.getState();
     const isReady = (question: OpenQuestion) => {
       const pick = currentPick(question, now);
@@ -382,7 +429,7 @@ function Panel(
   });
   /** The question the card's keys mean, once a pick's step to the next one is done. */
   const questionForKeys = () => {
-    if (isFolded) return undefined;
+    if (isFolded || brief) return undefined;
     if (!isOneAtATime) {
       const open = items.filter((item) => !isAnswered(item.question));
       const opened = open.find(({ question }) => question.id === openedInList.current);
@@ -426,7 +473,7 @@ function Panel(
     toOwnWords,
     isSendingNow,
   ]);
-  const nextToAnswer = items[at]?.question ?? null;
+  const nextToAnswer = brief ?? items[at]?.question ?? null;
   const reportShown = useStableCallback((question: OpenQuestion | null) =>
     props.onShown?.(question),
   );
@@ -479,7 +526,7 @@ function Panel(
     const isStillOpen = readThreadQuestions(questionThreadKey(question)).some(
       ({ id, revision }) => id === question.id && revision === question.revision,
     );
-    if (panelRef.current === null || !isStillOpen) return;
+    if (panelRef.current === null || !isStillOpen || brief) return;
     const shows = isOneAtATime && items[at]?.question.id === question.id;
     const isOpen = pickedAnswer(question, useAnswers.getState().picks) === null;
     if (shows && isOpen && nextUnanswered() !== undefined) {
@@ -495,7 +542,7 @@ function Panel(
     // Queued even where the user's messages join a running turn: the explanation is its own reply.
     void explainQuestion(question, (text, id) => sendToThread(thread.ref, text, id)).then(
       (isSent) => {
-        if (isSent) afterExplain(question);
+        if (isSent && !brief) afterExplain(question);
         else if (isSent === false)
           toastManager.add({
             type: "error",
@@ -505,6 +552,26 @@ function Panel(
     );
   };
   const toSend = () => sendRef.current?.focus();
+  const decisionBrief = (question: OpenQuestion) => (
+    <QuestionBrief
+      question={question}
+      onShowReply={
+        props.sourceReply?.questionId === question.id ? props.sourceReply.show : undefined
+      }
+      onOpenThread={
+        detached || questionThreadKey(question) !== threadKey
+          ? () => {
+              const ref = threadOf(question)?.ref;
+              if (ref) props.onOpenThread(ref.threadId, ref.environmentId);
+            }
+          : undefined
+      }
+      onExplain={() => {
+        briefTrigger()?.focus({ preventScroll: true });
+        explain(question);
+      }}
+    />
+  );
 
   const stale =
     staleSince === null ? null : (
@@ -649,7 +716,17 @@ function Panel(
   const single = shown !== undefined && (isOneAtATime || !isSeveral) ? shown : null;
   return (
     <PanelFrame detached={detached}>
-      <div ref={panelRef} className="flex flex-col gap-1 px-3 pt-0.5 pb-1.5">
+      <div
+        ref={panelRef}
+        className="flex flex-col gap-1 px-3 pt-0.5 pb-1.5"
+        onKeyDown={(event) => {
+          if (brief && event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            closeBrief();
+          }
+        }}
+      >
         {single === null ? null : (
           <>
             <QuestionMeta
@@ -657,6 +734,8 @@ function Panel(
               heading="Needs you"
               leavesOutWant={isNarrow}
               disabled={isBusy(single.question)}
+              readingBrief={brief !== null}
+              onToggleBrief={(trigger) => toggleBrief(single.question, trigger)}
               onExplain={() => explain(single.question)}
             >
               {controls}
@@ -674,15 +753,22 @@ function Panel(
                     question.id !== single.question.id && "invisible",
                   )}
                 >
-                  <ComposerBanner.Scroll className="max-h-(--needs-you-one)">
-                    {from === null ? null : openFrom(from)}
-                    <QuestionBody
-                      question={question}
-                      saysWant={isNarrow}
-                      disabled={isBusy(question)}
-                      onPick={(isPicked) => afterPick(question, isPicked)}
-                    />
-                  </ComposerBanner.Scroll>
+                  {brief === question ? (
+                    <ComposerBanner.Scroll className="max-h-(--needs-you-one)">
+                      {decisionBrief(question)}
+                    </ComposerBanner.Scroll>
+                  ) : null}
+                  <div hidden={brief === question}>
+                    <ComposerBanner.Scroll className="max-h-(--needs-you-one)">
+                      {from === null ? null : openFrom(from)}
+                      <QuestionBody
+                        question={question}
+                        saysWant={isNarrow}
+                        disabled={isBusy(question)}
+                        onPick={(isPicked) => afterPick(question, isPicked)}
+                      />
+                    </ComposerBanner.Scroll>
+                  </div>
                 </div>
               ))}
             </div>
@@ -696,36 +782,51 @@ function Panel(
                   key={question.id}
                   data-question={question.id}
                   role="listitem"
-                  className="flex flex-col gap-1 py-1.5 first:pt-0"
+                  inert={brief !== null && brief !== question}
+                  className="flex flex-col gap-1 py-1.5 first:pt-0 inert:opacity-50"
                 >
                   <QuestionMeta
                     question={question}
                     heading={index === 0 ? `Needs you · ${items.length}` : undefined}
                     disabled={isBusy(question)}
+                    readingBrief={brief === question}
+                    onToggleBrief={(trigger) => toggleBrief(question, trigger)}
                     onExplain={() => explain(question)}
                   >
                     {index === 0 ? controls : null}
                   </QuestionMeta>
-                  {from !== null && (index < main.length || from !== items[index - 1]?.from)
-                    ? openFrom(from)
-                    : null}
-                  <QuestionBody
-                    question={question}
-                    disabled={isBusy(question)}
-                    onPick={(isPicked) => afterPick(question, isPicked)}
-                  />
-                  <QuestionWords question={question} disabled={isBusy(question)} onDone={toSend} />
+                  {brief === question ? decisionBrief(question) : null}
+                  <div className={brief === question ? "hidden" : "contents"}>
+                    {from !== null && (index < main.length || from !== items[index - 1]?.from)
+                      ? openFrom(from)
+                      : null}
+                    <QuestionBody
+                      question={question}
+                      disabled={isBusy(question)}
+                      onPick={(isPicked) => afterPick(question, isPicked)}
+                    />
+                    <QuestionWords
+                      question={question}
+                      disabled={isBusy(question)}
+                      onDone={toSend}
+                    />
+                  </div>
                 </div>
               ))}
             </div>
           </ComposerBanner.Scroll>
         ) : null}
-        {underToggle}
+        {brief ? null : underToggle}
         {/* The reason nothing went out, where a screen reader hears it. */}
         <div role="status" className="ps-6.5 text-xs text-destructive empty:hidden">
           {shownProblems.join(" ")}
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
+        <div
+          className={cn(
+            "flex flex-wrap items-center justify-end gap-x-2 gap-y-1",
+            brief && "hidden",
+          )}
+        >
           {single === null ? null : (
             <QuestionWords
               key={single.question.id}

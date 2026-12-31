@@ -279,6 +279,20 @@ export function HomeInboxPreview(props: {
               home.openThread(environmentId ?? row.environmentId, threadId)
             }
             onShown={setAsked}
+            sourceReply={
+              asked && asking?.isDone && (earlier !== null || reply?.text)
+                ? {
+                    questionId: asked.id,
+                    show: () => {
+                      const source = sourceRef.current;
+                      if (source) {
+                        source.scrollIntoView({ block: "nearest" });
+                        source.focus({ preventScroll: true });
+                      }
+                    },
+                  }
+                : undefined
+            }
             handleRef={props.questionsRef}
             onAllAnswered={() => {
               // A result can show questions of the threads under it, and is still unread itself.
@@ -335,7 +349,7 @@ export function HomeInboxPreview(props: {
           <h3 className="text-xs font-medium text-muted-foreground">
             {`The reply ${asked?.label ?? "this question"} comes from`}
           </h3>
-          <div ref={sourceRef} className="text-sm">
+          <div ref={sourceRef} tabIndex={-1} className="text-sm">
             <ChatMarkdown
               text={earlier}
               cwd={undefined}
@@ -364,7 +378,7 @@ export function HomeInboxPreview(props: {
                 : "No reply to show for this run. Open the thread to see it."}
             </p>
           ) : (
-            <div ref={earlier === null ? sourceRef : undefined} className="text-sm">
+            <div ref={earlier === null ? sourceRef : undefined} tabIndex={-1} className="text-sm">
               <ChatMarkdown
                 text={reply.text}
                 cwd={undefined}

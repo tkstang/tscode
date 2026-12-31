@@ -61,6 +61,8 @@ A [Space snooze](snooze-space.md) leaves this panel intact in chat. Home’s det
   when the send stops, fails or goes unconfirmed, a toast says why, even in a lead's thread.
   A pick counts for one revision of its question only, so a changed question drops it. When Switchboard doesn't
   answer that read, or another question appears in that thread, an automatic send stops. An explicit **Send** can use the last list.
+- **Show brief** (Thomas, dec_ku3frrqiqlwa) opens an optional plain-text explanation on the question itself. It lets the agent keep the choice, recommendation and immediate consequences on the front and put longer tradeoffs on the back. Reading this text never contacts the agent. Only **Ask agent to explain** requests another turn.
+  The brief belongs to one question revision. Snoozing, closing or revising it ends the preview. While reading, keep the answer controls mounted and hidden, cancel delayed advances and block card shortcuts and swipes. Turning a card could send a pick. Never include the brief in an answer. Older Switchboard readers can omit the field.
 - **Explain asks for more depth without answering** (Thomas, dec_5tpfa4wjzc6t, `tkstang/explain-question`). One click sends the thread that asked a
   message that names his Explain Options skill and says that it is no answer. It doesn't quote the question as an answer does, because agents close
   a question that a message quotes. The other questions go on as before: once T3 has taken the request, that question neither holds up the send after

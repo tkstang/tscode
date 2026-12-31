@@ -18,6 +18,8 @@ the cards become its normal state. The design is in `designs/home.md` of the Met
 
 ## Behavior
 
+While a [decision brief](needs-you-panel.md) is open, swiping and answer shortcuts pause. Escape returns to the question. The brief can take you to the reply that asked the question when the Inbox has it, or open the asking thread (dec_ku3frrqiqlwa).
+
 - **Cards** in the bar hides the list, **List** or Esc brings it back at the same thread. The state lasts until a reload.
 - **A swipe** with two fingers sideways turns the card, in both widths. It follows the fingers, and one gesture turns one card. A short one
   springs back, and the run-out does nothing. It is the gesture of the sidebar's [Spaces](spaces.md), read by the same `trackSwipe`. A scroll that

@@ -63,11 +63,12 @@ it("reads Switchboard's list field by field, and drops only what it can't use", 
         label: "D1",
         noRush: true,
         background: "Two shops.",
+        brief: "One shop closes early.",
         options: [{ name: "Friday", detail: "Sooner." }, { name: "Monday" }, { detail: "?" }],
         recommendation: "Monday.",
         changedAt: "2026-01-01T11:00:00.000Z",
       }),
-      raw("later-time", { time: "an hour" }),
+      raw("later-time", { time: "an hour", brief: { bad: true } }),
       raw("other-kind", { kind: "guess" }),
       raw("no-revision", { revision: "1" }),
       raw("twice"),
@@ -85,6 +86,7 @@ it("reads Switchboard's list field by field, and drops only what it can't use", 
   expect(list.questions).toMatchObject([
     {
       id: "full",
+      brief: "One shop closes early.",
       label: "D1",
       noRush: true,
       options: [
@@ -92,7 +94,7 @@ it("reads Switchboard's list field by field, and drops only what it can't use", 
         { name: "Monday", detail: null },
       ],
     },
-    { id: "later-time", time: null, noRush: false, options: [] },
+    { id: "later-time", time: null, noRush: false, options: [], brief: null },
   ]);
   expect(parseQuestions({ v: 2, questions: [] })).toBeNull();
   expect(parseQuestions("<html>")).toBeNull();

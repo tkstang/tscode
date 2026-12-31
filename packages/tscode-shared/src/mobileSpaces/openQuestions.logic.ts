@@ -26,6 +26,7 @@ export interface OpenQuestion {
   readonly background: string | null;
   readonly options: readonly QuestionOption[];
   readonly recommendation: string | null;
+  readonly brief?: string | null;
   readonly askedAt: string;
   readonly changedAt: string | null;
   readonly snoozedUntil: string | null;
@@ -134,6 +135,7 @@ function readQuestion(entry: unknown): OpenQuestion[] {
         return name === null ? [] : [{ name, detail: text(option?.detail) }];
       }),
       recommendation: text(item.recommendation),
+      brief: text(item.brief),
       askedAt,
       changedAt: text(item.changedAt),
       snoozedUntil:

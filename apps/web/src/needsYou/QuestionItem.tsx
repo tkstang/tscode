@@ -9,7 +9,7 @@ import {
   recommendationReason,
   recommendedOption,
 } from "@tscode/shared/mobile-spaces/openQuestions.logic";
-import { CircleHelpIcon, PencilIcon, XIcon } from "lucide-react";
+import { ArrowLeftIcon, FileTextIcon, CircleHelpIcon, PencilIcon, XIcon } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 
 import ChatMarkdown from "../components/ChatMarkdown";
@@ -18,7 +18,7 @@ import { WriteInField } from "../components/chat/needsCard/WriteInField";
 import { NEEDS_INPUT_INDIGO } from "../components/Sidebar.logic";
 import { useClientSettings } from "../hooks/useSettings";
 import { SnoozeMenuButton, TopStatusIcon } from "../components/sidebar/SidebarThreadRow";
-import { Button } from "../components/ui/button";
+import { Button, InlineButton } from "../components/ui/button";
 import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
 import { toastManager } from "../components/ui/toast";
 import { cn } from "../lib/utils";
@@ -109,6 +109,8 @@ export function QuestionMeta(props: {
   readonly disabled: boolean;
   /** Custom (tkstang/explain-question): asks its thread for more depth. */
   readonly onExplain: () => void;
+  readonly readingBrief: boolean;
+  readonly onToggleBrief: (trigger: HTMLButtonElement) => void;
   /** Before the button that dismisses it. */
   readonly children?: ReactNode;
 }) {
@@ -143,45 +145,106 @@ export function QuestionMeta(props: {
         {props.leavesOutWant ? null : wantOf(question)}
       </span>
       <span className="flex shrink-0 items-center">
-        {props.children}
-        <SharedTooltipTrigger
-          label={explained ? "Explanation requested" : "Ask for more detail"}
-          render={
-            <Button
-              size="icon-xs"
-              variant="ghost-muted"
-              aria-label={`Explain ${question.label ?? "this question"}`}
-              aria-pressed={explained}
-              disabled={props.disabled}
-              onKeyDown={(event) => {
-                if (event.repeat && event.key === "Enter") event.preventDefault();
-              }}
-              // One at a time, a second click would land on the next question.
-              onClick={(event) => {
-                if (event.detail <= 1) props.onExplain();
-              }}
-            />
-          }
-        >
-          <CircleHelpIcon />
-        </SharedTooltipTrigger>
-        <SnoozeQuestion key={question.id} question={question} disabled={props.disabled} />
-        <SharedTooltipTrigger
-          label="Dismiss without an answer"
-          render={
-            <Button
-              size="icon-xs"
-              variant="ghost-muted"
-              aria-label={`Dismiss ${question.label ?? "this question"}`}
-              disabled={props.disabled}
-              onClick={dismiss}
-            />
-          }
-        >
-          <XIcon />
-        </SharedTooltipTrigger>
+        {props.readingBrief ? null : props.children}
+        {question.brief ? (
+          <Button
+            size="xs"
+            variant="ghost"
+            aria-expanded={props.readingBrief}
+            data-brief-toggle=""
+            disabled={props.disabled && !props.readingBrief}
+            onKeyDown={(event) => {
+              if (event.repeat && event.key === "Enter") event.preventDefault();
+            }}
+            onClick={(event) => {
+              if (event.detail <= 1) props.onToggleBrief(event.currentTarget);
+            }}
+          >
+            {props.readingBrief ? <ArrowLeftIcon /> : <FileTextIcon />}
+            {props.readingBrief ? "Back" : "Show brief"}
+          </Button>
+        ) : (
+          <SharedTooltipTrigger
+            label={explained ? "Explanation requested" : "Ask for more detail"}
+            render={
+              <Button
+                size="icon-xs"
+                variant="ghost-muted"
+                aria-label={`Explain ${question.label ?? "this question"}`}
+                aria-pressed={explained}
+                disabled={props.disabled}
+                onKeyDown={(event) => {
+                  if (event.repeat && event.key === "Enter") event.preventDefault();
+                }}
+                // One at a time, a second click would land on the next question.
+                onClick={(event) => {
+                  if (event.detail <= 1) props.onExplain();
+                }}
+              />
+            }
+          >
+            <CircleHelpIcon />
+          </SharedTooltipTrigger>
+        )}
+        {!props.readingBrief && (
+          <>
+            <SnoozeQuestion key={question.id} question={question} disabled={props.disabled} />
+            <SharedTooltipTrigger
+              label="Dismiss without an answer"
+              render={
+                <Button
+                  size="icon-xs"
+                  variant="ghost-muted"
+                  aria-label={`Dismiss ${question.label ?? "this question"}`}
+                  disabled={props.disabled}
+                  onClick={dismiss}
+                />
+              }
+            >
+              <XIcon />
+            </SharedTooltipTrigger>
+          </>
+        )}
       </span>
     </div>
+  );
+}
+
+export function QuestionBrief(props: {
+  readonly question: OpenQuestion;
+  readonly onExplain: () => void;
+  readonly onOpenThread: (() => void) | undefined;
+  readonly onShowReply: (() => void) | undefined;
+}) {
+  const { question } = props;
+  const asked = useAnswers(({ explains }) => explains[question.id]);
+  const explaining = asked?.revision === question.revision;
+  return (
+    <section
+      data-decision-brief=""
+      aria-label="Decision brief"
+      className="flex flex-col gap-2 ps-6.5 text-sm"
+    >
+      <h3 className="font-semibold wrap-anywhere">
+        <span className={cn("me-2 text-xs", NEEDS_INPUT_INDIGO.text)}>Decision brief</span>
+        {question.label && <span className="me-2">{question.label}</span>}
+        {question.question}
+      </h3>
+      <div dir="auto" className="whitespace-pre-wrap wrap-anywhere select-text">
+        {question.brief}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="xs" variant="outline" disabled={explaining} onClick={props.onExplain}>
+          <CircleHelpIcon />
+          {explaining ? "Explanation requested" : "Ask agent to explain"}
+        </Button>
+        {props.onShowReply ? (
+          <InlineButton onClick={props.onShowReply}>Show asking reply</InlineButton>
+        ) : props.onOpenThread ? (
+          <InlineButton onClick={props.onOpenThread}>Open thread</InlineButton>
+        ) : null}
+      </div>
+    </section>
   );
 }
 
