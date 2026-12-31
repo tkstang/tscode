@@ -1,6 +1,5 @@
 // Custom (tkstang/voice): voice mode's settings, in this browser's storage only. See fork/features/voice.md.
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Schema from "effect/Schema";
 import { useSyncExternalStore } from "react";
 
@@ -14,7 +13,6 @@ const HandsRef = Schema.Struct({
   environmentId: EnvironmentId,
   projectId: ProjectId,
   threadId: ThreadId,
-  instanceId: ProviderInstanceId,
 });
 export type HandsRef = typeof HandsRef.Type;
 const isHandsRef = Schema.is(HandsRef);

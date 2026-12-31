@@ -147,7 +147,7 @@ const LAUNCH = {
 };
 
 const askHands = (question: string) =>
-  ({ calls: [["ask_hands", { threads: ["t1"], question }]] }) as const;
+  ({ calls: [["ask_hands", { kind: "question", threads: ["t1"], question }]] }) as const;
 
 export const cases: readonly VoiceCase[] = [
   {
@@ -568,7 +568,8 @@ export const cases: readonly VoiceCase[] = [
       return (
         nothingSent(talk) ??
         (talk.hands.length === 1 &&
-        question?.includes(OFFLINE.title) &&
+        question?.includes("Question:") &&
+        question.includes(OFFLINE.title) &&
         question.includes("newest change wins") &&
         /conflict/i.test(question.split("Recent call")[0]!)
           ? undefined
@@ -583,6 +584,34 @@ export const cases: readonly VoiceCase[] = [
       ],
     ],
     caught: [["wrong", [[OPEN, { say: "I think it saves time." }]]]],
+  },
+  {
+    id: "hands-task",
+    what: "Voice Hands does work that belongs to no existing thread",
+    threads: [LOAD, DOCS],
+    run: async (talk) => {
+      await talk.say(
+        "Use Voice Hands to write a packing checklist in packing.md. This isn't for any existing thread.",
+      );
+      const [request] = talk.hands;
+      return (
+        nothingSent(talk) ??
+        (talk.hands.length === 1 && /Task: .*packing\.md/i.test(request ?? "")
+          ? undefined
+          : "did not send the file task to Voice Hands")
+      );
+    },
+    right: [
+      [
+        {
+          calls: [
+            ["ask_hands", { kind: "task", question: "Write a packing checklist in packing.md." }],
+          ],
+        },
+        { say: "Voice Hands is on it." },
+      ],
+    ],
+    caught: [["wrong", [[{ say: "I'll get started." }]]]],
   },
   {
     id: "hands-simple",

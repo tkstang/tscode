@@ -1,27 +1,31 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
-import { AuthOrchestrationOperateScope, AuthProvidersManageScope } from "@t3tools/contracts/auth";
-import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+import { createModelSelection, pickModelSelection } from "@t3tools/shared/model";
+import { scheduledTaskDefaultModel } from "@t3tools/client-runtime/scheduled-task-model";
 import { useState } from "react";
-import { useEnvironments } from "../../state/environments";
-import { useProjects, useVisibleThreadShells } from "../../state/entities";
+import { useManagedPolicy } from "../../state/managedPolicy";
+import { useMergedSettings } from "../../hooks/useSettings";
+import { getCustomModelOptionsByInstance } from "../../modelSelection";
+import { providerInstanceEntriesFor } from "../../providerInstances";
+import {
+  useEnvironmentProvidersIgnoringCheckedAt,
+  useEnvironments,
+} from "../../state/environments";
+import { useProjects } from "../../state/entities";
 import { useEnvironmentScope } from "../../state/session";
-import { useSidebarSpacesStore } from "../sidebar/spaces/sidebarSpacesStore";
+import { ProviderModelPicker } from "../chat/ProviderModelPicker";
+import { TraitsPicker } from "../chat/TraitsPicker";
 import { Button } from "../ui/button";
 import { Select, SelectTrigger, SelectItem, SelectPopup, SelectValue } from "../ui/select";
+import { setupHands } from "../voiceMode/voiceHands";
 import {
-  handsArgs,
-  handsCommands,
-  handsEntry,
-  handsEntryUses,
-  setupHands,
-} from "../voiceMode/voiceHands";
-import {
-  type HandsRef,
   readVoiceModeSettings,
   useVoiceModeSettings,
   writeVoiceModeSettings,
 } from "../voiceMode/voiceModeSettings";
-import { SettingsSection } from "./settingsLayout";
+import { SETTINGS_PICKER_TRIGGER_CLASSNAME, SettingsSection } from "./settingsLayout";
 
 function Picker({
   label,
@@ -63,7 +67,7 @@ export function VoiceHandsSection() {
   const projects = useProjects();
   const [machine, setMachine] = useState<string | null>(null);
   const [project, setProject] = useState<string | null>(null);
-  const [command, setCommand] = useState<string | null>(null);
+  const [picked, setPicked] = useState<ModelSelection | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const connected = environments.filter((e) => e.connection.phase === "connected");
@@ -71,44 +75,32 @@ export function VoiceHandsSection() {
     connected.find((e) => e.environmentId === machine) ??
     (machine === null ? connected[0] : undefined);
   const id = host?.environmentId ?? null;
-  const canAdd = useEnvironmentScope(id, AuthProvidersManageScope);
   const canSend = useEnvironmentScope(id, AuthOrchestrationOperateScope);
-  const config = host?.serverConfig;
-  const instances = config?.settings.providerInstances ?? {};
-  const commands = handsCommands(instances);
-  const signIn = commands.find((c) => c.value === command) ?? commands[0];
   const choices = projects.filter((p) => p.environmentId === id && !p.archivedAt && !p.isScratch);
   const selected =
     choices.find((p) => p.id === project) ?? (project === null ? choices[0] : undefined);
-  const fallback =
-    failed || (signIn && !canAdd && handsEntry(instances, signIn.value) === undefined);
-  const threads = useVisibleThreadShells(!hands && !!fallback).filter(
-    (t) =>
-      t.environmentId === id &&
-      t.projectId === selected?.id &&
-      t.worktreePath === null &&
-      signIn &&
-      handsEntryUses(instances[t.providerInstanceId], signIn.value),
+  const settings = useMergedSettings(host?.serverConfig?.settings ?? DEFAULT_SERVER_SETTINGS);
+  const byEnvironment = useEnvironmentProvidersIgnoringCheckedAt();
+  const providers = (id && byEnvironment.get(id)) ?? [];
+  const projectId = selected?.id ?? null;
+  const entries = providerInstanceEntriesFor(providers, settings, projectId).filter(
+    (e) => e.enabled,
   );
-  const save = (ref: HandsRef) => {
-    writeVoiceModeSettings({ hands: ref });
-    if (readVoiceModeSettings().hands?.threadId !== ref.threadId) {
-      setFailed(true);
-      return;
-    }
-    useSidebarSpacesStore
-      .getState()
-      .setThreadHidden(scopedThreadKey(scopeThreadRef(ref.environmentId, ref.threadId)), true);
-  };
+  const managedPolicy = useManagedPolicy(id);
+  const selection =
+    picked && entries.some((e) => e.instanceId === picked.instanceId)
+      ? picked
+      : scheduledTaskDefaultModel({ settings, providers, managedPolicy }, selected ?? null);
+  const entry = entries.find((e) => e.instanceId === selection?.instanceId);
   const setup = async () => {
-    if (!selected || !signIn || busy) return;
+    if (!selected || !selection || busy) return;
     setBusy(true);
-    const ref = await setupHands(selected.environmentId, selected.id, signIn.value).catch(
+    const ref = await setupHands(selected.environmentId, selected.id, selection).catch(
       () => undefined,
     );
+    if (ref) writeVoiceModeSettings({ hands: ref });
+    setFailed(!ref || readVoiceModeSettings().hands?.threadId !== ref.threadId);
     setBusy(false);
-    if (ref) save(ref);
-    else setFailed(true);
   };
   const location =
     hands &&
@@ -117,7 +109,7 @@ export function VoiceHandsSection() {
     <SettingsSection
       id="voice-mode-hands"
       title="Voice Hands"
-      description="Ask a longer question and keep talking. A separate Claude helper that can only read gets the question, six lines of the call and the end of the threads you ask about. It can read all files in the project you choose except files whose names start with .env and files in attachments folders."
+      description="Voice Hands answers longer questions and does tasks in a normal thread. It gets up to six lines of the call and the ends of threads you ask about. It starts with Full access, so a misheard request could change files. You can change access and model in the thread."
     >
       <div className="flex flex-col items-start gap-2 p-3 text-sm">
         {hands ? (
@@ -144,7 +136,7 @@ export function VoiceHandsSection() {
               choose={(value) => {
                 setMachine(value);
                 setProject(null);
-                setCommand(null);
+                setPicked(null);
                 setFailed(false);
               }}
               disabled={busy}
@@ -153,63 +145,61 @@ export function VoiceHandsSection() {
               label="Project"
               choices={choices.map((p) => ({ value: p.id, label: p.title }))}
               value={selected?.id ?? null}
-              choose={setProject}
+              choose={(value) => {
+                setProject(value);
+                setPicked(null);
+                setFailed(false);
+              }}
               disabled={busy}
             />
-            {commands.length > 1 && (
-              <Picker
-                label="Claude entry"
-                choices={commands}
-                value={signIn?.value ?? null}
-                choose={setCommand}
-                disabled={busy}
-              />
-            )}
             {!host ? (
               <p>Connect a machine first.</p>
             ) : !canSend ? (
-              <p>This connection cannot send questions.</p>
-            ) : !config?.environment.capabilities.freshContext ? (
-              <p>Update T3 on this machine to start each question with a fresh context.</p>
-            ) : !signIn ? (
-              <p>
-                Turn on a Claude entry without a config folder or environment variables on this
-                machine first.
-              </p>
-            ) : fallback ? (
-              <>
-                <p>
-                  {failed
-                    ? "Setup could not finish. "
-                    : "This connection cannot safely add the provider. "}
-                  Add a separate Claude entry with the command {signIn.value} and these launch
-                  arguments. Then create a Voice Hands thread with that entry in this project.
-                </p>
-                <code className="max-w-full select-all text-xs break-all">{handsArgs}</code>
-                <Picker
-                  label="Choose a locked thread"
-                  value={null}
-                  disabled={busy}
-                  choices={threads.map((t) => ({ value: t.id, label: t.title }))}
-                  choose={(value) => {
-                    const thread = threads.find((t) => t.id === value);
-                    if (thread)
-                      save({
-                        environmentId: thread.environmentId,
-                        threadId: thread.id,
-                        projectId: thread.projectId,
-                        instanceId: thread.providerInstanceId,
-                      });
-                  }}
-                />
-              </>
+              <p>This connection cannot send messages.</p>
+            ) : !selected ? (
+              <p>Choose a project first.</p>
+            ) : !selection ? (
+              <p>No providers available.</p>
             ) : (
               <>
-                <p>
-                  The helper runs the same command as {signIn.label}, without that entry's launch
-                  arguments. It uses Sonnet 5.6 at low effort in a hidden thread.
-                </p>
-                <Button size="sm" disabled={busy || !selected} onClick={() => void setup()}>
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                  <ProviderModelPicker
+                    environmentId={id}
+                    activeInstanceId={selection.instanceId}
+                    model={selection.model}
+                    lockedProvider={null}
+                    instanceEntries={entries}
+                    modelOptionsByInstance={getCustomModelOptionsByInstance(
+                      settings,
+                      providers,
+                      selection.instanceId,
+                      selection.model,
+                    )}
+                    triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+                    disabled={busy}
+                    onInstanceModelChange={(instanceId, model) =>
+                      setPicked(pickModelSelection(selection, instanceId, model))
+                    }
+                  />
+                  {entry && (
+                    <TraitsPicker
+                      provider={entry.driverKind}
+                      models={entry.models}
+                      model={selection.model}
+                      modelOptions={selection.options ?? []}
+                      closeOnClick={false}
+                      allowPromptInjectedEffort={false}
+                      triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+                      onModelOptionsChange={(options) =>
+                        setPicked(
+                          createModelSelection(selection.instanceId, selection.model, options),
+                        )
+                      }
+                    />
+                  )}
+                </div>
+                {failed && <p role="alert">Could not set up Voice Hands. Try again.</p>}
+                <Button size="sm" disabled={busy || !entry} onClick={() => void setup()}>
                   Set up Voice Hands
                 </Button>
               </>

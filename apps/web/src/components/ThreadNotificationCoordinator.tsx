@@ -56,7 +56,6 @@ import {
 } from "./ThreadNotificationCoordinator.logic";
 import { isThreadPoppedOut, isThreadPopoutFocused, revealThreadPopout } from "../threadPopoutStore";
 import { toastManager } from "./ui/toast";
-import { readVoiceModeSettings } from "./voiceMode/voiceModeSettings";
 import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import {
   buildSidebarProjectSnapshots,
@@ -276,15 +275,6 @@ export function startThreadNotifications(
     m: MessageResolver,
   ) => {
     const { thread, status } = state;
-    if (kind === "completion") {
-      const helper = readVoiceModeSettings().hands;
-      if (
-        helper?.environmentId === environmentId &&
-        helper.threadId === thread.id &&
-        helper.instanceId === thread.providerInstanceId
-      )
-        return;
-    }
     if (
       silentNeed(thread, held) ||
       !inProjectScope(environmentId, thread) ||

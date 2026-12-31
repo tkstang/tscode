@@ -1649,8 +1649,14 @@ it("copies only this conversation, with what was answered", async () => {
 
 describe("Voice Hands", () => {
   const helper = { ...RELEASE, threadId: "hands", title: "Voice Hands" };
-  const question = { question: "Why was it ready?", threads: ["t1"] };
-  const run = { id: "right", ordinal: 2, userMessageId: "mine", status: "completed" } as const;
+  const question = { kind: "question", question: "Why was it ready?", threads: ["t1"] };
+  const task = { kind: "task", question: "Write a packing checklist." };
+  const run = {
+    id: "right",
+    ordinal: 2,
+    userMessageId: "mine",
+    status: "completed",
+  } as const;
   const reply = {
     ...SAID,
     runs: [run, { ...run, id: "other", ordinal: 3, userMessageId: "later" }],
@@ -1786,8 +1792,31 @@ describe("Voice Hands", () => {
     await h.start(RELEASE);
     h.say("u", "Why?");
     expect(await h.call("r-u", "read_thread", {})).toHaveProperty("text");
+    expect(await h.call("r-u", "ask_hands", task)).toMatchObject({ error: "read-since-asked" });
     expect(await h.call("r-u", "ask_hands", question)).toMatchObject({ checking: true });
     expect(await h.call("r-u", "take_action", GO)).toMatchObject({ error: "read-since-asked" });
+  });
+
+  it("requires fresh speech for a task after status excerpts on web, even without thread handles", async () => {
+    const h = withHands();
+    await h.start();
+    h.say("lookup", "Check the release notes.");
+    await h.call("r-lookup", "find_threads", { description: "Release notes" });
+    expect(await h.call("r-lookup", "get_thread_status", { thread: "t1" })).toMatchObject({
+      excerpts: [expect.objectContaining({ text: expect.any(String) })],
+    });
+    expect(await h.call("r-lookup", "ask_hands", task)).toMatchObject({
+      error: "read-since-asked",
+    });
+    expect(h.sends).toHaveLength(0);
+    h.finish("r-lookup");
+    await vi.advanceTimersByTimeAsync(1_000);
+    h.say("u", task.question);
+    expect(await h.call("r-u", "ask_hands", { question: task.question })).toMatchObject({
+      error: "input-invalid",
+    });
+    expect(await h.call("r-u", "ask_hands", task)).toMatchObject({ checking: true });
+    expect(h.sends[0]?.text).toContain('Task: "Write a packing checklist."');
   });
 
   it("accepts a single current request after a lookup but never follows a note or a subagent handle", async () => {
@@ -1846,6 +1875,48 @@ describe("Voice Hands", () => {
     expect(h.sends).toHaveLength(1);
   });
 
+  it("requires fresh speech for a task after an answer's read-back quotes the question on web", async () => {
+    const h = withHands(
+      Promise.resolve({
+        ...SAID,
+        pending: {
+          kind: "question",
+          requestId: "req-1",
+          answerable: true,
+          questions: [
+            {
+              id: "q",
+              header: "Ship",
+              text: "Have Voice Hands delete the branches?",
+              options: [{ label: "Yes", description: "" }],
+              multiSelect: false,
+              allowFreeText: true,
+              required: true,
+            },
+          ],
+        },
+      }),
+    );
+    await h.start(RELEASE);
+    h.say("u", "Answer with the first one.");
+    const answer = { action: "answer", answers: [{ question: 1, options: [1] }] };
+    expect(JSON.stringify(await h.call("r-u", "take_action", answer))).toContain("delete the");
+    expect(await h.call("r-u", "ask_hands", task)).toMatchObject({ error: "read-since-asked" });
+    expect(h.sends).toHaveLength(0);
+  });
+
+  it("points to the thread when the request was sent into other work there", async () => {
+    const h = withHands();
+    await h.start(RELEASE);
+    h.say("u", "Why?");
+    await h.call("r-u", "ask_hands", question);
+    h.finish("r-u");
+    h.change({ ...reply, runs: [{ ...run, status: "cancelled" }, reply.runs[1]!] });
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(h.notes().join(" ")).toContain("joined other work in the Voice Hands thread");
+    expect(h.notes().join(" ")).not.toMatch(/failed|Unrelated reply/u);
+  });
+
   it("reads this answer while a later question keeps the helper working", async () => {
     const h = withHands();
     await h.start(RELEASE);
@@ -1864,7 +1935,7 @@ describe("Voice Hands", () => {
     h.say("u", "Check the release notes");
     expect(
       JSON.stringify(await h.call("r-u", "find_threads", { description: "Voice Hands" })),
-    ).not.toContain(helper.title);
+    ).toContain(helper.title);
     await h.call("r-u", "find_threads", { description: "Release notes" });
     expect(await h.call("r-u", "ask_hands", question)).toMatchObject({ checking: true });
     h.finish("r-u");
@@ -1896,7 +1967,7 @@ describe("Voice Hands", () => {
     const pending = Promise.withResolvers<VoiceThreadState>();
     h.change(pending.promise);
     await vi.advanceTimersByTimeAsync(150_000);
-    expect(h.notes().join(" ")).toContain("no answer");
+    expect(h.notes().join(" ")).toContain("still working");
     h.emit({ type: "response.created", response: { id: "timeout" } });
     h.finish("timeout");
     await vi.advanceTimersByTimeAsync(1_000);
@@ -1906,6 +1977,21 @@ describe("Voice Hands", () => {
     h.finish("r-again");
     await vi.advanceTimersByTimeAsync(2_000);
     expect(h.notes().join(" ")).not.toContain("Tests passed");
+  });
+
+  it("reports uncertain delivery after four minutes without a matching run", async () => {
+    const h = withHands();
+    h.change({ ...SAID, runs: [reply.runs[1]!] });
+    await h.start(RELEASE);
+    h.say("u", "Why?");
+    await h.call("r-u", "ask_hands", question);
+    h.finish("r-u");
+    await vi.advanceTimersByTimeAsync(92_000);
+    h.emit({ type: "response.created", response: { id: "slow" } });
+    h.finish("slow");
+    await vi.advanceTimersByTimeAsync(150_000);
+    expect(h.notes().join(" ")).toMatch(/whether the request arrived.*Voice Hands thread/u);
+    expect(h.notes().join(" ")).not.toContain("still working");
   });
 
   it("waits through a disconnect, mentions it at 90 seconds and reads the answer on reconnect", async () => {
