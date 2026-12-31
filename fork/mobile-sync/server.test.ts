@@ -9,6 +9,8 @@ import * as NodeModule from "node:module";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeTest from "node:test";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { createSpaceServer } from "./server.ts";
 
 NodeTest.test(
@@ -702,4 +704,328 @@ NodeTest.test("an interrupted write is finished on start, before any request", a
   const restored = await service.get();
   NodeAssert.deepEqual([restored.body, restored.accepted], [pins("old"), ""]);
   NodeAssert.notEqual(restored.version, before);
+});
+
+const agentToken = NodeCrypto.randomBytes(32).toString("hex");
+async function connectAgent(service: { url: string }) {
+  const mcp = new Client({ name: "example", version: "1" });
+  await mcp.connect(
+    new StreamableHTTPClientTransport(new URL("/mcp", service.url), {
+      requestInit: { headers: { Authorization: "Bearer " + agentToken } },
+    }),
+  );
+  return {
+    mcp,
+    async call(name: string, args: Record<string, unknown>, code?: string) {
+      const response = await mcp.callTool({
+        name,
+        arguments: args,
+        _meta: { "tscode.app/caller": "example" },
+      });
+      const value = response.structuredContent as Record<string, unknown> | undefined;
+      NodeAssert.ok(value);
+      NodeAssert.equal(value.ok, !code);
+      NodeAssert.equal(response.isError, !!code);
+      NodeAssert.equal(value.code, code);
+      return value;
+    },
+    [Symbol.asyncDispose]: () => mcp.close(),
+  };
+}
+
+NodeTest.test(
+  "only the agent bearer without a browser origin opens the strict arrangement surface",
+  async (t) => {
+    const { env, directory } = temporaryFiles(t);
+    const headers = { Authorization: "Bearer " + agentToken };
+    for (const token of ["", readToken, writeToken])
+      NodeAssert.throws(() => createSpaceServer({ ...env, SPACES_AGENT_TOKEN: token }), /distinct/);
+    {
+      await using disabled = await serve(env);
+      NodeAssert.equal(
+        (await fetch(new URL("/mcp", disabled.url), { method: "POST", headers })).status,
+        404,
+      );
+    }
+    const origin = "https://example.org";
+    await using service = await serve({
+      ...env,
+      SPACES_AGENT_TOKEN: agentToken,
+      SPACES_ORIGINS: origin,
+    });
+    const url = new URL("/mcp", service.url);
+    NodeAssert.equal((await service.get(agentToken)).status, 401);
+    NodeAssert.equal((await service.put(pins("test"), headers)).status, 401);
+    for (const token of ["", readToken, writeToken]) {
+      const denied = await fetch(url, {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token },
+        body: "{",
+      });
+      NodeAssert.equal(denied.status, 401);
+      NodeAssert.match(denied.headers.get("www-authenticate") ?? "", /^Bearer/);
+    }
+    NodeAssert.equal(
+      (await fetch(url, { method: "POST", headers: { ...headers, Origin: origin } })).status,
+      403,
+    );
+    const badHost = NodeHttp.request(url, {
+      method: "POST",
+      headers: { ...headers, Host: "example.org" },
+    });
+    badHost.end();
+    const [rejected] = await NodeEvents.EventEmitter.once(badHost, "response");
+    NodeAssert.equal(rejected.statusCode, 400);
+
+    await using agent = await connectAgent(service);
+    const { tools } = await agent.mcp.listTools();
+    const instructions = agent.mcp.getInstructions() ?? "";
+    NodeAssert.match(instructions.slice(0, 100), /when the user asks/);
+    NodeAssert.ok(instructions.length <= 1500 && JSON.stringify({ tools }).length <= 20000);
+    const cases: Record<string, Record<string, unknown>> = {
+      read_arrangement: {},
+      set_superpin: { threadKey: "env:a", action: "pin", requestKey: "pin" },
+      set_thread_nest: { threadKey: "env:a", action: "detach", requestKey: "detach" },
+      set_group_nest: { groupId: "i", outerGroupId: "o", action: "nest", requestKey: "group" },
+      undo_change: { changeId: NodeCrypto.randomUUID(), requestKey: "undo" },
+    };
+    NodeAssert.deepEqual(
+      tools.map((tool) => tool.name),
+      Object.keys(cases),
+    );
+    // The gateway requires approval when a resolved input schema changes.
+    NodeAssert.equal(
+      NodeCrypto.hash("sha256", JSON.stringify(tools.map((tool) => tool.inputSchema))),
+      "92c992c59a7ef6c0e1fc3618d2fc8ef6ef1bca712aa076d603499bb157800749",
+    );
+    for (const tool of tools) {
+      NodeAssert.ok(tool.title && tool.description && tool.description.length <= 250);
+      const read = tool.name === "read_arrangement";
+      NodeAssert.deepEqual(tool.annotations, {
+        readOnlyHint: read,
+        destructiveHint: !read,
+        idempotentHint: read,
+        openWorldHint: false,
+      });
+      NodeAssert.equal(tool.inputSchema.type, "object");
+      NodeAssert.equal(tool.inputSchema.additionalProperties, false);
+      await agent.call(tool.name, { ...cases[tool.name], unexpected: true }, "INVALID_ARGUMENT");
+    }
+    await agent.call("unlisted", {}, "UNKNOWN_TOOL");
+    await agent.call(
+      "set_superpin",
+      { ...cases.set_superpin, threadKey: "unscoped" },
+      "INVALID_THREAD_KEY",
+    );
+    NodeAssert.deepEqual(NodeFS.readdirSync(directory), []);
+
+    const modern = await fetch(url, {
+      method: "POST",
+      headers: {
+        ...headers,
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+        "Mcp-Method": "tools/list",
+        "Mcp-Protocol-Version": "2026-07-28",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/list",
+        params: {
+          _meta: {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+          },
+        },
+      }),
+    });
+    NodeAssert.deepEqual((await modern.json()).result.tools, tools);
+  },
+);
+
+NodeTest.test(
+  "agent edits guard app versions, leave superpins independent of nests and undo only unchanged choices",
+  async (t) => {
+    const files = temporaryFiles(t);
+    const env = { ...files.env, SPACES_AGENT_TOKEN: agentToken };
+    const threadKey = "env:thread:child";
+    const args = { threadKey, action: "pin", beforeThreadKey: "env:last", requestKey: "pin" };
+    let saved;
+    {
+      await using service = await serve(env);
+      const { version } = await service.put(pins("last"));
+      await using agent = await connectAgent(service);
+      saved = await agent.call("set_superpin", args);
+      NodeAssert.equal(saved.caller, "example");
+      NodeAssert.equal(
+        (await service.put(pins("stale"), { "If-Match": version, "Spaces-Send": newSend(macA) }))
+          .status,
+        412,
+      );
+      NodeAssert.deepEqual(files.copies(), [pins("last"), pins("thread:child", "last")]);
+      const nest = await agent.call("set_thread_nest", {
+        threadKey,
+        parentThreadKey: "other:parent",
+        action: "nest",
+        requestKey: "nest",
+      });
+      await agent.call(
+        "set_thread_nest",
+        {
+          threadKey: "other:parent",
+          parentThreadKey: threadKey,
+          action: "nest",
+          requestKey: "cycle",
+        },
+        "INVALID_NEST",
+      );
+      await agent.call("set_group_nest", {
+        groupId: "inner",
+        outerGroupId: "outer",
+        action: "nest",
+        requestKey: "link",
+      });
+      await agent.call(
+        "set_group_nest",
+        { groupId: "outer", outerGroupId: "top", action: "nest", requestKey: "deep" },
+        "INVALID_GROUP",
+      );
+      await agent.call("undo_change", { changeId: saved.changeId, requestKey: "undo" });
+      NodeAssert.deepEqual((await agent.call("read_arrangement", { threadKey })).items, [
+        { kind: "nest", threadKey, choice: "other:parent" },
+      ]);
+      const again = await agent.call("set_superpin", { ...args, requestKey: "again" });
+      await agent.call("undo_change", { changeId: nest.changeId, requestKey: "restore" });
+      NodeAssert.deepEqual((await agent.call("read_arrangement", { threadKey })).items, [
+        { kind: "superpin", threadKey, index: 0 },
+      ]);
+      await service.put(pins("last", "thread:child"));
+      await agent.call(
+        "undo_change",
+        { changeId: again.changeId, requestKey: "late" },
+        "UNDO_CONFLICT",
+      );
+    }
+    await using restarted = await serve(env);
+    await using agent = await connectAgent(restarted);
+    const before = await restarted.get();
+    NodeAssert.deepEqual(await agent.call("set_superpin", args), saved);
+    await agent.call(
+      "set_group_nest",
+      { groupId: "inner", action: "remove", requestKey: "pin" },
+      "REQUEST_CONFLICT",
+    );
+    NodeAssert.deepEqual(await restarted.get(), before);
+  },
+);
+
+NodeTest.test("agent nesting makes room only by forgetting old clears", async (t) => {
+  const { env } = temporaryFiles(t);
+  await using service = await serve({ ...env, SPACES_AGENT_TOKEN: agentToken });
+  const url = new URL("/nests", service.url);
+  const headers = { Authorization: "Bearer " + writeToken };
+  const entries = Object.fromEntries(
+    Array.from({ length: 2000 }, (_, i) => [
+      "env:" + i,
+      { choice: i === 0 ? "cleared" : "detached", at: i, by: "app" },
+    ]),
+  );
+  const body = JSON.stringify({ version: 1, entries });
+  NodeAssert.equal((await fetch(url, { method: "PUT", headers, body })).status, 204);
+  await using agent = await connectAgent(service);
+  const args = { action: "nest", parentThreadKey: "env:parent" };
+  await agent.call("set_thread_nest", { ...args, threadKey: "env:new", requestKey: "ok" });
+  await agent.call(
+    "set_thread_nest",
+    { ...args, threadKey: "env:extra", requestKey: "full" },
+    "LIMIT",
+  );
+  const saved = (await (await fetch(url, { headers })).json()).entries;
+  NodeAssert.equal(saved["env:new"].choice, "env:parent");
+  NodeAssert.equal(saved["env:0"], undefined);
+  NodeAssert.equal(Object.keys(saved).length, 2000);
+});
+
+NodeTest.test("undo restores the former last superpin ahead of later additions", async (t) => {
+  const { env } = temporaryFiles(t);
+  await using service = await serve({ ...env, SPACES_AGENT_TOKEN: agentToken });
+  await using agent = await connectAgent(service);
+  await service.put(pins("a", "b", "c"));
+  const move = await agent.call("set_superpin", {
+    action: "pin",
+    threadKey: "env:c",
+    beforeThreadKey: "env:a",
+    requestKey: "move",
+  });
+  await service.put(pins("c", "a", "b", "d"));
+  await agent.call("undo_change", { changeId: move.changeId, requestKey: "undo" });
+  NodeAssert.equal((await service.get()).body, pins("a", "b", "c", "d"));
+});
+
+NodeTest.test("an old undo cannot remove a group link made again", async (t) => {
+  const { env } = temporaryFiles(t);
+  await using service = await serve({ ...env, SPACES_AGENT_TOKEN: agentToken });
+  await using agent = await connectAgent(service);
+  const args = { action: "nest", groupId: "a", outerGroupId: "b" };
+  const link = await agent.call("set_group_nest", { ...args, requestKey: "first" });
+  await agent.call("undo_change", { changeId: link.changeId, requestKey: "undo" });
+  await agent.call("set_group_nest", { ...args, requestKey: "second" });
+  await agent.call(
+    "undo_change",
+    { changeId: link.changeId, requestKey: "again" },
+    "UNDO_CONFLICT",
+  );
+});
+
+NodeTest.test(
+  "app edits and retries preserve the last 64 agent receipts per document",
+  async (t) => {
+    const { env } = temporaryFiles(t);
+    await using service = await serve({ ...env, SPACES_AGENT_TOKEN: agentToken });
+    await using agent = await connectAgent(service);
+    const remove = { threadKey: "env:a", action: "remove" };
+    const first = { ...remove, requestKey: "first" };
+    const receipt = await agent.call("set_superpin", first);
+    NodeAssert.equal(receipt.changed, false);
+    for (let i = 1; i < 64; i++) {
+      await agent.call("set_superpin", { ...remove, requestKey: String(i) });
+    }
+    await agent.call("set_group_nest", { groupId: "a", action: "remove", requestKey: "group" });
+    await service.put(pins("a"));
+    NodeAssert.deepEqual(await agent.call("set_superpin", first), receipt);
+    NodeAssert.equal((await service.get()).body, pins("a"));
+    await agent.call("set_superpin", { ...remove, requestKey: "next" });
+    await agent.call(
+      "undo_change",
+      { changeId: receipt.changeId, requestKey: "undo" },
+      "UNKNOWN_CHANGE",
+    );
+  },
+);
+
+NodeTest.test("an unanswered agent change and its receipt survive the same rename", async (t) => {
+  for (const crashAfter of [2, 3]) {
+    const files = temporaryFiles(t);
+    const env = { ...files.env, SPACES_AGENT_TOKEN: agentToken };
+    {
+      await using service = await serve(env);
+      await service.put(pins("old"));
+    }
+    const interrupted = await serveUntilWrite(env, crashAfter);
+    t.after(() => interrupted.child.kill("SIGKILL"));
+    await using first = await connectAgent(interrupted);
+    const args = { threadKey: "env:new", action: "pin", requestKey: "lost" };
+    await NodeAssert.rejects(first.call("set_superpin", args));
+    NodeAssert.deepEqual(await interrupted.exited, [null, "SIGKILL"]);
+    await using restarted = await serve(env);
+    await using agent = await connectAgent(restarted);
+    const before = await restarted.get();
+    NodeAssert.equal(before.body, crashAfter === 2 ? pins("old") : pins("old", "new"));
+    const receipt = await agent.call("set_superpin", args);
+    const after = await restarted.get();
+    NodeAssert.equal(after.version === before.version, crashAfter === 3);
+    NodeAssert.equal(after.accepted?.split(".")[1], receipt.changeId);
+    NodeAssert.deepEqual(files.copies(), [pins("old"), pins("old", "new")]);
+  }
 });

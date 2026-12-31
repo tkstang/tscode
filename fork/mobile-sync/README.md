@@ -45,6 +45,57 @@ A 412 requires a new read and merge. The disk copy and its history always contai
 
 Browser preflight uses `OPTIONS /spaces` without a token.
 
+## Optional agent tools
+
+After updating a checkout, run `vp i --frozen-lockfile` before restarting, even with the agent
+tools off. For a standalone install, rebuild the bundle instead.
+
+Set `SPACES_AGENT_TOKEN` to a third independent secret in the same format as the other two.
+Leave it unset to keep `/mcp` absent. Restart after changing a token. Only this bearer opens
+`POST /mcp` (stateless Streamable HTTP), and it cannot open the app documents. No browser
+Origin is accepted, even one in `SPACES_ORIGINS`. Connect to the loopback listener directly
+or configure a private HTTPS proxy to forward the exact upstream Host, `127.0.0.1:<port>`
+or `localhost:<port>`. Keep the bearer on the gateway.
+
+The gateway can list and call five tools. Use them only when the user asks.
+
+- `read_arrangement` pages through superpins, manual thread choices and group links.
+- `set_superpin`, `set_thread_nest` and `set_group_nest` change one choice each.
+- `undo_change` reverses a change by its receipt ID while its result still matches.
+
+One service covers all computers. Use `environmentId:threadId` and keep any further colons
+in the thread ID. Optional `params._meta["tscode.app/caller"]` labels a receipt with up to
+48 ASCII letters, digits or `_.@-`. It grants no access. Never put credentials in arguments or labels.
+
+To try discovery and a read, run this from the checkout with the agent token already in
+the environment and a disposable service running locally. It prints only tool names and a count.
+
+```sh
+node --input-type=module <<'JS'
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+const url = new URL("http://127.0.0.1:" + (process.env.SPACES_PORT ?? "8787") + "/mcp");
+const client = new Client({ name: "example", version: "1" });
+try {
+  await client.connect(new StreamableHTTPClientTransport(url, {
+    requestInit: { headers: { Authorization: "Bearer " + process.env.SPACES_AGENT_TOKEN } },
+  }));
+  console.log((await client.listTools()).tools.map(tool => tool.name));
+  const result = await client.callTool({ name: "read_arrangement", arguments: {} });
+  console.log(result.structuredContent.total ?? result.structuredContent.code);
+} finally {
+  await client.close();
+}
+JS
+```
+
+Use a fresh `requestKey` per change, including undo. If the answer is lost, repeat the same call
+with the same arguments. The latest 64 successful agent calls that write each document keep their
+receipts in its private versions file, across restarts, with no time limit. App writes do not evict
+them. Deleting or repairing the document or versions file can lose them. After eviction a key
+can run again. Check the arrangement first if the outcome is uncertain. See
+[Agent tools](../../apps/tscode-docs/docs/maintainer/features/agent-tools.md) for what each receipt proves.
+
 ## Without a checkout
 
 The service and the command that puts an older copy back can each be bundled into one file, for a machine that has only Node 24.

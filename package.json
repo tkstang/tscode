@@ -68,10 +68,13 @@
   "devDependencies": {
     "@coderabbitai/config": "1.2.0",
     "@effect/tsgo": "0.76.2",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@modelcontextprotocol/server": "2.4.0",
     "@shadcn/lint": "0.1.5",
     "@types/node": "catalog:",
     "knip": "6.53.0",
-    "vite-plus": "catalog:"
+    "vite-plus": "catalog:",
+    "zod": "4.6.7"
   },
   "engines": {
     "node": "26.15.1"

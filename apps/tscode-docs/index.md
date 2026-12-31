@@ -42,6 +42,7 @@
     - [Two versions](docs/maintainer/features/two-versions.md) — Why Settings shows T3's version and TS Code's apart, and warns when they don't match.
     - [Follow your other Macs](docs/maintainer/features/follow-spaces.md) — How a desktop only shows the shared Spaces, and why it can't edit them.
     - [Edit Spaces on each Mac](docs/maintainer/features/edit-spaces.md) — How several Macs change the same Spaces, also offline, and why no edit is lost without asking.
+    - [Agent tools](docs/maintainer/features/agent-tools.md) — How an agent changes shared pins and nests on request and undoes a change safely.
     - [Pinned](docs/maintainer/features/pinned-only.md) — Pinned has a heading and lists only pinned threads. The rest of their groups stay in the main list.
     - [Superpins](docs/maintainer/features/superpin.md) — Keep a fixed row in Superpinned while the usual row follows the work.
     - [Groups inside groups](docs/maintainer/features/group-nesting.md) — Two levels of thread groups: how they list, fold and move, and where the link is kept.

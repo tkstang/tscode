@@ -15,6 +15,8 @@ import {
   omitKnownPictures,
   type ThreadIcons,
 } from "../../packages/tscode-shared/src/mobileSpaces/threadIcons.ts";
+import { agentHttp } from "./agentHttp.ts";
+import type { AgentRecord } from "./arrangement.ts";
 import { beside } from "./beside.ts";
 
 const maxBytes = 1024 * 1024;
@@ -53,6 +55,7 @@ interface Entry {
   readonly copy: number;
   /** The last accepted `<mac>.<send>` of each Mac, the most recent last. */
   readonly sends: readonly string[];
+  readonly agentRecords?: readonly AgentRecord[];
 }
 
 function isEntry(value: unknown): value is Entry {
@@ -143,6 +146,12 @@ function versionedDocument(file: string, parse: (value: unknown) => object | nul
   }
 
   return {
+    validate(value: unknown) {
+      const document = parse(value);
+      if (!document) return null;
+      const data = Buffer.from(JSON.stringify(document));
+      return data.length <= maxBytes ? data : null;
+    },
     /** `null` without a document. One that something else changed gets a new version here. */
     read(): Current | "damaged" | null {
       const stat = NodeFS.statSync(file, { throwIfNoEntry: false });
@@ -168,12 +177,22 @@ function versionedDocument(file: string, parse: (value: unknown) => object | nul
       tidy(entry, [entry]);
       return { data, body, entry };
     },
-    write(data: Buffer, current: Current | null, send: string | undefined): Entry {
+    write(
+      data: Buffer,
+      current: Current | null,
+      send: string | undefined,
+      agentRecords = current?.entry.agentRecords,
+    ): Entry {
       const hash = hashOf(data);
       const mac = send?.split(".")[0];
       const sends = (current?.entry.sends ?? []).filter((other) => other.split(".")[0] !== mac);
       if (send) sends.push(send);
-      const changed = { version: NodeCrypto.randomUUID(), hash, sends: sends.slice(-listedMacs) };
+      const changed = {
+        ...(agentRecords ? { agentRecords } : {}),
+        version: NodeCrypto.randomUUID(),
+        hash,
+        sends: sends.slice(-listedMacs),
+      };
       if (current?.entry.hash === hash) {
         // A new version all the same: sending again must shut out an earlier request still under way.
         const entry = { ...current.entry, ...changed };
@@ -194,6 +213,8 @@ function versionedDocument(file: string, parse: (value: unknown) => object | nul
   };
 }
 
+export type VersionedDocument = ReturnType<typeof versionedDocument>;
+
 export function createSpaceServer(env: NodeJS.ProcessEnv) {
   const { SPACES_READ_TOKEN: read, SPACES_WRITE_TOKEN: write, SPACES_FILE: file } = env;
   const token = /^[a-f0-9]{64}$/;
@@ -202,19 +223,33 @@ export function createSpaceServer(env: NodeJS.ProcessEnv) {
       "Set distinct SPACES_READ_TOKEN and SPACES_WRITE_TOKEN (32 random bytes each, lowercase hex).",
     );
   }
+  const agent = env.SPACES_AGENT_TOKEN;
+  if (agent !== undefined && (!token.test(agent) || agent === read || agent === write)) {
+    throw new Error("Set a distinct SPACES_AGENT_TOKEN (32 random bytes, lowercase hex).");
+  }
   if (!file || !NodePath.isAbsolute(file)) throw new Error("Set an absolute SPACES_FILE path.");
   // Companions have files of their own: iPhone builds reject a snapshot with unknown fields.
   const open = (file: string, parse: (value: unknown) => object | null) => ({
     document: versionedDocument(file, parse),
     parse,
   });
+  const groups = open(beside(file, ".groups.json"), parseGroupLinks);
+  const superpins = open(beside(file, ".superpins.json"), parseSuperpins);
+  const nests = open(beside(file, ".nests.json"), parseThreadNests);
+  const agents = agent
+    ? agentHttp({ groups: groups.document, superpins: superpins.document, nests: nests.document }, [
+        read,
+        write,
+        agent,
+      ])
+    : undefined;
   const documents = new Map([
     ["/spaces", open(file, parseSpaceSnapshot)],
-    ["/superpins", open(beside(file, ".superpins.json"), parseSuperpins)],
+    ["/superpins", superpins],
     ["/need-snoozes", open(beside(file, ".need-snoozes.json"), parseNeedSnoozes)],
     ["/thread-icons", open(beside(file, ".thread-icons.json"), parseThreadIcons)],
-    ["/nests", open(beside(file, ".nests.json"), parseThreadNests)],
-    ["/groups", open(beside(file, ".groups.json"), parseGroupLinks)],
+    ["/nests", nests],
+    ["/groups", groups],
   ]);
   const requireFile = beside(file, ".versions-required");
   /** Throws if it can't tell, so a failing disk never makes versions optional. */
@@ -240,6 +275,12 @@ export function createSpaceServer(env: NodeJS.ProcessEnv) {
     };
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Vary", "Origin");
+    const supplied = Buffer.from(req.headers.authorization ?? "");
+    const holds = (token: string) => {
+      const expected = Buffer.from("Bearer " + token);
+      return expected.length === supplied.length && NodeCrypto.timingSafeEqual(expected, supplied);
+    };
+    if (agents && agent && req.url === "/mcp") return agents(req, res, () => holds(agent));
     const target = documents.get(req.url ?? "");
     if (!target) return finish(404);
     const { document, parse } = target;
@@ -264,11 +305,6 @@ export function createSpaceServer(env: NodeJS.ProcessEnv) {
       return finish(204);
     }
     if (req.method !== "GET" && req.method !== "PUT") return finish(405);
-    const supplied = Buffer.from(req.headers.authorization ?? "");
-    const holds = (token: string) => {
-      const expected = Buffer.from("Bearer " + token);
-      return expected.length === supplied.length && NodeCrypto.timingSafeEqual(expected, supplied);
-    };
     const writer = holds(write);
     if (!writer && !(req.method === "GET" && holds(read))) return finish(401);
 
