@@ -9,7 +9,7 @@ Home shows what needs you across every connected machine. Opening it never start
 
 ## Open Home
 
-Click the house icon at the bottom of the sidebar, or press ⌘⇧0. The four tabs open **Start**, **Inbox**, **Pull requests** and **Automations**. Press `[` or `]` to step through them. A number on a tab counts what needs attention there.
+Click the house icon at the bottom of the sidebar, or press ⌘⇧0. The tabs open **Start**, **Inbox**, **Snooze**, **Pull requests** and **Automations**. Press `[` or `]` to step through them. A number on a tab counts what needs attention there.
 
 ## Start
 
@@ -58,6 +58,18 @@ Click **Cards** at the top right to hide the list and see one thread at a time. 
 
 After the last card you see what you answered, snoozed and left open, and can go through the open ones again, or on to finished threads you haven't read.
 
+## Manage snoozes
+
+Open **Snooze**, or choose **More › Manage snoozes** in the Inbox. Pick a time under **Until** and click a cell to see what would change. Press ⏎ to apply or Esc to cancel.
+
+- **Needs you** on a [Space](spaces.md#snooze-a-space) includes new requests until it wakes. An awake Space can still show a thread that belongs to both.
+- **Needs you** on a group or thread puts aside only current requests, including approvals. A group can reach outside the Space you’re looking at. Waking requests also wakes the threads asleep with them.
+- **Threads** snoozes the threads themselves. The preview explains any skips, including threads waiting for approval.
+
+Existing snoozes keep their end times. Choose **Snoozed** to find what’s quiet and wake it early. **Undo** takes back the last change you made here if it’s still current. After undoing a Space’s **Wake**, check any threads you had let through, because Undo quiets them too.
+
+If this Mac follows another Mac’s Spaces, you can still snooze threads and agents’ questions here. Snooze Spaces, approvals and other requests on the Mac you follow.
+
 ## Check pull requests
 
 **Pull requests** lists the pull requests linked to your threads that were open when last checked, by who has the next step:
@@ -96,7 +108,7 @@ Tick **Open on start** in Home's options button, or turn on **Open Home when T3 
 
 ## Good to know
 
-- Home covers every Space. Thread lists follow the sidebar's filters. Automations shows schedules even when their threads are hidden. A hidden thread still lists when it needs you. A [snoozed Space](spaces.md#snooze-a-space) keeps its requests and unread results out of Home, even if a card is already open. No answer is sent when the card goes away.
+- Home covers every Space. Thread lists follow the sidebar's filters. Automations shows schedules even when their threads are hidden. A hidden thread still lists when it needs you. A [snoozed Space](spaces.md#snooze-a-space) keeps its requests and unread results off Start and out of the Inbox, even if a card is already open. No answer is sent when the card goes away.
 - If a send can't be confirmed, ⏎ won't repeat it. Check the thread, then use **Send again**.
 - A note at the top of a list names any machine Home couldn't reach, so an empty list there may not mean all clear.
 - The chosen report, Open on start and the Home keys are saved per device.

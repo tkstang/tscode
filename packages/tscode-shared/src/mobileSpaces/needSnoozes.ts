@@ -1,3 +1,5 @@
+import * as Equal from "effect/Equal";
+
 /** Keys are kind:id. Only the owning kind interprets the choice. */
 export interface NeedSnoozeEntry {
   readonly at: number;
@@ -78,6 +80,37 @@ export function fitNeedSnoozes(doc: NeedSnoozes, now: number): NeedSnoozes | nul
   return { version: 1, entries };
 }
 
+export interface NeedEdit {
+  readonly key: string;
+  readonly choice: unknown;
+  /** What the choice was made from: a newer one of another device then stays. Without it this one wins. */
+  readonly expected?: NeedSnoozeEntry | undefined;
+}
+
+/** The document with these choices, and what was written for each. */
+export function applyNeedEdits(
+  document: NeedSnoozes,
+  edits: readonly NeedEdit[],
+  device: string,
+  now: number,
+) {
+  const entries = { ...document.entries };
+  const changed = new Map<string, NeedSnoozeEntry>();
+  for (const edit of edits) {
+    const { key, choice } = edit;
+    const prior = entries[key];
+    if (
+      ("expected" in edit && !Equal.equals(prior, edit.expected)) ||
+      (typeof choice === "number" && choice <= now)
+    )
+      continue;
+    const entry = { choice, by: device, at: Math.max(now, (prior?.at ?? 0) + 1) };
+    entries[key] = entry;
+    changed.set(key, entry);
+  }
+  return { document: { version: 1, entries } satisfies NeedSnoozes, changed };
+}
+
 export function activeSpaceSnoozes(doc: NeedSnoozes, now: number) {
   const active = new Map<string, number>();
   for (const [key, { choice }] of Object.entries(doc.entries)) {
@@ -102,16 +135,21 @@ export function threadChoice(choice: unknown): ThreadChoice | undefined {
   return choice as unknown as ThreadChoice;
 }
 
+export function activeThreadChoice(choice: ThreadChoice, now: number): ThreadChoice | null {
+  const awake = choice.awake && choice.awake.until > now ? choice.awake : undefined;
+  const holds = Object.entries(choice.holds).filter(([, until]) => until > now);
+  return awake || holds.length
+    ? { holds: Object.fromEntries(holds), ...(awake ? { awake } : {}) }
+    : null;
+}
+
 export function activeThreadChoices(doc: NeedSnoozes, now: number) {
   const active = new Map<string, ThreadChoice>();
   for (const [key, entry] of Object.entries(doc.entries)) {
     if (!key.startsWith("thread:")) continue;
     const choice = threadChoice(entry.choice);
-    if (!choice) continue;
-    const awake = choice.awake && choice.awake.until > now ? choice.awake : undefined;
-    const holds = Object.entries(choice.holds).filter(([, until]) => until > now);
-    if (awake || holds.length)
-      active.set(key.slice(7), { holds: Object.fromEntries(holds), ...(awake ? { awake } : {}) });
+    const current = choice && activeThreadChoice(choice, now);
+    if (current) active.set(key.slice(7), current);
   }
   return active;
 }

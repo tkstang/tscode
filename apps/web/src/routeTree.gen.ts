@@ -62,6 +62,7 @@ import { Route as ChatSettingsArchivedRouteImport } from './routes/_chat.setting
 import { Route as ChatSettingsAppearanceRouteImport } from './routes/_chat.settings.appearance'
 import { Route as ChatSettingsAccessRouteImport } from './routes/_chat.settings.access'
 import { Route as ChatSettingsAboutRouteImport } from './routes/_chat.settings.about'
+import { Route as ChatHomeSnoozeRouteImport } from './routes/_chat.home.snooze'
 import { Route as ChatHomePullRequestsRouteImport } from './routes/_chat.home.pull-requests'
 import { Route as ChatHomeInboxRouteImport } from './routes/_chat.home.inbox'
 import { Route as ChatHomeAutomationsRouteImport } from './routes/_chat.home.automations'
@@ -340,6 +341,11 @@ const ChatSettingsAboutRoute = ChatSettingsAboutRouteImport.update({
   path: '/about',
   getParentRoute: () => ChatSettingsRoute,
 } as any)
+const ChatHomeSnoozeRoute = ChatHomeSnoozeRouteImport.update({
+  id: '/snooze',
+  path: '/snooze',
+  getParentRoute: () => ChatHomeRoute,
+} as any)
 const ChatHomePullRequestsRoute = ChatHomePullRequestsRouteImport.update({
   id: '/pull-requests',
   path: '/pull-requests',
@@ -408,6 +414,7 @@ export interface FileRoutesByFullPath {
   '/home/automations': typeof ChatHomeAutomationsRouteWithChildren
   '/home/inbox': typeof ChatHomeInboxRoute
   '/home/pull-requests': typeof ChatHomePullRequestsRoute
+  '/home/snooze': typeof ChatHomeSnoozeRoute
   '/settings/about': typeof ChatSettingsAboutRoute
   '/settings/access': typeof ChatSettingsAccessRoute
   '/settings/appearance': typeof ChatSettingsAppearanceRoute
@@ -468,6 +475,7 @@ export interface FileRoutesByTo {
   '/draft/$draftId': typeof ChatDraftDraftIdRoute
   '/home/inbox': typeof ChatHomeInboxRoute
   '/home/pull-requests': typeof ChatHomePullRequestsRoute
+  '/home/snooze': typeof ChatHomeSnoozeRoute
   '/settings/about': typeof ChatSettingsAboutRoute
   '/settings/access': typeof ChatSettingsAccessRoute
   '/settings/appearance': typeof ChatSettingsAppearanceRoute
@@ -532,6 +540,7 @@ export interface FileRoutesById {
   '/_chat/home/automations': typeof ChatHomeAutomationsRouteWithChildren
   '/_chat/home/inbox': typeof ChatHomeInboxRoute
   '/_chat/home/pull-requests': typeof ChatHomePullRequestsRoute
+  '/_chat/home/snooze': typeof ChatHomeSnoozeRoute
   '/_chat/settings/about': typeof ChatSettingsAboutRoute
   '/_chat/settings/access': typeof ChatSettingsAccessRoute
   '/_chat/settings/appearance': typeof ChatSettingsAppearanceRoute
@@ -596,6 +605,7 @@ export interface FileRouteTypes {
     | '/home/automations'
     | '/home/inbox'
     | '/home/pull-requests'
+    | '/home/snooze'
     | '/settings/about'
     | '/settings/access'
     | '/settings/appearance'
@@ -656,6 +666,7 @@ export interface FileRouteTypes {
     | '/draft/$draftId'
     | '/home/inbox'
     | '/home/pull-requests'
+    | '/home/snooze'
     | '/settings/about'
     | '/settings/access'
     | '/settings/appearance'
@@ -719,6 +730,7 @@ export interface FileRouteTypes {
     | '/_chat/home/automations'
     | '/_chat/home/inbox'
     | '/_chat/home/pull-requests'
+    | '/_chat/home/snooze'
     | '/_chat/settings/about'
     | '/_chat/settings/access'
     | '/_chat/settings/appearance'
@@ -1146,6 +1158,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatSettingsAboutRouteImport
       parentRoute: typeof ChatSettingsRoute
     }
+    '/_chat/home/snooze': {
+      id: '/_chat/home/snooze'
+      path: '/snooze'
+      fullPath: '/home/snooze'
+      preLoaderRoute: typeof ChatHomeSnoozeRouteImport
+      parentRoute: typeof ChatHomeRoute
+    }
     '/_chat/home/pull-requests': {
       id: '/_chat/home/pull-requests'
       path: '/pull-requests'
@@ -1222,6 +1241,7 @@ interface ChatHomeRouteChildren {
   ChatHomeAutomationsRoute: typeof ChatHomeAutomationsRouteWithChildren
   ChatHomeInboxRoute: typeof ChatHomeInboxRoute
   ChatHomePullRequestsRoute: typeof ChatHomePullRequestsRoute
+  ChatHomeSnoozeRoute: typeof ChatHomeSnoozeRoute
   ChatHomeIndexRoute: typeof ChatHomeIndexRoute
 }
 
@@ -1229,6 +1249,7 @@ const ChatHomeRouteChildren: ChatHomeRouteChildren = {
   ChatHomeAutomationsRoute: ChatHomeAutomationsRouteWithChildren,
   ChatHomeInboxRoute: ChatHomeInboxRoute,
   ChatHomePullRequestsRoute: ChatHomePullRequestsRoute,
+  ChatHomeSnoozeRoute: ChatHomeSnoozeRoute,
   ChatHomeIndexRoute: ChatHomeIndexRoute,
 }
 

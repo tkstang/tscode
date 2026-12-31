@@ -73,6 +73,7 @@
     - [Voice on the phone](docs/maintainer/features/mobile-voice.md) — How live voice runs in the iPhone app, the rules it adds to the desktop's, and what only a real phone can prove.
     - [Home Start](docs/maintainer/features/home-start.md) — Where Catch up went and how Start shares the Inbox, captain reports, automations and pull request filters.
     - [Home Inbox](docs/maintainer/features/home-inbox.md) — Home's tabs and the list of threads to act on.
+    - [Home Snooze](docs/maintainer/features/home-snooze.md) — Preview and undo snoozes across Spaces, groups and threads.
     - [Home cards](docs/maintainer/features/home-cards.md) — The Inbox one thread at a time: cards that turn by swipe, key or answer, with or without the list.
     - [Home recaps](docs/maintainer/features/home-recaps.md) — Switchboard's short summaries of threads in Home's Inbox, and what a blocked thread needs in words.
     - [Home pull requests](docs/maintainer/features/home-pull-requests.md) — Home's Pull requests page: groups by who has the next step, and one new thread for several pull requests.

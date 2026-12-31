@@ -1,7 +1,8 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
+import { needChoices } from "@tscode/shared/mobile-spaces/needHolds";
 import {
-  activeSpaceSnoozes,
-  activeThreadChoices,
+  applyNeedEdits,
+  type NeedEdit,
   type ThreadChoice,
   emptyNeedSnoozes,
   fitNeedSnoozes,
@@ -56,16 +57,10 @@ function arm(next?: Pick<ReturnType<typeof useNeedSnoozes.getState>, "document" 
   const state = useNeedSnoozes.getState();
   const now = Date.now();
   const document = next?.document ?? state.document;
-  const active = activeSpaceSnoozes(document, now);
-  const threads = activeThreadChoices(document, now);
+  const { active, threads, wakeAt } = needChoices(document, now);
   if (next || !Equal.equals(active, state.active) || !Equal.equals(threads, state.threads))
     useNeedSnoozes.setState({ ...next, active, threads });
-  let deadline = Math.min(...active.values());
-  for (const choice of threads.values()) {
-    deadline = Math.min(deadline, choice.awake?.until ?? Infinity);
-    for (const until of Object.values(choice.holds)) deadline = Math.min(deadline, until);
-  }
-  if (Number.isFinite(deadline)) timer = setTimeout(arm, Math.min(2147483647, deadline - now));
+  if (wakeAt !== null) timer = setTimeout(arm, Math.min(2147483647, wakeAt - now));
 }
 
 function show(document: NeedSnoozes, localOnly: boolean) {
@@ -89,11 +84,6 @@ function storageError() {
   return null;
 }
 
-export interface NeedEdit {
-  key: string;
-  choice: unknown;
-  expected: NeedSnoozeEntry | undefined;
-}
 export function changeNeedSnoozes(edits: readonly NeedEdit[]) {
   if (refuseFollowedEdit(useNeedSnoozes.getState().localOnly)) return;
   const changed = new Map<string, NeedSnoozeEntry>();
@@ -107,24 +97,10 @@ function update(
 ) {
   try {
     const { device, document } = read();
-    const merged = mergeNeedSnoozes(document, shared);
-    const entries = { ...merged.entries };
     const now = Date.now();
-    for (const edit of edits) {
-      const prior = entries[edit.key];
-      if (
-        !Equal.equals(prior, edit.expected) ||
-        (typeof edit.choice === "number" && edit.choice <= now)
-      )
-        continue;
-      entries[edit.key] = {
-        choice: edit.choice,
-        by: device,
-        at: Math.max(now, (prior?.at ?? 0) + 1),
-      };
-      changed?.set(edit.key, entries[edit.key]!);
-    }
-    const next = fitNeedSnoozes({ version: 1, entries }, now);
+    const edited = applyNeedEdits(mergeNeedSnoozes(document, shared), edits, device, now);
+    for (const [key, entry] of edited.changed) changed?.set(key, entry);
+    const next = fitNeedSnoozes(edited.document, now);
     if (
       !next ||
       !parseNeedSnoozes(next) ||

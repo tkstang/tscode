@@ -34,8 +34,7 @@ export function bulkSnoozeMenu(
     const presets = resolveSnoozePresets(new Date(), format, environmentId);
     for (const scope of scopes) {
       const enabled = availableSnoozes(scope);
-      const prefix =
-        `bulk-snooze:${scope.kind}:${scope.kind === "groups" ? "" : scope.id}:` as const;
+      const prefix = `bulk-snooze:${scope.kind}:${"ids" in scope ? "" : scope.id}:` as const;
       const actions: ContextMenuItem<`bulk-snooze:${string}`>[] = [];
       for (const action of Object.keys(bulkLabels) as BulkAction[]) {
         const id = `${prefix}${action}` as const;

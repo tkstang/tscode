@@ -46,6 +46,8 @@ voice and notifications. Threads keep their places in your groups, pins and othe
 in another permanent Space that’s awake still gets your attention. Temporary Spaces don’t count.
 Questions and threads you snoozed separately keep their own times when you choose **Wake**. To bring back all current requests as well, choose [Unsnooze all needs you](many-threads.md#snooze-several-at-once) in the Space menu. Threads with no request stay asleep.
 
+In [Home › Snooze](home.md#manage-snoozes), you can preview which requests will stay visible through other Spaces.
+
 ## Style and order them
 
 Right-click a dot for its options: name, icon, color, **Move left** and **Move right**. The color shows when there is no icon. You can also drag a dot. **Dots**, in the drop-down, sets how the open Space's dot looks and turns off **Swipe to switch Spaces**.
@@ -94,7 +96,7 @@ or as soon as you go back to the window. Your phone gets them too.
 For [threads nested or detached by hand](thread-list.md#nest-threads), **Edit** combines both Macs’ choices.
 The latest change to each thread wins automatically. **Follow** shows the shared nests and keeps yours
 for when you switch back. [Thread icons](thread-list.md#give-a-thread-its-own-icon) and snoozes for Spaces and individual needs work the same way. Switchboard shares question snoozes separately.
-An older service keeps unsupported choices on this device. Once the service supports them, **Edit** shares them automatically and **Follow** only reads them. The phone ignores thread icons and Space snoozes.
+An older service keeps unsupported choices on this device. Once the service supports them, **Edit** shares them automatically and **Follow** only reads them. The phone also reads Space and request snoozes and can change them with the write token.
 
 **Follow** replaces this Mac's own Spaces. If they aren't the same as the shared ones, it asks first and names what differs.
 Choose **Keep this Mac's** if you still need them. A Mac that never had Spaces takes over the shared ones without a question,

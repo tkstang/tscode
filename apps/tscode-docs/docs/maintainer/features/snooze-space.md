@@ -8,6 +8,8 @@ description: "Quiet a permanent Space across Macs and still see what needs an an
 Edits in upstream files are marked `custom: … (tkstang/snooze-needs)`. Decision
 `dec_wvle3s6liy2m` in the tscode Meta. Ask before reversing it and record its replacement here.
 
+[Home Snooze](home-snooze.md) offers the same Space snooze and Wake beside groups and threads.
+
 ## What stays quiet
 
 A person can put one area of work aside and still visit it to answer questions. **Snooze Space**
@@ -71,7 +73,9 @@ an older snooze cannot win on reconnect. Edit merges each key by time, then devi
 a stale version. A final choice comparison breaks same-device ties. Follow shows the shared
 copy while keeping local choices. A supported service with no snooze document yet (404)
 means the shared copy is empty. Off uses the local copy. Without the header, snoozes stay
-editable locally and Settings says so. Older Macs and the phone ignore the separate document.
+editable locally and Settings says so. Older Macs ignore the separate document.
+Phone build 31 reads and caches it when the service offers it. With the write token the phone
+can snooze and wake a permanent Space and change holds on current requests.
 
 In Edit, Wake takes effect on this Mac as soon as it is saved. If sending fails, the next
 refresh tries again, including when a hidden window regains focus. Another Mac still shows

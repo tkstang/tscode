@@ -9,6 +9,8 @@ Decisions `dec_mgqssxivqftn`, `dec_cxaingqgzif4`, `dec_2u2w43b4ginr` and
 `dec_bp72wqudzb2d` in the tscode Meta. Ask before reversing these decisions and record the
 replacement here. Upstream edits carry `custom: … (tkstang/snooze-all)`.
 
+[Home Snooze](home-snooze.md) previews these actions on groups, subgroups and single threads.
+
 ## Choose what sleeps
 
 A person clearing a backlog still wants to hear about new work. **Snooze all needs you**

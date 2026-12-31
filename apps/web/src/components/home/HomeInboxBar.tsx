@@ -1,6 +1,7 @@
 /* oxlint-disable t3code/no-untranslated-copy -- English-only fork */
 // Custom (tkstang/inbox-list): the bar above the Inbox: what is left by kind, what came in since,
 // and the way to everything that isn't on the work list.
+import { useNavigate } from "@tanstack/react-router";
 import { ChevronDownIcon, GalleryHorizontalIcon, ListIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { flushSync } from "react-dom";
@@ -35,6 +36,7 @@ export function HomeInboxBar(props: {
   readonly view: PassView;
   readonly appsGroup: boolean;
 }) {
+  const navigate = useNavigate();
   const { here, arrivals, sides } = props.view;
   const { unfolded } = useDoneUnfolded();
   const total = here.needs + here.stopped + here.results + here.apps;
@@ -84,6 +86,7 @@ export function HomeInboxBar(props: {
             Snoozed
             <MenuItemDetail>{count("snoozed")}</MenuItemDetail>
           </MenuItem>
+          <MenuItem onClick={() => void navigate({ to: "/home/snooze" })}>Manage snoozes</MenuItem>
           <MenuItem disabled={count("kept") === 0} onClick={() => openInboxSide("kept")}>
             Kept
             <MenuItemDetail>{count("kept")}</MenuItemDetail>

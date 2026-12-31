@@ -216,7 +216,13 @@ export function useHome(): HomeData {
 }
 
 /** Home's pages, in tab order; [ and ] step through them. */
-const HOME_PAGES = ["/home", "/home/inbox", "/home/pull-requests", "/home/automations"] as const;
+const HOME_PAGES = [
+  "/home",
+  "/home/inbox",
+  "/home/snooze",
+  "/home/pull-requests",
+  "/home/automations",
+] as const;
 
 function homePageIndex(pathname: string): number {
   if (pathname.startsWith("/home/automations/")) return HOME_PAGES.indexOf("/home/automations");
@@ -296,6 +302,8 @@ export function HomePage() {
             countClassName={needsYouBadge(asksQuestion)}
             label={gt`Inbox`}
           />
+          {/* oxlint-disable-next-line t3code/no-untranslated-copy -- English-only fork */}
+          <HomeTab to="/home/snooze" label="Snooze" />
           <HomeTab to="/home/pull-requests" count={pullRequestCount} label={gt`Pull requests`} />
           <HomeTab to="/home/automations" count={automationCount} label={gt`Automations`} />
         </nav>

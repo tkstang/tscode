@@ -71,6 +71,7 @@ to check after an update. Read the page before changing the feature, and change 
 
 - [Home Start](home-start.md) - What needs you, captain reports, current work and pull requests ready to merge.
 - [Home Inbox](home-inbox.md) - Home's tabs and the list of threads to act on.
+- [Home Snooze](home-snooze.md) - Preview and undo snoozes across Spaces, groups and threads.
 - [Home cards](home-cards.md) - The Inbox one thread at a time, turned by swipe, key or answer.
 - [Home recaps](home-recaps.md) - What was done or is needed, in a line on Inbox rows and on top of the preview.
 - [Home pull requests](home-pull-requests.md) - Pull requests by who has the next step, and one new thread for several of them.
