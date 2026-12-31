@@ -1649,8 +1649,15 @@ it("copies only this conversation, with what was answered", async () => {
 
 describe("Voice Hands", () => {
   const helper = { ...RELEASE, threadId: "hands", title: "Voice Hands" };
-  const question = { question: "Why was it ready?", threads: ["t1"] };
-  const run = { id: "right", ordinal: 2, userMessageId: "mine", status: "completed" } as const;
+  const question = { kind: "question", question: "Why was it ready?", threads: ["t1"] };
+  const task = { kind: "task", question: "Write a packing checklist." };
+  const run = {
+    id: "right",
+    ordinal: 2,
+    userMessageId: "mine",
+    status: "completed",
+    completedAt: "2026-04-01T12:00:00Z",
+  } as const;
   const reply = {
     ...SAID,
     runs: [run, { ...run, id: "other", ordinal: 3, userMessageId: "later" }],
@@ -1668,10 +1675,16 @@ describe("Voice Hands", () => {
       runs: [{ ...run, status: "running" }],
     };
     const sends: { text: string }[] = [];
+    const deliveries: { runId: string | undefined; at: string | undefined }[] = [];
     const h = setup(
       {
         hands: () => ({
           ...helper,
+          track: (runId, deliveredAt) => {
+            void Promise.all([runId, deliveredAt]).then(([id, at]) =>
+              deliveries.push({ runId: id, at }),
+            );
+          },
           send: async (buildMessage, mayGo) => {
             const text = await buildMessage();
             if (!mayGo()) return { error: "cancelled" };
@@ -1718,6 +1731,7 @@ describe("Voice Hands", () => {
     return {
       ...h,
       sends,
+      deliveries,
       change(next: typeof state, kind: VoiceThreadItem["kind"] = "finished") {
         state = next;
         row = { ...row, kind, updatedAt: "later" };
@@ -1786,8 +1800,26 @@ describe("Voice Hands", () => {
     await h.start(RELEASE);
     h.say("u", "Why?");
     expect(await h.call("r-u", "read_thread", {})).toHaveProperty("text");
+    expect(await h.call("r-u", "ask_hands", task)).toMatchObject({ error: "read-since-asked" });
     expect(await h.call("r-u", "ask_hands", question)).toMatchObject({ checking: true });
     expect(await h.call("r-u", "take_action", GO)).toMatchObject({ error: "read-since-asked" });
+  });
+
+  it("sends a task without thread handles and leaves an unsent answer unread when the call ends", async () => {
+    const h = withHands();
+    await h.start();
+    h.say("u", task.question);
+    expect(await h.call("r-u", "ask_hands", { question: task.question })).toMatchObject({
+      error: "input-invalid",
+    });
+    expect(await h.call("r-u", "ask_hands", task)).toMatchObject({ checking: true });
+    expect(h.sends[0]?.text).toContain('Task: "Write a packing checklist."');
+    h.change(reply);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.deliveries).toEqual([]);
+    h.mode.stop();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.deliveries).toEqual([{ runId: "right", at: undefined }]);
   });
 
   it("accepts a single current request after a lookup but never follows a note or a subagent handle", async () => {
@@ -1817,6 +1849,7 @@ describe("Voice Hands", () => {
     expect(await h.call("r-u2", "ask_hands", question)).toMatchObject({ error: "already-done" });
     h.finish("r-u2");
     await vi.advanceTimersByTimeAsync(2_000);
+    expect(h.deliveries).toEqual([{ runId: "right", at: run.completedAt }]);
     expect(h.notes().join(" ")).toContain(question.question);
     expect(h.notes().join(" ")).toContain("Tests passed.");
     expect(h.notes().join(" ")).not.toMatch(/privateValue|Unrelated reply/u);
@@ -1864,7 +1897,7 @@ describe("Voice Hands", () => {
     h.say("u", "Check the release notes");
     expect(
       JSON.stringify(await h.call("r-u", "find_threads", { description: "Voice Hands" })),
-    ).not.toContain(helper.title);
+    ).toContain(helper.title);
     await h.call("r-u", "find_threads", { description: "Release notes" });
     expect(await h.call("r-u", "ask_hands", question)).toMatchObject({ checking: true });
     h.finish("r-u");
@@ -1896,7 +1929,8 @@ describe("Voice Hands", () => {
     const pending = Promise.withResolvers<VoiceThreadState>();
     h.change(pending.promise);
     await vi.advanceTimersByTimeAsync(150_000);
-    expect(h.notes().join(" ")).toContain("no answer");
+    expect(h.notes().join(" ")).toContain("still working");
+    expect(h.deliveries).toEqual([{ runId: "right", at: undefined }]);
     h.emit({ type: "response.created", response: { id: "timeout" } });
     h.finish("timeout");
     await vi.advanceTimersByTimeAsync(1_000);

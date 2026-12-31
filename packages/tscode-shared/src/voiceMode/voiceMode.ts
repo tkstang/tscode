@@ -366,14 +366,13 @@ export function createVoiceMode(platform: VoiceModePlatform) {
     sessionHandles = handles;
     doneWatches = watches;
     const target = platform.hands?.();
-    const visible = (item: VoiceThreadItem) =>
-      item.environmentId !== target?.environmentId || item.threadId !== target.threadId;
     if (target)
       hands = new VoiceHands(
         target,
         voiceModeReads,
-        (text) => {
-          if (sessionOwner === owner) session.note(text);
+        (text, delivered) => {
+          if (sessionOwner === owner) session.note(text, delivered);
+          else delivered?.(false);
         },
         platform.onThreadsChanged,
         async () => (await talks.unforgotten()) ?? [],
@@ -388,13 +387,7 @@ export function createVoiceMode(platform: VoiceModePlatform) {
           resolveLaunchTarget(platform.launch, voiceModeReads.machines(), machine, project),
         skills: platform.skills,
       },
-      reads: target
-        ? {
-            ...voiceModeReads,
-            items: () => voiceModeReads.items().filter(visible),
-            reachable: () => voiceModeReads.reachable().filter(visible),
-          }
-        : voiceModeReads,
+      reads: voiceModeReads,
       handles,
       openThread: platform.openThread !== undefined,
       turns: () => session.turns(),

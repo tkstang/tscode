@@ -67,6 +67,7 @@ Full voice needs a fresh spoken request before it can act.
 | A thread's status and last messages   | yes        | yes                 | read only                                   |
 | A whole message, or a file it names   | yes        | yes                 | read only                                   |
 | Ask Voice Hands a longer question     | yes        | yes, of that thread | at once, if set up on this device           |
+| Give Voice Hands a standalone task    | yes        | yes                 | at once, if set up on this device           |
 | A recap of a time window              | yes        | yes, of that thread | read only                                   |
 | Answer a thread's open question       | yes        | yes                 | at once                                     |
 | Close a question, and say why instead | yes        | yes                 | at once                                     |
@@ -344,25 +345,22 @@ spoken read-back, and still refuse an act:
 
 ## Voice Hands
 
-On web and desktop, choose a connected machine and project under **Settings › TS Code › Voice mode › Voice
-Hands**, then **Set up Voice Hands**. This adds a separate Claude provider and a hidden thread with Sonnet
-5.6 at low effort. An existing provider with the same ID is reused only if its lock matches. If setup can't
-add one safely, the page shows the launch arguments and offers threads on matching entries in this project.
-The machine must support a fresh context for every question. Disconnecting disables the helper on this device.
+On web and desktop, open **Settings › TS Code › Voice mode › Voice Hands**. Choose a machine, project,
+provider and model. **Set up Voice Hands** creates an ordinary thread at the project root with **Full access**.
+A misheard request can change files. Open the thread to change access, provider or model, or to write in it.
+Disconnecting stops this device from using it as the helper. The conversation stays in the thread.
 
-Voice answers simple questions itself. For a comparison or a question about why, it can pass the question
-and the relevant threads to the helper while the conversation continues. The helper can read its project.
-It gets a copy of recent speech and thread text that stays in its own history and uses Claude separately.
-Forgetting conversations stops further transcript sharing for the call. It leaves copies already sent in
-the helper thread. The helper cannot search other threads or act on them. Voice leaves it out of its lists.
-The Mac marks its finished replies read and skips completion notifications.
+Voice can ask the helper a longer question about named threads or send it work that belongs to no particular
+thread. It sends either immediately. Work for an existing thread goes there directly. The helper keeps
+the request, up to six lines of speech and the ends of the named threads. Forgetting conversations stops
+further transcript sharing for the call. Provider usage is separate from voice usage.
 
-One question can be out at a time. Voice says at once when the machine is away before sending. A disconnect
-after sending leaves the question open. After 90 seconds voice says whether the machine is away or the
-answer is slow. At four minutes it reports no answer and stops waiting. Until then voice gives the answer
-when it is quiet, or explains a failure, missing reply, approval or usage limit. The wait and any queued
-note hold off the idle end. End and the 30-minute limit still end the call. A later call never gets the
-answer. The phone doesn't offer this tool.
+Voice waits for one result at a time, including through a disconnect after sending. It reports a slow reply
+or an absent machine at 90 seconds. At four minutes it stops waiting and points to the thread for the result.
+Later requests can queue behind that work. Until then voice gives the result when it is quiet or reports a
+failure, missing reply, approval or usage limit. Only answers delivered to the live call are marked read
+and skip completion notifications. The wait and pending notes hold off the idle end. End and the 30-minute
+limit still end the call. The phone doesn't offer Voice Hands.
 
 ## Setup and settings
 

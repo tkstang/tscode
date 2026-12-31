@@ -72,26 +72,28 @@ as you start to speak. On the phone it is the thread on screen. If it can't be s
 A session about one thread can also steer it, which adds your words to the work already running. A normal message
 joins that work too, unless the agent is waiting for you or can't take one yet.
 
-## Ask a longer question
+## Ask Voice Hands a question or give it a task
 
-On the Mac, open **Settings › TS Code › Voice mode › Voice Hands**. Choose a connected machine with Claude
-and a project whose files you want it to read. If the machine has more than one Claude entry, such as a
-proxy, also choose which **Claude entry** the helper takes its command from. Click **Set up Voice Hands**. If this
-connection cannot add the provider, copy the launch arguments shown into a separate Claude entry on that
-machine. Create a thread with that entry in the project, then choose it here.
+On web or desktop, open **Settings › TS Code › Voice mode › Voice Hands**. Choose a machine and project,
+check the provider and model, then click **Set up Voice Hands**. This creates a normal thread called
+**Voice Hands** in the project. You can open it in the sidebar, type in it and change its provider, model or access.
 
-Start a call and ask why a thread chose an approach, or ask to compare two named threads. In a call about
-one thread you can ask about that thread alone. Voice handles quick questions itself. For a longer one it
-can ask the helper without waiting for your yes. Keep talking. When there's a pause, voice names the question
-and gives the answer. It checks one question at a time. If the machine disconnects, voice keeps waiting.
-After 90 seconds it tells you how things stand. After four minutes it stops waiting and you can ask again.
+**It starts with Full access.** Voice sends requests right away without asking you to confirm. If it
+mishears you, the agent could change something you didn't intend. Choose **Supervised** in the thread
+if you want the agent to ask for approval when needed.
 
-The hidden helper thread keeps a copy of the question, up to six recent lines of the call and the ends of
-the threads you asked about. It can read all files in the chosen project except files whose names start
-with `.env` and files in `attachments` folders. The helper runs the command of the Claude entry you
-chose, without that entry's launch arguments. Its usage is separate from the voice cost shown below. Each
-question starts fresh. Forgetting conversations in voice settings stops the call's lines going to the
-helper. What it already received stays in its thread.
+Voice answers quick questions itself. For a longer question, try asking why a thread chose an approach
+or how two plans compare. You can also give Voice Hands work of its own, like writing a checklist.
+Work for an existing thread goes to that thread. In a call about one thread, you can refer only to that one.
+
+Keep talking while Voice Hands works. Voice checks one request at a time and gives you the result
+when there's a pause. After 90 seconds it tells you if the work is taking longer or the machine is away.
+After four minutes it stops waiting. You can find the result in the thread, and another request can
+wait behind the first.
+
+The thread keeps its history. Each request includes up to six recent lines of the call and the ends of
+the threads you ask about. Forgetting conversations stops voice from sharing more lines from that call.
+Copies already sent stay in the thread. The agent's usage is separate from the voice cost shown below.
 
 **Disconnect Voice Hands** turns the helper off on this device. The thread and its history stay on the machine.
 

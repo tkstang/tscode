@@ -56,7 +56,7 @@ import {
 } from "./ThreadNotificationCoordinator.logic";
 import { isThreadPoppedOut, isThreadPopoutFocused, revealThreadPopout } from "../threadPopoutStore";
 import { toastManager } from "./ui/toast";
-import { readVoiceModeSettings } from "./voiceMode/voiceModeSettings";
+import { voiceDelivery } from "./voiceMode/voiceHands";
 import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import {
   buildSidebarProjectSnapshots,
@@ -276,15 +276,6 @@ export function startThreadNotifications(
     m: MessageResolver,
   ) => {
     const { thread, status } = state;
-    if (kind === "completion") {
-      const helper = readVoiceModeSettings().hands;
-      if (
-        helper?.environmentId === environmentId &&
-        helper.threadId === thread.id &&
-        helper.instanceId === thread.providerInstanceId
-      )
-        return;
-    }
     if (
       silentNeed(thread, held) ||
       !inProjectScope(environmentId, thread) ||
@@ -508,7 +499,11 @@ export function startThreadNotifications(
       gate: createThreadNotificationGate<ThreadId>((threadId, kind) => {
         const state = entry.previous.get(threadId);
         if (!state) return;
-        void getMessages().then((m) => {
+        const runId = state.thread.latestRun?.runId;
+        const delivery =
+          kind === "completion" && runId && voiceDelivery(environmentId, threadId, runId);
+        void getMessages().then(async (m) => {
+          if (delivery && (await delivery)) return;
           if (watched.get(environmentId) !== entry) return;
           const current = entry.previous.get(threadId);
           if (
