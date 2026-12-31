@@ -86,12 +86,13 @@ Voice answers quick questions itself. For a longer question, try asking why a th
 or how two plans compare. You can also give Voice Hands work of its own, like writing a checklist.
 Work for an existing thread goes to that thread. In a call about one thread, you can refer only to that one.
 
-If voice has just read a message, a recap or a question from a thread, it can still ask Voice Hands a
+If voice has just read a message, a recap or a question from a thread, or answered one for you, it can still ask Voice Hands a
 question. It waits for you to speak again before sending a task.
 
-Keep talking while Voice Hands works. Voice follows one request at a time, even if you move the request
-into work already under way. It gives you the result when there's a pause. You still get the usual
-notifications, and hearing the answer leaves the thread unread until you read it.
+Keep talking while Voice Hands works. Voice follows one request at a time and gives you the result when
+there's a pause. If you move a waiting request into work already under way, voice tells you to look in the
+thread instead. You still get the usual notifications, and hearing the answer leaves the thread unread
+until you read it.
 
 After 90 seconds voice tells you if the work is taking longer or the machine is away. After four minutes
 it stops waiting. If it saw the work start or join the queue, it tells you the work is continuing.

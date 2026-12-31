@@ -502,17 +502,16 @@ and can follow a read. Its message asks for an answer without changing or sendin
 needs no handles. It asks the helper to do the work and finish with a short spoken summary. The turn
 guard runs at acceptance and again before dispatch. On every client, reading a whole message, file or
 past conversation requires new speech before acting. For tasks, the tool host also
-remembers the turn when it returned status or recap excerpts, a closing message, a pending question or
-stated needs. This includes repeated text. A search returns names and handles without message excerpts.
+remembers the turn when it returned status or recap excerpts, a closing message, a pending question,
+stated needs or the read-back of an answer. This includes repeated text. A search returns names and handles without message excerpts.
 Work belonging to an existing thread still goes there with `take_action`, whose read rules are unchanged.
 In a single-thread call only that thread's handle is valid.
 
 Before sending, `hands.logic.ts` gets up to six lines through `talks.unforgotten()`. It masks and quotes
 the call and thread tails as data. The request including instructions fits in 12,000 characters.
-A queued message can be promoted into an active run, cancelling its queued run. `runForMessage` follows
-the user message's turn item first, then the run's user message ID. In a joined run, only assistant
-messages after the request qualify. If the request is missing from the visible history, an earlier
-answer cannot stand in for it.
+Queueing gives the message its own run, matched by its user message ID. The answer is that run's last
+assistant message. Promoting the message into an active run cancels its own run. Voice then points to the
+thread: that run's replies may belong to other work, and the agent may read the message only in a later run.
 
 A disconnect after dispatch pauses reads. At 90 seconds voice reports a slow answer or an absent machine.
 At four minutes it releases the slot and reports continuing work only if it saw a matching run. Otherwise

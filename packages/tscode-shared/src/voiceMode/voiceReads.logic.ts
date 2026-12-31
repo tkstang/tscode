@@ -579,15 +579,6 @@ export const runOver = (run: VoiceThreadState["runs"][number]) => RUN_OVER.has(r
 export const runNotStarted = (run: VoiceThreadState["runs"][number]) =>
   RUN_NOT_STARTED.has(run.status);
 
-/** A promoted message joins another run and its original queued run is cancelled. */
-export function runForMessage(state: VoiceThreadState, messageId: string) {
-  const joined = state.items.find((item) => item.messageId === messageId)?.runId;
-  return (
-    state.runs.find((run) => run.id === joined) ??
-    state.runs.find((run) => run.userMessageId === messageId)
-  );
-}
-
 /** The run under way: while a question is open, the one that asked it. */
 export function activeRun(state: VoiceThreadState): VoiceThreadState["runs"][number] | undefined {
   return state.runs

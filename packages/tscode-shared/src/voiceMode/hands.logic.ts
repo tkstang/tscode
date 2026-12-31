@@ -3,7 +3,6 @@ import { field } from "./fields.logic.ts";
 import { maskSecrets, redact } from "./redact.logic.ts";
 import {
   machineConnected,
-  runForMessage,
   runOver,
   type VoiceReads,
   type VoiceThreadItem,
@@ -33,6 +32,8 @@ const problems = {
   limited: "Voice Hands reached its usage limit.",
   empty: "Voice Hands finished without an answer.",
   uncertain: "I can't tell whether the request arrived. Check the Voice Hands thread.",
+  moved:
+    "The request was cancelled or joined other work in the Voice Hands thread. Look there for the result.",
   timeout: "Voice Hands is still working. The result will be in the Voice Hands thread.",
   slow: "Voice Hands is taking longer than expected. You can keep talking.",
 };
@@ -135,7 +136,10 @@ export class VoiceHands {
       );
     };
     const timer = setTimeout(() => tell(connected() ? "slow" : "away", false), 90_000);
-    const deadline = setTimeout(() => tell(sawRun ? "timeout" : "uncertain"), 4 * 60_000);
+    const deadline = setTimeout(
+      () => tell(!sawRun ? "uncertain" : connected() ? "timeout" : "away"),
+      4 * 60_000,
+    );
     let messageId: string | undefined;
     // A reconnect can show the same row while the old connection's read is still pending.
     let tried: { stamp: string } | undefined;
@@ -165,16 +169,16 @@ export class VoiceHands {
           if (!current() || tried !== attempt) return;
           if (!connected()) return check();
           if (typeof state === "string") return tell("failed");
-          const run = runForMessage(state, id);
+          // Queue gives this message its own run. Never substitute the thread's newest reply.
+          const run = state.runs.find((r) => r.userMessageId === id);
           if (run) sawRun = true;
+          // Sending a queued message into active work cancels its own run, and that work isn't its answer.
+          if (run?.status === "cancelled") return tell("moved");
           if (run !== undefined && runOver(run)) {
             if (run.status !== "completed")
               return tell(row?.kind === "limited" ? "limited" : "failed");
-            const joined = run.userMessageId !== id;
-            const index = joined ? state.messages.findIndex((m) => m.id === id) : -1;
-            if (joined && index < 0) return tell("empty");
             const answer = state.messages
-              .findLast((m, i) => i > index && m.role === "assistant" && m.runId === run.id)
+              .findLast((m) => m.role === "assistant" && m.runId === run.id)
               ?.text.trim();
             return tell(answer ? { answer } : "empty");
           }

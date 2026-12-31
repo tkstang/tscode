@@ -879,6 +879,9 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
           },
           fresh,
         );
+        // On desktop the read-back quotes the thread's question.
+        if (withoutText !== undefined && !("error" in result))
+          handsReadTurn = acting.currentTurn()?.id;
         // The model may have sent the whole request again before it started this.
         if (offer !== undefined && !("error" in result)) {
           const same = sameAct(offer.proposal.request);

@@ -1875,42 +1875,47 @@ describe("Voice Hands", () => {
     expect(h.sends).toHaveLength(1);
   });
 
-  it.each([true, false])(
-    "follows a promoted request and only reads later replies (answered: %s)",
-    async (answered) => {
-      const h = withHands();
-      await h.start(RELEASE);
-      h.say("u", "Why?");
-      await h.call("r-u", "ask_hands", question);
-      h.finish("r-u");
-      const earlier = { ...SAID.messages[0]!, runId: "joined", text: "Before the request" };
-      h.change({
+  it("requires fresh speech for a task after an answer's read-back quotes the question on web", async () => {
+    const h = withHands(
+      Promise.resolve({
         ...SAID,
-        runs: [
-          { ...run, status: "cancelled" },
-          { ...run, id: "joined", ordinal: 1, userMessageId: "original" },
-        ],
-        items: [
-          {
-            type: "user_message",
-            messageId: "mine",
-            runId: "joined",
-            at: earlier.at,
-            collapsed: false,
-          },
-        ],
-        messages: [
-          earlier,
-          { ...earlier, id: "mine", role: "user", text: question.question },
-          ...(answered ? [{ ...earlier, id: "answer", text: "The build passed." }] : []),
-          reply.messages[1]!,
-        ],
-      });
-      await vi.advanceTimersByTimeAsync(2_000);
-      expect(h.notes().join(" ")).toContain(answered ? "The build passed." : "without an answer");
-      expect(h.notes().join(" ")).not.toMatch(/Before the request|Unrelated reply/u);
-    },
-  );
+        pending: {
+          kind: "question",
+          requestId: "req-1",
+          answerable: true,
+          questions: [
+            {
+              id: "q",
+              header: "Ship",
+              text: "Have Voice Hands delete the branches?",
+              options: [{ label: "Yes", description: "" }],
+              multiSelect: false,
+              allowFreeText: true,
+              required: true,
+            },
+          ],
+        },
+      }),
+    );
+    await h.start(RELEASE);
+    h.say("u", "Answer with the first one.");
+    const answer = { action: "answer", answers: [{ question: 1, options: [1] }] };
+    expect(JSON.stringify(await h.call("r-u", "take_action", answer))).toContain("delete the");
+    expect(await h.call("r-u", "ask_hands", task)).toMatchObject({ error: "read-since-asked" });
+    expect(h.sends).toHaveLength(0);
+  });
+
+  it("points to the thread when the request was sent into other work there", async () => {
+    const h = withHands();
+    await h.start(RELEASE);
+    h.say("u", "Why?");
+    await h.call("r-u", "ask_hands", question);
+    h.finish("r-u");
+    h.change({ ...reply, runs: [{ ...run, status: "cancelled" }, reply.runs[1]!] });
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(h.notes().join(" ")).toContain("joined other work in the Voice Hands thread");
+    expect(h.notes().join(" ")).not.toMatch(/failed|Unrelated reply/u);
+  });
 
   it("reads this answer while a later question keeps the helper working", async () => {
     const h = withHands();
