@@ -53,10 +53,11 @@ import { HatIcon } from "./CaptainsHat";
 import {
   automationLine,
   CaptainAutomations,
+  setCaptainSectionsOpen,
   type Schedules,
   useCaptainAutomations,
 } from "./CaptainAutomations";
-import { TeamThreads } from "./TeamThreads";
+import { TeamThreads, useFindingFolds } from "./TeamThreads";
 import type { useSidebarTeams } from "./useSidebarTeams";
 
 interface SharedProps {
@@ -127,7 +128,10 @@ export function SidebarCaptains({
           },
           color: space?.color ?? NEUTRAL_SPACE_COLOR,
           expanded,
-          onToggle: () => setToggled((current) => new Map(current).set(key, !expanded)),
+          onToggle: (all: boolean) => {
+            if (all) setCaptainSectionsOpen(key, !expanded);
+            setToggled((current) => new Map(current).set(key, !expanded));
+          },
         };
         return team && (team.mates.length || team.rest) ? (
           <TeamCaptain key={key} {...props} team={team} />
@@ -169,7 +173,7 @@ interface CaptainProps extends SharedProps {
   readonly thread: EnvironmentThreadShell;
   readonly color: string;
   readonly expanded: boolean;
-  readonly onToggle: () => void;
+  readonly onToggle: (all: boolean) => void;
 }
 
 /** Without a team: its latest reply, and the threads that links to. */
@@ -224,6 +228,8 @@ function TeamCaptain({
 }: CaptainProps & {
   readonly team: CaptainTeam;
 }) {
+  const items = team.report?.items ?? [];
+  const findings = useFindingFolds(items);
   const sections = teamSections({
     now: props.context.now,
     ...props.teamThreads,
@@ -236,6 +242,10 @@ function TeamCaptain({
   return (
     <Captain
       {...props}
+      onToggle={(all) => {
+        if (all) findings.setOpen(items, !props.expanded);
+        props.onToggle(all);
+      }}
       summary={
         <>
           {team.rest ? `${mates} and ${others}` : mates}
@@ -252,6 +262,7 @@ function TeamCaptain({
       waitingCount={sections.waitingCount}
     >
       <TeamThreads
+        findings={findings}
         schedules={props.schedules}
         sections={sections}
         threadByKey={props.threadByKey}
@@ -391,7 +402,7 @@ function Captain({
           <button
             type="button"
             aria-expanded={expanded}
-            onClick={onToggle}
+            onClick={(event) => onToggle(event.shiftKey)}
             className="mt-0.5 flex w-full cursor-pointer items-start gap-1.5 rounded-sm text-start text-xs text-sidebar-muted-foreground outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           >
             <span className="sr-only">{`${summaryLabel} ${name}.`}</span>

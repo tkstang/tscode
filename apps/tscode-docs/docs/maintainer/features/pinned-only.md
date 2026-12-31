@@ -24,7 +24,8 @@ should show there at all for one pinned thread.
 - **A subgroup with a heading in Pinned is inside its outer group there too.** The outer heading then shows even when none of its own
   threads are pinned, and moves by the pinned ones inside it.
 - **Pinned has a heading at rest, with a count** (dec_fmaxruk3sj7z). **Active** marks where it ends. Neither shows while nothing is pinned. The
-  Metas view labels its main list itself. [Superpinned](superpin.md) has its own count above Needs you.
+  two headings [fold independently](sidebar-sort.md#behavior) (dec_arc3iqs3crlx). When the last pin leaves, Active shows its rows because there is no heading to reopen it.
+  The Metas view labels its main list itself. [Superpinned](superpin.md) has its own count above Needs you.
 - **Pin group** pins the threads listed under a heading, not those away in Needs you or Working. One that joins the group later isn't pinned, so it lists in the main list.
   **Unpin group** takes off every regular pin in the group. Both actions skip superpins.
 
@@ -35,7 +36,6 @@ Agent calls, not decided by Thomas:
   which a row without a heading wouldn't show.
 - A grouped thread dragged from Pinned to the threads of no group is unpinned and goes back to its place in its group, not to where it was
   dropped.
-- The headings don't fold their section.
 - An unpinned thread dropped on a subgroup in Pinned only joins that group, as the drag says ("Move to …"). It isn't pinned, so it lists in the main list.
 
 ## How it works

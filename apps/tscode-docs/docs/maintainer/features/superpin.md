@@ -5,6 +5,8 @@ description: "Keep a fixed row in Superpinned while the usual row follows the wo
 
 # Superpins
 
+A [regular pin](pinned-only.md) changes where the thread lists. A superpin gives it a stable shortcut even as the ordinary row moves. Keeping the shortcut independent lets the user fold a whole category and still reach a few threads. See [Pin threads](../../consumer/thread-list.md#pin-threads) for the comparison.
+
 A thread with both kinds of pin could appear twice in Pinned and again in Needs you. On the web it now has
 one kind of pin at a time (dec_6ttwqaueomvp). A pin with a cape marks a superpin.
 Thomas is trying four icons, so **Settings → TS Code → Sidebar → Superpins** offers Cape, Crown, Emblem and Solid pin, saved on
@@ -14,6 +16,9 @@ text color, and rows draw them at 14 pixels, regular pins at 12.
 - Choose **Superpin** in a row menu or **Superpin thread** in the header menu or command palette.
   **Superpinned** counts the fixed rows in this Space and disappears when empty. It follows Captains,
   above [Needs you](needs-input.md), including in lists that omit the tiles. Search has no headings.
+  Click **Superpinned** to fold its copies and keep their count. The sidebar remembers the fold on this
+  device. Keyboard jumps and range selection skip the hidden copies. The ordinary rows and the separate
+  Superpins view keep their places (dec_4p25x3qgoflo).
 - The usual row stays in its group, folder or the main list and follows the usual moves to Needs you,
   Working, Snoozed and Settled. A captain keeps its tile. Children list under the usual row only.
   Folding a group leaves the fixed row visible. Archiving hides both rows.

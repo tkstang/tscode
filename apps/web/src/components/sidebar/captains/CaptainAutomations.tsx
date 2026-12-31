@@ -8,12 +8,11 @@ import {
   type CaptainTeam,
 } from "@tscode/shared/mobile-spaces/captainTeams.logic";
 import * as Schema from "effect/Schema";
-import { ChevronDownIcon } from "lucide-react";
+import { CollapsibleSectionHeader } from "../../ui/collapsible-section-header";
 import type { ReactNode } from "react";
 
-import { useLocalStorage } from "~/hooks/useLocalStorage";
+import { useLocalStorage, writeLocalStorageValue } from "~/hooks/useLocalStorage";
 import { useNowMinute } from "~/hooks/useNowMinute";
-import { cn } from "~/lib/utils";
 import { useSidebarAutomationHosts } from "../../home/automations/useAutomations";
 import { scheduledRelativeLabel } from "../../settings/scheduledTasksSettings.logic";
 import { CompactThreadRow, type CompactRowContext } from "../CompactThreadRow";
@@ -87,38 +86,63 @@ export function automationLine(schedules: Schedules, key: string) {
   );
 }
 
+const teamSections = [
+  "First mate",
+  "Needs you",
+  "From the first mate",
+  "Working",
+  "Quiet",
+  "Automations",
+] as const;
+export type TeamSectionTitle = (typeof teamSections)[number];
+
+const sectionKey = (captain: string, title: string) => `tscode:captain:${captain}:${title}`;
+
+export function setCaptainSectionsOpen(captain: string, open: boolean) {
+  for (const title of teamSections) {
+    writeLocalStorageValue(sectionKey(captain, title), open, title !== "Quiet", Schema.Boolean);
+  }
+}
+
 export function FoldSection({
   captain,
   title,
   count,
   issue,
+  onToggleAll,
   children,
 }: {
   captain: string;
-  title: "Quiet" | "Automations";
+  title: TeamSectionTitle;
   count: number;
   issue?: ReactNode;
+  onToggleAll?: (open: boolean) => void;
   children: ReactNode;
 }) {
   const [open, setOpen] = useLocalStorage(
-    `tscode:captain:${captain}:${title}`,
-    title === "Automations",
+    sectionKey(captain, title),
+    title !== "Quiet",
     Schema.Boolean,
   );
   return (
     <section>
-      <h4 className="px-2 pt-2.5 pb-0.5 text-xs text-sidebar-muted-foreground">
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-          className="flex w-full cursor-pointer items-center gap-1 rounded-sm text-start outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      <h4>
+        <CollapsibleSectionHeader
+          variant="sidebar"
+          expanded={open}
+          onClick={(event) => {
+            if (event.shiftKey) onToggleAll?.(!open);
+            setOpen(!open);
+          }}
+          accessory={
+            <>
+              {!open && issue}
+              <span className="font-normal tabular-nums">{count}</span>
+            </>
+          }
         >
-          <ChevronDownIcon aria-hidden className={cn("size-3 shrink-0", !open && "-rotate-90")} />
-          <span className="flex-1">{title}</span>
-          {!open && issue}
-          <span className="tabular-nums">{count}</span>
-        </button>
+          {title}
+        </CollapsibleSectionHeader>
       </h4>
       {open && children}
     </section>

@@ -5,6 +5,7 @@ import { needsReplyRead } from "~/replyAsks/replyAsks.logic";
 import { replyAskKey, useReplyAsksStore } from "~/replyAsks/replyAsksStore";
 import { liveShellEnvironmentIdsAtom } from "~/state/shell";
 import { useSpaceFollow } from "../spaces/spaceFollow";
+import { CollapsibleSectionHeader } from "../../ui/collapsible-section-header";
 import { toastManager } from "../../ui/toast";
 import { NEED_NAMES, needName } from "@tscode/shared/mobile-spaces/replyNeeds.logic";
 import { INBOX_SORTS, type InboxSort } from "@tscode/shared/mobile-spaces/inboxSections";
@@ -228,9 +229,16 @@ export function SidebarInbox({
           item.type === "thread" ? (
             row(item.thread, inbox.idleKeys.has(item.key))
           ) : (
-            <li key={item.key} className="px-2 pb-1 pt-4 first:pt-2">
-              <h3 className="text-xs font-medium text-sidebar-muted-foreground">
-                {item.title ?? (item.blocked ? "Blocked" : "Needs you")} · {item.count}
+            <li key={item.key} data-thread-selection-safe>
+              <h3>
+                <CollapsibleSectionHeader
+                  variant="sidebar"
+                  data-sidebar-row={`shelf:${item.key}`}
+                  expanded={inbox.folds.isOpen(item.key)}
+                  onClick={() => inbox.folds.setOpen(item.key, !inbox.folds.isOpen(item.key))}
+                >
+                  {item.title ?? (item.blocked ? "Blocked" : "Needs you")} · {item.count}
+                </CollapsibleSectionHeader>
               </h3>
             </li>
           ),

@@ -54,13 +54,14 @@ export function sidebarFolderRowId(projectKey: string) {
  * threads need you.
  */
 export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHeader(props: {
+  navigationParent?: string | undefined;
   group: SidebarProjectSnapshot;
   collapsed: boolean;
   hiddenThreads: readonly EnvironmentThreadShell[];
   onDragProject: ((key: string | null) => void) | undefined;
   draggedProject: SidebarProjectSnapshot | undefined;
   onDropProject: (group: SidebarProjectSnapshot) => void;
-  onToggle: (group: SidebarProjectSnapshot) => void;
+  onToggle: (group: SidebarProjectSnapshot, all: boolean) => void;
   onNewThread: (group: SidebarProjectSnapshot) => void;
   onContextMenu: (
     group: SidebarProjectSnapshot,
@@ -104,6 +105,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
       <button
         type="button"
         data-sidebar-row={rowId}
+        data-sidebar-parent={props.navigationParent}
         data-project-folder={group.projectKey}
         aria-expanded={!collapsed}
         draggable={!!props.onDragProject}
@@ -134,7 +136,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
           props.onDropProject(group);
         }}
         data-thread-move-over={dragOver ? "" : undefined}
-        onClick={() => props.onToggle(group)}
+        onClick={(event) => props.onToggle(group, event.shiftKey)}
         onContextMenu={(event) => {
           event.preventDefault();
           props.onContextMenu(

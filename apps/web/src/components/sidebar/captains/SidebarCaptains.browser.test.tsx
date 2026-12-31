@@ -150,8 +150,8 @@ it("shares one Space between the list and Inbox and counts only real requests", 
   const inbox = dot(/^Sidebar Inbox, 1 request/);
   await inbox.click();
   const rows = () =>
-    [...document.querySelectorAll("[data-sidebar-row]")].map((row) =>
-      row.getAttribute("data-sidebar-row"),
+    [...document.querySelectorAll('[data-sidebar-row]:not([data-sidebar-row^="shelf:"])')].map(
+      (row) => row.getAttribute("data-sidebar-row"),
     );
   await expect
     .element(page.getByRole("heading", { name: "Questions and approvals · 1" }))

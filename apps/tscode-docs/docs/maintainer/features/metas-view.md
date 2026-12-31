@@ -44,6 +44,9 @@ threads that belong to Metas (dec_l5grmzqer3hc), tried a clickable sketch and ap
   whole Meta would go above the areas. Superpins do.
 - **"N started"** hides or shows the started threads in both. Under a Meta they have a dashed line. A Meta with
   nothing but started threads below it starts folded.
+- Each kind heading folds in both arrangements (dec_arc3iqs3crlx). The tree counts top-level Metas. By Meta counts active threads under the root kind, including subgroups. A fold there leaves copies in Superpinned and Needs you alone. The two arrangements retain separate choices.
+- Shift-click a Meta’s arrow to fold its whole branch, including nested Metas. Open it normally to
+  see just the next level, or Shift-click again to open the branch (dec_4p25x3qgoflo).
 - **What kind of Meta a thread leads shows beside its name** in every list of the sidebar, search results too (`tkstang/meta-kind-icons`). A captain's own line in Captains has none.
   **Settings → TS Code → Metas → Thread list** has Icon, Word or None, before or after the name (dec_2wkrt63shyux), per
   device. The icons have three sizes, and a muted color for less attention (dec_lzoygery74dd): layers for a

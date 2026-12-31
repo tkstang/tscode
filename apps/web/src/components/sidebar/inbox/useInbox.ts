@@ -13,6 +13,7 @@ import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
 import type { CaptainTeam } from "@tscode/shared/mobile-spaces/captainTeams.logic";
 import { isCaptain } from "../captains/captains.logic";
 import { ALL_SPACE_ID } from "../spaces/sidebarSpaces.logic";
+import { useSectionFolds } from "../useSectionFolds";
 import { useHeldSpace } from "../spaces/useHeldSpace";
 
 const threadKey = (thread: EnvironmentThreadShell) =>
@@ -80,11 +81,23 @@ export function useInbox(input: {
           ...input.idle.filter(search),
         ].map((thread) => ({ type: "thread" as const, key: threadKey(thread), thread }))
       : [];
-  const sections = listInbox({ rows: listed, idle, sort, threadOf: (row) => row.thread });
+  const folds = useSectionFolds("inbox");
+  const parents = new Map<string, string>();
+  const all = listInbox({ rows: listed, idle, sort, threadOf: (row) => row.thread });
+  const sections: typeof all = [];
+  const byKey = new Map<string, EnvironmentThreadShell>();
+  let heading = "";
+  for (const item of all) {
+    if (item.type === "inbox-section") {
+      heading = item.key;
+    } else {
+      if (!folds.isOpen(heading)) continue;
+      parents.set(item.key, `shelf:${heading}`);
+      byKey.set(item.key, item.thread);
+    }
+    sections.push(item);
+  }
   const idleKeys = new Set(idle.map(({ key }) => key));
-  const byKey = new Map(
-    sections.flatMap((item) => (item.type === "thread" ? [[item.key, item.thread] as const] : [])),
-  );
   const previousRows = useRef(byKey);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- prune resolved requests without touching selections in a separate Space window
   useEffect(() => {
@@ -111,6 +124,8 @@ export function useInbox(input: {
     kind,
     setKind,
     sections,
+    folds,
+    parents,
     byKey,
     search,
     includes,

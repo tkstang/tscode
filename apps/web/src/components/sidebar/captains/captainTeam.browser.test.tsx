@@ -248,6 +248,9 @@ it("moves a waiting thread on promotion and demotion, and opens folded Needs you
   await userEvent.keyboard("{ArrowDown}");
   await expect.element(waiting).toHaveFocus();
   await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+  const pinned = page.getByTestId("sidebar-pinned-shelf-toggle");
+  await expect.element(pinned).toHaveFocus();
+  await userEvent.keyboard("{ArrowDown}");
   expect(document.activeElement).toBe(rowOf("pin"));
   await waiting.click();
   await expect.element(waiting).toHaveAttribute("aria-expanded", "false");

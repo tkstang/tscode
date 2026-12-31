@@ -18,7 +18,7 @@ export function CollapsibleSectionHeader({
 }: Omit<ComponentProps<"button">, "className" | "style" | "aria-expanded"> & {
   expanded?: boolean | undefined;
   tone?: keyof typeof tones;
-  variant?: "default" | "panel";
+  variant?: "default" | "panel" | "sidebar";
   accessory?: ReactNode;
 }) {
   const className = cn(
@@ -27,6 +27,9 @@ export function CollapsibleSectionHeader({
       ? "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
       : "select-none",
     variant === "panel" ? "ps-2 pe-2.5" : "px-2",
+    variant === "sidebar" &&
+      expanded !== undefined &&
+      "hover:text-sidebar-foreground hover:bg-sidebar-row-hover",
     tones[tone].label,
   );
   const content = (
@@ -35,10 +38,14 @@ export function CollapsibleSectionHeader({
       <span
         aria-hidden
         // A header with a trailing count drops its rule so it doesn't read as a leader.
-        className={cn("h-px min-w-2 flex-1", tones[tone].line, accessory && "invisible")}
+        className={cn(
+          "h-px min-w-2 flex-1",
+          tones[tone].line,
+          accessory && variant !== "sidebar" && "invisible",
+        )}
       />
       {accessory}
-      {expanded !== undefined ? (
+      {expanded !== undefined && (variant !== "sidebar" || !expanded) ? (
         <ChevronDownIcon
           aria-hidden
           className={cn("size-3 shrink-0 transition-transform", !expanded && "-rotate-90")}

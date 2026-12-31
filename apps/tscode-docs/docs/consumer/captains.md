@@ -104,7 +104,7 @@ Five schedules that run in the first mate’s thread share one line there, such 
 
 **Automations** groups the remaining schedules by thread. One line counts those that start a new thread each time or have no available thread. If a machine goes offline, the list can count only the schedules it has already seen.
 
-Fold **Automations** or **Quiet** to save room. This device remembers both choices for each captain. A folded Automations heading still shows a failure or a block.
+Click any crew section heading to fold it. This device remembers each choice for each captain. Shift-click the captain’s summary to fold or open every section together, including finding details. A folded Automations heading still shows a failure or a block.
 
 Older tasks may have no record of who set them up. They won’t appear here. To replace one, pause the old task in **Settings → Scheduled tasks** and have the captain or its first mate create it again.
 

@@ -134,7 +134,7 @@ export function createSidebarCollisionDetection(
     );
     const boundary = args.droppableContainers
       .find((container) => container.id === dividerId)
-      ?.node.current?.querySelector(".sidebar-drag-boundary-label")
+      ?.node.current?.querySelector(".sidebar-drag-boundary-label, [data-drag-boundary]")
       ?.getBoundingClientRect();
     let nearest: string | number | undefined;
     const liveTop = (id: string) =>
@@ -319,7 +319,10 @@ export function createSidebarSortingStrategy(input: {
     ): readonly SidebarListItem[] => {
       const at = items.findIndex((item) => item.kind === "marker" && item.marker === name);
       const next = at < 0 ? undefined : items[at + 1];
-      if (next === undefined) return list;
+      if (at < 0) return list;
+      // A closed Other Spaces has no first thread to anchor it.
+      if (next === undefined || next.kind === "marker")
+        return [...list, { kind: "marker", marker: name }];
       const index = list.findIndex((item) => sidebarListItemId(item) === sidebarListItemId(next));
       return index < 0
         ? list

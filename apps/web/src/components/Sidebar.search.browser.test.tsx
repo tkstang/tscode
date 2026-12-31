@@ -359,7 +359,15 @@ it("lists threads without their groups, and idle ones in the Inbox, by name", as
   await page.getByRole("button", { name: "Inbox filters" }).click();
   await page.getByRole("checkbox", { name: "Show idle threads" }).click();
   await userEvent.keyboard("{Escape}");
-  await expect.element(page.getByRole("heading", { name: "Idle · 3" })).toBeVisible();
+  const idle = page.getByRole("button", { name: "Idle · 3" });
+  await expect.element(idle).toHaveAttribute("aria-expanded", "true");
+  await idle.click();
+  await expect.element(idle).toHaveAttribute("aria-expanded", "false");
+  expect(names()).toEqual([]);
+  await page.getByRole("button", { name: "Inbox filters" }).click();
+  await expect.element(page.getByRole("checkbox", { name: "Show idle threads" })).toBeChecked();
+  await userEvent.keyboard("{Escape}");
+  await idle.click();
   await page.getByRole("button", { name: /^Sort Inbox by/ }).click();
   await page.getByRole("menuitemradio", { name: "Name" }).click();
   await vi.waitFor(() => expect(names()).toEqual(["Thread a", "Thread b", "Thread c"]));

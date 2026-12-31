@@ -23,6 +23,7 @@ import {
   CaptainAutomations,
   FoldSection,
   type Schedules,
+  type TeamSectionTitle,
 } from "./CaptainAutomations";
 import { resolveSidebarThreadStatus } from "../SidebarThreadRow";
 
@@ -36,7 +37,25 @@ const LINK_CLASS_NAME =
   "cursor-pointer rounded-sm text-start outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
 const NOT_LOADED = "A thread that isn’t loaded";
 
+const findingKey = (item: ReportItem) =>
+  JSON.stringify([item.thread, item.at, item.kind, item.headline, item.evidence]);
+
+export function useFindingFolds(items: readonly ReportItem[]) {
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  return {
+    isOpen: (item: ReportItem) => opened.has(findingKey(item)),
+    setOpen: (targets: readonly ReportItem[], open: boolean) => {
+      const keys = new Set(targets.map(findingKey));
+      setOpened(
+        (current) =>
+          new Set(items.map(findingKey).filter((key) => (keys.has(key) ? open : current.has(key)))),
+      );
+    },
+  };
+}
+
 interface RowsProps {
+  readonly findings: ReturnType<typeof useFindingFolds>;
   readonly schedules: Schedules;
   readonly threadByKey: ReadonlyMap<string, EnvironmentThreadShell>;
   readonly context: CompactRowContext;
@@ -72,32 +91,38 @@ function Section({
   list,
   ...rows
 }: RowsProps & {
-  readonly title: string;
+  readonly title: TeamSectionTitle;
   readonly list: readonly TeamRow[];
 }) {
   if (!list.length) return null;
-  const content = (
-    <ul className="flex flex-col gap-px">
-      {list.map((row) => (
-        <MateRow key={row.key} {...rows} row={row} />
-      ))}
-    </ul>
-  );
-  if (title === "Quiet")
-    return (
-      <FoldSection title={title} captain={rows.schedules.captain} count={list.length}>
-        {content}
-      </FoldSection>
-    );
   return (
-    <section>
-      <h4 className="px-2 pt-2.5 pb-0.5 text-xs text-sidebar-muted-foreground">{title}</h4>
-      {content}
-    </section>
+    <FoldSection
+      title={title}
+      captain={rows.schedules.captain}
+      count={list.length}
+      onToggleAll={(open) =>
+        rows.findings.setOpen(
+          list.flatMap((row) => row.entries.flatMap((entry) => entry.items)),
+          open,
+        )
+      }
+    >
+      <ul className="flex flex-col gap-px">
+        {list.map((row) => (
+          <MateRow key={row.key} {...rows} row={row} />
+        ))}
+      </ul>
+    </FoldSection>
   );
 }
 
-function MateRow({ row, threadByKey, context, schedules }: RowsProps & { readonly row: TeamRow }) {
+function MateRow({
+  row,
+  threadByKey,
+  context,
+  schedules,
+  findings,
+}: RowsProps & { readonly row: TeamRow }) {
   const thread = threadByKey.get(row.key);
   const own =
     thread?.archivedAt === null
@@ -128,10 +153,7 @@ function MateRow({ row, threadByKey, context, schedules }: RowsProps & { readonl
             {waiting && waiting !== own && <NeedLine thread={waiting} onOpen={open} />}
             {key !== row.key && automationLine(schedules, key)}
             {items.map((item) => (
-              <Finding
-                key={`${item.at}:${item.kind}:${item.headline}:${item.evidence}`}
-                item={item}
-              />
+              <Finding key={findingKey(item)} findings={findings} item={item} />
             ))}
           </div>
         );
@@ -195,15 +217,15 @@ function NeedLine(props: {
   );
 }
 
-function Finding({ item }: { readonly item: ReportItem }) {
+function Finding({ item, findings }: Pick<RowsProps, "findings"> & { readonly item: ReportItem }) {
   const kind = KINDS[item.kind];
-  const [open, setOpen] = useState(false);
+  const open = findings.isOpen(item);
   return (
     <div className="wrap-anywhere">
       <button
         type="button"
         aria-expanded={open}
-        onClick={() => setOpen(!open)}
+        onClick={() => findings.setOpen([item], !open)}
         className={cn(
           LINK_CLASS_NAME,
           "group/finding block w-full text-sidebar-foreground hover:no-underline",

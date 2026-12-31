@@ -203,15 +203,28 @@ const COLLAPSED_GROUPS_KEY = "t3code:sidebar:collapsed-groups";
 const CollapsedGroupIds = Schema.Array(Schema.String);
 const MAX_COLLAPSED_GROUPS = 200;
 const NO_COLLAPSED_GROUPS: ReadonlyArray<string> = [];
-/** Custom (tkstang/metas-view): Metas that stand in for groups never push out a real group's fold. */
-const capCollapsed = (ids: ReadonlyArray<string>) => {
-  // Some keys start with their section.
-  const standsIn = (id: string) => isMetaGroup(id) || isMetaGroup(id.slice(id.indexOf(":") + 1));
-  return [
-    ...ids.filter((id) => !standsIn(id)).slice(-MAX_COLLAPSED_GROUPS),
-    ...ids.filter(standsIn).slice(-MAX_COLLAPSED_GROUPS),
-  ];
-};
+// A Shift-open can save every group on a shelf at once. Keep each shelf and Meta stand-ins
+// separate so opening a large Settled list cannot evict folds in the main list.
+function capCollapsed(ids: readonly string[], loadedCount: number) {
+  const buckets = new Map<string, string[]>();
+  for (const id of ids) {
+    const section = id.startsWith("settled:")
+      ? "settled"
+      : id.startsWith("snoozed:")
+        ? "snoozed"
+        : id.startsWith("pinned:")
+          ? "pinned"
+          : "active";
+    const meta = isMetaGroup(id) || isMetaGroup(id.slice(id.indexOf(":") + 1));
+    const key = meta ? section + ":meta" : section;
+    const bucket = buckets.get(key);
+    if (bucket) bucket.push(id);
+    else buckets.set(key, [id]);
+  }
+  // A row can have its own heading and an outer one with no direct members.
+  const limit = Math.max(MAX_COLLAPSED_GROUPS, loadedCount * 2);
+  return [...buckets.values()].flatMap((bucket) => bucket.slice(-limit));
+}
 
 /**
  * The sidebar's group outlines and the collapse state they depend on. This is a hook so that
@@ -236,11 +249,12 @@ export function useSidebarOutlines(input: {
     NO_COLLAPSED_GROUPS,
     CollapsedGroupIds,
   );
+  const capped = (ids: readonly string[]) => capCollapsed(ids, input.loadedThreads.length);
   const toggleGroup = (section: SidebarSection, groupId: string) => {
     const key = collapseKey(section, groupId);
     // The list can hide a group's threads, so ids it does not show stay saved. The cap bounds storage.
     setStored((ids) =>
-      ids.includes(key) ? ids.filter((id) => id !== key) : capCollapsed([...ids, key]),
+      ids.includes(key) ? ids.filter((id) => id !== key) : capped([...ids, key]),
     );
   };
   const toggled = new Set(stored);
@@ -281,7 +295,7 @@ export function useSidebarOutlines(input: {
         .map((outline) => collapseKey(outline.section, outline.group.id)),
     );
     setStored((ids) =>
-      capCollapsed([
+      capped([
         ...ids.filter((id) => !keys.has(id)),
         ...[...keys].filter((key) => !ids.includes(key)),
       ]),
@@ -289,6 +303,17 @@ export function useSidebarOutlines(input: {
   };
   return {
     setGroupsCollapsed,
+    // A closed shelf has no outlines. Both parked sections start with their groups folded.
+    setShelfGroupsCollapsed(
+      section: "snoozed" | "settled",
+      rows: readonly Thread[],
+      collapsed: boolean,
+    ) {
+      const keys = new Set([...threadGroups(rows).keys()].map((id) => collapseKey(section, id)));
+      setStored((ids) =>
+        capped([...ids.filter((id) => !keys.has(id)), ...(collapsed ? [] : keys)]),
+      );
+    },
     /** By thread key. */
     outlines,
     /** By heading row id. */
@@ -308,6 +333,7 @@ export function useSidebarOutlines(input: {
 }
 
 export function SidebarThreadGroup(props: {
+  navigationParent?: string | undefined;
   outline: Outline;
   canEdit: boolean;
   canSettle: boolean;
@@ -445,13 +471,7 @@ export function SidebarThreadGroup(props: {
         <button
           type="button"
           data-sidebar-row={id}
-          data-sidebar-parent={
-            section === "active" || section === "pinned"
-              ? props.outline.outerId
-              : section === "needsInput"
-                ? "shelf:needs-input"
-                : `shelf:${section}`
-          }
+          data-sidebar-parent={props.outline.outerId ?? props.navigationParent}
           aria-expanded={!collapsed}
           onClick={(event) => {
             if (isSelectModifier(event)) return toggleGroupSelection(group);

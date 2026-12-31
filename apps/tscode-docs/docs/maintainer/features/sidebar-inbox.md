@@ -16,8 +16,8 @@ The list and tray see through the open Space’s [snooze](snooze-space.md). Else
 
 - **Needs you** is called **Needs input** on the phone. It includes questions, approvals, subagent
   requests and guest messages. **Blocked** holds [requests inferred from a reply](reply-asks.md)
-  (dec_ivd3v4sgkddl). Neither section folds. Each follows the last user message or creation time,
-  newest first. **Quickest first**, the order it starts with, splits Blocked by the time of each thread's most urgent
+  (dec_ivd3v4sgkddl). Each heading, including each time range and Idle, folds independently on this device (dec_arc3iqs3crlx).
+  Fold after counting and sorting so a click leaves filters, badges and order intact. Keyboard jumps and selection follow only the visible rows. **Quickest first**, the order it starts with, splits Blocked by the time of each thread's most urgent
   need (dec_dczjdx7apvsv, [what a blocked thread needs](reply-asks.md#what-a-blocked-thread-needs)), "no rush" last in
   each. The menu above the list also offers the agent's last message, his last message and name, which order the rows
   within each section (dec_zapobhrg77ov). The buttons show one kind of need. The order is kept per device, the kind
@@ -26,7 +26,7 @@ The list and tray see through the open Space’s [snooze](snooze-space.md). Else
   same Space and machines that are not working, snoozed or settled and need nothing (dec_zapobhrg77ov). Before it, an
   Inbox couldn't show an open thread unless it was blocked. A blocked thread left out above, such as a guess in All,
   lists here, so none goes missing. The visibility switches apply to it. It never counts on the tray, and it goes
-  while the buttons show one kind.
+  while the buttons show one kind. Quickest first orders Idle by the latest agent message, newest first.
 - The tray counts real requests on every machine, before filtering. Inbox's Space dots and menu
   count them on selected machines. Only the Blocked heading counts guesses. Hidden items that
   need a reply still appear (dec_qaklr4zcd3ht). Settled, snoozed and archived threads stay out.

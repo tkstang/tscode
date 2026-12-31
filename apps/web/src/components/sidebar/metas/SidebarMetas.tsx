@@ -26,6 +26,8 @@ import { MetasIcon } from "../../metas/MetasIcon";
 import { openMeta } from "../../metas/navigation";
 import { RelativeTime } from "../../RelativeTime";
 import { NEEDS_INPUT_INDIGO } from "../../Sidebar.logic";
+import { useSectionFolds } from "../useSectionFolds";
+import { CollapsibleSectionHeader } from "../../ui/collapsible-section-header";
 import { SharedTooltipTrigger } from "../../ui/shared-tooltip";
 import { Toggle, ToggleGroup } from "../../ui/toggle-group";
 import { type CompactRowContext, CompactThreadRow } from "../CompactThreadRow";
@@ -123,13 +125,36 @@ export function MetasViewBar({
   );
 }
 
-/** Over the first of each kind, where the thread list takes Metas for groups. */
-export function MetaKindLabel({ kind }: { readonly kind: MetaKind }) {
+export function MetaKindLabel(props: {
+  kind: MetaKind;
+  count: number;
+  expanded: boolean;
+  onToggle: (all: boolean) => void;
+}) {
   return (
-    <li className="list-none px-2 pt-3 pb-1 text-xs font-medium text-sidebar-muted-foreground">
-      {SECTION_NAMES[kind]}
-    </li>
+    <h3>
+      <CollapsibleSectionHeader
+        variant="sidebar"
+        data-sidebar-row={`shelf:meta-${props.kind}`}
+        expanded={props.expanded}
+        onClick={(event) => props.onToggle(event.shiftKey)}
+        accessory={<span className="font-normal tabular-nums">{props.count}</span>}
+      >
+        {SECTION_NAMES[props.kind]}
+      </CollapsibleSectionHeader>
+    </h3>
   );
+}
+
+function unfoldMetas(nodes: readonly Node[], open: boolean, all: boolean) {
+  const next = { ...useMetasViewStore.getState().unfolded };
+  const pending = [...nodes];
+  for (const current of pending) {
+    if (current.children.length || current.contributors.length || current.started.length)
+      next[current.meta.id] = open;
+    if (all) pending.push(...current.children);
+  }
+  setMetasView({ unfolded: next });
 }
 
 /** What the usual list says while none of its active threads belong to a Meta. */
@@ -150,6 +175,7 @@ export function SidebarMetas({
   readonly threads: readonly Thread[];
 }) {
   const showStarted = useMetasViewStore((state) => state.showStarted);
+  const folds = useSectionFolds("metas");
   const metas = view.index.data;
   if (!metas) return null;
   const sections = arrangeMetas<Thread>({
@@ -174,15 +200,23 @@ export function SidebarMetas({
     <div data-custom="sidebar-metas">
       {sections.map(({ kind, nodes }) => (
         <section key={kind} aria-label={SECTION_NAMES[kind]} className="pb-2">
-          <h3 className="flex justify-between px-2 pt-2 pb-1 text-xs font-medium text-sidebar-muted-foreground">
-            {SECTION_NAMES[kind]}
-            <span className="font-normal tabular-nums">{nodes.length}</span>
-          </h3>
-          <ul className="flex flex-col">
-            {nodes.map((node) => (
-              <MetaRow key={node.meta.id} node={node} context={context} nested={false} />
-            ))}
-          </ul>
+          <MetaKindLabel
+            kind={kind}
+            count={nodes.length}
+            expanded={folds.isOpen(kind)}
+            onToggle={(all) => {
+              const open = !folds.isOpen(kind);
+              if (all) unfoldMetas(nodes, open, true);
+              folds.setOpen(kind, open);
+            }}
+          />
+          {folds.isOpen(kind) && (
+            <ul className="flex flex-col">
+              {nodes.map((node) => (
+                <MetaRow key={node.meta.id} node={node} context={context} nested={false} />
+              ))}
+            </ul>
+          )}
         </section>
       ))}
     </div>
@@ -212,9 +246,7 @@ function MetaRow({
         aria-expanded={unfolded}
         onClick={(event) => {
           event.stopPropagation();
-          setMetasView({
-            unfolded: { ...useMetasViewStore.getState().unfolded, [meta.id]: !unfolded },
-          });
+          unfoldMetas([node], !unfolded, event.shiftKey);
         }}
         // Its row opens the thread on Enter and Space.
         onKeyDown={(event) => event.stopPropagation()}

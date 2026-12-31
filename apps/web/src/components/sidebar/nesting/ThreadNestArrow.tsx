@@ -45,8 +45,8 @@ export function ThreadNestArrow(props: {
           // The row starts a drag on pointerdown.
           onPointerDown={(event: PointerEvent) => event.stopPropagation()}
           onClick={(event: MouseEvent) => {
-            // Modified clicks select rows, wherever on the row they land.
-            if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+            // Shift acts on this fold control. On the row itself it selects a range.
+            if (event.metaKey || event.ctrlKey) return;
             event.stopPropagation();
             props.onToggle();
           }}

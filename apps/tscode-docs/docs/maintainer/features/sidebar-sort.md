@@ -21,6 +21,14 @@ mockup the same day.
 
 The **Sort and fold** button sits beside Filters (dec_j4uqo5idpwng).
 
+A user can quiet the list without changing filters or losing counts (dec_arc3iqs3crlx in `tscode`). Make the whole section heading clickable. Keep an open heading plain and show a right-pointing chevron only when closed. Keep keyboard focus and shortcuts on visible rows. A thread can still have another visible copy, including a [superpin](superpin.md). Section choices stay on this device.
+
+Across sidebar views, Shift-click a fold control to fold or open everything under it
+(dec_4p25x3qgoflo). A regular click leaves child folds alone. In Snoozed and Settled this affects
+the groups in that section, even if the same group appears elsewhere. In a project folder it also
+resets **Show more** when folding and reveals the full folder when opening. On a thread, use the
+arrow to fold. Shift-click the title to select a range.
+
 - **Sort threads by** Agent's last message, Your last message, Name or Your own order.
 - **Sort groups by** Recent activity, Name or Your own order.
 - **Sort Needs you by** Latest sent first, the default, or Quickest first. Thomas asked for both on 2026-12-28.

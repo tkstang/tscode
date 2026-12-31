@@ -33,21 +33,41 @@ A green check means finished and unread; click it to mark the thread read. An em
 
 ## Pin threads
 
-Right-click a thread and choose **Pin**. It moves to **Pinned** below **Needs you**. A captain keeps its tile when you pin it. The other threads of its group stay under **Active**. Pin several from one group and they sit together under the group's name. **Pin group**, in a group's menu, pins the threads listed under it. Both **Pin group** and **Unpin group** leave superpins alone. One that joins later starts under **Active**.
+Use **Pin** to put work near the top of your list. Use **Superpin** for a thread you keep coming back to, even while it’s busy or its group is folded. Right-click the thread to choose either one.
 
-Drag pinned threads into the order you like. They stay in their group, unless you drop them on another one. Drag one down to **Active** to unpin it.
+| What happens                           | Pin                                                                          | Superpin                                                         |
+| -------------------------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Where do I find it?                    | In **Pinned**, below **Needs you**.                                          | In **Superpinned**, above **Needs you**, and in its usual place. |
+| It starts working or asks me something | The row can move to **Working** or **Needs you**, then return to **Pinned**. | The shortcut stays put while the usual row moves.                |
+| I fold its group                       | A pin inside a folded group can be out of sight.                             | The shortcut stays visible.                                      |
+| Can I nest it under another thread?    | Unpin it first.                                                              | Yes. The usual row nests.                                        |
+| I switch Spaces                        | The Space and filters decide whether it appears.                             | The same limits apply.                                           |
 
-Choose **Superpin** to keep a row in **Superpinned** above **Needs you**. A pin with a cape marks it. You can still find the thread in its group, among open threads or in the section where it’s working or waiting. Threads nested under it stay with that usual row.
+For example, **pin** this week’s release checklist to put it ahead of other open work. **Superpin** the thread you use to coordinate every release. You can find it in the same spot even when it asks you to approve a build. Both rows open the same conversation. Its children stay with the usual row.
+
+### Arrange pins
+
+Drag pins into order. Drag a regular pin down to **Active** to unpin it. It keeps its group unless you drop it on another one. Pin several threads from one group and they sit together under the group’s name. The rest stay under **Active**. A captain keeps its tile. **Pin group** pins the threads listed under that heading. Later additions start under **Active**. Group pin and unpin actions skip superpins.
 
 Drag superpins into order. **Pin** changes a superpin to a regular pin. You can also drag its usual row into **Pinned**. **Superpin** changes a regular pin to a superpin. **Unpin** removes either kind. For a single thread, **Undo** restores the previous pin and its place. A drop that also changes groups has no pin Undo.
 
-Click the same icon at the bottom of the sidebar to see **Superpins** in this Space, each in its usual place without the extra row. You’ll also see the threads nested under them, whether an agent started them there or you put them there. A thread that you moved to another group or pinned by itself isn’t one of them. Settled ones stay out. A dot means someone needs you in any Space.
+### See only superpins and their children
+
+Click the [superpin icon](#change-the-superpin-icon) at the bottom of the sidebar to see **Superpins** in this Space, each in its usual place without the extra row. You’ll also see the threads nested under them, whether an agent started them there or you put them there. A thread that you moved to another group or pinned by itself isn’t one of them. Settled ones stay out. A dot means someone needs you in any Space.
 
 Search still finds every thread. Click it again or press **Escape** to go back.
 
 ## Sort and fold
 
-The **Sort and fold** button, beside **Filters**, has:
+Click anywhere on a section heading to fold it. Its count stays visible and a right-pointing arrow appears. Click again to bring the rows back. This device remembers your choice. You can keep **Superpinned** and **Needs you** open while you fold **Pinned**, **Active** or **Portfolios**. In the [sidebar Inbox](needs-you.md#focus-on-your-inbox), fold **Idle** to keep the count without changing your filters.
+
+- **Click** to preserve which groups and threads were open inside.
+- **Shift-click** to fold everything inside too. Click normally to see just the next level, or Shift-click again to open the whole branch.
+- On a thread, use its **arrow** for folding. Shift-clicking its title selects a range.
+
+Keyboard jumps skip folded rows. If a thread has two visible rows, a jump visits it once.
+
+Open **Sort and fold** beside **Filters** for these options.
 
 - **Sort threads by**: Agent's last message, Your last message, Name or Your own order.
 - **Sort groups by**: Recent activity, Name or Your own order.

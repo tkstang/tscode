@@ -17,7 +17,9 @@ choose **Not blocked on me**. Use **Undo** to put it back.
 - Click **Approve**, **Decide**, **Do** or **Review** to see only threads that need that. Click it again for all.
 - Click **Quickest first** to sort by the agent's last message, your last message or name instead.
 - To also see open threads that need nothing, open **Inbox filters** (the funnel) and turn on **Show idle threads**.
-  They list last, under **Idle**. Working, snoozed and settled threads stay out.
+  They list last, under **Idle**. With **Quickest first**, Idle goes by the agent’s last message, newest first. The other sorts apply within each section.
+  Click **Idle** to fold the list and keep the count. Click again to reopen it. Turning off **Show idle threads** hides the heading too.
+  Working, snoozed and settled threads stay out.
 
 Pick a [Space](spaces.md) from the name beside **Inbox** or the dots below. Inbox and the thread
 list share it, so you stay in the same Space when you switch. Search looks through the whole Space,

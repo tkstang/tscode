@@ -293,7 +293,7 @@ import { SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 // custom: Spaces + automation filter (tkstang/spaces-poc)
 import { projectSpaceActions, threadSpaceActions } from "./sidebar/spaces/SpaceMembershipMenu";
 // custom: select groups, message and mark several threads (tkstang/bulk-send)
-import { clearSidebarSelection } from "../groupSelectionStore";
+import { clearSidebarSelection, useGroupSelectionStore } from "../groupSelectionStore";
 import { bulkThreadActions } from "./sidebar/bulk/bulkThreadActions";
 import { markThreads } from "./sidebar/bulk/bulkRead";
 import type { BulkGroupActions } from "./sidebar/bulk/BulkGroupItems";
@@ -460,6 +460,7 @@ import {
   undoInboxDismissal,
 } from "./sidebar/inbox/SidebarInbox";
 import { InboxFilters } from "./sidebar/inbox/InboxFilters";
+import { useSectionFolds } from "./sidebar/useSectionFolds";
 import { useInbox } from "./sidebar/inbox/useInbox";
 import { countInboxRequests, quickestNeedsFirst } from "@tscode/shared/mobile-spaces/inboxSections";
 import {
@@ -479,7 +480,6 @@ import {
 } from "./sidebar/SidebarProjectFolderHeader";
 import {
   SidebarDragBoundary,
-  SidebarElsewhereMarker,
   SidebarSectionHeader,
   SidebarSectionPlaceholder,
   SidebarSpaceVisitorMarker,
@@ -1009,12 +1009,21 @@ function useSidebarThreads(input: {
     ...scopedPartition.pinnedThreads,
     ...awayThreads.filter(({ pinnedAt }) => pinnedAt != null),
   ];
+  const [superpinsExpanded, setSuperpinsExpanded] = useLocalStorage(
+    "t3code:sidebar:superpinned-expanded",
+    true,
+    Schema.Boolean,
+  );
+  const fixedRows =
+    input.showSuperpins && saved.size
+      ? superpinRows(saved, scopedPartition.searchableThreads)
+      : EMPTY_THREADS;
   const superpins = {
     saved,
-    rows:
-      input.showSuperpins && saved.size
-        ? superpinRows(saved, scopedPartition.searchableThreads)
-        : EMPTY_THREADS,
+    count: fixedRows.length,
+    expanded: superpinsExpanded,
+    toggle: () => setSuperpinsExpanded((value) => !value),
+    rows: superpinsExpanded ? fixedRows : EMPTY_THREADS,
   };
   const pinned = withAwayRows(
     scopedPartition.pinnedThreads,
@@ -1158,15 +1167,49 @@ function useSidebarThreads(input: {
         });
   // custom: with the rows a thread carries from another section (tkstang/thread-nesting)
   const { withBusy, withCarried } = nesting;
-  const shownNeedsInput = withBusy(visibleNeedsInputThreads);
-  const shownWorking = withBusy(visibleWorkingThreads);
+  // custom: what is pinned shows at rest too, and where that ends (tkstang/pinned-only)
+  const pinnedCount = pinnedThreads.length;
+  const labelsAtRest = {
+    pinned: pinnedCount > 0,
+    // The Metas view labels its main list by kind.
+    active: pinnedCount > 0 && !input.metaGroups && activeThreads.length > 0,
+  };
+  // Keep all members for counts, moves and Shift-open. Only physical rows in open sections
+  // participate in jumps, so a fixed or working copy can still be the first visible one.
+  const folds = useSectionFolds("threads");
+  const pinnedOpen = !labelsAtRest.pinned || folds.isOpen("pinned");
+  const activeOpen = !labelsAtRest.active || folds.isOpen("active");
+  const kindCounts = new Map<MetaKind, number>();
+  if (input.metaGroups) {
+    for (const thread of activeThreads) {
+      const kind = input.metaGroups.kindOf(thread);
+      if (kind) kindCounts.set(kind, (kindCounts.get(kind) ?? 0) + 1);
+    }
+  }
+  const kindOpen = (kind: MetaKind | undefined) =>
+    kind === undefined || folds.isOpen(`meta-${kind}`);
+  const here = (
+    rows: readonly EnvironmentThreadShell[],
+    keys: ReadonlySet<string>,
+    marker: string,
+  ) => (folds.isOpen(marker) ? rows : rows.filter((thread) => !keys.has(threadShellKey(thread))));
+  const shownNeedsInput = withBusy(
+    here(visibleNeedsInputThreads, needsInputAcross.elsewhereKeys, "needs-input-elsewhere"),
+  );
+  const shownWorking = withBusy(
+    here(visibleWorkingThreads, workingAcross.elsewhereKeys, "working-elsewhere"),
+  );
   // custom: shortcuts use the first visible copy, ranges follow physical rows (tkstang/superpinned-section)
   const afterNeeds = [
     ...(visitor ? [visitor] : []),
-    ...withCarried(pinnedThreads),
-    ...(projectFolders === null
-      ? activeThreads
-      : projectFolders.flatMap((folder) => folder.threads)),
+    ...(pinnedOpen ? withCarried(pinnedThreads) : []),
+    ...(!activeOpen
+      ? []
+      : projectFolders === null
+        ? input.metaGroups
+          ? activeThreads.filter((thread) => kindOpen(input.metaGroups?.kindOf(thread)))
+          : activeThreads
+        : projectFolders.flatMap((folder) => folder.threads)),
   ];
   const listedAside = [...visibleSnoozedThreads, ...renderedSettledThreads];
   const orderedThreads = [
@@ -1192,6 +1235,13 @@ function useSidebarThreads(input: {
   }
   return {
     ...partition,
+    folds,
+    pinnedCount,
+    labelsAtRest,
+    pinnedOpen,
+    activeOpen,
+    kindOpen,
+    kindCounts,
     elsewhereKeys,
     guestCaptainKeys,
     spaceVisitorKey: visitor ? threadShellKey(visitor) : null,
@@ -1241,9 +1291,32 @@ function useSidebarThreads(input: {
     needsInputElsewhereKeys: needsInputAcross.elsewhereKeys,
     workingElsewhereKeys: workingAcross.elsewhereKeys,
     projectFolders,
-    toggleProjectFolder: (group: SidebarProjectSnapshot) => {
+    expandProjectFolders: (open: boolean) => {
+      if (!projectFolders) return;
+      setProjectExpanded(
+        projectFolders.flatMap(({ group }) => sidebarFolderExpansionKeys(group)),
+        open,
+      );
+      setShowAllFolderKeys((current) => {
+        const next = new Set(current);
+        for (const { group } of projectFolders) {
+          if (open) next.add(group.projectKey);
+          else next.delete(group.projectKey);
+        }
+        return next;
+      });
+    },
+    toggleProjectFolder: (group: SidebarProjectSnapshot, all: boolean) => {
       const keys = sidebarFolderExpansionKeys(group);
-      setProjectExpanded(keys, !resolveProjectExpanded(projectExpandedById, keys));
+      const expand = !resolveProjectExpanded(projectExpandedById, keys);
+      if (all)
+        setShowAllFolderKeys((current) => {
+          const next = new Set(current);
+          if (expand) next.add(group.projectKey);
+          else next.delete(group.projectKey);
+          return next;
+        });
+      setProjectExpanded(keys, expand);
     },
     toggleProjectFolderShowAll: (projectKey: string) =>
       setShowAllFolderKeys((current) => {
@@ -2338,6 +2411,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     workingShelfExpanded,
     toggleWorkingShelf,
     projectFolders,
+    expandProjectFolders,
+    folds,
+    pinnedCount,
+    labelsAtRest,
+    pinnedOpen,
+    activeOpen,
+    kindOpen,
+    kindCounts,
     toggleProjectFolder,
     toggleProjectFolderShowAll,
     renderedSettledThreads,
@@ -2461,27 +2542,33 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     everySpace: captainSource,
   });
   const setThreadGroups = useSetThreadGroups();
-  const { outlines, groupOutlines, groupOutlinesByGroup, toggleGroup, setGroupsCollapsed } =
-    useSidebarOutlines({
-      sections: [
-        ["needsInput", needsInputExpanded ? visibleNeedsInputThreads : []],
-        // custom: the only pinned thread of a group has no heading (tkstang/pinned-only)
-        ["pinned", pinnedThreads.filter((thread) => !groupNesting.loosePins.has(thread))],
-        ["active", projectFolders === null ? activeThreads : []],
-        ["working", workingShelfExpanded ? visibleWorkingThreads : []],
-        ["snoozed", snoozedShelfExpanded ? visibleSnoozedThreads : []],
-        ["settled", settledShelfExpanded ? renderedSettledThreads : []],
-      ],
-      // custom: a thread carried from another section is under its parent's heading (tkstang/pinned-only)
-      routeKey:
-        [...nesting.carried].find(([, rows]) =>
-          rows.some((thread) => threadShellKey(thread) === routeRowThreadKey),
-        )?.[0] ?? routeRowThreadKey,
-      threadKeys: allOrderedThreadKeys,
-      settledThreads,
-      loadedThreads: threads,
-      groupNesting,
-    });
+  const {
+    outlines,
+    groupOutlines,
+    groupOutlinesByGroup,
+    toggleGroup,
+    setGroupsCollapsed,
+    setShelfGroupsCollapsed,
+  } = useSidebarOutlines({
+    sections: [
+      ["needsInput", needsInputExpanded ? visibleNeedsInputThreads : []],
+      // custom: the only pinned thread of a group has no heading (tkstang/pinned-only)
+      ["pinned", pinnedThreads.filter((thread) => !groupNesting.loosePins.has(thread))],
+      ["active", projectFolders === null ? activeThreads : []],
+      ["working", workingShelfExpanded ? visibleWorkingThreads : []],
+      ["snoozed", snoozedShelfExpanded ? visibleSnoozedThreads : []],
+      ["settled", settledShelfExpanded ? renderedSettledThreads : []],
+    ],
+    // custom: a thread carried from another section is under its parent's heading (tkstang/pinned-only)
+    routeKey:
+      [...nesting.carried].find(([, rows]) =>
+        rows.some((thread) => threadShellKey(thread) === routeRowThreadKey),
+      )?.[0] ?? routeRowThreadKey,
+    threadKeys: allOrderedThreadKeys,
+    settledThreads,
+    loadedThreads: threads,
+    groupNesting,
+  });
   // custom: the rows drawn, which keys and ranges follow (tkstang/thread-nesting)
   const {
     orderedThreadKeys: normallyShown,
@@ -2536,6 +2623,47 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       folded,
       outline.section,
     );
+  };
+  const sectionParent = (section: SidebarSection, key: string) => {
+    if (inboxOpen) return inbox.parents.get(key);
+    if (section === "captains" || key === spaceVisitorKey) return undefined;
+    if (section === "needsInput")
+      return needsInputElsewhereKeys.has(key) ? "shelf:needs-input-elsewhere" : "shelf:needs-input";
+    if (section === "working" && workingElsewhereKeys.has(key)) return "shelf:working-elsewhere";
+    if (section === "active") {
+      const kind = metaGroups?.kindOfKey(key);
+      if (kind) return `shelf:meta-${kind}`;
+      if (!labelsAtRest.active) return undefined;
+    }
+    return `shelf:${section}`;
+  };
+  const sectionToggle = (section: "pinned" | "active", kind?: MetaKind) => {
+    const id = kind ? `meta-${kind}` : section;
+    const expanded = folds.isOpen(id);
+    return {
+      expanded,
+      onToggle: (all: boolean) => {
+        if (all) {
+          const matches = (key: string) => !kind || metaGroups?.kindOfKey(key) === kind;
+          const groups = new Set<string>();
+          for (const outline of groupOutlines.values()) {
+            if (outline.section !== section) continue;
+            const first = outline.members[0] ?? outline.innerMembers?.[0];
+            if (first && matches(threadShellKey(first))) groups.add(outline.group.id);
+          }
+          setGroupsCollapsed(groups, expanded, section);
+          const parents = new Set(
+            (section === "pinned" ? pinnedThreads : activeThreads).map(threadShellKey),
+          );
+          setNestsFolded(
+            foldableNestKeys.filter((key) => parents.has(key) && matches(key)),
+            expanded,
+          );
+          if (section === "active") expandProjectFolders(!expanded);
+        }
+        folds.setOpen(id, !expanded);
+      },
+    };
   };
   const pinnedByGroup = pinnedThreadsByGroup(threads);
   const groupPinTargets = (outline: Parameters<typeof SidebarThreadGroup>[0]["outline"]) =>
@@ -3688,9 +3816,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const noDrag = useNoDragHint(isSearchingThreads ? null : noDragReason);
   const sectionByThreadKeyRef = useRef(sectionByThreadKey);
   const groupOutlinesRef = useRef(groupOutlines);
+  const visibleGroupsRef = useRef<ReadonlySet<string>>(new Set());
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes committed list data to refs read by stable drag and sweep callbacks
   useLayoutEffect(() => {
     projectGroupsRef.current = projectGroups;
+    const previousKeys = orderedThreadKeysRef.current;
     orderedThreadKeysRef.current = orderedThreadKeys;
     threadByKeyRef.current = threadByKey;
     // custom: unpinning or detaching can remove a whole selected branch (tkstang/superpin)
@@ -3702,6 +3832,39 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           !threadByKey.has(key) && (superpinsOpen || hiddenMates.has(key) || firstMates.has(key)),
       );
       if (gone.length) removeFromSelection(gone);
+    }
+    // Space windows share selection. Prune only the groups this list actually hid.
+    const visibleGroups = new Set<string>();
+    if (showThreadList) {
+      for (const outline of groupOutlines.values()) {
+        if (outline.section === "pinned" && !pinnedOpen) continue;
+        if (outline.section === "active") {
+          if (!activeOpen) continue;
+          const first = outline.members[0] ?? outline.innerMembers?.[0];
+          if (first && !kindOpen(metaGroups?.kindOf(first))) continue;
+        }
+        if (outline.outerId && groupOutlines.get(outline.outerId)?.collapsed && !outline.active)
+          continue;
+        visibleGroups.add(outline.group.id);
+      }
+    }
+    const previousGroups = visibleGroupsRef.current;
+    visibleGroupsRef.current = visibleGroups;
+    if (showThreadList && (folds.any || (!superpins.expanded && superpins.count > 0))) {
+      const { groups } = useGroupSelectionStore.getState();
+      if (groups.size) {
+        const retained = new Map(
+          [...groups].filter(([id]) => !previousGroups.has(id) || visibleGroups.has(id)),
+        );
+        if (retained.size !== groups.size) useGroupSelectionStore.setState({ groups: retained });
+      }
+      const selected = useThreadSelectionStore.getState().selectedThreadKeys;
+      if (selected.size) {
+        const visible = new Set(orderedThreadKeys);
+        const previous = new Set(previousKeys);
+        const hidden = [...selected].filter((key) => previous.has(key) && !visible.has(key));
+        if (hidden.length) removeFromSelection(hidden);
+      }
     }
     settledThreadKeysRef.current = settledThreadKeys;
     snoozedThreadKeysRef.current = snoozedThreadKeys;
@@ -3827,13 +3990,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     }
   });
 
-  // custom: what is pinned shows at rest too, and where that ends (tkstang/pinned-only)
-  const pinnedCount = pinnedThreads.length;
-  const labelsAtRest = {
-    pinned: pinnedCount > 0,
-    // The Metas view labels its main list by kind.
-    active: pinnedCount > 0 && !metaGroups && activeThreads.length > 0,
-  };
   const handleThreadDragStart = (event: DragStartEvent) => {
     const activeKey = threadKeyOfRow(String(event.active.id));
     contextDragKeyRef.current = activeKey;
@@ -3985,7 +4141,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     spaceVisitorKey === null &&
     needsInputThreads.length +
       localCaptainCount +
-      superpins.rows.length +
+      superpins.count +
       pinnedThreads.length +
       activeThreads.length +
       workingThreads.length +
@@ -4081,7 +4237,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       return [
         ...rowsOf(list.slice(0, at), section),
         { kind: "marker", marker },
-        ...rowsOf(list.slice(at), section),
+        ...(folds.isOpen(marker) ? rowsOf(list.slice(at), section) : []),
       ];
     };
     const items: SidebarListItem[] = [];
@@ -4094,7 +4250,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       spaceVisitorKey === null &&
       needsInputThreads.length +
         localCaptainCount +
-        superpins.rows.length +
+        superpins.count +
         pinnedThreads.length +
         activeThreads.length +
         workingThreads.length +
@@ -4104,7 +4260,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     ) {
       return items;
     }
-    if (superpins.rows.length) items.push({ kind: "marker", marker: "superpinned-header" });
+    if (superpins.count) items.push({ kind: "marker", marker: "superpinned-header" });
     if (needsInputThreads.length > 0) {
       items.push({ kind: "marker", marker: "needs-input-header" });
       items.push(
@@ -4122,9 +4278,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       items.push({ kind: "marker", marker: "space-visitor" });
       items.push({ kind: "thread", key: spaceVisitorKey, section: "needsInput" });
     }
-    items.push({ kind: "marker", marker: "pinned-header" }, ...rowsOf(pinnedThreads, "pinned"));
+    items.push(
+      { kind: "marker", marker: "pinned-header" },
+      ...(pinnedOpen ? rowsOf(pinnedThreads, "pinned") : []),
+    );
     items.push({ kind: "marker", marker: "pinned-divider" });
-    const activeRows = rowsOf(activeThreads, "active");
+    const activeRows = activeOpen ? rowsOf(activeThreads, "active") : [];
     items.push({ kind: "marker", marker: "active-placeholder" });
     items.push(...activeRows);
     if (workingThreads.length > 0) {
@@ -6555,16 +6714,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           navigationParent={
                             nestedIn?.parentRow ??
                             outline?.id ??
-                            folderRow ??
-                            (section === "needsInput"
-                              ? showInbox
-                                ? undefined
-                                : "shelf:needs-input"
-                              : section === "working" ||
-                                  section === "snoozed" ||
-                                  section === "settled"
-                                ? `shelf:${section}`
-                                : undefined)
+                            (superpin ? "shelf:superpinned" : folderRow) ??
+                            sectionParent(section, threadKey)
                           }
                           variantAction={
                             actionSection === "snoozed"
@@ -6701,17 +6852,31 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     // custom: areas, projects and so on (tkstang/metas-view)
                     let kindAbove: MetaKind | undefined;
                     for (const { item, into } of drawn) {
-                      if (metaGroups && into === items && item.kind !== "marker") {
+                      if (metaGroups && item.kind !== "marker" && item.section === "active") {
                         const first =
                           item.kind === "group"
                             ? groupThreads(groupOutlines.get(item.key))[0]
-                            : threadByKey.get(item.key);
-                        const kind =
-                          item.section === "active" && first ? metaGroups.kindOf(first) : undefined;
-                        if (kind !== undefined && kind !== kindAbove) {
+                            : undefined;
+                        const kind = first
+                          ? metaGroups.kindOf(first)
+                          : metaGroups.kindOfKey(item.key);
+                        if (into === items && kind !== undefined && kind !== kindAbove) {
                           kindAbove = kind;
-                          items.push(<MetaKindLabel key={`meta-kind:${kind}`} kind={kind} />);
+                          items.push(
+                            <li
+                              key={`meta-kind:${kind}`}
+                              data-thread-selection-safe
+                              className="list-none mx-0.5"
+                            >
+                              <MetaKindLabel
+                                kind={kind}
+                                count={kindCounts.get(kind) ?? 0}
+                                {...sectionToggle("active", kind)}
+                              />
+                            </li>,
+                          );
                         }
+                        if (!kindOpen(kind)) continue;
                       }
                       if (item.kind === "group") {
                         const outline = groupOutlines.get(item.key);
@@ -6725,6 +6890,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           <SidebarThreadGroup
                             key={outline.id}
                             outline={outline}
+                            navigationParent={sectionParent(
+                              item.section,
+                              threadShellKey((outline.members[0] ?? outline.innerMembers?.[0])!),
+                            )}
                             tint={groupTintEnabled ? groupIconColor(outline.group.icon) : undefined}
                             // custom: a Meta's name, place and members are not T3's to change (tkstang/metas-view)
                             canEdit={!metaGroups && canOperateThreads(outline.members)}
@@ -6824,12 +6993,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         continue;
                       }
                       if (projectFolders !== null && item.marker === "active-placeholder") {
+                        if (!activeOpen) continue;
                         for (const folder of projectFolders) {
                           const folderRow = sidebarFolderRowId(folder.group.projectKey);
                           const showMore = !folder.collapsed && folder.hiddenThreads.length > 0;
                           items.push(
                             <SidebarProjectFolderHeader
                               key={`project-folder:${folder.group.projectKey}`}
+                              navigationParent={labelsAtRest.active ? "shelf:active" : undefined}
                               group={folder.group}
                               collapsed={folder.collapsed}
                               hiddenThreads={folder.hiddenThreads}
@@ -6889,22 +7060,38 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               count={needsInputThreads.length}
                               toggle={{
                                 expanded: needsInputExpanded,
-                                onToggle: toggleNeedsInput,
+                                onToggle: (all) => {
+                                  if (all)
+                                    folds.setOpen("needs-input-elsewhere", !needsInputExpanded);
+                                  toggleNeedsInput();
+                                },
                               }}
                               onOpenMenu={openNeedsYouHeadingMenu}
                             />,
                           );
                           break;
                         case "needs-input-elsewhere":
-                        case "working-elsewhere":
+                        case "working-elsewhere": {
+                          const marker = item.marker;
+                          const needs = marker === "needs-input-elsewhere";
+                          const keys = needs ? needsInputElsewhereKeys : workingElsewhereKeys;
+                          const count = (needs ? needsInputThreads : workingThreads).filter(
+                            (thread) => keys.has(threadShellKey(thread)),
+                          ).length;
                           items.push(
-                            <SidebarElsewhereMarker
+                            <SidebarSectionHeader
+                              count={count}
+                              toggle={{
+                                expanded: folds.isOpen(marker),
+                                onToggle: () => folds.setOpen(marker, !folds.isOpen(marker)),
+                              }}
                               key={item.marker}
                               marker={item.marker}
                               label={gt`Other Spaces`}
                             />,
                           );
                           break;
+                        }
                         case "captains":
                           items.unshift(
                             <CaptainsSection
@@ -6916,34 +7103,36 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           break;
                         case "superpinned-header":
                           items.push(
-                            <SidebarDragBoundary
+                            <SidebarSectionHeader
                               key={item.marker}
                               marker={item.marker}
                               label="Superpinned"
-                              visible={false}
-                              count={superpins.rows.length}
-                              isDropTarget={false}
+                              count={superpins.count}
+                              toggle={{ expanded: superpins.expanded, onToggle: superpins.toggle }}
                             />,
-                            <SuperpinRows
-                              key="superpins"
-                              keys={superpins.rows.map(threadShellKey)}
-                              onMove={(key, over) => {
-                                listMotionRef.current?.suspend();
-                                moveSuperpin(key, over);
-                              }}
-                            >
-                              {superpins.rows.map((thread) =>
-                                renderThreadRow(
-                                  thread,
-                                  "pinned",
-                                  undefined,
-                                  undefined,
-                                  undefined,
-                                  true,
-                                ),
-                              )}
-                            </SuperpinRows>,
                           );
+                          if (superpins.expanded)
+                            items.push(
+                              <SuperpinRows
+                                key="superpins"
+                                keys={superpins.rows.map(threadShellKey)}
+                                onMove={(key, over) => {
+                                  listMotionRef.current?.suspend();
+                                  moveSuperpin(key, over);
+                                }}
+                              >
+                                {superpins.rows.map((thread) =>
+                                  renderThreadRow(
+                                    thread,
+                                    "pinned",
+                                    undefined,
+                                    undefined,
+                                    undefined,
+                                    true,
+                                  ),
+                                )}
+                              </SuperpinRows>,
+                            );
                           break;
                         case "pinned-header":
                           items.push(
@@ -6953,6 +7142,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               label={gt({ context: "sidebar section" })`Pinned`}
                               visible={from !== null}
                               // custom: also at rest, with a count (tkstang/pinned-only)
+                              toggle={sectionToggle("pinned")}
                               count={labelsAtRest.pinned ? pinnedCount : undefined}
                               isDropTarget={dragTargetSection === "pinned"}
                               closesNeedsInput={
@@ -6976,6 +7166,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               marker="pinned-divider"
                               label={gt({ context: "sidebar section" })`Active`}
                               visible={from !== null}
+                              toggle={sectionToggle("active")}
                               count={labelsAtRest.active ? activeThreads.length : undefined}
                               isDropTarget={dragTargetSection === "active"}
                             />,
@@ -7009,7 +7200,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               count={workingThreads.length}
                               toggle={{
                                 expanded: workingShelfExpanded,
-                                onToggle: toggleWorkingShelf,
+                                onToggle: (all) => {
+                                  if (all)
+                                    folds.setOpen("working-elsewhere", !workingShelfExpanded);
+                                  toggleWorkingShelf();
+                                },
                               }}
                               onOpenMenu={
                                 openThreadsAsSplit === null ? undefined : openWorkingHeadingMenu
@@ -7027,7 +7222,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               count={snoozedThreads.length}
                               toggle={{
                                 expanded: snoozedShelfExpanded,
-                                onToggle: toggleSnoozedShelf,
+                                onToggle: (all) => {
+                                  if (all)
+                                    setShelfGroupsCollapsed(
+                                      "snoozed",
+                                      snoozedThreads,
+                                      snoozedShelfExpanded,
+                                    );
+                                  toggleSnoozedShelf();
+                                },
                               }}
                             />,
                           );
@@ -7051,7 +7254,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               isDropTarget={dragTargetSection === "settled"}
                               toggle={{
                                 expanded: settledShelfExpanded,
-                                onToggle: toggleSettledShelf,
+                                onToggle: (all) => {
+                                  if (all)
+                                    setShelfGroupsCollapsed(
+                                      "settled",
+                                      settledThreads,
+                                      settledShelfExpanded,
+                                    );
+                                  toggleSettledShelf();
+                                },
                               }}
                             />,
                           );

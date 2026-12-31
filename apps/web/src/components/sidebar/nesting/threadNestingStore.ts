@@ -187,8 +187,13 @@ export const mergeStoredNests = (shared: ThreadNestsDocument) =>
   change((local) => mergeThreadNests(local, shared), { background: true });
 
 const withKeys = (keys: readonly string[], changed: readonly string[], present: boolean) => {
-  const rest = keys.filter((candidate) => !changed.includes(candidate));
-  return present ? [...rest, ...changed].slice(-500) : rest;
+  // A bulk open must not fold an unrelated parent. Only discard known deletions.
+  const next = new Set(keys);
+  for (const key of changed) {
+    if (present) next.add(key);
+    else next.delete(key);
+  }
+  return [...next].filter((key) => !wasThreadDeleted(key));
 };
 
 function display(patch: Partial<Pick<NestingSettings, "enabled" | "unfolded">>) {

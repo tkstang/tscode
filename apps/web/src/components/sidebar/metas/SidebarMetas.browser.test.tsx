@@ -134,7 +134,7 @@ it("lists only the threads of Metas, as a tree or in their groups, in the held S
   using _reader = readsMetas([
     meta("Bakery", "area", "lead"),
     meta("Oven", "project", "oven", ["Bakery"]),
-    meta("Idea", "mission", null),
+    meta("Idea", "mission", null, ["Oven"]),
   ]);
   const spaces = useSidebarSpacesStore.getState();
   using _cleanup = {
@@ -166,6 +166,16 @@ it("lists only the threads of Metas, as a tree or in their groups, in the held S
   await expect.element(page.getByText(started.title, { exact: true })).toBeVisible();
   expect(rows()).toEqual([lead.id, oven.id, started.id]);
   await expect.element(page.getByRole("button", { name: /^Oven Meta/ })).toBeVisible();
+
+  const bakery = page.getByRole("button", { name: /under Bakery Meta/ });
+  await userEvent.keyboard("{Shift>}");
+  await bakery.click();
+  await userEvent.keyboard("{/Shift}");
+  await bakery.click();
+  await expect.element(page.getByText("Oven Meta")).toBeVisible();
+  await expect.element(page.getByText("Idea Meta")).not.toBeInTheDocument();
+  await page.getByRole("button", { name: /under Oven Meta/ }).click();
+  await expect.element(page.getByText("Idea Meta")).toBeVisible();
 
   await page.getByRole("button", { name: "1 started" }).click();
   await expect.element(page.getByText(started.title, { exact: true })).not.toBeInTheDocument();
@@ -240,6 +250,15 @@ it("takes Metas for groups in the thread list, and keeps the threads' own groups
     /Areas.*Runs Meta.*Run Meta.*Projects.*Thread mcp:fair.*Working/,
   );
 
+  const areas = page.getByRole("button", { name: /^Areas / });
+  await userEvent.keyboard("{Shift>}");
+  await areas.click();
+  await userEvent.keyboard("{/Shift}");
+  await expect.element(heading).not.toBeInTheDocument();
+  await expect.element(page.getByRole("button", { name: /^Runs Meta/ })).not.toBeInTheDocument();
+  await expect.element(page.getByText("Projects")).toBeVisible();
+  await areas.click();
+  await expect.element(heading).toHaveAttribute("aria-expanded", "false");
   await heading.click({ button: "right" });
   // No Space may hold a stand-in group, and it has no name on the server to change.
   await expect.element(page.getByRole("menuitem", { name: /^Send message to/ })).toBeVisible();

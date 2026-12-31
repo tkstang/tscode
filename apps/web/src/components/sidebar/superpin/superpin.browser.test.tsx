@@ -75,7 +75,15 @@ it("keeps one stationary row outside folded groups and Working, and undoes a loc
   expect(row(key("solo"))?.closest("li")?.dataset.sidebarSection).toBe("active");
   expect(page.getByTestId("sidebar-pinned-header").element().textContent).toBe("");
   expect(page.getByTestId("sidebar-superpinned-header").element().textContent).toContain("2");
+  const shelf = page.getByTestId("sidebar-superpinned-shelf-toggle");
+  await shelf.click();
+  await expect.poll(pins).toEqual([]);
+  await expect.element(shelf).toHaveAttribute("aria-expanded", "false");
+  expect(shelf.element().textContent).toContain("2");
+  expect(row(key("solo"))?.closest("li")?.dataset.sidebarSection).toBe("active");
   expect(row(key("busy"))?.closest("li")?.dataset.sidebarSection).toBe("working");
+  await shelf.click();
+  await expect.poll(pins).toEqual([key("solo"), key("busy")]);
   await userEvent.click(row(key("lead"))!, { button: "right" });
   await page.getByRole("menuitem", { name: "Superpin", exact: true }).click();
   const order = [key("solo"), key("busy"), key("lead")];
@@ -84,6 +92,19 @@ it("keeps one stationary row outside folded groups and Working, and undoes a loc
   await userEvent.click(row("group:active:crew")!);
   await expect.poll(() => row(key("lead"))).toBeNull();
   expect(pins()).toEqual(order);
+  // Only the member of the closed group loses its last visible row.
+  for (const id of ["lead", "solo"]) {
+    row(`:superpin:${key(id)}`)!.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, metaKey: true, ctrlKey: true }),
+    );
+  }
+  const selection = () => useThreadSelectionStore.getState().selectedThreadKeys;
+  expect(selection()).toContain(key("lead"));
+  await shelf.click();
+  await expect.poll(selection).not.toContain(key("lead"));
+  expect(selection()).toContain(key("solo"));
+  useThreadSelectionStore.getState().clearSelection();
+  await shelf.click();
   await userEvent.click(row(`:superpin:${key("lead")}`)!, { button: "right" });
   await page.getByRole("menuitem", { name: "Unpin", exact: true }).click();
   await expect.poll(pins).toEqual(order.slice(0, 2));

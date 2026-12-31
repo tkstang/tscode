@@ -39,6 +39,8 @@ The card that opens when you point at a thread always shows the icon, before the
 
 **By Meta** is your usual thread list, with your Metas in place of groups. Threads that need you are on top, and **Working**, **Snoozed** and **Settled** have their own sections. An area holds the threads of its projects and missions. A Meta with one thread is just that thread. You can't rename, move or drag these groups, because Metas decides what belongs where.
 
+Click a heading such as **Portfolios** to fold that section. In **By Meta**, you can still use **Superpinned** and **Needs you**. The **Metas** tree remembers its own folds. [Shift-click](thread-list.md#sort-and-fold) to fold the groups inside too.
+
 **By group** is the same list in your own groups.
 
 ## Hide what they started
