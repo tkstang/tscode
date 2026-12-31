@@ -355,12 +355,18 @@ thread. It sends either immediately. Work for an existing thread goes there dire
 the request, up to six lines of speech and the ends of the named threads. Forgetting conversations stops
 further transcript sharing for the call. Provider usage is separate from voice usage.
 
-Voice waits for one result at a time, including through a disconnect after sending. It reports a slow reply
-or an absent machine at 90 seconds. At four minutes it stops waiting and points to the thread for the result.
-Later requests can queue behind that work. Until then voice gives the result when it is quiet or reports a
-failure, missing reply, approval or usage limit. Only answers delivered to the live call are marked read
-and skip completion notifications. The wait and pending notes hold off the idle end. End and the 30-minute
-limit still end the call. The phone doesn't offer Voice Hands.
+A question can follow a read. A task requires new speech after voice reads thread text, including
+status excerpts, recaps, stated needs and open questions, or a past conversation. This also applies
+on web and desktop, where ordinary messages to existing threads can follow a status lookup.
+
+Voice waits for one result at a time, including through a disconnect after sending. If a queued message
+joins a running turn, voice takes the last reply in that turn after the request. It reports a slow reply
+or an absent machine at 90 seconds. At four minutes it stops waiting. If it saw a matching run it reports
+that work continues. Otherwise it asks Thomas to check the thread because delivery is uncertain.
+Later requests can queue behind earlier work.
+
+Voice leaves read marks and notifications alone, even when it gives the answer. The wait and pending
+notes hold off the idle end. End and the 30-minute limit still end the call. The phone doesn't offer Voice Hands.
 
 ## Setup and settings
 

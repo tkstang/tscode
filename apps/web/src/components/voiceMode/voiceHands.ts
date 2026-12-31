@@ -16,7 +16,7 @@ import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { readThreadShell } from "../../state/entities";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { readEnvironmentScope } from "../../state/session";
-import { startComposerTurn, threadEnvironment } from "../../state/threads";
+import { startComposerTurn } from "../../state/threads";
 import { type HandsRef, readVoiceModeSettings } from "./voiceModeSettings";
 
 const title = "Voice Hands";
@@ -75,24 +75,6 @@ export async function setupHands(
   return created._tag === "Success" ? { environmentId, projectId, threadId } : undefined;
 }
 
-const pending = new Set<{
-  ref: HandsRef;
-  runId: Promise<string | undefined>;
-  deliveredAt: Promise<string | undefined>;
-}>();
-
-export function voiceDelivery(environmentId: EnvironmentId, threadId: string, runId: string) {
-  const candidates = [...pending].filter(
-    ({ ref }) => ref.environmentId === environmentId && ref.threadId === threadId,
-  );
-  if (!candidates.length) return;
-  return Promise.all(
-    candidates.map(
-      async (answer) => (await answer.runId) === runId && !!(await answer.deliveredAt),
-    ),
-  ).then((results) => results.some(Boolean));
-}
-
 export function voiceHands(): HandsTarget | undefined {
   const saved = readVoiceModeSettings().hands;
   if (!saved) return;
@@ -100,25 +82,6 @@ export function voiceHands(): HandsTarget | undefined {
   return {
     environmentId,
     threadId,
-    track(runId, deliveredAt) {
-      const answer = { ref: saved, runId, deliveredAt };
-      pending.add(answer);
-      void deliveredAt.then((visitedAt) => {
-        pending.delete(answer);
-        if (!visitedAt) return;
-        const last = readThreadShell(saved)?.lastVisitedAt;
-        if (last && Date.parse(last) >= Date.parse(visitedAt)) return;
-        void runAtomCommand(
-          appAtomRegistry,
-          threadEnvironment.visit,
-          {
-            environmentId,
-            input: { threadId, visitedAt },
-          },
-          { reportFailure: false },
-        );
-      });
-    },
     send: async (buildMessage, mayGo) => {
       const thread = await readHandsThread(saved);
       if (!thread) return { error: "unavailable" };

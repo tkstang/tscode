@@ -538,6 +538,8 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
     ...(options.hands && acting ? [HANDS] : []),
   ];
   let handsTurn: string | undefined;
+  // Even on desktop, excerpts and stated needs require fresh speech before a Voice Hands task.
+  let handsReadTurn: string | undefined;
   const openThreadTools = options.openThread === true ? [OPEN_THREAD] : [];
   const feedbackTools = options.feedback === undefined ? [] : [FEEDBACK_TOOL];
   const definitions = (): readonly RealtimeTool[] =>
@@ -598,23 +600,21 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
     from: ToolHostActing,
     callTurn: string | undefined,
     turn: Awaited<ReturnType<ToolHostActing["lastUserTurn"]>>,
-    allowAfterRead = false,
+    handsKind?: "question" | "task",
   ) => {
     if (callTurn === undefined) return refusedTurn("not-asked");
     if (turn === undefined)
       return refusedTurn(from.currentTurn()?.id === callTurn ? "not-heard" : "spoke-again");
     if (turn.id !== callTurn) return refusedTurn("spoke-again");
+    const readSince = (now: UserTurn) =>
+      handsKind !== "question" &&
+      (now.readSince === true || (handsKind === "task" && handsReadTurn === now.id));
     const fresh = () => {
       const now = from.currentTurn();
-      return (
-        now !== undefined &&
-        now.id === callTurn &&
-        !now.notedSince &&
-        (allowAfterRead || now.readSince !== true)
-      );
+      return now !== undefined && now.id === callTurn && !now.notedSince && !readSince(now);
     };
     const current = from.currentTurn();
-    if (!allowAfterRead && current?.id === callTurn && current.readSince === true)
+    if (current?.id === callTurn && readSince(current))
       return { error: "read-since-asked", hint: READ_SINCE_HINT };
     if (turn.overAssistant ?? true) return refusedTurn("maybe-echo");
     if (!fresh()) return refusedTurn("not-asked");
@@ -626,8 +626,11 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
     callTurn: string | undefined,
   ): Promise<unknown> => {
     switch (name) {
-      case "get_attention":
-        return getAttention(args, reads, handles);
+      case "get_attention": {
+        const result = getAttention(args, reads, handles);
+        if ("statedNeeds" in result) handsReadTurn = acting?.currentTurn()?.id;
+        return result;
+      }
       case "find_threads":
         return findThreads(args, reads, handles);
       case OPEN_THREAD.name: {
@@ -635,20 +638,31 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
         setFocus("thread" in found ? found.thread : null);
         return found;
       }
-      case "get_thread_status":
+      case "get_thread_status": {
         if (outOfScope(args)) return { error: "other-thread" };
-        return getThreadStatus(args, reads, handles, focus ?? undefined);
+        const result = await getThreadStatus(args, reads, handles, focus ?? undefined);
+        if (
+          !isToolError(result) &&
+          (result.excerpts.length || result.closing || result.pending?.kind === "question")
+        )
+          handsReadTurn = acting?.currentTurn()?.id;
+        return result;
+      }
       case READ_THREAD.name:
         return readThread(args, reads, handles, {
           focus: focus ?? undefined,
           only: options.thread?.key,
         });
-      case "get_activity":
-        return getActivity(args, reads, handles, {
+      case "get_activity": {
+        const result = await getActivity(args, reads, handles, {
           now: now(),
           timeZone: options.timeZone(),
           ...(options.thread === undefined ? {} : { only: options.thread.key }),
         });
+        if (!isToolError(result) && result.threads.some((thread) => thread.excerpts.length))
+          handsReadTurn = acting?.currentTurn()?.id;
+        return result;
+      }
       case "focus_thread": {
         const parsed = objectArgs(args, ["thread"]);
         if (parsed === undefined) return { error: "input-invalid" };
@@ -664,7 +678,7 @@ export function createToolHost(options: ToolHostOptions): VoiceTools & {
         const parsed = objectArgs(args, ["kind", "question", "threads"]);
         const kind = parsed?.kind;
         if (kind !== "question" && kind !== "task") return { error: "input-invalid" };
-        const asked = askedIn(acting, callTurn, await acting.lastUserTurn(), kind === "question");
+        const asked = askedIn(acting, callTurn, await acting.lastUserTurn(), kind);
         if ("error" in asked) return asked;
         if (options.hands.waiting)
           return {

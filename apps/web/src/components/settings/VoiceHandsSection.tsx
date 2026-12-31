@@ -3,16 +3,12 @@ import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import { createModelSelection, pickModelSelection } from "@t3tools/shared/model";
-import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
-import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
+import { scheduledTaskDefaultModel } from "@t3tools/client-runtime/scheduled-task-model";
 import { useState } from "react";
-import { useNowMinute } from "../../hooks/useNowMinute";
+import { useManagedPolicy } from "../../state/managedPolicy";
 import { useMergedSettings } from "../../hooks/useSettings";
 import { getCustomModelOptionsByInstance } from "../../modelSelection";
-import {
-  providerInstanceEntriesFor,
-  resolveProjectDefaultProviderModelSelection,
-} from "../../providerInstances";
+import { providerInstanceEntriesFor } from "../../providerInstances";
 import {
   useEnvironmentProvidersIgnoringCheckedAt,
   useEnvironments,
@@ -90,20 +86,11 @@ export function VoiceHandsSection() {
   const entries = providerInstanceEntriesFor(providers, settings, projectId).filter(
     (e) => e.enabled,
   );
-  const configured = resolveProjectSettings(settings, projectId, selected).settings
-    .defaultModelSelection;
-  const { selection } = resolveNewThreadModelSelection({
-    explicitSelection: picked,
-    defaultSelection:
-      configured && entries.some((e) => e.instanceId === configured.instanceId)
-        ? configured
-        : resolveProjectDefaultProviderModelSelection(providers, settings, projectId),
-    fallbackSelection: settings.fallbackModelSelection,
-    providers,
-    settings,
-    projectId,
-    now: Date.parse(useNowMinute()),
-  });
+  const managedPolicy = useManagedPolicy(id);
+  const selection =
+    picked && entries.some((e) => e.instanceId === picked.instanceId)
+      ? picked
+      : scheduledTaskDefaultModel({ settings, providers, managedPolicy }, selected ?? null);
   const entry = entries.find((e) => e.instanceId === selection?.instanceId);
   const setup = async () => {
     if (!selected || !selection || busy) return;

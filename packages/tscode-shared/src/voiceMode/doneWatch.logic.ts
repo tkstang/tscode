@@ -5,6 +5,7 @@ import {
   holdAt,
   quietWatch,
   machineConnected,
+  runForMessage,
   runNotStarted,
   runOver,
   type VoiceReadFailure,
@@ -47,10 +48,7 @@ interface Entry {
 function runOf(entry: Entry, state: VoiceThreadState) {
   const { messageId } = entry.watch;
   if (messageId !== undefined) {
-    const joined = state.items.find((item) => item.messageId === messageId)?.runId;
-    const run =
-      state.runs.find((each) => each.id === joined) ??
-      state.runs.find((each) => each.userMessageId === messageId);
+    const run = runForMessage(state, messageId);
     if (run !== undefined) entry.ordinal = run.ordinal;
   }
   return state.runs.find((run) => run.ordinal === entry.ordinal);

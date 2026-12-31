@@ -499,23 +499,26 @@ project and uses its current model, access and interaction mode. The thread keep
 
 `ask_hands` accepts one request per spoken turn without confirmation. A `question` requires thread handles
 and can follow a read. Its message asks for an answer without changing or sending anything. A `task`
-needs no handles and uses the same turn guard as `take_action`, including the check before dispatch.
-The helper does the work and summarizes it for speech. Work belonging to an existing thread still goes
-there with `take_action`. In a single-thread call only that thread's handle is valid.
+needs no handles. It asks the helper to do the work and finish with a short spoken summary. The turn
+guard runs at acceptance and again before dispatch. On every client, reading a whole message, file or
+past conversation requires new speech before acting. For tasks, the tool host also
+remembers the turn when it returned status or recap excerpts, a closing message, a pending question or
+stated needs. This includes repeated text. A search returns names and handles without message excerpts.
+Work belonging to an existing thread still goes there with `take_action`, whose read rules are unchanged.
+In a single-thread call only that thread's handle is valid.
 
 Before sending, `hands.logic.ts` gets up to six lines through `talks.unforgotten()`. It masks and quotes
-the call and thread tails as data. The request including instructions fits in 12,000 characters. Queueing
-gives each message its own run. Match its user message ID, then take the last assistant message with that run ID.
+the call and thread tails as data. The request including instructions fits in 12,000 characters.
+A queued message can be promoted into an active run, cancelling its queued run. `runForMessage` follows
+the user message's turn item first, then the run's user message ID. In a joined run, only assistant
+messages after the request qualify. If the request is missing from the visible history, an earlier
+answer cannot stand in for it.
 
 A disconnect after dispatch pauses reads. At 90 seconds voice reports a slow answer or an absent machine.
-At four minutes it releases the slot. Work can continue in the thread. Both a pending request and a note
-waiting for quiet count as busy for the idle timer. The result arrives as quoted text in a system note,
-which blocks acts until new speech.
-
-The shell can announce completion before voice reads the answer. The notification coordinator waits for
-the matching run's note to go to the live session. Only then does the client skip that notification and
-mark the thread visited at the run's completion time. Other runs, late answers and notes dropped at call
-end keep normal notification and read behavior.
+At four minutes it releases the slot and reports continuing work only if it saw a matching run. Otherwise
+it reports uncertain delivery and points to the thread. Both a pending request and a note waiting for
+quiet count as busy for the idle timer. The result arrives as quoted text in a system note, which blocks
+acts until new speech. Receiving the answer leaves read marks and completion notifications alone.
 
 ## The key endpoint
 
@@ -728,7 +731,7 @@ vp run check apps/web/src/components/voiceMode   # from the repository root: for
 - **`readTools.logic.test.ts`** covers what `read_thread` gives and refuses, on fake files. The requests in `reads.ts` have
   no test.
 - **`gate`, `acts` and `proposals`** cover when an act is allowed, sent and refused.
-- **The browser tests** cover the panel above a dialog, switching from voice only to full voice, helper setup, a queued send and refusal after a lock change.
+- **The browser tests** cover the panel above a dialog, switching from voice only to full voice, helper setup, queued sends after a model change and refusal after archiving.
 - **Voice only** uses a fake peer and route. Check the real handshake, greeting, microphone, echo and
   switching in the Mac app before release.
 - **No automated test** covers real audio, OpenAI, how the model follows its instructions, or the worklets inside a

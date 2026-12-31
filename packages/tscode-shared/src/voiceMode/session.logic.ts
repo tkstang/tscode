@@ -443,7 +443,7 @@ class Live {
   /** When thread text that asks for a new turn last went to the model. */
   readAt: number | undefined;
   /** System notes waiting for quiet, oldest first. */
-  notes: { text: string; delivered?: ((sent: boolean) => void) | undefined }[] = [];
+  notes: string[] = [];
   noteTimer: ReturnType<typeof setTimeout> | undefined;
   /** Measured only: when Thomas's turn ended, until its first reply audio, and tools run since. */
   turnEndedAt: number | undefined;
@@ -496,7 +496,7 @@ export class VoiceSession {
       return { ok: false, code: "voice-session-limit", state: this.#view };
     }
     const live = new Live(this.#options.tools, DEFAULT_REALTIME_MODEL, this.#now());
-    if (background) live.notes.push({ text: background });
+    if (background) live.notes.push(background);
     this.#live = live;
     this.#observe({ type: "started" });
     let stepAt = this.#now();
@@ -677,10 +677,10 @@ export class VoiceSession {
    * for quiet: a note sent while Thomas talks, or before his request is answered, would stop the act
    * he just asked for. Dropped when no session is live.
    */
-  note(text: string, delivered?: (sent: boolean) => void): void {
+  note(text: string): void {
     const live = this.#live;
-    if (live?.ready !== true) return delivered?.(false);
-    live.notes.push({ text, delivered });
+    if (live?.ready !== true) return;
+    live.notes.push(text);
     this.#holdNotes(live);
   }
 
@@ -1073,7 +1073,7 @@ export class VoiceSession {
     live.notedAt = this.#now();
     // What follows answers the notes, so it isn't a slow reply to an earlier turn.
     live.turnEndedAt = undefined;
-    for (const { text, delivered } of live.notes.splice(0)) {
+    for (const text of live.notes.splice(0)) {
       this.#send(live, {
         type: "conversation.item.create",
         item: {
@@ -1082,7 +1082,6 @@ export class VoiceSession {
           content: [{ type: "input_text", text }],
         },
       });
-      delivered?.(this.#live === live);
     }
   }
 
@@ -1600,7 +1599,6 @@ export class VoiceSession {
     }
     clearTimeout(live.idleTimer);
     clearTimeout(live.noteTimer);
-    for (const note of live.notes) note.delivered?.(false);
     for (const turn of live.held.values()) clearTimeout(turn.timer);
     live.transport?.close();
     live.transport = undefined;

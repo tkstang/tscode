@@ -370,9 +370,8 @@ export function createVoiceMode(platform: VoiceModePlatform) {
       hands = new VoiceHands(
         target,
         voiceModeReads,
-        (text, delivered) => {
-          if (sessionOwner === owner) session.note(text, delivered);
-          else delivered?.(false);
+        (text) => {
+          if (sessionOwner === owner) session.note(text);
         },
         platform.onThreadsChanged,
         async () => (await talks.unforgotten()) ?? [],

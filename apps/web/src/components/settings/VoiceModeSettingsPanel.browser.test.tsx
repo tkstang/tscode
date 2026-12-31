@@ -21,7 +21,7 @@ import {
   PROJECT_ID,
 } from "../../../test/fakeEnvironment";
 import { openApp } from "../../../test/openApp";
-import { voiceDelivery, voiceHands } from "../voiceMode/voiceHands";
+import { voiceHands } from "../voiceMode/voiceHands";
 import { readVoiceModeSettings } from "../voiceMode/voiceModeSettings";
 
 // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- the app's fake environment replaces only its connection driver
@@ -42,10 +42,13 @@ it("creates a visible full-access thread and follows its current model on queued
   using _env = installFakeEnvironment([], {
     acceptCommands: true,
     capabilities: { freshContext: false },
-    providers: [CODEX_PROVIDER, CLAUDE_PROVIDER],
+    providers: [CODEX_PROVIDER, { ...CLAUDE_PROVIDER, installed: false }],
     settings: {
+      defaultModelSelection: { instanceId: "codex", model: "gpt-5.5" },
       projectSettingsOverrides: {
-        [PROJECT_ID]: { defaultModelSelection: { instanceId: "codex", model: "gpt-5.5" } },
+        [PROJECT_ID]: {
+          defaultModelSelection: { instanceId: "claudeAgent", model: "claude-opus-4-6" },
+        },
       },
     },
   });
@@ -143,21 +146,6 @@ it("creates a visible full-access thread and follows its current model on queued
   ]);
   expect(messages.some((message) => message.freshContext)).toBe(false);
 
-  const notification = (runId: string) => voiceDelivery(ENVIRONMENT_ID, created.threadId, runId);
-  const delivery = Promise.withResolvers<string | undefined>();
-  target.track!(Promise.resolve("voice"), delivery.promise);
-  const pending = notification("voice");
-  expect(await notification("manual")).toBe(false);
-  const visitedAt = "2026-04-01T12:00:00Z";
-  delivery.resolve(visitedAt);
-  expect(await pending).toBe(true);
-  target.track!(Promise.resolve("late"), Promise.resolve(undefined));
-  expect(await notification("late")).toBe(false);
-  await vi.waitFor(() =>
-    expect(dispatchedCommands().filter((c) => c.type === "thread.visit")).toMatchObject([
-      { threadId: created.threadId, visitedAt },
-    ]),
-  );
   await page.getByRole("button", { name: "Disconnect Voice Hands" }).click();
   expect(readVoiceModeSettings().hands).toBeUndefined();
 });
